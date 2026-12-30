@@ -182,7 +182,7 @@ function BoardContent({
   const [newProjectId, setNewProjectId] = useState<number | null>(null)
   // Deep-link target forwarded to TasksPage.
   const [pendingTask, setPendingTask] = useState<{ id: number; nodeId?: string }>()
-  const [channelFocus, setChannelFocus] = useState<number | null>(null)
+  const [channelFocus, setChannelFocus] = useState<{ channelId: number; messageId: number } | null>(null)
   const [newTaskOpen, setNewTaskOpen] = useState(false)
   const agents = useScopedChannelStore((s) => s.agents)
   const topInset = useMobileTopInset()
@@ -211,8 +211,18 @@ function BoardContent({
 
   useEffect(() => {
     setActiveChannel(activeChannelId ?? null)
-    setChannelFocus(channel?.messageId ?? null)
   }, [setActiveChannel, activeChannelId, channel?.messageId])
+  // The message to jump to, taken once per navigation.
+  const focusKey = `${activeChannelId}:${channel?.messageId}`
+  const [followed, setFollowed] = useState<string | null>(null)
+  if (followed !== focusKey) {
+    setFollowed(focusKey)
+    setChannelFocus(
+      activeChannelId != null && channel?.messageId != null
+        ? { channelId: activeChannelId, messageId: channel.messageId }
+        : null,
+    )
+  }
 
   useEffect(() => {
     if (!channel?.nodeId) void Promise.all([loadAgents(), loadChannels(null), loadSessions(null), loadTasks(null)])
@@ -224,11 +234,18 @@ function BoardContent({
   }
 
   // Let TasksPage consume the target after the board mounts.
+  const taskLink = openTaskId == null ? null : `${openTaskNode ?? ''}:${openTaskId}`
+  const [takenLink, setTakenLink] = useState<string | null>(null)
+  if (takenLink !== taskLink) {
+    setTakenLink(taskLink)
+    if (openTaskId != null) {
+      setAgentsOpen(false)
+      setPendingTask({ id: openTaskId, nodeId: openTaskNode })
+    }
+  }
   useEffect(() => {
     if (openTaskId == null) return
     setActiveChannel(null)
-    setAgentsOpen(false)
-    setPendingTask({ id: openTaskId, nodeId: openTaskNode })
     onDeepLinkConsumed?.()
   }, [openTaskId, openTaskNode, onDeepLinkConsumed, setActiveChannel])
 
@@ -286,7 +303,7 @@ function BoardContent({
           floatingHeaderOffset={floatingOffset}
           mobileKeyboardOpen={keyboardOpen}
           onOpenTask={openTask}
-          focusMessageId={channelFocus}
+          focusMessageId={channelFocus?.channelId === activeChannelId ? channelFocus.messageId : null}
           onFocusConsumed={() => setChannelFocus(null)}
         />
       </div>

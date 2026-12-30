@@ -105,9 +105,14 @@ function AddressBar({
 }) {
   const intl = useIntl()
   const inputRef = useRef<HTMLInputElement | null>(null)
-  const [draft, setDraft] = useState('')
+  const [draft, setDraftText] = useState('')
   const [focused, setFocused] = useState(false)
   const [highlight, setHighlight] = useState(0)
+  /** Typing changes the suggestions, so the highlight goes back to the first one. */
+  const setDraft = (text: string) => {
+    setDraftText(text)
+    setHighlight(0)
+  }
 
   // Ready to type the moment the page comes to the front, like a browser's new tab.
   useEffect(() => {
@@ -124,8 +129,6 @@ function AddressBar({
       .map((entry) => ({ kind: 'history', entry }))
     return isAddress ? [go, ...history] : [...history, go]
   }, [draft])
-
-  useEffect(() => setHighlight(0), [draft])
 
   const pick = (suggestion: Suggestion | undefined) => {
     if (suggestion == null) return

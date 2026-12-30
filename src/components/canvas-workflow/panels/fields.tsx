@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { useIntl } from 'react-intl'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -7,6 +7,7 @@ import { rootNames } from '../hooks/useAvailableVariables'
 import { useVariableScope } from './variable-scope'
 import { VariablePicker } from './VariablePicker'
 import { FIELD_LABEL } from '@/components/ui/form-styles'
+import { useSyncedState } from '@/hooks/useSyncedState'
 
 export const labelClass = FIELD_LABEL
 export const inputClass = 'h-8 px-2.5'
@@ -52,18 +53,6 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
   )
 }
 
-/**
- * Text inputs keep a local draft and push every keystroke up. The draft
- * resyncs when the node changes underneath (switching nodes reuses the panel).
- */
-function useDraft(value: string): [string, (next: string) => void] {
-  const [draft, setDraft] = useState(value)
-  useEffect(() => {
-    setDraft(value)
-  }, [value])
-  return [draft, setDraft]
-}
-
 /** `{{ foo.bar }}` → `foo`; ignores literals so `{{ "x" }}` and `{{ 3 }}` pass. */
 function referencedRoots(text: string): string[] {
   const roots: string[] = []
@@ -85,10 +74,11 @@ function useTemplateField(
   enabled: boolean,
 ) {
   const variables = useVariableScope()
-  const [draft, setDraft] = useDraft(value)
+  // Every keystroke goes up. The draft follows when the node changes underneath (switching nodes reuses the panel).
+  const [draft, setDraft] = useSyncedState(value)
   const [pickerOpen, setPickerOpen] = useState(false)
   /** Where the `{{` that opened the picker starts; null when opened from the button. */
-  const typedAnchor = useRef<number | null>(null)
+  const [typedAnchor, setTypedAnchor] = useState<number | null>(null)
   const [typedQuery, setTypedQuery] = useState('')
   const commandRef = useRef<HTMLDivElement | null>(null)
 
@@ -104,7 +94,7 @@ function useTemplateField(
   }
 
   const closePicker = () => {
-    typedAnchor.current = null
+    setTypedAnchor(null)
     setTypedQuery('')
     setPickerOpen(false)
   }
@@ -115,13 +105,12 @@ function useTemplateField(
 
     // Typed-open mode: what follows the `{{` filters the list; a `}` or a
     // line break means the user is finishing the expression by hand.
-    if (typedAnchor.current !== null && pickerOpen) {
-      const anchor = typedAnchor.current
-      if (caret < anchor + 2 || next.slice(anchor, anchor + 2) !== '{{') {
+    if (typedAnchor !== null && pickerOpen) {
+      if (caret < typedAnchor + 2 || next.slice(typedAnchor, typedAnchor + 2) !== '{{') {
         closePicker()
         return
       }
-      const typed = next.slice(anchor + 2, caret)
+      const typed = next.slice(typedAnchor + 2, caret)
       if (/[}\n]/.test(typed)) {
         closePicker()
         return
@@ -130,7 +119,7 @@ function useTemplateField(
       return
     }
     if (next.slice(Math.max(0, caret - 2), caret) === '{{') {
-      typedAnchor.current = caret - 2
+      setTypedAnchor(caret - 2)
       setTypedQuery('')
       setPickerOpen(true)
     }
@@ -140,8 +129,8 @@ function useTemplateField(
     const el = elementRef.current
     const caretNow = el?.selectionStart ?? draft.length
     const selectionEnd = el?.selectionEnd ?? draft.length
-    const start = typedAnchor.current !== null ? typedAnchor.current : caretNow
-    const end = typedAnchor.current !== null ? caretNow : selectionEnd
+    const start = typedAnchor ?? caretNow
+    const end = typedAnchor !== null ? caretNow : selectionEnd
     const before = draft.slice(0, start)
     const after = draft.slice(end)
     const snippet = `{{ ${path} }}`
@@ -158,7 +147,7 @@ function useTemplateField(
 
   /** Forward list navigation from the field to cmdk while the typed-open picker is up. */
   const handleKeyDown = (event: React.KeyboardEvent) => {
-    if (!pickerOpen || typedAnchor.current === null) return
+    if (!pickerOpen || typedAnchor === null) return
     if (event.key === 'Escape') {
       event.preventDefault()
       closePicker()
@@ -172,7 +161,7 @@ function useTemplateField(
 
   const onPickerOpenChange = (open: boolean) => {
     if (open) {
-      typedAnchor.current = null
+      setTypedAnchor(null)
       setTypedQuery('')
       setPickerOpen(true)
     } else closePicker()
@@ -188,7 +177,7 @@ function useTemplateField(
     unknownRoots,
     commandRef,
     onPickerOpenChange,
-    typedOpen: pickerOpen && typedAnchor.current !== null,
+    typedOpen: pickerOpen && typedAnchor !== null,
     typedQuery,
   }
 }
@@ -309,7 +298,7 @@ export function NumberField({
   onChange: (next: number | undefined) => void
   placeholder?: string
 }) {
-  const [draft, setDraft] = useDraft(value === undefined ? '' : String(value))
+  const [draft, setDraft] = useSyncedState(value === undefined ? '' : String(value))
   return (
     <Input
       type="number"

@@ -37,7 +37,7 @@ import { useInboxStream } from '@/hooks/useInboxStream'
 import { useTaskStream } from '@/hooks/useTaskStream'
 import { useProjectTreeStream } from '@/hooks/useProjectTreeStream'
 import type { Notification } from '@/types/notification'
-import { projectsOn, useProjectStore } from '@/stores/project-store'
+import { findWorkspaceIn, projectsOn, useProjectStore } from '@/stores/project-store'
 import { useEditorStore } from '@/stores/editor-store'
 import { useNavigationStore, type MainView } from '@/stores/navigation-store'
 import { MOBILE_WORKSPACE_SYNC, useWorkspaceStoreSync } from '@/stores/workspace-sync'
@@ -112,11 +112,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
     return { tab: readSavedTab() }
   })
   const [tab, setTab] = useState(entry.tab)
-  const [initialChatTabId, setInitialChatTabId] = useState(entry.chatTabId)
-  // Subsequent mounts of the Chats screen (e.g. after backing out and changing tabs) start at the list.
-  useEffect(() => {
-    setInitialChatTabId(undefined)
-  }, [])
+  const [initialChatTabId, setInitialChatTabId] = useState<string>()
 
   useEffect(() => {
     try {
@@ -175,13 +171,16 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
   }, [board])
 
   // Bot details and task links can open a channel directly on another machine.
-  useEffect(() => {
-    if (!channelRoute) return
-    setTab('channel')
-    setSelectedSpec(null)
-    setReturnTab(undefined)
-    setDeepLink(null)
-  }, [channelRoute])
+  const [followedRoute, setFollowedRoute] = useState<typeof channelRoute>(null)
+  if (followedRoute !== channelRoute) {
+    setFollowedRoute(channelRoute)
+    if (channelRoute) {
+      setTab('channel')
+      setSelectedSpec(null)
+      setReturnTab(undefined)
+      setDeepLink(null)
+    }
+  }
   const focus = useDesktopFocus(useActiveConversations({ includeInfo: true }))
   const pending = activeAttentionCounts(focus.rows).needs
   const [openingChat, setOpeningChat] = useState(false)
@@ -266,6 +265,15 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
   const showRoot = previewRoot || (onRoot && !pulls)
   const tabBarVisible = !keyboardOpen && !immersive && showRoot
   const screen = channelRoute ? 'channel' : tab
+  // The chat that was open when the app loaded. Once the Chats screen has gone away
+  // (e.g. backing out and changing tabs), it starts at the list again.
+  const chatsMounted = screen === 'chats' && (previewRoot || onRoot || !!board) && !selectedSpec
+  const [hadChats, setHadChats] = useState(chatsMounted)
+  const [entryChatTabId, setEntryChatTabId] = useState(entry.chatTabId)
+  if (hadChats !== chatsMounted) {
+    setHadChats(chatsMounted)
+    if (!chatsMounted) setEntryChatTabId(undefined)
+  }
   const [previewFocus, setPreviewFocus] = useState(false)
   const fromFocus = screen === 'chats' && returnTab === 'focus' && !selectedSpec
   const showFocus = showRoot && (screen === 'focus' || (fromFocus && previewFocus))
@@ -511,6 +519,9 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
       )
   }
 
+  // The list screen's header, as its MobileHeader describes it: the bar's taps
+  // call back into it.
+  const headerRef = useRef<{ owner: object; spec: MobileHeaderSpec } | null>(null)
   useEffect(() => {
     if (!nativeTabBar) return
     const handles = [
@@ -775,20 +786,13 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
 
   // Keep the per-workspace tab/editor buckets in sync with the active context,
   // mirroring App.tsx so chats are scoped to the selected workspace.
-  const activeInfo = useMemo(() => {
-    if (activeWorkspaceId == null) return null
-    for (const project of activeProjects) {
-      const workspace = project.workspaces.find((w) => w.id === activeWorkspaceId)
-      if (workspace) return { project, workspace }
-    }
-    return null
-  }, [activeProjects, activeWorkspaceId])
+  const activeInfo = useMemo(
+    () => findWorkspaceIn(activeProjects, activeWorkspaceId),
+    [activeProjects, activeWorkspaceId],
+  )
 
-  // The list screen's header, as its MobileHeader describes it. The spec (with
-  // its callbacks) lives in a ref the bar's taps read; the key, which changes
-  // only when what the bar shows does, is what redraws the bar.
+  // Changes only when what the bar shows does, which is what redraws it.
   const nativeHeader = useMemo(() => hasNativeHeaderBar(), [])
-  const headerRef = useRef<{ owner: object; spec: MobileHeaderSpec } | null>(null)
   const [headerKey, setHeaderKey] = useState<string | null>(null)
   const [headerSwitch, setHeaderSwitch] = useState(false)
   const publishHeader = useCallback((owner: object, spec: MobileHeaderSpec) => {
@@ -1136,7 +1140,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
                         <MobileChatsScreen
                           onOpenSpecChat={openContextChat}
                           keyboardOpen={keyboardOpen}
-                          initialChatTabId={initialChatTabId}
+                          initialChatTabId={initialChatTabId ?? entryChatTabId}
                           onPreviewFocus={fromFocus ? setPreviewFocus : undefined}
                           onChatBack={returnTab ? () => chooseTab(returnTab) : undefined}
                           openChatId={deepLink?.chatId ?? null}

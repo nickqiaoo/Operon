@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useId, useMemo, useState, type ReactNode } from 'react'
+import { memo, useCallback, useId, useMemo, useState, type ReactNode } from 'react'
 import {
   ChevronRight,
   CloudOff,
@@ -330,9 +330,11 @@ function DispatchedWorkspacesGroup({
   const [expanded, setExpanded] = useState(containsActive)
   const groupId = useId()
 
-  useEffect(() => {
+  const [containedActive, setContainedActive] = useState(containsActive)
+  if (containedActive !== containsActive) {
+    setContainedActive(containsActive)
     if (containsActive) setExpanded(true)
-  }, [containsActive])
+  }
 
   return (
     <div className="pb-1">

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useState } from 'react'
 import App from './App'
 import { MobileApp } from './components/mobile/MobileApp'
 import { useIsMobile } from './hooks/useIsMobile'
@@ -19,11 +19,10 @@ export default function Root() {
   useNativeStatusBar()
   useApplyCodeFont()
   useApplyUIFont()
-  const wasMobile = useRef(isMobile)
-  const resumeWorkbench = nativePlatform() === 'ios' && !wasMobile.current
-  useLayoutEffect(() => {
-    wasMobile.current = isMobile
-  }, [isMobile])
+  // An iPad window made narrow: the phone shell opens where the workbench was.
+  const [sawWorkbench, setSawWorkbench] = useState(!isMobile)
+  if (!isMobile && !sawWorkbench) setSawWorkbench(true)
+  const resumeWorkbench = nativePlatform() === 'ios' && sawWorkbench
 
   return (
     <>

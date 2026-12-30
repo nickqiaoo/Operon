@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useEffectEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, Loader2, MessageSquarePlus, SquarePen } from 'lucide-react'
 import { SessionPanelIcon } from '@/components/icons/SessionPanelIcon'
@@ -38,6 +38,7 @@ import { specKeys } from '@/lib/spec-queries'
 import { PullToRefresh } from './PullToRefresh'
 import { PageVisibleContext, usePageVisible } from '@/lib/page-visibility'
 import { getChatDraft } from '@/lib/chat-drafts'
+import { useLatest } from '@/hooks/useLatest'
 
 const OPERON_PROVIDER_ID = 'custom'
 const NO_PROVIDERS: never[] = []
@@ -315,23 +316,19 @@ function WorkspaceChats({
       panel.setOpen(false)
       return
     }
-    if (openId) discardIfUnused(openId)
+    leaveOpenChat()
     if (backToChat) return backToChat()
     onChatBack?.()
     setOpenId(null)
   }
   // Same when the screen goes away with the chat open (switching bottom tabs):
   // the open chat isn't restored, so the empty tab would land in the list.
-  const openIdRef = useRef(openId)
-  openIdRef.current = openId
-  const discardRef = useRef(discardIfUnused)
-  discardRef.current = discardIfUnused
-  useEffect(
-    () => () => {
-      if (openIdRef.current) discardRef.current(openIdRef.current)
-    },
-    [],
-  )
+  const leaveOpenChat = () => {
+    if (openId) discardIfUnused(openId)
+  }
+  const leaveOpenChatRef = useLatest(leaveOpenChat)
+  const onLeave = useEffectEvent(leaveOpenChat)
+  useEffect(() => () => onLeave(), [])
 
   // A nested chat returns to the previous conversation. Use the native edge
   // arrow there, reserving the list/Focus preview for the root conversation.
@@ -433,10 +430,9 @@ function WorkspaceChats({
   const newChatFromOpenChat = () => {
     void openPicker()
   }
-  const newChatRef = useRef(newChatFromOpenChat)
-  newChatRef.current = newChatFromOpenChat
+  const onNewChat = useEffectEvent(newChatFromOpenChat)
   useEffect(() => {
-    const listener = () => newChatRef.current()
+    const listener = () => onNewChat()
     newChatListeners.add(listener)
     return () => {
       newChatListeners.delete(listener)
@@ -457,13 +453,13 @@ function WorkspaceChats({
       )
       if (!provider || !canStartChat(provider, modelState?.status === 'success' ? modelState.data : undefined)) return
       // Started from inside a chat: leave it the way Back would.
-      if (openIdRef.current) discardRef.current(openIdRef.current)
+      leaveOpenChatRef.current()
       const id = createChatTab(providerId, 'Chat')
       setActiveTab(id)
       setOpenId(id)
       setPickerOpen(false)
     },
-    [createChatTab, currentWorkspaceId, nodeId, setActiveTab, setOpenId],
+    [createChatTab, currentWorkspaceId, leaveOpenChatRef, nodeId, setActiveTab, setOpenId],
   )
 
   useEffect(() => {

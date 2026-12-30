@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { useIntl } from 'react-intl'
 import { toast } from 'sonner'
 import {
@@ -19,6 +19,7 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { type WebviewInstance, type WebviewState } from './WebviewInstance'
+import { useWebviewState } from './useWebviewState'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -50,23 +51,13 @@ const PILL = 'h-8 rounded-full border border-border/50 bg-popover shadow-card da
  */
 export function BrowserChrome({ instance, className }: BrowserChromeProps) {
   const intl = useIntl()
-  const [state, setState] = useState<WebviewState>(() => instance.getState())
-  const [draft, setDraft] = useState(state.url)
+  const state = useWebviewState(instance)
+  // Only shown while the address is being edited; otherwise the page's own URL is.
+  const [draft, setDraft] = useState('')
   const [editing, setEditing] = useState(false)
   const inputRef = useRef<HTMLInputElement | null>(null)
   const annotationCount = useAnnotationsStore((s) => annotationsForInstance(s.items, instance.instanceId).length)
   const requestSend = useAnnotationSendStore((s) => s.requestSend)
-
-  useEffect(() => {
-    setState(instance.getState())
-    setDraft(instance.getState().url)
-    return instance.subscribe((next) => {
-      setState(next)
-      if (document.activeElement !== inputRef.current) {
-        setDraft(next.url)
-      }
-    })
-  }, [instance])
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault()
@@ -135,10 +126,7 @@ export function BrowserChrome({ instance, className }: BrowserChromeProps) {
             const input = e.currentTarget
             requestAnimationFrame(() => input.select())
           }}
-          onBlur={() => {
-            setEditing(false)
-            setDraft(state.url)
-          }}
+          onBlur={() => setEditing(false)}
           onKeyDown={(e) => {
             if (e.key === 'Escape') e.currentTarget.blur()
           }}

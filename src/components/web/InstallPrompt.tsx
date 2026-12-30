@@ -38,18 +38,21 @@ const isIOS = (): boolean =>
 export function InstallPrompt() {
   const intl = useIntl()
   const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(null)
-  const [iosHint, setIosHint] = useState(false)
-  const [show, setShow] = useState(false)
-
-  useEffect(() => {
+  const [canOffer] = useState(() => {
     // Inside the packaged app there is nothing to install — but neither guard
     // below catches it: a Capacitor web view is not `display-mode: standalone`
     // and does not set `navigator.standalone`, while its user agent is a plain
     // iPhone Safari one, so `isIOS()` matches and the "Add to Home Screen" hint
     // was showing to people who had already installed from the App Store.
-    if (isNativeApp()) return
-    if (isStandalone() || localStorage.getItem(DISMISS_KEY)) return
+    if (isNativeApp()) return false
+    return !isStandalone() && !localStorage.getItem(DISMISS_KEY)
+  })
+  // iOS gives no install event — surface the manual hint instead.
+  const [iosHint] = useState(() => canOffer && isIOS())
+  const [show, setShow] = useState(iosHint)
 
+  useEffect(() => {
+    if (!canOffer) return
     const onBeforeInstall = (e: Event) => {
       e.preventDefault() // stop Chrome's mini-infobar; we drive our own UI
       setDeferred(e as BeforeInstallPromptEvent)
@@ -62,17 +65,11 @@ export function InstallPrompt() {
     window.addEventListener('beforeinstallprompt', onBeforeInstall)
     window.addEventListener('appinstalled', onInstalled)
 
-    // iOS gives no install event — surface the manual hint instead.
-    if (isIOS()) {
-      setIosHint(true)
-      setShow(true)
-    }
-
     return () => {
       window.removeEventListener('beforeinstallprompt', onBeforeInstall)
       window.removeEventListener('appinstalled', onInstalled)
     }
-  }, [])
+  }, [canOffer])
 
   if (!show) return null
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useEffectEvent, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, GripVertical, SlidersHorizontal } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -7,6 +7,8 @@ import type { AnnotationEditorRequest } from '@/stores/annotation-editor-store'
 import type { DesignDeclaration, DesignSubmission, DesignText } from '@/types/browser-runtime'
 import { AnnotationDesignPanel } from './AnnotationDesignPanel'
 import { FormattedMessage, useIntl } from 'react-intl'
+import { useLatest } from '@/hooks/useLatest'
+import { ensureAnnotationWindow, getAnnotationRoot, subscribeAnnotationRoot } from './annotation-window'
 
 const WIDTH = 360
 const PILL_HEIGHT = 56
@@ -30,19 +32,25 @@ export function AnnotationEditorHost() {
   const intl = useIntl()
   const request = useAnnotationEditorStore((s) => s.request)
   const close = useAnnotationEditorStore((s) => s.close)
-  const [mountNode, setMountNode] = useState<HTMLElement | null>(null)
-  const requestRef = useRef(request)
-  requestRef.current = request
-  const winRef = useRef<Window | null>(null)
+  const mountNode = useSyncExternalStore(subscribeAnnotationRoot, getAnnotationRoot)
+  const requestRef = useLatest(request)
   const [text, setText] = useState('')
   const [panelOpen, setPanelOpen] = useState(false)
-  const panelOpenRef = useRef(panelOpen)
-  panelOpenRef.current = panelOpen
   // Light-dismiss guard: true once the reveal's focus change has settled.
   const settledRef = useRef(false)
   // Latest design diff streamed from the panel (also forwarded for live preview).
   const designRef = useRef<DesignSubmission | null>(null)
   const [hasDesign, setHasDesign] = useState(false)
+  // Reset content for the new target (pre-filled when editing an existing pin).
+  const [shownRequest, setShownRequest] = useState<AnnotationEditorRequest | null>(null)
+  if (shownRequest !== request) {
+    setShownRequest(request)
+    if (request != null) {
+      setText(request.initialText ?? '')
+      setPanelOpen(false)
+      setHasDesign(request.initialDesign != null)
+    }
+  }
 
   /** Where the window should sit for a given height, clamping below/above the target. */
   const computeBounds = useCallback((req: AnnotationEditorRequest, height: number) => {
@@ -59,48 +67,21 @@ export function AnnotationEditorHost() {
     return { left, top }
   }, [])
 
-  /**
-   * Create the ONE persistent editor window (kept hidden between uses). Reusing
-   * a single window — rather than window.open per annotation — is what kills the
-   * flash: nothing is created (and thus shown at the wrong spot) per click. Main
-   * drives position + reveal / hide over IPC.
-   */
-  const ensureWindow = useCallback((): Window | null => {
-    if (winRef.current != null && !winRef.current.closed) return winRef.current
-    // A renderer reload can leave the named child alive. An explicit about:blank
-    // navigation would discard the portal just after we mounted it in that child.
-    const win = window.open('', 'operon-annotation-editor', `popup=yes,width=${WIDTH},height=${PILL_HEIGHT}`)
-    if (win == null) return null
-    winRef.current = win
-    const doc = win.document
-    doc.head.replaceChildren()
-    doc.body.replaceChildren()
-    doc.title = 'Annotation'
-    // Carry the app's styles into the child document so the portaled shadcn
-    // components render with the right theme.
-    for (const node of document.querySelectorAll('style, link[rel="stylesheet"]')) {
-      doc.head.appendChild(node.cloneNode(true))
-    }
-    doc.documentElement.className = document.documentElement.className
-    Object.assign(doc.documentElement.style, { background: 'transparent' })
-    Object.assign(doc.body.style, { margin: '0', overflow: 'hidden', background: 'transparent' })
-    const root = doc.createElement('div')
-    doc.body.appendChild(root)
-    setMountNode(root)
-    // Light dismiss: clicking outside blurs the editor → cancel. Guarded so the
-    // focus-bounce on reveal doesn't self-close, skipped while the design panel
-    // is open (native pickers steal focus), and ignored when no editor is active.
-    win.addEventListener('blur', () => {
-      if (!settledRef.current || panelOpenRef.current || requestRef.current == null) return
-      requestRef.current.onCancel()
-      close()
-    })
-    win.addEventListener('beforeunload', () => {
-      winRef.current = null
-      setMountNode(null)
-    })
-    return win
-  }, [close])
+  // Light dismiss: clicking outside blurs the editor → cancel. Guarded so the
+  // focus-bounce on reveal doesn't self-close, skipped while the design panel
+  // is open (native pickers steal focus), and ignored when no editor is active.
+  const onWindowBlur = useEffectEvent(() => {
+    if (!settledRef.current || panelOpen || request == null) return
+    request.onCancel()
+    close()
+  })
+  useEffect(() => {
+    const win = mountNode?.ownerDocument.defaultView
+    if (win == null) return
+    const onBlur = () => onWindowBlur()
+    win.addEventListener('blur', onBlur)
+    return () => win.removeEventListener('blur', onBlur)
+  }, [mountNode])
 
   // Reveal the editor when a request arrives; hide it when cleared. Reuses the
   // persistent window (no per-click creation → no flash).
@@ -110,17 +91,13 @@ export function AnnotationEditorHost() {
       api?.hide()
       return
     }
-    const win = ensureWindow()
+    const win = ensureAnnotationWindow(WIDTH, PILL_HEIGHT)
     if (win == null) {
       request.onCancel()
       close()
       return
     }
-    // Reset content for the new target (pre-filled when editing an existing pin).
-    setText(request.initialText ?? '')
-    setPanelOpen(false)
     designRef.current = request.initialDesign ?? null
-    setHasDesign(request.initialDesign != null)
     win.document.documentElement.className = document.documentElement.className
     // Re-arm the light-dismiss guard so the reveal's focus change isn't a cancel.
     settledRef.current = false
@@ -128,7 +105,7 @@ export function AnnotationEditorHost() {
       settledRef.current = true
     }, 250)
     return () => window.clearTimeout(settleTimer)
-  }, [request, ensureWindow, close])
+  }, [request, close])
 
   // Position + reveal whenever the request or the panel height changes. Main
   // sets the bounds while hidden, then shows — so the first paint is correct.
@@ -139,11 +116,14 @@ export function AnnotationEditorHost() {
     window.electronAPI?.annotationEditor?.show({ x: left, y: top, width: WIDTH, height })
   }, [request, panelOpen, mountNode, computeBounds])
 
-  const onDesignChange = useCallback((declarations: DesignDeclaration[], designText: DesignText | null) => {
-    designRef.current = declarations.length > 0 || designText != null ? { declarations, text: designText } : null
-    setHasDesign(designRef.current != null)
-    requestRef.current?.onDesignChange(declarations, designText)
-  }, [])
+  const onDesignChange = useCallback(
+    (declarations: DesignDeclaration[], designText: DesignText | null) => {
+      designRef.current = declarations.length > 0 || designText != null ? { declarations, text: designText } : null
+      setHasDesign(designRef.current != null)
+      requestRef.current?.onDesignChange(declarations, designText)
+    },
+    [requestRef],
+  )
 
   if (request == null || mountNode == null) return null
 

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useEffectEvent } from 'react'
 import { animate, motion, useMotionValue, useTransform, type PanInfo } from 'motion/react'
 import { cn } from '@/lib/utils'
 
@@ -16,17 +16,14 @@ const RESTING_SHARE = 0.55
 const SPRING = { type: 'spring', stiffness: 380, damping: 38, mass: 0.9 } as const
 
 /** env() insets as numbers, read off a probe: motion values need pixels. */
-function useSafeArea(): { top: number; bottom: number } {
-  const [insets, setInsets] = useState({ top: 0, bottom: 0 })
-  useLayoutEffect(() => {
-    const probe = document.createElement('div')
-    probe.style.cssText =
-      'position:fixed;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)'
-    document.body.appendChild(probe)
-    const style = getComputedStyle(probe)
-    setInsets({ top: parseFloat(style.paddingTop) || 0, bottom: parseFloat(style.paddingBottom) || 0 })
-    probe.remove()
-  }, [])
+function readSafeArea(): { top: number; bottom: number } {
+  const probe = document.createElement('div')
+  probe.style.cssText =
+    'position:fixed;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)'
+  document.body.appendChild(probe)
+  const style = getComputedStyle(probe)
+  const insets = { top: parseFloat(style.paddingTop) || 0, bottom: parseFloat(style.paddingBottom) || 0 }
+  probe.remove()
   return insets
 }
 
@@ -42,7 +39,7 @@ function useSafeArea(): { top: number; bottom: number } {
  * the rest of the sheet is what drags.
  */
 export function DetentSheet({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
-  const safe = useSafeArea()
+  const [safe] = useState(readSafeArea)
   const [viewport, setViewport] = useState(() => window.innerHeight)
   const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth)
   useEffect(() => {
@@ -57,8 +54,6 @@ export function DetentSheet({ onClose, children }: { onClose: () => void; childr
   const contentRef = useRef<HTMLDivElement>(null)
   const [natural, setNatural] = useState<number | null>(null)
   const [expanded, setExpanded] = useState(false)
-  const expandedRef = useRef(false)
-  expandedRef.current = expanded
 
   const openHeight = viewport - safe.top - 8
   // Its content's own height, plus the room it leaves the home indicator and its border.
@@ -68,12 +63,9 @@ export function DetentSheet({ onClose, children }: { onClose: () => void; childr
   const height = useMotionValue(restHeight)
   const y = useMotionValue(viewport)
   // 0 at rest, 1 opened up: the edge gap and the bottom corners go with it.
-  const bounds = useRef({ rest: restHeight, open: openHeight })
-  bounds.current = { rest: restHeight, open: openHeight }
-  const progress = useTransform(height, (h) => {
-    const { rest, open } = bounds.current
-    return open > rest ? Math.min(1, Math.max(0, (h - rest) / (open - rest))) : 0
-  })
+  const progress = useTransform(height, (h) =>
+    openHeight > restHeight ? Math.min(1, Math.max(0, (h - restHeight) / (openHeight - restHeight))) : 0,
+  )
   const inset = useTransform(progress, (p) => GAP * (1 - p))
   const bottomRadius = useTransform(progress, (p) => RADIUS * (1 - p))
   const paddingBottom = useTransform(inset, (i) => Math.max(0, safe.bottom - i))
@@ -117,9 +109,10 @@ export function DetentSheet({ onClose, children }: { onClose: () => void; childr
 
   // The sheet follows its content (steps arriving on a running task) and the
   // screen. Not on `expanded`: a swipe animates that change itself.
+  const follow = useEffectEvent(() => height.set(expanded ? openHeight : restHeight))
   useEffect(() => {
-    height.set(expandedRef.current ? openHeight : restHeight)
-  }, [restHeight, openHeight, height])
+    follow()
+  }, [restHeight, openHeight])
 
   const ignorePan = useRef(false)
   const onPanStart = (event: PointerEvent) => {

@@ -365,9 +365,13 @@ function PullStatus({
       refreshWork()
     },
   })
-  useEffect(() => {
+  // New commits, or another base: what was about to be merged is no longer what was asked about.
+  const mergeKey = `${pr?.headRefOid}:${pr?.baseRefOid}:${pr?.baseRefName}`
+  const [askedFor, setAskedFor] = useState(mergeKey)
+  if (askedFor !== mergeKey) {
+    setAskedFor(mergeKey)
     setConfirm(false)
-  }, [pr?.headRefOid, pr?.baseRefOid, pr?.baseRefName])
+  }
   const [open, setOpen] = useState(false)
   // Background reads update the lightweight delivery. Refresh full details only while visible.
   const latest = saved?.fetchedAt ?? 0

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { FormattedMessage, defineMessages, useIntl } from 'react-intl'
 import { ChevronDown, Loader2, SlidersHorizontal } from 'lucide-react'
 import { motion, useTransform } from 'motion/react'
@@ -245,25 +245,26 @@ function Sections({ active, selected, activity, density, onSelect }: RowProps & 
   const [recentSnapshot, setRecentSnapshot] = useState<string[]>(() => recent.map((item) => item.url))
   const [recentLimit, setRecentLimit] = useState(RECENT_STEP)
   const [picked, setPicked] = useState<{ url: string; section: PullSection } | null>(null)
-  const wasActive = useRef(active)
 
   // Leaving Code Review and coming back refreshes the Recent snapshot.
-  useEffect(() => {
-    if (active && !wasActive.current) {
-      setRecentSnapshot(useCodeReviewStore.getState().recent.map((item) => item.url))
+  const [wasActive, setWasActive] = useState(active)
+  if (wasActive !== active) {
+    setWasActive(active)
+    if (active) {
+      setRecentSnapshot(recent.map((item) => item.url))
       setRecentLimit(RECENT_STEP)
       setPicked(null)
     }
-    wasActive.current = active
-  }, [active])
+  }
 
   // Opening a PR from outside the sidebar (pasted link, search, or chat link)
   // surfaces it at the top of Recent right away; sidebar clicks leave Recent frozen.
-  useEffect(() => {
-    if (!selected) return
-    if (picked?.url === selected) return
-    setRecentSnapshot((prev) => (prev[0] === selected ? prev : [selected, ...prev.filter((url) => url !== selected)]))
-  }, [selected, picked])
+  const outside = selected && picked?.url !== selected ? selected : null
+  const [surfaced, setSurfaced] = useState<string | null>(null)
+  if (surfaced !== outside) {
+    setSurfaced(outside)
+    if (outside) setRecentSnapshot((prev) => [outside, ...prev.filter((url) => url !== outside)])
+  }
 
   const recentItems = useMemo(() => {
     const byUrl = new Map(recent.map((item) => [item.url, item]))

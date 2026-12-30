@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useEffectEvent } from 'react'
 import { useIntl } from 'react-intl'
 import type {
   OpenArtifactsHostAction,
@@ -175,8 +175,7 @@ async function handleOpenArtifactsAction(action: OpenArtifactsHostAction): Promi
  */
 export function OpenArtifactsSync() {
   const intl = useIntl()
-  const intlRef = useRef(intl)
-  intlRef.current = intl
+  const show = useEffectEvent((view: OpenArtifactsView) => setContextDetail(view.url, describeArtifactView(view, intl)))
   const locale = useLocaleStore((s) => resolveLocale(s.localeOverride))
   useEffect(() => {
     if (!hasMcpAppWebview()) return
@@ -190,11 +189,10 @@ export function OpenArtifactsSync() {
     // send every message a second time.
     if (!hasMcpAppWebview()) return
     const seen = new Set<string>()
-    const show = (view: OpenArtifactsView) => setContextDetail(view.url, describeArtifactView(view, intlRef.current))
     const subscription = subscribeEvents<OpenArtifactsHostFrame>('open-artifacts', {
       onEvent: (frame) => {
         if (frame.type === 'view') return show(frame.view)
-        if (frame.type === 'sync') frame.views.forEach(show)
+        if (frame.type === 'sync') frame.views.forEach((view) => show(view))
         const actions = frame.type === 'sync' ? frame.actions : [frame.action]
         for (const action of actions) {
           if (seen.has(action.id)) continue

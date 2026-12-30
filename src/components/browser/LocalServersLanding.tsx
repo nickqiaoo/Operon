@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Globe, RefreshCw, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { getServerHistory, removeServerHistory, subscribeServerHistory, type LocalServerEntry } from './serverHistory'
+import { useLocalServersOnline } from '@/lib/local-server-queries'
 import { EmptyState } from '@/components/ui/empty-state'
 import { IconButton } from '@/components/ui/icon-button'
 import { FormattedMessage, useIntl } from 'react-intl'
@@ -25,48 +26,19 @@ interface ServerRow extends LocalServerEntry {
  */
 export function LocalServersLanding({ onOpen }: LocalServersLandingProps) {
   const intl = useIntl()
-  const canProbe = typeof window !== 'undefined' && Boolean(window.electronAPI?.probeLocalServers)
   const [history, setHistory] = useState<LocalServerEntry[]>(() => getServerHistory())
-  const [online, setOnline] = useState<Record<number, boolean>>({})
   const [filter, setFilter] = useState<Filter>('all')
-  const [loading, setLoading] = useState(false)
 
   // Live-update the list as the user opens new servers in any tab.
   useEffect(() => subscribeServerHistory(() => setHistory(getServerHistory())), [])
 
-  const refresh = useCallback(() => {
-    const entries = getServerHistory()
-    setHistory(entries)
-    if (!canProbe || entries.length === 0) {
-      setOnline({})
-      return
-    }
-    setLoading(true)
-    window
-      .electronAPI!.probeLocalServers(entries.map((e) => e.port))
-      .then((results) => {
-        const map: Record<number, boolean> = {}
-        for (const r of results) map[r.port] = r.online
-        setOnline(map)
-      })
-      .catch(() => setOnline({}))
-      .finally(() => setLoading(false))
-  }, [canProbe])
-
-  useEffect(() => {
-    refresh()
-  }, [refresh])
+  const { data: online, isFetching, refetch } = useLocalServersOnline(history.map((entry) => entry.port))
 
   const rows = useMemo<ServerRow[]>(
-    () => history.map((e) => ({ ...e, online: online[e.port] ?? false })),
+    () => history.map((e) => ({ ...e, online: online?.[e.port] ?? false })),
     [history, online],
   )
   const visible = useMemo(() => (filter === 'online' ? rows.filter((r) => r.online) : rows), [rows, filter])
-
-  const handleRemove = (url: string) => {
-    removeServerHistory(url)
-    setHistory(getServerHistory())
-  }
 
   return (
     <div className="absolute inset-0 overflow-auto bg-background">
@@ -97,9 +69,9 @@ export function LocalServersLanding({ onOpen }: LocalServersLandingProps) {
               </button>
               <IconButton
                 label={intl.formatMessage({ id: 'common.refresh', defaultMessage: 'Refresh' })}
-                onClick={refresh}
+                onClick={() => void refetch()}
               >
-                <RefreshCw className={cn(loading && 'animate-spin')} />
+                <RefreshCw className={cn(isFetching && 'animate-spin')} />
               </IconButton>
             </div>
           </div>
@@ -153,7 +125,7 @@ export function LocalServersLanding({ onOpen }: LocalServersLandingProps) {
                       { id: 'browser.landing.remove', defaultMessage: 'Remove {name}' },
                       { name: `${server.host}:${server.port}` },
                     )}
-                    onClick={() => handleRemove(server.url)}
+                    onClick={() => removeServerHistory(server.url)}
                     className="opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
                   >
                     <X />

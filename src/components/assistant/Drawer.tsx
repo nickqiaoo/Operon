@@ -11,21 +11,23 @@ const TRANSITION_MS = 300
  * the browser animates in from off-screen. Escape closes.
  */
 export function useDrawer<T>(value: T | null, onClose: () => void): { shown: T | null; active: boolean } {
+  const open = value != null
   const [shown, setShown] = useState<T | null>(value)
-  const [active, setActive] = useState(false)
+  if (open && !Object.is(shown, value)) setShown(() => value)
+  const [entered, setEntered] = useState(false)
 
   useEffect(() => {
-    if (value != null) {
-      setShown(value)
-      const id = requestAnimationFrame(() => setActive(true))
-      return () => cancelAnimationFrame(id)
+    if (open) {
+      const id = requestAnimationFrame(() => setEntered(true))
+      return () => {
+        cancelAnimationFrame(id)
+        setEntered(false)
+      }
     }
-    setActive(false)
     const id = setTimeout(() => setShown(null), TRANSITION_MS)
     return () => clearTimeout(id)
-  }, [value])
+  }, [open])
 
-  const open = value != null
   // The page stays mounted while another one is shown: an Escape there isn't for this drawer.
   const pageVisible = usePageVisible()
   useBackHandler(open && pageVisible, onClose)
@@ -39,7 +41,7 @@ export function useDrawer<T>(value: T | null, onClose: () => void): { shown: T |
     return () => window.removeEventListener('keydown', onKey)
   }, [open, pageVisible, onClose])
 
-  return { shown, active }
+  return { shown, active: open && entered }
 }
 
 /**

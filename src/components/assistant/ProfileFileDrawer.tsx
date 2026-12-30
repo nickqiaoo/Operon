@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { ArrowLeft, Save, X } from 'lucide-react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { Button } from '@/components/ui/button'
@@ -69,9 +69,11 @@ export function ProfileFileEditor({
   const [preview, setPreview] = useState(false)
 
   // Opening another file — or the assistant rewriting this one — resets the draft.
-  useEffect(() => {
+  const [loaded, setLoaded] = useState({ name: file.name, content: file.content })
+  if (loaded.name !== file.name || loaded.content !== file.content) {
+    setLoaded({ name: file.name, content: file.content })
     setDraft(file.content)
-  }, [file.name, file.content])
+  }
 
   const meta = PROFILE_FILE_META[file.name]
   const label = title ?? intl.formatMessage(meta.title)

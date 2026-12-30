@@ -1,5 +1,15 @@
 import { useBackHandler } from '@/hooks/useAndroidBackButton'
-import { useContext, useEffect, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react'
+import {
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  useEffectEvent,
+  useImperativeHandle,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+} from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { ChevronLeft, X } from 'lucide-react'
 import { useIntl, FormattedMessage } from 'react-intl'
@@ -7,6 +17,7 @@ import { AnimatePresence, animate, motion, useMotionTemplate, useMotionValue, ty
 import { cn } from '@/lib/utils'
 import { useNativeShellOverlay } from '@/hooks/useNativeShellOverlay'
 import { NativeFeaturesContext } from './useMobileTabs'
+import { useLatest } from '@/hooks/useLatest'
 
 interface MobileSheetProps {
   open: boolean
@@ -71,11 +82,10 @@ export function closeMobileSheets(): void {
 /** Radix owns modal focus, dismissal and scroll locking; this owns the gesture and the motion. */
 export function MobileSheet(props: MobileSheetProps) {
   const { open, onClose } = props
-  const latestClose = useRef(onClose)
-  latestClose.current = onClose
+  const closeFromOutside = useEffectEvent(onClose)
   useEffect(() => {
     if (!open) return
-    const close = () => latestClose.current()
+    const close = () => closeFromOutside()
     openSheets.add(close)
     return () => {
       openSheets.delete(close)
@@ -144,7 +154,8 @@ function SheetPanel({
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   useNativeShellOverlay(true)
   const openerRef = useRef<HTMLElement | null>(null)
-  const sheetRef = useRef<HTMLDivElement | null>(null)
+  const sheetRef = useRef<HTMLDivElement>(null)
+  useImperativeHandle<HTMLDivElement | null, HTMLDivElement | null>(contentRef, () => sheetRef.current, [])
 
   const [viewport, setViewport] = useState(() => window.innerHeight)
   useEffect(() => {
@@ -175,11 +186,10 @@ function SheetPanel({
   }, [y, floating, reduceMotion])
   // Follow the screen (rotation, the browser's bars). Not on `expanded`: a
   // release animates that change itself.
-  const expandedRef = useRef(expanded)
-  expandedRef.current = expanded
+  const follow = useEffectEvent(() => height.set(expanded ? extended : collapsed))
   useEffect(() => {
-    height.set(expandedRef.current ? extended : collapsed)
-  }, [collapsed, extended, height])
+    follow()
+  }, [collapsed, extended])
 
   useSheetGesture(sheetRef, {
     y,
@@ -228,11 +238,7 @@ function SheetPanel({
       }}
     >
       <motion.div
-        ref={(node) => {
-          sheetRef.current = node
-          if (typeof contentRef === 'function') return contentRef(node)
-          if (contentRef) contentRef.current = node
-        }}
+        ref={sheetRef}
         data-slot="mobile-sheet-content"
         data-testid={testId}
         onClick={(event) => event.stopPropagation()}
@@ -357,8 +363,7 @@ interface SheetGestureOptions {
  * has taken the gesture.
  */
 function useSheetGesture(ref: RefObject<HTMLDivElement | null>, options: SheetGestureOptions) {
-  const latest = useRef(options)
-  latest.current = options
+  const latestRef = useLatest(options)
 
   useEffect(() => {
     const root = ref.current
@@ -382,7 +387,7 @@ function useSheetGesture(ref: RefObject<HTMLDivElement | null>, options: SheetGe
         gesture = null
         return
       }
-      const { height, collapsed } = latest.current
+      const { height, collapsed } = latestRef.current
       gesture = {
         startX: touch.clientX,
         startY: touch.clientY,
@@ -401,7 +406,7 @@ function useSheetGesture(ref: RefObject<HTMLDivElement | null>, options: SheetGe
     // Where the finger has taken the sheet, `dy` from where the sheet took over.
     const follow = (dy: number) => {
       if (!gesture) return
-      const { y, collapsed, extended } = latest.current
+      const { y, collapsed, extended } = latestRef.current
       const { height } = gesture
       if (!height) {
         const next = gesture.baseY + dy
@@ -430,7 +435,7 @@ function useSheetGesture(ref: RefObject<HTMLDivElement | null>, options: SheetGe
       const dy = touch.clientY - gesture.startY
       if (gesture.mode === 'pending') {
         if (Math.abs(dx) < 4 && Math.abs(dy) < 4) return
-        const { expanded } = latest.current
+        const { expanded } = latestRef.current
         const { scroller, height } = gesture
         const takesSheet =
           Math.abs(dy) > Math.abs(dx) &&
@@ -442,7 +447,7 @@ function useSheetGesture(ref: RefObject<HTMLDivElement | null>, options: SheetGe
         }
         gesture.mode = 'sheet'
         // Grab it where it is, mid-animation included.
-        const { y } = latest.current
+        const { y } = latestRef.current
         y.stop()
         height?.stop()
         gesture.startY = touch.clientY
@@ -472,7 +477,7 @@ function useSheetGesture(ref: RefObject<HTMLDivElement | null>, options: SheetGe
       const offset = (last?.y ?? gesture.startY) - gesture.startY
       gesture = null
 
-      const { y, expanded, onSettle } = latest.current
+      const { y, expanded, onSettle } = latestRef.current
       const travelled = y.get()
       if (height && (offset < -50 || velocity < -500)) return onSettle('expanded', velocity)
       // Pulled past its resting height and let go far down or still moving: gone.
@@ -484,7 +489,7 @@ function useSheetGesture(ref: RefObject<HTMLDivElement | null>, options: SheetGe
 
     const onCancel = () => {
       if (gesture?.mode === 'sheet') {
-        const { expanded, onSettle } = latest.current
+        const { expanded, onSettle } = latestRef.current
         onSettle(expanded ? 'expanded' : 'collapsed', 0)
       }
       gesture = null
@@ -500,5 +505,5 @@ function useSheetGesture(ref: RefObject<HTMLDivElement | null>, options: SheetGe
       root.removeEventListener('touchend', onEnd)
       root.removeEventListener('touchcancel', onCancel)
     }
-  }, [ref])
+  }, [latestRef, ref])
 }

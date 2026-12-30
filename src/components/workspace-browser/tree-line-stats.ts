@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react'
 import type { FileTree, FileTreeRowDecoration, FileTreeRowDecorationContext } from '@pierre/trees'
+import { useLatest } from '@/hooks/useLatest'
 
 /**
  * `+28 -10` at the end of a changed file's row, shared by the review tab's
@@ -76,12 +77,11 @@ export function lineStatDecoration(stat: LineStat | undefined): FileTreeRowDecor
  * through a ref. Keys are tree paths, which for files match git's paths.
  */
 export function useLineStatRenderer(lineStats: ReadonlyMap<string, LineStat> | null | undefined) {
-  const lineStatsRef = useRef(lineStats)
-  lineStatsRef.current = lineStats
+  const lineStatsRef = useLatest(lineStats)
   return useCallback(
     ({ item }: FileTreeRowDecorationContext) =>
       item.kind === 'file' ? lineStatDecoration(lineStatsRef.current?.get(item.path)) : null,
-    [],
+    [lineStatsRef],
   )
 }
 

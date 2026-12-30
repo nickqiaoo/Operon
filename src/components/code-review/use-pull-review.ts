@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react'
-import type { DiffLineAnnotation } from '@pierre/diffs'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   mergeBlock,
@@ -10,7 +9,6 @@ import {
   type PullWrite,
   type ReviewReport,
 } from '@shared/code-review'
-import type { CommentMeta } from '@/components/editor/comments/useLineComments'
 import {
   refreshPull,
   usePull,
@@ -105,8 +103,10 @@ export function usePullCards({
     () => placeCards({ ranges, threads, drafts, report, dismissed, head }),
     [ranges, threads, drafts, report, dismissed, head],
   )
-  const lastAnnotations = useRef<ReadonlyMap<string, DiffLineAnnotation<CommentMeta>[]>>(new Map())
-  const annotations = useMemo(() => (lastAnnotations.current = annotationsOf(cards, lastAnnotations.current)), [cards])
+  // Built on the last ones: a file whose cards did not change keeps its list, and is not drawn again.
+  const [annotated, setAnnotated] = useState(() => ({ cards, annotations: annotationsOf(cards, new Map()) }))
+  if (annotated.cards !== cards) setAnnotated({ cards, annotations: annotationsOf(cards, annotated.annotations) })
+  const { annotations } = annotated
   // A file that changed since has another version, and so is no longer looked at.
   const seen = useMemo(
     () => new Set(files?.filter((file) => viewed[file.path] === file.sha).map((file) => file.path)),

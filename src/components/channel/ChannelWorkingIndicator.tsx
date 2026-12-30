@@ -99,15 +99,8 @@ export function useWorkingAfterReply(workingIds: number[], messages: ChannelMess
   }, [messages])
 
   // Its turn ended: nothing left to hold back.
-  useEffect(() => {
-    setHeld((prev) => {
-      const ended = [...prev.keys()].filter((id) => !workingIds.includes(id))
-      if (ended.length === 0) return prev
-      const next = new Map(prev)
-      for (const id of ended) next.delete(id)
-      return next
-    })
-  }, [workingIds])
+  const stillWorking = [...held].filter(([id]) => workingIds.includes(id))
+  if (stillWorking.length < held.size) setHeld(new Map(stillWorking))
 
   // Release each hold when its grace runs out.
   useEffect(() => {

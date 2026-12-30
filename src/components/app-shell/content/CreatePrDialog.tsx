@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useIntl, FormattedMessage } from 'react-intl'
 import { ArrowRight, ArrowUpRight, GitPullRequest, GitPullRequestDraft } from 'lucide-react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -93,13 +93,18 @@ export function CreatePrDialog({
   )
   const [selected, setSelected] = useState(firstEnabled)
 
-  useEffect(() => {
-    if (!open) return
-    setTitle('')
-    setBody('')
-    setCommitLocalChanges(!thread)
-    setSelected(firstEnabled)
-  }, [open, firstEnabled, thread])
+  // Opening it starts an empty form.
+  const formKey = open ? `${thread}:${firstEnabled}` : null
+  const [shownForm, setShownForm] = useState<string | null>(null)
+  if (formKey !== shownForm) {
+    setShownForm(formKey)
+    if (formKey !== null) {
+      setTitle('')
+      setBody('')
+      setCommitLocalChanges(!thread)
+      setSelected(firstEnabled)
+    }
+  }
 
   const start = (action: PrAction) => {
     if (!canUseApi) return

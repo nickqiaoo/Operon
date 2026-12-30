@@ -1,5 +1,5 @@
 import { usePageBack } from '@/hooks/useAndroidBackButton'
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { Title as DialogTitle } from '@radix-ui/react-dialog'
 import { ChevronDown, ChevronRight, FileDiff, ListCollapse, ListRestart, RefreshCw, X } from 'lucide-react'
@@ -27,18 +27,34 @@ import { useThemeStore } from '@/stores/theme-store'
 const STACKED_COLLAPSE_ALL_FILE_COUNT = 8
 const STACKED_COLLAPSE_FILE_LINE_THRESHOLD = 200
 
+const isHeavy = (count: { additions: number; deletions: number }) =>
+  count.additions + count.deletions >= STACKED_COLLAPSE_FILE_LINE_THRESHOLD
+
+/** The files a stacked review shows collapsed: all of many, else the heavy ones and those collapsed before. */
+function collapsedAtFirst(files: MobileDiffFileBase[], before: ReadonlySet<string>): ReadonlySet<string> {
+  const collapseAll = files.length >= STACKED_COLLAPSE_ALL_FILE_COUNT
+  return new Set(
+    files
+      .filter((file) => collapseAll || before.has(file.path) || isHeavy(countDiffMetrics(file.diff ?? '')))
+      .map((file) => file.path),
+  )
+}
+
 export interface MobileDiffFileBase {
   path: string
   status: string
   /** Line counts, when the caller already knows them; shown on the file's row. */
   additions?: number
   deletions?: number
+  /** The file's patch. The stacked view shows it as it is; the list asks `loadDiff` once a file is opened. */
+  diff?: string
 }
 
 interface MobileDiffBrowserProps<TFile extends MobileDiffFileBase> {
   title: ReactNode
   files: TFile[]
-  loadDiff: (file: TFile) => Promise<string>
+  /** List mode: the patch of the file just opened. */
+  loadDiff?: (file: TFile) => Promise<string>
   viewMode?: 'list' | 'stacked'
   loading?: boolean
   refreshing?: boolean
@@ -49,7 +65,6 @@ interface MobileDiffBrowserProps<TFile extends MobileDiffFileBase> {
   onRefresh?: () => void
   /** In a sheet: a close button at the end of the title row, so it lines up with the others. */
   onClose?: () => void
-  autoSelectFirst?: boolean
   className?: string
   /**
    * Draw the list's top row yourself, given the browser's own actions (expand
@@ -91,7 +106,6 @@ export function MobileDiffBrowser<TFile extends MobileDiffFileBase>({
   loadingLabel,
   onRefresh,
   onClose,
-  autoSelectFirst = false,
   className,
   renderHeader,
   listHeader,
@@ -104,14 +118,15 @@ export function MobileDiffBrowser<TFile extends MobileDiffFileBase>({
   const diffErrorMessage = intl.formatMessage({ id: 'mobile.changes.diffError', defaultMessage: "Couldn't load diff." })
   const insetReview = useContext(NativeFeaturesContext).insetSheets && !!onClose
   const floatingOffset = useFloatingHeaderOffset()
-  const [selectedPath, setSelectedPath] = useState<string | null>(null)
-  const [diff, setDiff] = useState('')
-  const [diffLoading, setDiffLoading] = useState(false)
-  const [diffError, setDiffError] = useState<string | null>(null)
-  const [stackedDiffs, setStackedDiffs] = useState<
-    Record<string, { diff: string; loading: boolean; error: string | null }>
-  >({})
-  const [collapsedFilePaths, setCollapsedFilePaths] = useState<Set<string>>(() => new Set())
+  /** List mode: the file whose diff is open, and what became of loading it. */
+  const [opened, setOpened] = useState<{ path: string; diff?: string; error?: string } | null>(null)
+  const [collapsedFilePaths, setCollapsedFilePaths] = useState<ReadonlySet<string>>(() => new Set())
+  // Before the files are drawn: a heavy diff rendered expanded even once is what freezes.
+  const [stackedFiles, setStackedFiles] = useState<TFile[]>()
+  if (viewMode === 'stacked' && stackedFiles !== files) {
+    setStackedFiles(files)
+    setCollapsedFilePaths(collapsedAtFirst(files, collapsedFilePaths))
+  }
 
   const theme = useThemeStore((s) => s.theme)
   const themeType = theme === 'system' ? 'system' : theme === 'dark' ? 'dark' : 'light'
@@ -134,137 +149,38 @@ export function MobileDiffBrowser<TFile extends MobileDiffFileBase>({
     [themeType],
   )
 
-  // Change counts per loaded file, reused for the header ± badge and for the
-  // large-diff decision (so we don't re-scan every diff string on each render).
+  // Change counts per file, reused for the header ± badge and for the large-diff
+  // decision (so we don't re-scan every diff string on each render).
   const metricsByPath = useMemo(() => {
     const map: Record<string, { additions: number; deletions: number }> = {}
-    for (const path of Object.keys(stackedDiffs)) {
-      const entry = stackedDiffs[path]
-      if (entry?.diff) map[path] = countDiffMetrics(entry.diff)
-    }
+    if (viewMode === 'stacked') for (const file of files) if (file.diff) map[file.path] = countDiffMetrics(file.diff)
     return map
-  }, [stackedDiffs])
+  }, [files, viewMode])
 
   // A stacked review is "large" when it has many files, or any single file has a
   // heavy diff — either way we collapse by default and surface a hint.
   const stackedIsLarge =
     viewMode === 'stacked' &&
-    (files.length >= STACKED_COLLAPSE_ALL_FILE_COUNT ||
-      Object.values(metricsByPath).some((m) => m.additions + m.deletions >= STACKED_COLLAPSE_FILE_LINE_THRESHOLD))
+    (files.length >= STACKED_COLLAPSE_ALL_FILE_COUNT || Object.values(metricsByPath).some(isHeavy))
 
-  const selectedFile = selectedPath ? (files.find((file) => file.path === selectedPath) ?? null) : null
+  const selectedFile = opened ? (files.find((file) => file.path === opened.path) ?? null) : null
+  // The open file is no longer among the changes: back to the list.
+  if (opened && !selectedFile) setOpened(null)
   const allStackedFilesCollapsed =
     viewMode === 'stacked' && files.length > 0 && files.every((file) => collapsedFilePaths.has(file.path))
 
-  // Only the latest tap may write the diff: opening A then B quickly must not
-  // let A's slower response land on B.
-  const openSeq = useRef(0)
-  const openFile = useCallback(
-    async (file: TFile) => {
-      const seq = ++openSeq.current
-      setSelectedPath(file.path)
-      setDiff('')
-      setDiffError(null)
-      setDiffLoading(true)
-      try {
-        const loaded = await loadDiff(file)
-        if (seq === openSeq.current) setDiff(loaded)
-      } catch {
-        if (seq !== openSeq.current) return
-        setDiff('')
-        setDiffError(diffErrorMessage)
-      } finally {
-        if (seq === openSeq.current) setDiffLoading(false)
-      }
-    },
-    [diffErrorMessage, loadDiff],
-  )
-
-  useEffect(() => {
-    if (!selectedPath) return
-    if (files.some((file) => file.path === selectedPath)) return
-    setSelectedPath(null)
-    setDiff('')
-    setDiffError(null)
-  }, [files, selectedPath])
-
-  useEffect(() => {
-    if (viewMode === 'stacked' || !autoSelectFirst || selectedPath || loading || files.length === 0) return
-    void openFile(files[0])
-  }, [autoSelectFirst, files, loading, openFile, selectedPath, viewMode])
-
-  useEffect(() => {
-    if (viewMode !== 'stacked') {
-      setStackedDiffs({})
-      return
-    }
-    if (loading) return
-
-    const paths = new Set(files.map((file) => file.path))
-    setStackedDiffs((prev) => {
-      const next: Record<string, { diff: string; loading: boolean; error: string | null }> = {}
-      for (const file of files) {
-        next[file.path] = prev[file.path] ?? { diff: '', loading: true, error: null }
-      }
-      return next
-    })
-
-    let cancelled = false
-    for (const file of files) {
-      if (!paths.has(file.path)) continue
-      void loadDiff(file)
-        .then((loadedDiff) => {
-          if (cancelled) return
-          setStackedDiffs((prev) => ({
-            ...prev,
-            [file.path]: { diff: loadedDiff, loading: false, error: null },
-          }))
-          // Collapse heavy files in the same batch as their diff lands so the big
-          // PatchDiff never renders expanded (that render is what freezes).
-          const metrics = countDiffMetrics(loadedDiff)
-          if (metrics.additions + metrics.deletions >= STACKED_COLLAPSE_FILE_LINE_THRESHOLD) {
-            setCollapsedFilePaths((prev) => {
-              if (prev.has(file.path)) return prev
-              const next = new Set(prev)
-              next.add(file.path)
-              return next
-            })
-          }
-        })
-        .catch(() => {
-          if (cancelled) return
-          setStackedDiffs((prev) => ({
-            ...prev,
-            [file.path]: { diff: '', loading: false, error: diffErrorMessage },
-          }))
-        })
-    }
-
-    return () => {
-      cancelled = true
-    }
-  }, [diffErrorMessage, files, loadDiff, loading, viewMode])
-
-  useEffect(() => {
-    if (viewMode !== 'stacked') {
-      setCollapsedFilePaths((prev) => (prev.size === 0 ? prev : new Set()))
-      return
-    }
-
-    const validPaths = new Set(files.map((file) => file.path))
-    // Many-file turns: collapse everything up front so headers act as the file
-    // list and no diff renders until tapped. (Single heavy files are collapsed
-    // later, as their diff loads.)
-    const collapseAll = files.length >= STACKED_COLLAPSE_ALL_FILE_COUNT
-    setCollapsedFilePaths((prev) => {
-      if (collapseAll) return validPaths
-      const next = new Set<string>()
-      for (const path of prev) {
-        if (validPaths.has(path)) next.add(path)
-      }
-      return next.size === prev.size ? prev : next
-    })
-  }, [files, viewMode])
+  const openFile = (file: TFile) => {
+    const request = { path: file.path }
+    setOpened(request)
+    // Only the latest tap may write the diff: opening A then B quickly must not
+    // let A's slower response land on B.
+    const settle = (result: { diff: string } | { error: string }) =>
+      setOpened((now) => (now === request ? { ...request, ...result } : now))
+    loadDiff?.(file).then(
+      (diff) => settle({ diff }),
+      () => settle({ error: diffErrorMessage }),
+    )
+  }
 
   const toggleStackedFile = useCallback((path: string) => {
     setCollapsedFilePaths((prev) => {
@@ -285,12 +201,7 @@ export function MobileDiffBrowser<TFile extends MobileDiffFileBase>({
     })
   }, [files])
 
-  const closeFile = () => {
-    openSeq.current++
-    setSelectedPath(null)
-    setDiff('')
-    setDiffError(null)
-  }
+  const closeFile = () => setOpened(null)
   const previewList = usePageBack(viewMode !== 'stacked' && !!selectedFile, closeFile)
   let detail: ReactNode
   if (viewMode !== 'stacked' && selectedFile) {
@@ -311,19 +222,19 @@ export function MobileDiffBrowser<TFile extends MobileDiffFileBase>({
             paddingBottom: `calc(max(${contentBottom}, var(--sheet-bottom, 0px)) + 8px)`,
           }}
         >
-          {diffLoading ? (
+          {opened?.error ? (
+            <p className="p-4 text-[13px] text-destructive">{opened.error}</p>
+          ) : opened?.diff === undefined ? (
             <p className="p-4 text-[13px] text-muted-foreground">
               <FormattedMessage id="review.loadingDiff" defaultMessage="Loading diff…" />
             </p>
-          ) : diffError ? (
-            <p className="p-4 text-[13px] text-destructive">{diffError}</p>
-          ) : !diff.trim() ? (
+          ) : !opened.diff.trim() ? (
             <p className="p-4 text-[13px] text-muted-foreground">
               <FormattedMessage id="review.noDiff" defaultMessage="No diff to show." />
             </p>
           ) : (
             <PatchDiff
-              patch={normalizePatch(selectedFile.path, diff)}
+              patch={normalizePatch(selectedFile.path, opened.diff)}
               className="pierre-diff-file-view"
               options={diffOptions}
             />
@@ -451,7 +362,7 @@ export function MobileDiffBrowser<TFile extends MobileDiffFileBase>({
             ) : null}
             <div className="space-y-3">
               {files.map((file) => {
-                const loaded = stackedDiffs[file.path]
+                const diff = file.diff ?? ''
                 const metrics = metricsByPath[file.path] ?? null
                 const collapsed = collapsedFilePaths.has(file.path)
                 return (
@@ -492,20 +403,14 @@ export function MobileDiffBrowser<TFile extends MobileDiffFileBase>({
                         </span>
                       ) : null}
                     </button>
-                    {collapsed ? null : (loaded?.loading ?? true) ? (
-                      <p className="p-4 text-[13px] text-muted-foreground">
-                        <FormattedMessage id="review.loadingDiff" defaultMessage="Loading diff…" />
-                      </p>
-                    ) : loaded.error ? (
-                      <p className="p-4 text-[13px] text-destructive">{loaded.error}</p>
-                    ) : !loaded.diff.trim() ? (
+                    {collapsed ? null : !diff.trim() ? (
                       <p className="p-4 text-[13px] text-muted-foreground">
                         <FormattedMessage id="review.noDiff" defaultMessage="No diff to show." />
                       </p>
                     ) : (
                       <div className="pierre-hscroll">
                         <PatchDiff
-                          patch={normalizePatch(file.path, loaded.diff)}
+                          patch={normalizePatch(file.path, diff)}
                           className="pierre-diff-file-view"
                           options={diffOptions}
                         />
@@ -531,7 +436,7 @@ export function MobileDiffBrowser<TFile extends MobileDiffFileBase>({
                 <button
                   key={file.path}
                   type="button"
-                  onClick={() => void openFile(file)}
+                  onClick={() => openFile(file)}
                   className="flex w-full shrink-0 items-center gap-3 rounded-lg px-3 py-3 text-left hover:bg-row-hover"
                 >
                   <span className="w-4 shrink-0 text-center font-mono text-[13px] text-muted-foreground">

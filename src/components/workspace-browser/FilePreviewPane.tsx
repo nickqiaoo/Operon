@@ -5,7 +5,16 @@ import { subscribeAppFile } from '@/lib/mcp-app-file-events'
 import { AppEntry } from '@/components/mcp-apps/AppEntry'
 import { FileAppIcon } from '@/components/mcp-apps/FileAppIcon'
 import { AppIcon } from '@/components/mcp-apps/AppIcon'
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useInsertionEffect,
+  type ReactNode,
+  type RefObject,
+} from 'react'
 import { createPortal } from 'react-dom'
 import { toast } from 'sonner'
 import { FormattedMessage, useIntl } from 'react-intl'
@@ -37,7 +46,8 @@ import { resolvePreviewLink, type PreviewLink } from '@/lib/markdown-preview-lin
 import { MarkdownToc, scrollToMarkdownHeading } from '@/components/ui/markdown-toc'
 import { SelectionToolbar, type SelectionAction } from '@/components/ui/selection-toolbar'
 import { useChatApi, useChatNodeId } from '@/lib/chat-api-context'
-import { filePreviewKind, isMarkdownPath, readFileForPreview } from '@/lib/file-preview'
+import { filePreviewKind, isMarkdownPath } from '@/lib/file-preview'
+import { usePreviewText, usePreviewUrl } from '@/lib/fs-queries'
 import { ApiError } from '@/lib/api-client'
 import AssetPreview from './AssetPreview'
 import { basename } from '@/lib/workspace-files'
@@ -136,8 +146,28 @@ type PreviewMode = 'preview' | 'source'
 /** A cited line lands this far down the preview, with some of what precedes it in view. */
 const MARKDOWN_JUMP_ALIGN = 0.25
 
+let itemVersion = 0
+
+/** Pierre redraws an item when its version changes, so each one gets a version of its own. */
+const sourceItem = (file: { name: string; contents: string }, annotations: LineAnnotation<CommentMeta>[]) => ({
+  type: 'file' as const,
+  id: 'source',
+  file,
+  annotations,
+  version: ++itemVersion,
+})
+
 const LARGE_SOURCE_CHARS = 1024 * 1024
 const LARGE_SOURCE_LINES = 10000
+
+/** `renderHeader`, called from a component of its own: what it is given reaches into the pane's refs. */
+const CustomHeader = ({
+  render,
+  file,
+}: {
+  render: NonNullable<FilePreviewPaneProps['renderHeader']>
+  file: FilePreviewHeader
+}) => render(file)
 
 /**
  * File content preview — source files via pierre `<File>`, raster images via
@@ -166,12 +196,6 @@ export function FilePreviewPane({
 }: FilePreviewPaneProps) {
   const intl = useIntl()
   const api = useChatApi()
-  const [content, setContent] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [imageUrl, setImageUrl] = useState<string | null>(null)
-  const secureImageUrl = useAuthedObjectUrl(__APP_TARGET__ === 'web' ? imageUrl : null)
-  const displayedImageUrl = __APP_TARGET__ === 'web' ? secureImageUrl : imageUrl
-  const [viewMode, setViewMode] = useState<PreviewMode>('source')
   const contentRef = useRef<HTMLDivElement | null>(null)
   const markdownRef = useRef<HTMLDivElement | null>(null)
   // Container for the selection toolbar. Covers both view modes — the actions
@@ -189,9 +213,32 @@ export function FilePreviewPane({
   const kind = filePreviewKind(selectedPath ?? '')
   const isText = kind === 'text'
   const isRasterImage = kind === 'image'
-  const [binaryPath, setBinaryPath] = useState<string | null>(null)
-  const assetKind = binaryPath !== null && binaryPath === selectedPath ? 'unsupported' : kind
   const isMarkdown = useMemo(() => selectedPath != null && isMarkdownPath(selectedPath), [selectedPath])
+  // An app saves into the file, so its contents are read again on every write while they are on screen.
+  const [diskNonce, setDiskNonce] = useState(0)
+  const read = `${reloadNonce ?? ''}:${diskNonce}`
+  // Only source previews need the text endpoint.
+  const text = usePreviewText(isText ? selectedPath : null, read)
+  const image = usePreviewUrl(isRasterImage ? selectedPath : null, read)
+  const content = text.data ?? null
+  const isBinary = text.error instanceof ApiError && text.error.status === 415
+  const assetKind = isBinary ? 'unsupported' : kind
+  const error = image.isError ? 'Unable to load image' : text.error && !isBinary ? text.error.message : null
+  const imageUrl = image.data ?? null
+  const secureImageUrl = useAuthedObjectUrl(__APP_TARGET__ === 'web' ? imageUrl : null)
+  const displayedImageUrl = __APP_TARGET__ === 'web' ? secureImageUrl : imageUrl
+
+  // A markdown file opens rendered. Line jumps work in both views, so they keep
+  // the one the user is in; only the rendered document has headings to jump to.
+  const openingMode: PreviewMode = isMarkdown && isText ? 'preview' : 'source'
+  const [viewMode, setViewMode] = useState<PreviewMode>(openingMode)
+  const headingJump = gotoHeading ? `${gotoNonce ?? ''}:${gotoHeading}` : ''
+  const [shown, setShown] = useState({ path: selectedPath, headingJump })
+  if (shown.path !== selectedPath || shown.headingJump !== headingJump) {
+    setShown({ path: selectedPath, headingJump })
+    if (shown.path !== selectedPath || headingJump)
+      setViewMode(shown.path !== selectedPath || isMarkdown ? openingMode : viewMode)
+  }
   const displayPath = useMemo(
     () => (selectedPath != null ? getDisplayPath(rootPath, selectedPath) : null),
     [rootPath, selectedPath],
@@ -213,8 +260,6 @@ export function FilePreviewPane({
   const match = useFileApp(selectedPath, nodeId)
   const [original, setOriginal] = useState<string>()
   const showsApp = !!match && original !== selectedPath
-  // The app saves into the file, so its contents are read again on every write while they are on screen.
-  const [diskNonce, setDiskNonce] = useState(0)
   const originalPath = match && !showsApp ? selectedPath : null
   const fileWorkspaceId = fileWorkspace?.id
   const fileWorkspaceRoot = fileWorkspace?.worktreePath
@@ -240,7 +285,11 @@ export function FilePreviewPane({
   const diffApplies = diff.status !== 'off' && viewMode === 'source' && !showsApp
   const showingDiff = diffApplies && diff.status === 'ready' && diff.changes.length > 0
   const [activeChange, setActiveChange] = useState(-1)
-  useEffect(() => setActiveChange(-1), [diff])
+  const [shownChanges, setShownChanges] = useState(diffChanges)
+  if (shownChanges !== diffChanges) {
+    setShownChanges(diffChanges)
+    setActiveChange(-1)
+  }
 
   const { entries, renderCard, selectedLines, onGutterUtilityClick } = useLineComments({
     workspaceId,
@@ -345,69 +394,6 @@ export function FilePreviewPane({
     [content, displayPath, selectedPath],
   )
   const showMarkdownToggle = isMarkdown && content != null && isText
-
-  // Only source previews need the text endpoint.
-  useEffect(() => {
-    setBinaryPath(null)
-    setError(null)
-    if (!selectedPath || !isText) {
-      setContent(null)
-      return
-    }
-    let cancelled = false
-    setContent(null)
-    readFileForPreview(selectedPath, api)
-      .then((c) => {
-        if (cancelled) return
-        setContent(c)
-      })
-      .catch((err) => {
-        if (cancelled) return
-        if (err instanceof ApiError && err.status === 415) {
-          setBinaryPath(selectedPath)
-          return
-        }
-        console.error('FilePreviewPane: failed to read', selectedPath, err)
-        setError(err instanceof Error ? err.message : 'Failed to read file')
-      })
-    return () => {
-      cancelled = true
-    }
-    // reloadNonce re-reads the file when the refresh button is clicked.
-  }, [selectedPath, isText, reloadNonce, diskNonce, api])
-
-  // Load image URL.
-  useEffect(() => {
-    if (!isRasterImage || selectedPath == null) {
-      setImageUrl(null)
-      return
-    }
-    let cancelled = false
-    setImageUrl(null)
-    api
-      .getFileUrl(selectedPath)
-      .then((url) => {
-        if (!cancelled) setImageUrl(url)
-      })
-      .catch((err) => {
-        if (cancelled) return
-        console.error('FilePreviewPane: failed to resolve image', err)
-        setError('Unable to load image')
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [isRasterImage, selectedPath, reloadNonce, diskNonce, api])
-
-  useEffect(() => {
-    setViewMode(selectedPath != null && isText && isMarkdown ? 'preview' : 'source')
-  }, [selectedPath, isText, isMarkdown])
-
-  // Line jumps work in both views, so they keep the one the user is in. Only
-  // the rendered document has headings to jump to.
-  useEffect(() => {
-    if (isMarkdown && gotoHeading) setViewMode('preview')
-  }, [gotoHeading, gotoNonce, isMarkdown])
 
   // A new object for each request, also for the same place again.
   const jump = useMemo(
@@ -525,20 +511,7 @@ export function FilePreviewPane({
       })
     }
   }, [])
-  // Pierre requires a new item version when either content or annotations change.
-  const revision = useRef(0)
-  const virtualItems = useMemo(
-    () => [
-      {
-        type: 'file' as const,
-        id: 'source',
-        file: previewFile,
-        annotations: lineAnnotations,
-        version: ++revision.current,
-      },
-    ],
-    [previewFile, lineAnnotations],
-  )
+  const virtualItems = useMemo(() => [sourceItem(previewFile, lineAnnotations)], [previewFile, lineAnnotations])
   const getFindTarget = useCallback((): TextFindTarget | null => {
     if (showingMarkdownPreview) {
       const root = markdownRef.current
@@ -570,7 +543,10 @@ export function FilePreviewPane({
     return diffFileDiff != null ? diffFindRows(diffFileDiff) : fileFindRows(content)
   }, [active, findOpen, content, showingMarkdownPreview, diffFileDiff])
   const sourceFind = useVirtualFileFind(findRows, findQuery, findOptions, getFindTarget, scrollToRow)
-  paintFindRef.current = sourceFind.paint
+  // Before layout effects: Pierre renders, and reports it, in one of its own.
+  useInsertionEffect(() => {
+    paintFindRef.current = sourceFind.paint
+  }, [sourceFind.paint])
   const find = showingMarkdownPreview ? domFind : sourceFind
   const { next: findNext, previous: findPrevious } = find
   const virtualOptions = useMemo(
@@ -797,27 +773,32 @@ export function FilePreviewPane({
     >
       {toolbarControls}
       {toolbarEndControls}
-      {renderHeader
-        ? renderHeader({
+      {renderHeader ? (
+        <CustomHeader
+          render={renderHeader}
+          file={{
             path: displayPath ?? selectedPath,
             markdown: showMarkdownToggle
               ? { mode: viewMode, setMode: setViewMode, content, contentRef: markdownRef }
               : undefined,
-          })
-        : toolbarSlot === undefined && (
-            <div className="flex h-10 shrink-0 items-center gap-1.5 border-b border-border/50 pl-3 pr-2 text-xs text-muted-foreground phone:h-12 phone:pl-1">
-              {leftAccessory}
-              <FileAppIcon name={selectedPath} className="h-3.5 w-3.5 shrink-0" />
-              {displayPath != null && <PathBreadcrumb path={displayPath} title={selectedPath} />}
-              {(showMarkdownToggle || appToggle || rightAccessory != null) && (
-                <div className="ml-auto flex shrink-0 items-center gap-1">
-                  {appToggle}
-                  {markdownControls}
-                  {rightAccessory}
-                </div>
-              )}
-            </div>
-          )}
+          }}
+        />
+      ) : (
+        toolbarSlot === undefined && (
+          <div className="flex h-10 shrink-0 items-center gap-1.5 border-b border-border/50 pl-3 pr-2 text-xs text-muted-foreground phone:h-12 phone:pl-1">
+            {leftAccessory}
+            <FileAppIcon name={selectedPath} className="h-3.5 w-3.5 shrink-0" />
+            {displayPath != null && <PathBreadcrumb path={displayPath} title={selectedPath} />}
+            {(showMarkdownToggle || appToggle || rightAccessory != null) && (
+              <div className="ml-auto flex shrink-0 items-center gap-1">
+                {appToggle}
+                {markdownControls}
+                {rightAccessory}
+              </div>
+            )}
+          </div>
+        )
+      )}
       {showsApp && (
         <AppEntry
           key={selectedPath}

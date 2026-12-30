@@ -233,7 +233,10 @@ function BotRow({
       ? intl.formatMessage({ id: 'bots.unpin', defaultMessage: 'Unpin from sidebar' })
       : intl.formatMessage({ id: 'bots.pin', defaultMessage: 'Pin to sidebar' })
   const dragLabel = intl.formatMessage({ id: 'bots.reorder', defaultMessage: 'Reorder {name}' }, { name: bot.name })
-  const drag = useSortable({ id: rowKey, disabled: !sortable })
+  const { setNodeRef, setActivatorNodeRef, attributes, listeners, transform, transition, isDragging } = useSortable({
+    id: rowKey,
+    disabled: !sortable,
+  })
   const modelName = useModelDisplayName(bot.provider, bot.model, machine?.nodeId)
   const status =
     machine && !machine.online
@@ -269,20 +272,20 @@ function BotRow({
       name={bot.name}
       testId={`bots-row-${machine?.nodeId ? machine.nodeId + '-' : ''}${bot.id}`}
       rowProps={{
-        ref: drag.setNodeRef,
+        ref: setNodeRef,
         style: {
-          transform: CSS.Translate.toString(drag.transform && { ...drag.transform, x: 0 }),
-          transition: drag.transition,
-          ...(drag.isDragging && { position: 'relative', zIndex: 1, background: 'var(--background)' }),
+          transform: CSS.Translate.toString(transform && { ...transform, x: 0 }),
+          transition,
+          ...(isDragging && { position: 'relative', zIndex: 1, background: 'var(--background)' }),
         },
       }}
       leading={
         sortable && (
           <button
             type="button"
-            ref={drag.setActivatorNodeRef}
-            {...drag.attributes}
-            {...drag.listeners}
+            ref={setActivatorNodeRef}
+            {...attributes}
+            {...listeners}
             title={dragLabel}
             aria-label={dragLabel}
             className="flex h-10 w-6 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground hover:text-foreground active:cursor-grabbing"

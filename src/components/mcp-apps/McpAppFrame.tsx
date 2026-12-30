@@ -45,6 +45,7 @@ import { outcomeFromToolResult, registerAppCallTarget } from './app-calls'
 import { APP_FRAME_SANDBOX, ManagedAppFrame, type AppSurface } from './app-surface'
 import { ManagedMcpWebview } from './webview-host'
 import { WebviewAppTransport } from './webview-transport'
+import { useLatest } from '@/hooks/useLatest'
 
 export interface FrameContent {
   /** Catalog id of the app, for its logo and name in the loading view and composer chips. */
@@ -138,7 +139,11 @@ export default function McpAppFrame({
   const webviewInstanceId = useId()
   const locale = useLocaleStore((s) => resolveLocale(s.localeOverride))
   const [full, setFull] = useState(false)
-  const [surface] = useState(() => document.createElement('div'))
+  const [surface] = useState(() => {
+    const element = document.createElement('div')
+    element.className = 'relative h-full w-full'
+    return element
+  })
   const slot = useRef<HTMLDivElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const expanded = useRef<HTMLDivElement>(null)
@@ -156,7 +161,6 @@ export default function McpAppFrame({
         (target as HTMLElement & { moveBefore(node: Node, ref: Node | null): void }).moveBefore(surface, null)
       else target.appendChild(surface)
     }
-    surface.className = 'relative h-full w-full'
     if (!full) dialog.current?.close()
     else dialog.current?.querySelector('button')?.focus()
   }, [full, surface, overlay])
@@ -177,15 +181,11 @@ export default function McpAppFrame({
   const bridge = useRef<AppBridge | null>(null)
   const theme = useHtmlRenderTheme()
   const [initialized, setInitialized] = useState<AppBridge | null>(null)
-  const current = useRef(content)
-  current.current = content
-  const titleRef = useRef(title)
-  titleRef.current = title
-  const deliveredRef = useRef(onDelivered)
-  deliveredRef.current = onDelivered
+  const currentRef = useLatest(content)
+  const titleRef = useLatest(title)
+  const deliveredRef = useLatest(onDelivered)
   const { html, csp } = content
-  const latest = useRef(theme)
-  latest.current = theme
+  const latestRef = useLatest(theme)
   const clearance = useContext(TitlebarClearanceContext)
   const fallbackClearance = useMotionValue(0)
   const [insetLeft, setInsetLeft] = useState(() => Math.round(clearance?.get() ?? 0))
@@ -205,16 +205,13 @@ export default function McpAppFrame({
     content,
     safeInsetLeft,
   )
-  const contextRef = useRef(context)
-  contextRef.current = context
+  const contextRef = useLatest(context)
   const [loaded, setLoaded] = useState(false)
   const [error, setError] = useState<string>()
   const [attempt, retry] = useState(0)
   const [height, setHeight] = useState(490)
-  const activeRef = useRef(isActive)
-  activeRef.current = isActive
-  const fullRef = useRef(full)
-  fullRef.current = full
+  const activeRef = useLatest(isActive)
+  const fullRef = useLatest(full)
   const lastModelContextRef = useRef<{ blocks: readonly ContentBlock[]; structured: unknown } | null>(null)
   // The Apps page and files have no conversation beside them; a side panel always does, even
   // when it was opened before one existed.
@@ -234,7 +231,7 @@ export default function McpAppFrame({
     let started = false
     let registeredDocId: string | undefined
     // Only a new document restarts the app; the file it opened with is read once.
-    const { file } = current.current
+    const { file } = currentRef.current
     const hasUserActivation = (requireFocus: boolean): boolean => {
       const view = overlay ? surfaceRef.current?.view : frame.current
       const focused = !requireFocus || document.activeElement === view
@@ -280,9 +277,9 @@ export default function McpAppFrame({
     setInitialized(null)
     // The view's script is inline, so it connects as soon as it runs; silence means it is broken.
     const timeout = setTimeout(() => fail(Error("The app didn't start")), 20000)
-    host.oncalltool = (params) => current.current.callTool(params)
+    host.oncalltool = (params) => currentRef.current.callTool(params)
     host.onupdatemodelcontext = async (params) => {
-      const c = current.current
+      const c = currentRef.current
       if (!live || !canFeedChatContext(mount.location, c)) return {}
       const blocks = params.content ?? []
       lastModelContextRef.current = { blocks, structured: params.structuredContent }
@@ -319,9 +316,9 @@ export default function McpAppFrame({
         await queueAppMessage(
           text,
           params._meta?.['openai/message'],
-          current.current.chatId,
-          current.current.nodeId,
-          current.current.editorTabId,
+          currentRef.current.chatId,
+          currentRef.current.nodeId,
+          currentRef.current.editorTabId,
         )
         return {}
       },
@@ -337,7 +334,7 @@ export default function McpAppFrame({
         return { isError: true }
       lastOpen = Date.now()
       if (link.protocol === 'operon:') {
-        await routeAppLink(link.href, current.current.nodeId, current.current.chatId)
+        await routeAppLink(link.href, currentRef.current.nodeId, currentRef.current.chatId)
       } else openExternalUrl(link.href)
       return {}
     }
@@ -373,7 +370,7 @@ export default function McpAppFrame({
         .connect(new PostMessageTransport(view.contentWindow!, view.contentWindow!))
         .then(() => {
           if (!live) return
-          view.srcdoc = buildHtmlRenderDocument(html, latest.current, { appCsp: csp ?? {}, storageShim })
+          view.srcdoc = buildHtmlRenderDocument(html, latestRef.current, { appCsp: csp ?? {}, storageShim })
           setLoaded(true)
         })
         .catch(fail)
@@ -385,9 +382,9 @@ export default function McpAppFrame({
 
     if (overlay && window.electronAPI?.mcpApp) {
       const mcpApi = window.electronAPI.mcpApp
-      const renderedDoc = buildHtmlRenderDocument(html, latest.current, { appCsp: csp ?? {}, webMcp: true })
+      const renderedDoc = buildHtmlRenderDocument(html, latestRef.current, { appCsp: csp ?? {}, webMcp: true })
       void mcpApi
-        .registerDocument({ appId: current.current.storageId ?? current.current.appId, html: renderedDoc, csp })
+        .registerDocument({ appId: currentRef.current.storageId ?? currentRef.current.appId, html: renderedDoc, csp })
         .then(async ({ docId, partition, hostUrl, contentOrigin }) => {
           registeredDocId = docId
           if (!live) {
@@ -398,18 +395,18 @@ export default function McpAppFrame({
             instanceId: `${webviewInstanceId}:${attempt}`,
             partition,
             hostUrl,
-            colorScheme: latest.current.appearance,
-            exposeToCdp: mount.location === 'thread' && current.current.chatId != null,
+            colorScheme: latestRef.current.appearance,
+            exposeToCdp: mount.location === 'thread' && currentRef.current.chatId != null,
             meta: {
-              owner: current.current.chatId != null ? String(current.current.chatId) : undefined,
-              appId: current.current.appId,
+              owner: currentRef.current.chatId != null ? String(currentRef.current.chatId) : undefined,
+              appId: currentRef.current.appId,
               title: titleRef.current,
               url: `${contentOrigin}/${docId}`,
             },
           })
           show(managed)
           const transport = new WebviewAppTransport(managed.webview, {
-            onFrameLoaded: () => transport.sendRaw(appThemeMessage(latest.current)),
+            onFrameLoaded: () => transport.sendRaw(appThemeMessage(latestRef.current)),
           })
           webviewTransportRef.current = transport
           await host.connect(transport)
@@ -422,10 +419,10 @@ export default function McpAppFrame({
       const managed = new ManagedAppFrame(
         `${webviewInstanceId}:${attempt}`,
         titleRef.current,
-        latest.current.appearance,
+        latestRef.current.appearance,
       )
       const view = managed.frame
-      view.addEventListener('load', () => view.contentWindow?.postMessage(appThemeMessage(latest.current), '*'))
+      view.addEventListener('load', () => view.contentWindow?.postMessage(appThemeMessage(latestRef.current), '*'))
       window.addEventListener('message', onStorageLost)
       show(managed)
       void startFrame(view, true)
@@ -459,10 +456,24 @@ export default function McpAppFrame({
         .catch(() => {})
         .then(close)
     }
-  }, [html, csp, attempt, mount, overlay, unsupported, webviewInstanceId])
+  }, [
+    html,
+    csp,
+    attempt,
+    mount,
+    overlay,
+    unsupported,
+    webviewInstanceId,
+    currentRef,
+    contextRef,
+    activeRef,
+    titleRef,
+    fullRef,
+    latestRef,
+  ])
   useEffect(() => {
     if (!isActive || !contextTabId) return
-    const c = current.current
+    const c = currentRef.current
     const last = lastModelContextRef.current
     if (last) {
       updateAppContext(contextTabId, webviewInstanceId, last.blocks, last.structured, {
@@ -472,7 +483,7 @@ export default function McpAppFrame({
       })
     }
     return () => clearAppContext(webviewInstanceId)
-  }, [isActive, contextTabId, webviewInstanceId])
+  }, [isActive, contextTabId, webviewInstanceId, currentRef, titleRef])
   const ready = loaded && !!initialized
   useEffect(() => {
     const managed = surfaceRef.current
@@ -502,7 +513,7 @@ export default function McpAppFrame({
       .catch((error: Error) => {
         if (bridge.current === initialized) setError(error.message)
       })
-  }, [initialized, notify, content.toolCallId, content.input, content.result, content.inputPartial])
+  }, [initialized, notify, content.toolCallId, content.input, content.result, content.inputPartial, deliveredRef])
   useEffect(() => {
     bridge.current?.setHostContext(contextRef.current)
     const managed = surfaceRef.current
@@ -523,6 +534,7 @@ export default function McpAppFrame({
     content.chatId,
     content.editorTabId,
     safeInsetLeft,
+    contextRef,
   ])
   useEffect(() => {
     const managed = surfaceRef.current
@@ -677,7 +689,7 @@ export default function McpAppFrame({
           <iframe
             ref={frame}
             title={title}
-            onLoad={() => frame.current?.contentWindow?.postMessage(appThemeMessage(latest.current), '*')}
+            onLoad={() => frame.current?.contentWindow?.postMessage(appThemeMessage(latestRef.current), '*')}
             sandbox={APP_FRAME_SANDBOX}
             // Laid out (not display:none) while it starts, so the view can measure itself under the loading cover.
             className={cn('block w-full border-0', error ? 'hidden' : !ready && 'invisible')}

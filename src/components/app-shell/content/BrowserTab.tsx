@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { AlertTriangle } from 'lucide-react'
 import { useTabsStore } from '@/stores/tabs-store'
 import { browserManager } from '@/components/browser/BrowserManager'
 import { BrowserChrome } from '@/components/browser/BrowserChrome'
 import { DeviceToolbar } from '@/components/browser/DeviceToolbar'
 import { LocalServersLanding } from '@/components/browser/LocalServersLanding'
-import type { WebviewState } from '@/components/browser/WebviewInstance'
+import { useWebviewState } from '@/components/browser/useWebviewState'
 import type { PanelId } from '@/components/app-shell/tabs/types'
 import { FormattedMessage } from 'react-intl'
 
@@ -58,11 +58,7 @@ export function BrowserTab({ panelId, tabId, instanceId, initialUrl, isActive, c
 
   // Track the whole webview state (url drives the landing state, loadError the
   // retry banner, deviceToolbar/zoom the device emulation bar).
-  const [wvState, setWvState] = useState<WebviewState>(() => instance.getState())
-  useEffect(() => {
-    setWvState(instance.getState())
-    return instance.subscribe(setWvState)
-  }, [instance])
+  const wvState = useWebviewState(instance)
 
   const url = wvState.url
   const loadError = wvState.loadError

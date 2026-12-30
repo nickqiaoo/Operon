@@ -41,6 +41,12 @@ export function CreatorPanel({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const { runtimeName, id, workspaceId, path } = preview
+  // An error belongs to the revision it was about.
+  const [shownRuntime, setShownRuntime] = useState(runtimeName)
+  if (shownRuntime !== runtimeName) {
+    setShownRuntime(runtimeName)
+    setError('')
+  }
   const comments = usePreviewComments(preview, chatId, isActive)
   const commentLabel = intl.formatMessage({ id: 'creator.comment', defaultMessage: 'Comment' })
   const commentHint = intl.formatMessage({
@@ -59,7 +65,6 @@ export function CreatorPanel({
     let timer: ReturnType<typeof setTimeout>
     let loading = false
     const fields = { id, chatId, runtimeName }
-    setError('')
     const refresh = async () => {
       if (stopped) return
       if (loading) return changed()

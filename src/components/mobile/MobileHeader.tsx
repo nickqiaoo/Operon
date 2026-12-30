@@ -1,12 +1,4 @@
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-  type ComponentPropsWithoutRef,
-  type ReactNode,
-} from 'react'
+import { createContext, useContext, useEffect, useState, type ComponentPropsWithoutRef, type ReactNode } from 'react'
 import { ArrowLeft, Check, ChevronDown } from 'lucide-react'
 import { useIntl } from 'react-intl'
 import { SegmentedControl } from '@/components/ui/segmented-control'
@@ -360,7 +352,7 @@ export function MobileHeader(props: MobileHeaderSpec) {
       : props
   const native = shell?.native ?? false
   const visible = usePageVisible()
-  const owner = useRef({}).current
+  const [owner] = useState(() => ({}))
   const publishHeader = shell?.publishHeader
   const clearHeader = shell?.clearHeader
 

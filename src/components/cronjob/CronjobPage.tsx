@@ -181,10 +181,13 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
   const [promptExpanded, setPromptExpanded] = useState(false)
   const [copiedPrompt, setCopiedPrompt] = useState(false)
 
-  useEffect(() => {
+  const pageKey = `${nodeId ?? ''}:${id}`
+  const [shownPage, setShownPage] = useState(pageKey)
+  if (shownPage !== pageKey) {
+    setShownPage(pageKey)
     setPromptExpanded(false)
     setCopiedPrompt(false)
-  }, [id, nodeId])
+  }
 
   useEffect(() => {
     if (visible && jobs?.isSuccess && !jobs.isFetching && id !== null && !job)

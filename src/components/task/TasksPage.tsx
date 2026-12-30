@@ -219,9 +219,7 @@ export function TasksPage({
   /** The card whose dispatch form is open: dropped on In Progress, on an agent, or just created. */
   const [dispatching, setDispatching] = useState<{ source: BoardSource; task: TaskListItem; providerId?: string }>()
   const destination = sources.find((source) => (source.nodeId ?? LOCAL_NODE) === createOn)
-  useEffect(() => {
-    if (createOn && !destination) setCreateOn(undefined)
-  }, [createOn, destination])
+  if (createOn && !destination) setCreateOn(undefined)
   const [ownStatus, setFStatus] = useState<string>('all')
   const [ownAssignee, setFAssignee] = useState<string>('all')
   const [ownPriority, setFPriority] = useState<string>('all')
@@ -242,22 +240,25 @@ export function TasksPage({
 
   // Channel and inbox links are owned by this machine, even when the
   // board was last showing the same task number on a different host.
+  const linkedBoard = initialTaskNode ? boards.find((b) => b.nodeId === initialTaskNode) : undefined
+  const linkReady =
+    initialTaskId != null &&
+    (!initialTaskNode || (!!linkedBoard?.online && (!linkedTaskIds || linkedTaskIds.has(initialTaskId))))
+  if (linkReady && linkedBoard) {
+    if (detailNode !== linkedBoard.nodeId) setDetailNode(linkedBoard.nodeId)
+  } else if (detailNode && (localDetailId != null || !boards.some((b) => b.nodeId === detailNode))) {
+    setDetailNode(undefined)
+  }
   useEffect(() => {
-    if (initialTaskId == null) return
-    if (initialTaskNode) {
-      const source = boards.find((b) => b.nodeId === initialTaskNode)
-      if (!source || !source.online || (linkedTaskIds && !linkedTaskIds.has(initialTaskId))) return
+    if (initialTaskId == null || !linkReady) return
+    if (linkedBoard) {
       useTaskStore.getState().closeDetail()
-      setDetailNode(initialTaskNode)
-      void source.store.getState().openDetail(initialTaskId)
+      void linkedBoard.store.getState().openDetail(initialTaskId)
     } else {
       void useTaskStore.getState().openDetail(initialTaskId)
     }
     onInitialTaskConsumed?.()
-  }, [initialTaskId, onInitialTaskConsumed, boards, linkedTaskIds, initialTaskNode])
-  useEffect(() => {
-    if (localDetailId != null || (detailNode && !boards.some((b) => b.nodeId === detailNode))) setDetailNode(undefined)
-  }, [localDetailId, detailNode, boards])
+  }, [initialTaskId, onInitialTaskConsumed, linkReady, linkedBoard])
 
   const archivedCount = useMemo(() => tasks.filter((t) => t.archivedAt != null).length, [tasks])
 

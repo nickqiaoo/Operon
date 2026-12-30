@@ -23,6 +23,7 @@ import { ReviewAssistant } from './ReviewAssistant'
 import { MergeDialog, SubmitReviewDialog } from './ReviewDialogs'
 import { messageOf, usePullReview } from './use-pull-review'
 import { useReviewAssistant } from './use-review-assistant'
+import { useLatest } from '@/hooks/useLatest'
 
 type View = 'overview' | 'changes'
 const FLOATING = 'no-drag liquid-glass h-8 gap-1.5 rounded-full text-foreground/85'
@@ -72,12 +73,11 @@ export function PullDetail({
     setView(next)
     if (next === 'changes') setSeenChanges(true)
   }, [])
-  const filesNow = useRef(files.data)
-  filesNow.current = files.data
+  const filesNowRef = useLatest(files.data)
   const openLine = useCallback(
     ({ path, side, line }: Pick<ReviewFinding, 'path' | 'side' | 'line'>): boolean => {
       // With no list yet the diff looks for it once it is there.
-      if (filesNow.current && !filesNow.current.files.some((file) => file.path === path)) {
+      if (filesNowRef.current && !filesNowRef.current.files.some((file) => file.path === path)) {
         toast.info(
           intl.formatMessage(
             { id: 'codeReview.notInDiff', defaultMessage: '{path} is not part of this pull request' },
@@ -90,13 +90,12 @@ export function PullDetail({
       setJump({ path, side, line, nonce: Date.now() })
       return true
     },
-    [intl, show],
+    [filesNowRef, intl, show],
   )
 
   const refresh = () => void review.refresh()
-  const askRef = useRef(assistant.ask)
-  askRef.current = assistant.ask
-  const ask = useCallback((text: string) => void askRef.current(text), [])
+  const askRef = useLatest(assistant.ask)
+  const ask = useCallback((text: string) => void askRef.current(text), [askRef])
   const backLabel = intl.formatMessage({ id: 'codeReview.back', defaultMessage: 'All pull requests' })
   const moreLabel = intl.formatMessage({ id: 'codeReview.more', defaultMessage: 'More' })
 

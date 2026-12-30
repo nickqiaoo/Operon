@@ -31,6 +31,7 @@ import { TitlebarClearanceContext } from './TitlebarRow'
 import { usePanelAnimation } from './use-panel-animation'
 import { leftSidebarAnimatedWidth, leftSidebarOpenWidth } from './sidebar-motion'
 import { useSidebarAttention } from './use-sidebar-attention'
+import { useLatest } from '@/hooks/useLatest'
 
 /*
  * The sidebar's collapsed flag is read here and in the corner controls only, never
@@ -96,15 +97,14 @@ export const AppSidebar = memo(function AppSidebar({
   // Published for RightPanel, which takes up the room this gives (see
   // sidebar-motion). One subscription for the component's life, so no frame of
   // the slide can land between an unsubscribe and a resubscribe.
-  const widthRef = useRef(width)
-  widthRef.current = width
+  const widthRef = useLatest(width)
   useLayoutEffect(() => {
     leftSidebarOpenWidth.set(width)
     leftSidebarAnimatedWidth.set(progress.get() * width)
   }, [width, progress])
   useLayoutEffect(
     () => progress.on('change', (value) => leftSidebarAnimatedWidth.set(value * widthRef.current)),
-    [progress],
+    [progress, widthRef],
   )
   const titlebarClearance = useTransform(animatedWidth, (value) => Math.max(0, TITLEBAR_TOGGLE_CLEARANCE - value))
 

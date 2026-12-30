@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, useLayoutEffect, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { DIFFS_TAG_NAME } from '@pierre/diffs'
 import { cn } from '@/lib/utils'
@@ -94,6 +94,11 @@ interface ToolbarState {
 export function SelectionToolbar({ containerRef, targetSelector, actions }: SelectionToolbarProps) {
   const [state, setState] = useState<ToolbarState | null>(null)
   const toolbarRef = useRef<HTMLDivElement | null>(null)
+  // Its real width, known once it is laid out, still before it is painted.
+  const [width, setWidth] = useState(0)
+  useLayoutEffect(() => {
+    if (toolbarRef.current) setWidth(toolbarRef.current.offsetWidth)
+  }, [state, actions])
 
   const dismiss = useCallback(() => setState(null), [])
 
@@ -195,9 +200,8 @@ export function SelectionToolbar({ containerRef, targetSelector, actions }: Sele
   if (state == null || actions.length === 0) return null
 
   // Centre on the selection, then pull back inside the viewport.
-  const estimatedWidth = toolbarRef.current?.offsetWidth ?? 0
-  const centred = state.rect.left + state.rect.width / 2 - estimatedWidth / 2
-  const left = Math.max(VIEWPORT_MARGIN, Math.min(centred, window.innerWidth - estimatedWidth - VIEWPORT_MARGIN))
+  const centred = state.rect.left + state.rect.width / 2 - width / 2
+  const left = Math.max(VIEWPORT_MARGIN, Math.min(centred, window.innerWidth - width - VIEWPORT_MARGIN))
 
   return createPortal(
     <div

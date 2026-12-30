@@ -212,10 +212,14 @@ function ChildRuns({ run }: { run: CanvasWorkflowRun }) {
   const [expanded, setExpanded] = useState<number | null>(null)
   const now = useNow(open && !!children?.some((child) => !child.finishedAt))
 
-  useEffect(() => {
+  // Another run, or this one moving on, makes the rounds read so far out of date.
+  const version = `${run.id}:${run.status}`
+  const [readFor, setReadFor] = useState(version)
+  if (readFor !== version) {
+    setReadFor(version)
     setChildren(null)
     setExpanded(null)
-  }, [run.id, run.status])
+  }
 
   useEffect(() => {
     if (!open || children !== null) return

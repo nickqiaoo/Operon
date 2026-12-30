@@ -1,6 +1,6 @@
 import { FieldPanel, FieldRow, SelectRow } from '@/components/ui/field'
 import { FIELD_LABEL, ROW_SURFACE } from '@/components/ui/form-styles'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { useIntl } from 'react-intl'
 import { ChevronDown } from 'lucide-react'
 import { toast } from 'sonner'
@@ -101,7 +101,14 @@ function EditorForm({
   const [projectChoice, setProjectId] = useState(initialLocation.projectId)
   const projectId = projectChoice ?? initialLocation.projectId
   const [workspaceChoice, setWorkspaceId] = useState(initialLocation.workspaceId)
-  const workspaceId = workspaceChoice ?? initialLocation.workspaceId
+  const selectedProject = projects.find((project) => project.id === projectId)
+  const workspaces = selectedProject?.workspaces ?? []
+  // Another project was picked: its first workspace, unless one of its own is chosen.
+  const chosenWorkspaceId = workspaceChoice ?? initialLocation.workspaceId
+  const workspaceId =
+    !selectedProject || workspaces.some((workspace) => workspace.id === chosenWorkspaceId)
+      ? chosenWorkspaceId
+      : workspaces[0]?.id
 
   const intl = useIntl()
   const sameInitialProvider = providerId === initial?.providerId
@@ -121,26 +128,13 @@ function EditorForm({
     thinkingEffortValues,
   } = modelManagement
 
-  const [thinkingLevel, setThinkingLevel] = useState<string>(initial?.thinkingLevel ?? '')
+  const [thinkingChoice, setThinkingLevel] = useState<string>(initial?.thinkingLevel ?? '')
+  // A model without levels clears it, so the task isn't saved with one it can't use.
+  const thinkingLevel = thinkingEffortValues
+    ? (pickEffort(thinkingEffortValues, thinkingChoice || 'high', selectedModel?.defaultEffort) ?? '')
+    : thinkingChoice
 
-  const selectedProject = projects.find((project) => project.id === projectId)
-  const workspaces = selectedProject?.workspaces ?? []
   const selectedWorkspace = workspaces.find((workspace) => workspace.id === workspaceId)
-
-  useEffect(() => {
-    if (!selectedProject) return
-    const { workspaces } = selectedProject
-    if (workspaceId == null || !workspaces.some((workspace) => workspace.id === workspaceId)) {
-      setWorkspaceId(workspaces[0]?.id)
-    }
-  }, [selectedProject, workspaceId])
-
-  useEffect(() => {
-    // A model without levels clears it, so the task isn't saved with one it can't use.
-    if (!thinkingEffortValues) return
-    const next = pickEffort(thinkingEffortValues, thinkingLevel || 'high', selectedModel?.defaultEffort) ?? ''
-    if (next !== thinkingLevel) setThinkingLevel(next)
-  }, [thinkingEffortValues, thinkingLevel, selectedModel?.defaultEffort])
 
   const scheduleError = getScheduleValidationError(intl, dailyTime, dailyEndTime, dailyRepeat)
   const isSubmitDisabled =

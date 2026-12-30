@@ -11,6 +11,7 @@ import { useCodeReviewStore, type DraftComment } from '@/stores/code-review-stor
 import { findingComment, type ReviewCard } from './diff-model'
 import { PersonAvatar, PullMarkdown } from './parts'
 import { PriorityBadge } from './ReviewFindings'
+import { useSyncedState } from '@/hooks/useSyncedState'
 
 const SMALL = 'h-7 gap-1.5 px-2.5 text-xs phone:h-10 phone:px-3 phone:text-sm'
 
@@ -82,12 +83,9 @@ function useSubmitOnEnter(submit: () => void, cancel?: () => void) {
 function ThreadCard({ thread, actions }: { thread: PullThread; actions: CardActions }) {
   const intl = useIntl()
   const relativeTime = useRelativeTime()
-  const [open, setOpen] = useState(!thread.isResolved)
+  const [open, setOpen] = useSyncedState(!thread.isResolved)
   const [reply, setReply] = useState('')
   const [busy, setBusy] = useState<'reply' | 'resolve' | null>(null)
-  useEffect(() => {
-    setOpen(!thread.isResolved)
-  }, [thread.isResolved])
   const run = async (kind: 'reply' | 'resolve', input: PullWrite) => {
     setBusy(kind)
     try {

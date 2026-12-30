@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useLatest } from '@/hooks/useLatest'
 
 export interface FindOptions {
   caseSensitive: boolean
@@ -192,8 +193,7 @@ export function useTextFind({ getTarget, enabled, query, options, contentKey }: 
   const ownerRef = useRef({})
   const rangesRef = useRef<Range[]>([])
   const indexRef = useRef(-1)
-  const getTargetRef = useRef(getTarget)
-  getTargetRef.current = getTarget
+  const getTargetRef = useLatest(getTarget)
   const [state, setState] = useState({ count: 0, index: -1, truncated: false, error: null as string | null })
 
   const paintCurrent = useCallback((reveal: boolean) => {
@@ -245,7 +245,7 @@ export function useTextFind({ getTarget, enabled, query, options, contentKey }: 
       paintCurrent(resetIndex)
       setState({ count: ranges.length, index: indexRef.current, truncated, error: null })
     },
-    [enabled, query, caseSensitive, wholeWord, regex, paintCurrent],
+    [enabled, query, getTargetRef, paintCurrent, caseSensitive, wholeWord, regex],
   )
 
   // New query, options or content: rescan and jump to the first match. Merely
@@ -277,7 +277,7 @@ export function useTextFind({ getTarget, enabled, query, options, contentKey }: 
       window.clearTimeout(timer)
       observer.disconnect()
     }
-  }, [enabled, query, scan, contentKey])
+  }, [enabled, query, scan, contentKey, getTargetRef])
 
   useEffect(() => {
     const owner = ownerRef.current

@@ -96,6 +96,9 @@ export function BoardPage({
   const hosts = [{ label: localLabel }, ...peers]
   const boards = peers.map((b) => ({ ...b, label: distinctMachineLabel(b.label, b.nodeId, hosts) }))
   const [selection, setSelection] = useState('all')
+  // The machine picked here is gone.
+  if (selection !== 'all' && selection !== LOCAL_NODE && !boards.some((b) => b.nodeId === selection))
+    setSelection('all')
   const scoped = useLogicalProject(logicalProjectId ?? null, projectNode)
   const linkedTaskIds = logicalProjectId
     ? new Set(
@@ -116,10 +119,6 @@ export function BoardPage({
   const remoteId = boards.find((b) => b.nodeId === machine)?.nodeId
   const [remoteFilter, setRemoteFilter] = useProjectFilter(BOARD_PROJECT_FILTER_KEY + ':' + remoteId, remoteId)
   const localView = view === 'channels' ? !channel.nodeId : machine === LOCAL_NODE
-  useEffect(() => {
-    if (selection !== 'all' && selection !== LOCAL_NODE && !boards.some((b) => b.nodeId === selection))
-      setSelection('all')
-  }, [boards, selection])
 
   // Both views read everything, filtered on the client: switching project or view
   // is instant, and the channel view's task chips need the tasks too.

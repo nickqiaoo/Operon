@@ -200,24 +200,22 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
     await enterApp()
   }
 
-  const boot = useEffectEvent(async () => {
-    if (isCallbackRoute()) {
-      const result = await handleCallback()
-      if (!result.ok) {
-        // Previously this bounced to the login page with no explanation, which
-        // read as "GitHub login just doesn't work" — most often it's a PKCE
-        // verifier lost when an installed PWA handed the sign-in to Safari.
-        toast.error(intl.formatMessage({ id: 'web.auth.signInFailed', defaultMessage: "Couldn't complete sign-in" }), {
-          id: 'operon-signin-failed',
-          description:
-            result.reason ??
-            intl.formatMessage({
-              id: 'web.auth.signInFailed.desc',
-              defaultMessage: 'Try signing in again.',
-            }),
-        })
-        return setPhase('login')
-      }
+  /** `signIn`: how the sign-in this page load came back from went, if it did. */
+  const boot = useEffectEvent(async (signIn: CallbackResult | null) => {
+    if (signIn && !signIn.ok) {
+      // Previously this bounced to the login page with no explanation, which
+      // read as "GitHub login just doesn't work" — most often it's a PKCE
+      // verifier lost when an installed PWA handed the sign-in to Safari.
+      toast.error(intl.formatMessage({ id: 'web.auth.signInFailed', defaultMessage: "Couldn't complete sign-in" }), {
+        id: 'operon-signin-failed',
+        description:
+          signIn.reason ??
+          intl.formatMessage({
+            id: 'web.auth.signInFailed.desc',
+            defaultMessage: 'Try signing in again.',
+          }),
+      })
+      return setPhase('login')
     }
     // Do not hold the last paired desktop behind a token refresh or a cloud directory lookup.
     if (!isAccountless()) {
@@ -237,7 +235,8 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
   })
   // Exactly once: a re-run would replay an already-consumed OAuth code.
   useEffect(() => {
-    void boot()
+    const signIn = isCallbackRoute() ? handleCallback() : Promise.resolve(null)
+    void signIn.then((result) => boot(result))
   }, [])
 
   // Native sign-in doesn't come back as a navigation — iOS hands the app a

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import type { Edge, Node } from '@xyflow/react'
 import type { CanvasWorkflowRun } from '@/types/canvas-workflow'
@@ -49,6 +49,7 @@ import {
 } from './panels/fields'
 import { useCanvasWorkflowCallers } from '@/lib/canvas-workflow-queries'
 import { useProviderModels } from '@/lib/provider-queries'
+import { useSyncedState } from '@/hooks/useSyncedState'
 
 interface ProviderInfo {
   id: string
@@ -182,11 +183,7 @@ function InputNodeConfig({
   onUpdate: (updates: Partial<CanvasInputNodeData>) => void
 }) {
   const intl = useIntl()
-  const [prompt, setPrompt] = useState(nodeData.prompt || '')
-
-  useEffect(() => {
-    setPrompt(nodeData.prompt || '')
-  }, [nodeData.prompt])
+  const [prompt, setPrompt] = useSyncedState(nodeData.prompt || '')
 
   return (
     <div className="space-y-1.5">
@@ -304,11 +301,7 @@ function AISessionNodeConfig({
   onUpdate: (updates: Partial<CanvasAISessionNodeData>) => void
 }) {
   const intl = useIntl()
-  const [prompt, setPrompt] = useState(nodeData.prompt || '')
-
-  useEffect(() => {
-    setPrompt(nodeData.prompt || '')
-  }, [nodeData.prompt])
+  const [prompt, setPrompt] = useSyncedState(nodeData.prompt || '')
 
   return (
     <div className="space-y-4">
@@ -373,7 +366,7 @@ function AINodeConfig({
   onUpdate: (updates: Partial<CanvasAINodeData>) => void
 }) {
   const intl = useIntl()
-  const [userPrompt, setUserPrompt] = useState(nodeData.userPrompt || '')
+  const [userPrompt, setUserPrompt] = useSyncedState(nodeData.userPrompt || '')
   // Same cache entry the chat panels read for this provider.
   const modelsQuery = useProviderModels(nodeData.providerId || undefined)
   const descriptor = useMemo<ProviderDescriptorPartial | null>(
@@ -381,10 +374,6 @@ function AINodeConfig({
     [nodeData.providerId, modelsQuery.data],
   )
   const loading = !!nodeData.providerId && modelsQuery.isPending
-
-  useEffect(() => {
-    setUserPrompt(nodeData.userPrompt || '')
-  }, [nodeData.userPrompt])
 
   const handleProviderChange = (providerId: string) => {
     onUpdate({ providerId, modelId: undefined, modeId: undefined })

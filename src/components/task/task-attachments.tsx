@@ -8,6 +8,7 @@ import { useChatTransport } from '@/lib/chat-api-context'
 import { uploadFile } from '@/lib/attachments'
 import { cn } from '@/lib/utils'
 import type { TaskAttachment } from '@/types/task'
+import { useLatest } from '@/hooks/useLatest'
 
 /**
  * Images on a board task — pasted or dropped into the new-task description,
@@ -61,8 +62,7 @@ export function useImageUploads(
   const [items, setItems] = useState<PendingImage[]>([])
   const itemsRef = useRef<PendingImage[]>([])
   const maxImages = options.maxImages ?? MAX_IMAGES
-  const onUploadedRef = useRef(options.onUploaded)
-  onUploadedRef.current = options.onUploaded
+  const onUploadedRef = useLatest(options.onUploaded)
 
   // Thumbnails still on screen hold blob: URLs; free them when the composer goes away.
   useEffect(
@@ -119,7 +119,7 @@ export function useImageUploads(
       }
       setItems(itemsRef.current)
     },
-    [drop, intl, maxImages, transport],
+    [drop, intl, maxImages, onUploadedRef, transport],
   )
 
   const onPaste = useCallback(

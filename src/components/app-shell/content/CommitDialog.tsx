@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useIntl, FormattedMessage } from 'react-intl'
 import { ArrowUp, Check, ChevronDown, GitBranch, GitCommitHorizontal, Loader2, Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
@@ -14,7 +14,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { useChatApi } from '@/lib/chat-api-context'
-import { useGitStatus } from '@/lib/git-queries'
+import { useGitPushStatus, useGitStatus } from '@/lib/git-queries'
 import { useGitWorkflow } from './use-git-workflow'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -54,30 +54,31 @@ export function CommitDialog({
   const [includeUnstaged, setIncludeUnstaged] = useState(true)
   const [force, setForce] = useState(false)
   const [generating, setGenerating] = useState(false)
-  const [noUpstream, setNoUpstream] = useState(false)
-  const [ahead, setAhead] = useState(0)
-  const [statusBranch, setStatusBranch] = useState<string | null>(branch)
+  // The branch this dialog created, until the repo's status catches up.
+  const [createdBranch, setCreatedBranch] = useState<string | null>(null)
   // Non-null once the user picks "New branch" — created right before the commit
   // so an abandoned dialog leaves the repo untouched.
   const [newBranch, setNewBranch] = useState<string | null>(null)
 
-  useEffect(() => {
-    if (!open) return
-    setMessage('')
-    setIncludeUnstaged(true)
-    setForce(false)
-    setGenerating(false)
-    setStatusBranch(branch)
-    setNewBranch(null)
-    void api
-      .gitPushStatus(rootPath)
-      .then((s) => {
-        setNoUpstream(s.upstream == null)
-        setAhead(s.ahead)
-        if (s.branch) setStatusBranch(s.branch)
-      })
-      .catch(() => {})
-  }, [open, rootPath, branch, api])
+  // Opening it starts an empty form.
+  const formKey = open ? `${rootPath}\n${branch ?? ''}` : null
+  const [shownForm, setShownForm] = useState<string | null>(null)
+  if (formKey !== shownForm) {
+    setShownForm(formKey)
+    if (formKey !== null) {
+      setMessage('')
+      setIncludeUnstaged(true)
+      setForce(false)
+      setGenerating(false)
+      setCreatedBranch(null)
+      setNewBranch(null)
+    }
+  }
+
+  const { data: pushStatus } = useGitPushStatus(rootPath, { enabled: open })
+  const noUpstream = !!pushStatus && pushStatus.upstream == null
+  const ahead = pushStatus?.ahead ?? 0
+  const statusBranch = createdBranch ?? (pushStatus?.branch || branch)
 
   // The working tree decides what is possible, not the review's current scope:
   // the diff can be showing a past commit while the tree is clean.
@@ -95,10 +96,12 @@ export function CommitDialog({
 
   // Land on a step that can actually run — opening on a disabled "Commit" with
   // an empty tree was the old behaviour and it just failed on Continue.
-  useEffect(() => {
-    if (!open) return
-    setNextStep(canCommit ? 'commit' : canPush ? 'push' : 'commit')
-  }, [open, canCommit, canPush])
+  const possible = open ? `${canCommit}:${canPush}` : null
+  const [shownPossible, setShownPossible] = useState<string | null>(null)
+  if (possible !== shownPossible) {
+    setShownPossible(possible)
+    if (possible !== null) setNextStep(!canCommit && canPush ? 'push' : 'commit')
+  }
 
   const busy = running || generating
   const needsCommit = nextStep === 'commit' || nextStep === 'commit-and-push'
@@ -152,7 +155,7 @@ export function CommitDialog({
         )
         return
       }
-      setStatusBranch(targetBranch)
+      setCreatedBranch(targetBranch)
       setNewBranch(null)
     }
 

@@ -19,6 +19,7 @@ import {
 import { composerThumbnail } from '@/lib/attachment-thumbnails'
 import { ImageViewer } from '@/components/ai-elements/image-viewer'
 import { Dialog } from '@/components/ui/dialog'
+import { useLatest } from '@/hooks/useLatest'
 
 interface NativeChatComposerProps {
   value: string
@@ -98,9 +99,9 @@ const MAX_LAYOUT_RETRIES = 3
 export function NativeChatComposer(props: NativeChatComposerProps) {
   const id = useId()
   const anchor = useRef<HTMLDivElement>(null)
-  const revision = useRef(0)
-  const latest = useRef(props)
-  latest.current = props
+  /** Of the native text this screen last took in; UIKit ignores an update made from an older one. */
+  const [revision, setRevision] = useState(0)
+  const latestRef = useLatest(props)
   // UIKit's first report lands a bridge round trip after mount. Starting at any other height
   // moves the transcript pinned above this spacer each time a screen mounts (a tab switch).
   const [height, setHeight] = useState(() => restingHeight ?? DEFAULT_RESTING_HEIGHT)
@@ -109,37 +110,39 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
   const overlays = useNativeShellOverlayCount()
   const wantsEditor = props.active !== false && pageVisible && overlays <= (props.overlayLevel ?? 0)
   const active = useOwnsEditor(id, wantsEditor) && wantsEditor
-  const activeRef = useRef(active)
-  activeRef.current = active
+  const activeRef = useLatest(active)
 
   useEffect(() => {
     let disposed = false
     const handles: Awaited<ReturnType<typeof NativeComposer.addListener>>[] = []
+    const takeIn = (event: { text: string; cursor: number; revision: number }) =>
+      flushSync(() => {
+        setRevision(event.revision)
+        latestRef.current.onChange(event.text, event.cursor)
+      })
     const listen = async () => {
       handles.push(
         await NativeComposer.addListener('change', (event) => {
           if (event.id !== id || disposed) return
-          revision.current = event.revision
-          latest.current.onChange(event.text, event.cursor)
+          setRevision(event.revision)
+          latestRef.current.onChange(event.text, event.cursor)
         }),
       )
       handles.push(
         await NativeComposer.addListener('submit', (event) => {
           if (event.id !== id || disposed || !activeRef.current) return
-          revision.current = event.revision
           // A send carries the native snapshot, including characters typed since the last draft sync.
-          flushSync(() => latest.current.onChange(event.text, event.cursor))
-          if (event.action === 'stop') latest.current.onStop?.()
-          else if (event.action === 'steer') latest.current.onSteer?.(event.text)
-          else latest.current.onSubmit(event.text)
+          takeIn(event)
+          if (event.action === 'stop') latestRef.current.onStop?.()
+          else if (event.action === 'steer') latestRef.current.onSteer?.(event.text)
+          else latestRef.current.onSubmit(event.text)
         }),
       )
       handles.push(
         await NativeComposer.addListener('action', (event) => {
           if (event.id !== id || disposed || !activeRef.current) return
-          revision.current = event.revision
-          flushSync(() => latest.current.onChange(event.text, event.cursor))
-          latest.current.onAction?.(event.action)
+          takeIn(event)
+          latestRef.current.onAction?.(event.action)
         }),
       )
       handles.push(
@@ -159,7 +162,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
             }),
           )
             .then((files) => {
-              if (!disposed) latest.current.onFiles?.(files)
+              if (!disposed) latestRef.current.onFiles?.(files)
             })
             .catch(console.error)
         }),
@@ -173,13 +176,13 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
       handles.forEach((handle) => void handle.remove())
       void NativeComposer.hide({ id })
     }
-  }, [id])
+  }, [activeRef, id, latestRef])
 
   const icons = useComposerIcons(active ? props.icons : undefined)
   const state: NativeComposerState = {
     id,
     text: props.value,
-    revision: revision.current,
+    revision,
     placeholder: props.placeholder ?? 'Message…',
     disabled: props.disabled ?? false,
     submitting: props.submitting ?? false,
@@ -201,8 +204,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
   }
   // Primitive dependency: streaming responses must not send identical menu/config payloads each frame.
   const serialized = JSON.stringify(state)
-  const serializedRef = useRef(serialized)
-  serializedRef.current = serialized
+  const serializedRef = useLatest(serialized)
   // Whether UIKit holds this owner's editor in the view tree; see `measure` below.
   const attached = useRef(false)
   useEffect(() => {
@@ -306,7 +308,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
       document.removeEventListener('transitioncancel', onTransitionFinish)
       window.removeEventListener('resize', measure)
     }
-  }, [id, ready, active, height])
+  }, [id, ready, active, height, serializedRef])
 
   // UIKit grows the editor over 0.2s ease-out when a new line is typed
   // (NativeComposerView.textViewDidChange). The spacer follows on the same curve,

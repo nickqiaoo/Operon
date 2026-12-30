@@ -57,9 +57,11 @@ export function ReviewTab({ tabId, rootPath, initialScope = 'unstaged', workspac
   const latestTurnUid = useLatestChangedTurnUid(turnChatId ?? undefined, rootPath)
   const turnMessageUid = resolveReviewTurnUid(turnTarget, latestTurnUid)
   // Switch to the Last-turn scope each time the Review button is pressed: a press makes a new target.
-  useEffect(() => {
+  const [shownTarget, setShownTarget] = useState<typeof turnTarget>()
+  if (shownTarget !== turnTarget) {
+    setShownTarget(turnTarget)
     if (turnTarget) setScope('lastTurn')
-  }, [turnTarget])
+  }
   // Range-scope selections: base branch for `branch`, commit sha for `commit`.
   const [baseBranch, setBaseBranch] = useState<string | null>(null)
   const [commitSha, setCommitSha] = useState<string | null>(null)
@@ -462,6 +464,19 @@ export function ReviewTab({ tabId, rootPath, initialScope = 'unstaged', workspac
   )
 }
 
+/** `renderToolbar`, called from a component of its own: its handlers reach into the surface's refs. */
+const ToolbarSlot = ({
+  render,
+  toolbar,
+  totals,
+  pager,
+}: {
+  render: ReviewSurfaceProps['renderToolbar']
+  toolbar: DiffToolbarControlsProps
+  totals: ReviewToolbarProps['totals']
+  pager: ReactNode
+}) => render(toolbar, totals, pager)
+
 interface ReviewSurfaceProps {
   tabId?: string
   rootPath: string
@@ -656,31 +671,19 @@ export function ReviewSurface({
 
   // Default the active path to the first file once we have data; keep the
   // user's selection valid across reloads.
-  useEffect(() => {
-    if (files == null || files.length === 0) {
-      setActivePath(null)
-      return
-    }
-    if (activePath == null || !files.some((f) => f.path === activePath)) {
-      setActivePath(files[0].path)
-    }
-  }, [files, activePath])
+  const validPath = files?.some((f) => f.path === activePath) ? activePath : (files?.[0]?.path ?? null)
+  if (validPath !== activePath) setActivePath(validPath)
 
-  useEffect(() => {
-    if (files == null) {
-      setCollapsedFilePaths((prev) => (prev.size === 0 ? prev : new Set()))
-      return
-    }
-
-    const validPaths = new Set(files.map((file) => file.path))
+  // A file that is gone from the list is not collapsed if it comes back.
+  const [prunedFor, setPrunedFor] = useState(files)
+  if (prunedFor !== files) {
+    setPrunedFor(files)
+    const validPaths = new Set(files?.map((file) => file.path))
     setCollapsedFilePaths((prev) => {
-      const next = new Set<string>()
-      for (const path of prev) {
-        if (validPaths.has(path)) next.add(path)
-      }
+      const next = new Set([...prev].filter((path) => validPaths.has(path)))
       return next.size === prev.size ? prev : next
     })
-  }, [files])
+  }
 
   const scrollToPending = useEffectEvent(scrollToReviewPath)
   useEffect(() => {
@@ -703,25 +706,31 @@ export function ReviewSurface({
   }, [activePath, files, isCapped])
 
   const folded = extras?.folded
-  const wasFolded = useRef<ReadonlySet<string>>(new Set())
+  const [wasFolded, setWasFolded] = useState<ReadonlySet<string>>(() => new Set())
   const loaded = files != null
-  useEffect(() => {
-    if (!folded || !loaded) return
-    const before = wasFolded.current
-    wasFolded.current = folded
-    for (const path of folded) if (!before.has(path)) setFileCollapsed(path, true)
-    for (const path of before) if (!folded.has(path)) setFileCollapsed(path, false)
-  }, [folded, loaded, setFileCollapsed])
+  if (folded && loaded && wasFolded !== folded) {
+    setWasFolded(folded)
+    for (const path of folded) if (!wasFolded.has(path)) setFileCollapsed(path, true)
+    for (const path of wasFolded) if (!folded.has(path)) setFileCollapsed(path, false)
+  }
 
+  // Once per request: later changes to the files must not take the reader back there.
+  const jumpNonce = loaded ? jump?.nonce : undefined
+  const [jumpedTo, setJumpedTo] = useState<number>()
+  if (jumpedTo !== jumpNonce) {
+    setJumpedTo(jumpNonce)
+    const file = files?.find((f) => f.path === jump?.path)
+    if (jump && file) {
+      setActivePath(file.path)
+      setFileCollapsed(file.path, false)
+      if (narrow) setLocalTree(false)
+    }
+  }
   // The line is only drawn once it is near the screen, so go to about where it
   // is first, then to the card on it as soon as there is one.
   const goToJump = useEffectEvent(() => {
-    if (!jump || !loaded) return
-    const file = files.find((f) => f.path === jump.path)
-    if (!file) return
-    setActivePath(file.path)
-    setFileCollapsed(file.path, false)
-    if (narrow) setLocalTree(false)
+    const file = files?.find((f) => f.path === jump?.path)
+    if (!jump || !file) return
     let frame = 0
     let tries = 0
     let near = false
@@ -745,8 +754,9 @@ export function ReviewSurface({
     frame = requestAnimationFrame(step)
     return () => cancelAnimationFrame(frame)
   })
-  // Once per request: later changes to the files must not take the reader back there.
-  useEffect(() => goToJump(), [jump?.nonce, loaded])
+  useEffect(() => {
+    if (jumpNonce !== undefined) return goToJump()
+  }, [jumpNonce])
 
   const fileIndex = files?.findIndex((f) => f.path === activePath) ?? -1
 
@@ -792,8 +802,9 @@ export function ReviewSurface({
         {/* Around the toolbar only: WebKit restyles everything inside a container
           on each width change, and the diffs are most of this page. */}
         <div className="@container shrink-0">
-          {renderToolbar(
-            {
+          <ToolbarSlot
+            render={renderToolbar}
+            toolbar={{
               files: files ?? [],
               activePath,
               onSelectPath: handleSelectPath,
@@ -809,10 +820,10 @@ export function ReviewSurface({
               onToggleTree: () => (tabId && !narrow ? toggleWorkspaceTree(tabId) : setLocalTree(!treeOpen)),
               areAllDiffsCollapsed,
               onToggleAllDiffs: toggleAllDiffs,
-            },
-            totals,
-            pager,
-          )}
+            }}
+            totals={totals}
+            pager={pager}
+          />
         </div>
         {isCapped && !extras && (
           <div className="flex h-8 shrink-0 items-center gap-1 px-3 text-xs text-muted-foreground">

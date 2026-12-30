@@ -30,7 +30,7 @@ export function ChannelsView({ projectFilter, onOpenTask, newChannelOpen, onNewC
   const loadChannels = useScopedChannelStore((s) => s.loadChannels)
   const activeId = useScopedChannelStore((s) => s.activeChannelId)
   const setActiveChannel = useScopedChannelStore((s) => s.setActiveChannel)
-  const [focusMessageId, setFocusMessageId] = useState<number | null>(null)
+  const [focus, setFocus] = useState<{ channelId: number; messageId: number } | null>(null)
   const visible = usePageVisible()
   const active = channels.find((c) => c.id === activeId)
   const open = (channelId?: number) =>
@@ -46,11 +46,19 @@ export function ChannelsView({ projectFilter, onOpenTask, newChannelOpen, onNewC
 
   // Keep a hidden conversation mounted. A new navigation resets its thread and
   // consumes only the message jump, leaving the channel in Back/Forward history.
+  const here = route && route.nodeId === nodeId ? route : null
   useLayoutEffect(() => {
-    if (!route || route.nodeId !== nodeId) return
-    setActiveChannel(route.channelId ?? null)
-    setFocusMessageId(route.messageId ?? null)
-  }, [route, nodeId, setActiveChannel])
+    if (here) setActiveChannel(here.channelId ?? null)
+  }, [here, setActiveChannel])
+  const [followed, setFollowed] = useState<typeof here>(null)
+  if (here && followed !== here) {
+    setFollowed(here)
+    setFocus(
+      here.channelId != null && here.messageId != null
+        ? { channelId: here.channelId, messageId: here.messageId }
+        : null,
+    )
+  }
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -60,8 +68,8 @@ export function ChannelsView({ projectFilter, onOpenTask, newChannelOpen, onNewC
           channelId={active.id}
           onOpenTask={onOpenTask}
           onBack={() => open()}
-          focusMessageId={focusMessageId}
-          onFocusConsumed={() => setFocusMessageId(null)}
+          focusMessageId={focus?.channelId === active.id ? focus.messageId : null}
+          onFocusConsumed={() => setFocus(null)}
         />
       ) : (
         <div data-testid="channel-list" className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col px-4 pt-3">

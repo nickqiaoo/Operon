@@ -204,9 +204,11 @@ function CanvasEditorInner({
   const [palette, setPalette] = useState(nodes.length === 0)
   const hasNodes = nodes.length > 0
   // Opened for an empty canvas; a graph that arrives after mount closes it again.
-  useEffect(() => {
+  const [hadNodes, setHadNodes] = useState(hasNodes)
+  if (hadNodes !== hasNodes) {
+    setHadNodes(hasNodes)
     if (hasNodes) setPalette(false)
-  }, [hasNodes])
+  }
   const [focused, setFocused] = useState(false)
   // Keyboard shortcuts
   useEffect(() => {

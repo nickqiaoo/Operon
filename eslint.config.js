@@ -5,9 +5,8 @@ import reactHooks from 'eslint-plugin-react-hooks'
  * Only React's own rules, for the renderer: hooks called wrong, dependencies left
  * out, and the code React Compiler trips over. Style and types are not its job.
  *
- * What was there before these rules is counted per file in eslint-suppressions.json;
- * anything beyond that count fails. Don't add `eslint-disable` for `react-hooks/*`:
- * React Compiler skips a component that has one.
+ * Don't add `eslint-disable` for `react-hooks/*`: React Compiler skips a component
+ * that has one. Rewrite the code instead.
  */
 export default [
   {

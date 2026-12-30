@@ -39,6 +39,7 @@ import { registerCanvasWebMcp } from './webmcp'
 import '@/styles/globals.css'
 import './theme.css'
 import '@xyflow/react/dist/style.css'
+import { useLatest } from '@/hooks/useLatest'
 
 const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 type Payload = {
@@ -66,6 +67,30 @@ const showRunArgs = z.object({ runId: z.number().int().min(1).optional() }).stri
 const fetchWorkflowRuns = async (workflowId: number) =>
   (await invoke<{ runs: CanvasWorkflowRun[] }>('workflow_run_list', { id: workflowId })).runs
 
+function TextButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <Button variant="ghost" size="sm" className="h-8" onClick={onClick}>
+      {label}
+    </Button>
+  )
+}
+
+function IconButton(props: { label: string; icon: ReactNode; onClick: () => void; pressed?: boolean }) {
+  return (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      title={props.label}
+      aria-label={props.label}
+      aria-pressed={props.pressed}
+      className={props.pressed ? 'bg-accent-active' : undefined}
+      onClick={props.onClick}
+    >
+      {props.icon}
+    </Button>
+  )
+}
+
 function Workspace() {
   const [payload, setPayload] = useState<Payload>({}),
     [id, setId] = useState<number>(),
@@ -79,8 +104,7 @@ function Workspace() {
   const [dirty, setDirty] = useState(false)
   const [agentEditing, setAgentEditing] = useState(false)
   const [stream, setStream] = useState<StreamPreview | null>(null)
-  const streamRef = useRef(stream)
-  streamRef.current = stream
+  const streamRef = useLatest(stream)
   const [streamTick, setStreamTick] = useState(0)
   const previewFlowRef = useRef<ReactFlowInstance | null>(null)
   const [conflictNotice, setConflictNotice] = useState(false)
@@ -94,21 +118,11 @@ function Workspace() {
     if (value) editSeq.current++
     setDirty(value)
   }, [])
-  const nodesRef = useRef(nodes),
-    edgesRef = useRef(edges),
-    dirtyRef = useRef(dirty),
-    idRef = useRef(id),
-    nodeIdRef = useRef(nodeId)
-  nodesRef.current = nodes
-  edgesRef.current = edges
-  dirtyRef.current = dirty
-  idRef.current = id
-  nodeIdRef.current = nodeId
-  const hostQueue = useRef<Promise<unknown>>(Promise.resolve())
-  const hostToolRef = useRef<(name: string, args: Record<string, unknown>) => Promise<CallToolResult>>(async () => ({
-    isError: true,
-    content: [{ type: 'text', text: 'The canvas is still starting.' }],
-  }))
+  const nodesRef = useLatest(nodes),
+    edgesRef = useLatest(edges),
+    dirtyRef = useLatest(dirty),
+    idRef = useLatest(id),
+    nodeIdRef = useLatest(nodeId)
   const reactFlowInstanceRef = useRef<ReactFlowInstance | null>(null),
     flowContainerRef = useRef<HTMLDivElement | null>(null)
   const ops = useCanvasNodeOperations({
@@ -125,8 +139,7 @@ function Workspace() {
   const edgeOps = useCanvasEdgeOperations({ edgesRef, setEdges, rawOnEdgesChange, setDirty: markDirty })
   const [version, setVersion] = useState<number>(),
     [runPanel, setRunPanel] = useState(false)
-  const versionRef = useRef(version)
-  versionRef.current = version
+  const versionRef = useLatest(version)
   const inflightSaveRef = useRef<Promise<unknown> | null>(null)
 
   const select = useCallback((nextId: number, node?: string, run?: number) => {
@@ -176,8 +189,7 @@ function Workspace() {
       }
     },
   })
-  const saveRef = useRef(save)
-  saveRef.current = save
+  const saveRef = useLatest(save)
 
   const flushSave = useCallback(async () => {
     if (inflightSaveRef.current) {
@@ -185,78 +197,19 @@ function Workspace() {
     }
     if (!dirtyRef.current || !idRef.current || versionRef.current === undefined) return
     await saveRef.current.mutateAsync({}).catch(() => {})
-  }, [])
+  }, [dirtyRef, idRef, saveRef, versionRef])
 
   // Flush unsaved edits on unmount before app.close() tears down the bridge.
-  useEffect(() => {
-    return () => {
-      if (dirtyRef.current && idRef.current && versionRef.current !== undefined && !inflightSaveRef.current) {
-        void invoke('workflow_save_graph', {
-          id: idRef.current,
-          expectedVersion: versionRef.current,
-          nodes: fromReactFlowNodes(nodesRef.current),
-          edges: fromReactFlowEdges(edgesRef.current),
-        }).catch(() => {})
-      }
-    }
-  }, [])
-
-  useEffect(() => {
-    const sync = () => setContext({ ...app.getHostContext() })
-    app.onhostcontextchanged = sync
-    app.ontoolresult = (r) => {
-      setStream(null)
-      const data = (r.structuredContent ?? {}) as Payload
-      setPayload((current) => ({ ...current, ...data }))
-      setBooted(true)
-      const next = data.workflow?.id ?? data.run?.workflowId
-      if (next) {
-        setId(next)
-        if (data.run) {
-          setRun(data.run.id)
-          setRunPanel(true)
-        }
-        void queries.invalidateQueries({ queryKey: ['workflow', next] })
-      }
-      if (r.isError) setError(r.content.find((c) => c.type === 'text')?.text ?? 'Tool failed')
-    }
-    app.ontoolinputpartial = (params) => {
-      const preview = previewFromArgs(params.arguments ?? {}, false)
-      if (!preview) return
-      setStream(preview)
-      setStreamTick((n) => n + 1)
-    }
-    // The complete input only refines a preview already on screen; a call that never streamed
-    // (Codex, OpenCode, history) shows no preview.
-    app.ontoolinput = (params) => {
-      if (!streamRef.current) return
-      const preview = previewFromArgs(params.arguments ?? {}, true)
-      if (!preview) return
-      setStream(preview)
-      setStreamTick((n) => n + 1)
-    }
-    app.ontoolcancelled = () => setStream(null)
-    let active = true
-    let cleanupWebMcp: (() => void) | undefined
-    const runHostTool = (name: string, args: Record<string, unknown>) => {
-      const r = hostQueue.current.then(() => hostToolRef.current(name, args))
-      hostQueue.current = r.catch(() => {})
-      return r
-    }
-    app.oncalltool = async (params) => runHostTool(params.name, params.arguments ?? {})
-    app
-      .connect()
-      .then(() => {
-        sync()
-        if (active) cleanupWebMcp = registerCanvasWebMcp(runHostTool)
-      })
-      .catch((e) => setError(String(e)))
-    return () => {
-      active = false
-      cleanupWebMcp?.()
-      void app.close()
-    }
-  }, [])
+  const saveOnClose = useEffectEvent(() => {
+    if (!dirty || !id || version === undefined || inflightSaveRef.current) return
+    void invoke('workflow_save_graph', {
+      id,
+      expectedVersion: version,
+      nodes: fromReactFlowNodes(nodes),
+      edges: fromReactFlowEdges(edges),
+    }).catch(() => {})
+  })
+  useEffect(() => () => saveOnClose(), [])
 
   const path = (ctx as Record<string, { url?: string }> | undefined)?.['openai/deepLink']?.url
   useEffect(() => {
@@ -290,9 +243,12 @@ function Workspace() {
     }
   }, [path, flushSave, select])
 
-  useEffect(() => {
-    if (ctx?.displayMode === 'fullscreen') setRunPanel(false)
-  }, [ctx?.displayMode])
+  const fullscreen = ctx?.displayMode === 'fullscreen'
+  const [wasFullscreen, setWasFullscreen] = useState(false)
+  if (wasFullscreen !== fullscreen) {
+    setWasFullscreen(fullscreen)
+    if (fullscreen) setRunPanel(false)
+  }
 
   useEffect(() => {
     if (!conflictNotice) return
@@ -343,12 +299,17 @@ function Workspace() {
       (await invoke<{ providers: { id: string; label: string; logo: string }[] }>('workflow_providers')).providers,
   })
   const workflow = graph.data ?? (payload.workflow?.id === id ? payload.workflow : undefined)
-  useEffect(() => {
-    if (!workflow || dirty) return
-    setNodes(toReactFlowNodes(workflow.nodes))
-    setEdges(toReactFlowEdges(workflow.edges, workflow.nodes))
-    setVersion(workflow.updatedAt)
-  }, [workflow, dirty, setNodes, setEdges])
+  // The saved graph, as long as there are no edits of its own on the canvas.
+  const saved = dirty ? undefined : workflow
+  const [shownGraph, setShownGraph] = useState<CanvasWorkflow>()
+  if (shownGraph !== saved) {
+    setShownGraph(saved)
+    if (saved) {
+      setNodes(toReactFlowNodes(saved.nodes))
+      setEdges(toReactFlowEdges(saved.edges, saved.nodes))
+      setVersion(saved.updatedAt)
+    }
+  }
 
   const nodeStatusMap = useMemo(() => {
     if (!activeRun) return {}
@@ -367,8 +328,7 @@ function Workspace() {
     updateNodeStatuses(nodeStatusMap, { runId: activeRun?.id }, nodeProgressMap)
   }, [nodeStatusMap, nodeProgressMap, activeRun?.id, updateNodeStatuses, workflow])
 
-  const runViewRef = useRef({ statuses: nodeStatusMap, progress: nodeProgressMap, run: activeRun })
-  runViewRef.current = { statuses: nodeStatusMap, progress: nodeProgressMap, run: activeRun }
+  const runViewRef = useLatest({ statuses: nodeStatusMap, progress: nodeProgressMap, run: activeRun })
 
   /**
    * The graph the agent works on: the live canvas when this workflow is already open (unsaved edits
@@ -403,7 +363,7 @@ function Workspace() {
     markDirty(true)
   }
 
-  hostToolRef.current = async (name, rawArgs) => {
+  const hostTool = useEffectEvent(async (name: string, rawArgs: Record<string, unknown>): Promise<CallToolResult> => {
     const fail = (text: string): CallToolResult => ({ isError: true, content: [{ type: 'text', text }] })
     const ok = (data: Record<string, unknown>): CallToolResult => ({
       content: [{ type: 'text', text: JSON.stringify(data) }],
@@ -514,7 +474,66 @@ function Workspace() {
       if (error instanceof CanvasOpError) return fail(error.message)
       return fail(error instanceof Error ? error.message : String(error))
     }
-  }
+  })
+
+  useEffect(() => {
+    const sync = () => setContext({ ...app.getHostContext() })
+    app.onhostcontextchanged = sync
+    app.ontoolresult = (r) => {
+      setStream(null)
+      const data = (r.structuredContent ?? {}) as Payload
+      setPayload((current) => ({ ...current, ...data }))
+      setBooted(true)
+      const next = data.workflow?.id ?? data.run?.workflowId
+      if (next) {
+        setId(next)
+        if (data.run) {
+          setRun(data.run.id)
+          setRunPanel(true)
+        }
+        void queries.invalidateQueries({ queryKey: ['workflow', next] })
+      }
+      if (r.isError) setError(r.content.find((c) => c.type === 'text')?.text ?? 'Tool failed')
+    }
+    app.ontoolinputpartial = (params) => {
+      const preview = previewFromArgs(params.arguments ?? {}, false)
+      if (!preview) return
+      setStream(preview)
+      setStreamTick((n) => n + 1)
+    }
+    // The complete input only refines a preview already on screen; a call that never streamed
+    // (Codex, OpenCode, history) shows no preview.
+    app.ontoolinput = (params) => {
+      if (!streamRef.current) return
+      const preview = previewFromArgs(params.arguments ?? {}, true)
+      if (!preview) return
+      setStream(preview)
+      setStreamTick((n) => n + 1)
+    }
+    app.ontoolcancelled = () => setStream(null)
+    let active = true
+    let cleanupWebMcp: (() => void) | undefined
+    // One at a time: each works on the graph the one before it left.
+    let queue: Promise<unknown> = Promise.resolve()
+    const runHostTool = (name: string, args: Record<string, unknown>) => {
+      const r = queue.then(() => hostTool(name, args))
+      queue = r.catch(() => {})
+      return r
+    }
+    app.oncalltool = async (params) => runHostTool(params.name, params.arguments ?? {})
+    app
+      .connect()
+      .then(() => {
+        sync()
+        if (active) cleanupWebMcp = registerCanvasWebMcp(runHostTool)
+      })
+      .catch((e) => setError(String(e)))
+    return () => {
+      active = false
+      cleanupWebMcp?.()
+      void app.close()
+    }
+  }, [streamRef])
 
   // Read, not waited for: a save that failed is tried again with the next edit, not by itself.
   const isSaving = useEffectEvent(() => save.isPending)
@@ -522,7 +541,7 @@ function Workspace() {
     if (!dirty || isSaving() || version === undefined || !id) return
     const timer = setTimeout(() => saveRef.current.mutate({}), 1500)
     return () => clearTimeout(timer)
-  }, [dirty, nodes, edges, version, save.data, id])
+  }, [dirty, nodes, edges, version, save.data, id, saveRef])
 
   const selected = nodes.find((n) => n.id === nodeId)
   const outcome = activeRun?.nodeResults.find((n) => n.nodeId === nodeId)
@@ -631,25 +650,6 @@ function Workspace() {
     save.error instanceof ToolError && save.error.data?.conflict === true ? undefined : save.error?.message
   const failure =
     error || graph.error?.message || list.error?.message || saveError || create.error?.message || execute.error?.message
-  const btn = (label: string, fn: () => void, disabled = false) => (
-    <Button variant="ghost" size="sm" className="h-8" disabled={disabled} onClick={fn}>
-      {label}
-    </Button>
-  )
-  const iconBtn = (label: string, icon: ReactNode, fn: () => void, pressed?: boolean) => (
-    <Button
-      variant="ghost"
-      size="icon-sm"
-      title={label}
-      aria-label={label}
-      aria-pressed={pressed}
-      className={pressed ? 'bg-accent-active' : undefined}
-      onClick={fn}
-    >
-      {icon}
-    </Button>
-  )
-  const fullscreen = ctx?.displayMode === 'fullscreen'
   const workflowPath = '/workflows/' + id
   const library = list.data ?? payload
   const running = activeRun?.status === 'running' || execute.isPending
@@ -719,16 +719,20 @@ function Workspace() {
                 (compact ? '' : 'border-b border-border/50 dark:border-border/35')
               }
             >
-              {!compact &&
-                payload.view &&
-                iconBtn('All workflows', <ChevronLeft className="h-4 w-4" />, () => {
-                  void flushSave().then(() => {
-                    setId(undefined)
-                    setNode(undefined)
-                    setDirty(false)
-                    setRenaming(false)
-                  })
-                })}
+              {!compact && payload.view && (
+                <IconButton
+                  label="All workflows"
+                  icon={<ChevronLeft className="h-4 w-4" />}
+                  onClick={() => {
+                    void flushSave().then(() => {
+                      setId(undefined)
+                      setNode(undefined)
+                      setDirty(false)
+                      setRenaming(false)
+                    })
+                  }}
+                />
+              )}
               {compact && <Network className="mx-1 h-4 w-4 shrink-0 text-muted-foreground" />}
               {compact ? (
                 <span className="min-w-0 truncate px-1 text-sm font-medium">{workflowName}</span>
@@ -773,30 +777,36 @@ function Workspace() {
                 )
               )}
               <div className="flex-1" />
-              {!compact &&
-                outcome?.status === 'error' &&
-                btn('Fix this node', () =>
-                  action(() =>
-                    message(
-                      'Fix node ' +
-                        nodeId +
-                        ' of canvas workflow ' +
-                        id +
-                        '. Run ' +
-                        activeRun?.id +
-                        ' failed: ' +
-                        outcome.error,
-                      true,
-                    ),
-                  ),
-                )}
-              {!compact &&
-                activeRun &&
-                btn('Explain run', () =>
-                  action(() =>
-                    message('Explain canvas workflow run ' + activeRun.id + ' (' + activeRun.status + ').', false),
-                  ),
-                )}
+              {!compact && outcome?.status === 'error' && (
+                <TextButton
+                  label="Fix this node"
+                  onClick={() =>
+                    action(() =>
+                      message(
+                        'Fix node ' +
+                          nodeId +
+                          ' of canvas workflow ' +
+                          id +
+                          '. Run ' +
+                          activeRun?.id +
+                          ' failed: ' +
+                          outcome.error,
+                        true,
+                      ),
+                    )
+                  }
+                />
+              )}
+              {!compact && activeRun && (
+                <TextButton
+                  label="Explain run"
+                  onClick={() =>
+                    action(() =>
+                      message('Explain canvas workflow run ' + activeRun.id + ' (' + activeRun.status + ').', false),
+                    )
+                  }
+                />
+              )}
               {!compact && (
                 <Button
                   size="sm"
@@ -809,22 +819,35 @@ function Workspace() {
                   {running ? 'Running…' : 'Run'}
                 </Button>
               )}
-              {!compact &&
-                iconBtn('Run history', <History className="h-4 w-4" />, () => setRunPanel(!runPanel), runPanel)}
-              {compact &&
-                iconBtn('Open in panel', <PanelRight className="h-4 w-4" />, () =>
-                  action(() => link('workflow_editor', workflowPath)),
-                )}
-              {!compact &&
-                payload.view === 'workflow_editor' &&
-                iconBtn('Open in Workflow', <ExternalLink className="h-4 w-4" />, () =>
-                  action(() => link('workflow_list', '/workflows/' + id)),
-                )}
-              {!fullscreen &&
-                (compact || ctx?.availableDisplayModes?.includes('fullscreen')) &&
-                iconBtn('Fullscreen', <Maximize2 className="h-4 w-4" />, () =>
-                  action(() => app.requestDisplayMode({ mode: 'fullscreen' })),
-                )}
+              {!compact && (
+                <IconButton
+                  label="Run history"
+                  icon={<History className="h-4 w-4" />}
+                  onClick={() => setRunPanel(!runPanel)}
+                  pressed={runPanel}
+                />
+              )}
+              {compact && (
+                <IconButton
+                  label="Open in panel"
+                  icon={<PanelRight className="h-4 w-4" />}
+                  onClick={() => action(() => link('workflow_editor', workflowPath))}
+                />
+              )}
+              {!compact && payload.view === 'workflow_editor' && (
+                <IconButton
+                  label="Open in Workflow"
+                  icon={<ExternalLink className="h-4 w-4" />}
+                  onClick={() => action(() => link('workflow_list', '/workflows/' + id))}
+                />
+              )}
+              {!fullscreen && (compact || ctx?.availableDisplayModes?.includes('fullscreen')) && (
+                <IconButton
+                  label="Fullscreen"
+                  icon={<Maximize2 className="h-4 w-4" />}
+                  onClick={() => action(() => app.requestDisplayMode({ mode: 'fullscreen' }))}
+                />
+              )}
             </header>
             {conflictNotice && <TraceLine>This workflow was changed elsewhere. Showing the latest version.</TraceLine>}
             {!compact && (

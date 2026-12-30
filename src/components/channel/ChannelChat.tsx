@@ -216,6 +216,19 @@ export function ChannelChat({
   // Auto-scroll: initial load goes to bottom; new tail messages only auto-scroll
   // when the user is near the bottom; prepended history must not be counted as
   // "new" or trigger an auto-scroll.
+  const firstId = messages[0]?.id ?? null
+  const [counted, setCounted] = useState<{ length: number; firstId: number | null }>({ length: 0, firstId: null })
+  if (counted.length !== messages.length || counted.firstId !== firstId) {
+    setCounted({ length: messages.length, firstId })
+    const added = messages.length - counted.length
+    const prepended = counted.firstId !== null && firstId !== null && firstId < counted.firstId
+    if (counted.length === 0) {
+      setAtBottom(true)
+      setNewCount(0)
+    } else if (added > 0 && !prepended) {
+      setNewCount(atBottom ? 0 : newCount + added)
+    }
+  }
   const prevLengthRef = useRef(0)
   const prevFirstIdRef = useRef<number | null>(null)
   const prevScrollHeightRef = useRef(0)
@@ -223,28 +236,20 @@ export function ChannelChat({
     const prev = prevLengthRef.current
     const cur = messages.length
     const prevFirstId = prevFirstIdRef.current
-    const firstId = messages[0]?.id ?? null
     const isFirstLoad = prev === 0 && cur > 0
     const diff = cur - prev
     const isPrepend = prev > 0 && diff > 0 && prevFirstId !== null && firstId !== null && firstId < prevFirstId
 
     if (isFirstLoad) {
       bottomRef.current?.scrollIntoView({ behavior: 'instant' })
-      setAtBottom(true)
-      setNewCount(0)
     } else if (isPrepend) {
       // Older messages prepended — keep the same content under the viewport.
       const el = scrollRef.current
       if (el) {
         el.scrollTop += el.scrollHeight - prevScrollHeightRef.current
       }
-    } else if (diff > 0) {
-      if (atBottom) {
-        bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-        setNewCount(0)
-      } else {
-        setNewCount((n) => n + diff)
-      }
+    } else if (diff > 0 && atBottom) {
+      bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
     }
 
     // Snapshot at the end so the next run compares against this run's values.
@@ -253,7 +258,7 @@ export function ChannelChat({
     if (scrollRef.current) {
       prevScrollHeightRef.current = scrollRef.current.scrollHeight
     }
-  }, [messages, atBottom])
+  }, [messages, firstId, atBottom])
 
   // A growing composer shrinks the transcript from below (desktop: it's a flex
   // sibling; phone: it floats and pads the transcript's end). Shift scrollTop by
@@ -473,22 +478,17 @@ export function ChannelChat({
     return () => clearTimeout(timer)
   }, [threadRootId])
   const [resizingThread, setResizingThread] = useState(false)
-  const [threadComposerReady, setThreadComposerReady] = useState(false)
+  const [threadSettled, setThreadSettled] = useState(false)
+  const threadComposerReady = nativeComposer && threadOpen && threadSettled
   useLayoutEffect(() => {
-    if (!nativeComposer || !threadOpen) {
-      setThreadComposerReady(false)
-      return
-    }
+    if (!nativeComposer || !threadOpen) return
     // UIKit draws outside the sliding panel. Give it the settled anchor on its
     // first visible frame, including when reduced motion skips the transition.
     const transitions = threadWrapperRef.current?.getAnimations() ?? []
-    if (!transitions.length) {
-      setThreadComposerReady(true)
-      return
-    }
+    setThreadSettled(transitions.length === 0)
     let current = true
     void Promise.allSettled(transitions.map((transition) => transition.finished)).then(() => {
-      if (current) setThreadComposerReady(true)
+      if (current) setThreadSettled(true)
     })
     return () => {
       current = false

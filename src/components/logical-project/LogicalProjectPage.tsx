@@ -1,6 +1,6 @@
 import { PullRequests, type DeliveryTarget } from './PullRequests'
 import { LoadFailed, Loading } from '@/components/ui/load-state'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useIntl } from 'react-intl'
 import { Plus, SlidersHorizontal, CircleAlert, LoaderCircle } from 'lucide-react'
 import { toast } from 'sonner'
@@ -105,9 +105,12 @@ function ProjectView({
     selectCoordinatorTab('overview')
   }
   const [dialog, setDialog] = useState<'thread' | 'chat' | null>(null)
-  useEffect(() => {
+  const pageKey = `${remoteHost ?? ''}:${chatId}:${active}`
+  const [shownPage, setShownPage] = useState(pageKey)
+  if (shownPage !== pageKey) {
+    setShownPage(pageKey)
     setDialog(null)
-  }, [chatId, active, remoteHost])
+  }
   const [target, setTarget] = useState<DeliveryTarget>()
   const [pullTarget, setPullTarget] = useState<DeliveryTarget>()
   const openDelivery = (linkId: string, url?: string) => {

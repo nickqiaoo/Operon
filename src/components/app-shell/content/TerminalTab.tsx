@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useCallback, useSyncExternalStore } from 'react'
 import { FormattedMessage } from 'react-intl'
 import { terminalManager } from '@/components/terminal/TerminalManager'
-import type { TerminalState } from '@/components/terminal/TerminalInstance'
 import { useChatApi } from '@/lib/chat-api-context'
 
 interface TerminalTabProps {
@@ -70,11 +69,10 @@ export function TerminalTab({ terminalId, cwd, isActive, launch }: TerminalTabPr
   }, [terminalId, isActive])
 
   // Subscribe to status for the overlay.
-  const [state, setState] = useState<TerminalState>(() => instance.getState())
-  useEffect(() => {
-    setState(instance.getState())
-    return instance.subscribe(setState)
-  }, [instance])
+  const state = useSyncExternalStore(
+    useCallback((notify: () => void) => instance.subscribe(notify), [instance]),
+    () => instance.getState(),
+  )
 
   const showOverlay = state.status !== 'connected' && state.status !== 'idle'
 

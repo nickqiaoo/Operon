@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type UIEvent } from 'react'
+import { useEffect, useRef, useState, useEffectEvent, type CSSProperties, type ReactNode, type UIEvent } from 'react'
 import { Loader2 } from 'lucide-react'
 import { useIntl } from 'react-intl'
 import { cn } from '@/lib/utils'
@@ -47,8 +47,7 @@ export function PullToRefresh({
   const [dragging, setDragging] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const refreshingRef = useRef(false)
-  const onRefreshRef = useRef(onRefresh)
-  onRefreshRef.current = onRefresh
+  const refresh = useEffectEvent(onRefresh)
 
   useEffect(() => {
     const el = scrollerRef.current
@@ -112,7 +111,7 @@ export function PullToRefresh({
       setPull(HOLD)
       const started = Date.now()
       void Promise.resolve()
-        .then(() => onRefreshRef.current())
+        .then(() => refresh())
         .catch(() => {})
         .then(() => new Promise((resolve) => setTimeout(resolve, Math.max(0, MIN_SPIN_MS - (Date.now() - started)))))
         .then(() => {

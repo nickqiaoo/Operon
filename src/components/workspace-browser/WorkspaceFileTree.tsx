@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useInsertionEffect,
+} from 'react'
 import { useIntl, FormattedMessage } from 'react-intl'
 import { Loader2, Search, X } from 'lucide-react'
 import { FileTree as PierreFileTree, useFileTree, useFileTreeSelection } from '@pierre/trees/react'
@@ -12,6 +20,7 @@ import { isDirectoryPath, readDirAsTreePaths, toAbsolutePath, toTreePath } from 
 import { WORKSPACE_DIR_STALE_MS, workspaceDirKeys } from '@/lib/workspace-dir-queries'
 import { useResolvedMode } from '@/hooks/useResolvedMode'
 import { LINE_STAT_CSS, TREE_ICONS, useLineStatRenderer, useRedrawOnLineStats, type LineStat } from './tree-line-stats'
+import { useLatest } from '@/hooks/useLatest'
 
 /**
  * Pierre rings whichever row has focus, so a mouse click leaves a dark frame on
@@ -195,11 +204,17 @@ export function WorkspaceFileTree({
 }: WorkspaceFileTreeProps) {
   const api = useChatApi()
   const nodeId = useChatNodeId()
-  const [initialPaths, setInitialPaths] = useState<string[] | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [attempt, setAttempt] = useState(0)
   const treeRef = useRef<WorkspaceFileTreeHandle | null>(null)
   const queryClient = useQueryClient()
+  // Listed through the query cache (treeDir "") like every other directory.
+  const root = useQuery({
+    queryKey: onNode(workspaceDirKeys.dir(rootPath, ''), nodeId),
+    queryFn: () => readDirAsTreePaths(rootPath, rootPath, api),
+    staleTime: WORKSPACE_DIR_STALE_MS,
+    refetchOnWindowFocus: false,
+  })
+  const { refetch: retryRoot } = root
+  const rootFailed = root.data === undefined && root.isError && !root.isFetching
   // Kept per workspace outside this component, like Codex: switching apps,
   // tabs or panes and coming back finds the filter as it was left.
   const query = useFileTreeSearchStore((s) => s.queryByRoot[rootPath] ?? '')
@@ -213,60 +228,33 @@ export function WorkspaceFileTree({
     () => ({
       refresh() {
         void queryClient.invalidateQueries({ queryKey: ['workspace-file-search', rootPath] })
-        if (error != null) setAttempt((n) => n + 1)
+        if (rootFailed) void retryRoot()
         else treeRef.current?.refresh()
       },
     }),
-    [queryClient, rootPath, error],
+    [queryClient, rootPath, rootFailed, retryRoot],
   )
 
-  useEffect(() => {
-    let cancelled = false
-    setInitialPaths(null)
-    setError(null)
-    // Root listing goes through the query cache (treeDir "") like every other
-    // directory, so the manual refresh can invalidate + re-read it too.
-    queryClient
-      .fetchQuery({
-        queryKey: onNode(workspaceDirKeys.dir(rootPath, ''), nodeId),
-        queryFn: () => readDirAsTreePaths(rootPath, rootPath, api),
-        staleTime: WORKSPACE_DIR_STALE_MS,
-      })
-      .then((paths) => {
-        // TreeInner reveals the selected file by loading its parents.
-        if (!cancelled) setInitialPaths(paths)
-      })
-      .catch((err) => {
-        if (cancelled) return
-        console.error('WorkspaceFileTree: failed to load root', err)
-        setError(err instanceof Error ? err.message : 'Failed to load directory')
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [rootPath, queryClient, api, nodeId, attempt])
-
-  const tree =
-    error != null ? (
-      <div className="flex h-full items-center justify-center px-4 text-xs text-destructive">{error}</div>
-    ) : initialPaths == null ? (
-      <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
-        <FormattedMessage id="common.loading" defaultMessage="Loading…" />
-      </div>
-    ) : (
-      <TreeInner
-        key={rootPath}
-        rootPath={rootPath}
-        initialPaths={initialPaths}
-        touch={navigationSearch}
-        selectedPath={selectedPath}
-        onSelectFile={onSelectFile}
-        apiRef={treeRef}
-        gitStatus={gitStatus}
-        lineStats={lineStats}
-        contentInset={contentInset}
-      />
-    )
+  const tree = rootFailed ? (
+    <div className="flex h-full items-center justify-center px-4 text-xs text-destructive">{root.error.message}</div>
+  ) : root.data === undefined ? (
+    <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
+      <FormattedMessage id="common.loading" defaultMessage="Loading…" />
+    </div>
+  ) : (
+    <TreeInner
+      key={`${nodeId ?? ''}:${rootPath}`}
+      rootPath={rootPath}
+      rootPaths={root.data}
+      touch={navigationSearch}
+      selectedPath={selectedPath}
+      onSelectFile={onSelectFile}
+      apiRef={treeRef}
+      gitStatus={gitStatus}
+      lineStats={lineStats}
+      contentInset={contentInset}
+    />
+  )
 
   return (
     <div className={cn('flex flex-col', className)}>
@@ -483,15 +471,14 @@ function ResultsTree({
   const selectedPaths = useFileTreeSelection(model)
   const keepSelection = selectedPath !== undefined
   const lastPickRef = useRef<string | null>(selectedTreePath)
-  const onSelectFileRef = useRef(onSelectFile)
-  onSelectFileRef.current = onSelectFile
+  const onSelectFileRef = useLatest(onSelectFile)
   useEffect(() => {
     const treePath = selectedPaths[0]
     if (treePath == null || isDirectoryPath(treePath) || treePath === lastPickRef.current) return
     if (keepSelection) lastPickRef.current = treePath
     else model.getItem(treePath)?.deselect()
     onSelectFileRef.current(toAbsolutePath(rootPath, treePath))
-  }, [selectedPaths, rootPath, model, keepSelection])
+  }, [selectedPaths, rootPath, model, keepSelection, onSelectFileRef])
 
   return <ThemedTree model={model} touch={touch} contentInset={contentInset} />
 }
@@ -500,7 +487,7 @@ interface TreeInnerProps {
   touch: boolean
   rootPath: string
   /** The root's listing, already loaded — caller guarantees non-null. */
-  initialPaths: string[]
+  rootPaths: string[]
   selectedPath?: string | null
   onSelectFile: (absolutePath: string) => void
   apiRef?: React.MutableRefObject<WorkspaceFileTreeHandle | null>
@@ -550,7 +537,7 @@ function waitForTree(
 
 /**
  * Pierre's useFileTree creates the model exactly once with the initial options.
- * So this stays unmounted until initialPaths are ready (the parent gates it),
+ * So this stays unmounted until rootPaths are ready (the parent gates it),
  * otherwise the model starts with an empty path list and never recovers.
  *
  * Folders load on demand through Pierre's own loader (`loadOnExpand`), which
@@ -559,7 +546,7 @@ function waitForTree(
 function TreeInner({
   touch,
   rootPath,
-  initialPaths,
+  rootPaths,
   selectedPath,
   onSelectFile,
   apiRef,
@@ -576,7 +563,7 @@ function TreeInner({
   /** Read a directory's immediate children through the query cache. */
   const loadDir = useCallback(
     (treeDir: string) => {
-      const absoluteDir = treeDir === '' ? rootPath : toAbsolutePath(rootPath, treeDir)
+      const absoluteDir = toAbsolutePath(rootPath, treeDir)
       return queryClient.fetchQuery({
         queryKey: onNode(workspaceDirKeys.dir(rootPath, treeDir), nodeId),
         queryFn: () => readDirAsTreePaths(rootPath, absoluteDir, api),
@@ -591,21 +578,20 @@ function TreeInner({
   const refreshDir = useCallback(
     (treeDir: string) =>
       loadDir(treeDir)
-        .then((children) => modelRef.current?.replaceChildren(treeDir === '' ? null : treeDir, childPage(children)))
+        .then((children) => modelRef.current?.replaceChildren(treeDir, childPage(children)))
         .catch((err) => console.error('WorkspaceFileTree: failed to refresh', treeDir, err)),
     [loadDir],
   )
-  const refreshDirRef = useRef(refreshDir)
-  refreshDirRef.current = refreshDir
+  const refreshDirRef = useLatest(refreshDir)
 
   const setExpanded = useFileTreeExpansionStore((s) => s.setExpanded)
 
   // Pierre reads options ONLY at first render, so they are made once.
   // Remounting via the `key={rootPath}` on the parent handles root changes.
   const [fileTreeOptions] = useState(() => ({
-    paths: initialPaths,
+    paths: rootPaths,
     itemHeight: touch ? 44 : undefined,
-    unloadedDirectories: initialPaths.filter(isDirectoryPath),
+    unloadedDirectories: rootPaths.filter(isDirectoryPath),
     initialExpansion: 'closed' as const,
     flattenEmptyDirectories: true,
     // Searching is ours (FileFilterInput): Pierre's only knows the folders
@@ -636,7 +622,17 @@ function TreeInner({
   }))
 
   const { model } = useFileTree(fileTreeOptions)
-  modelRef.current = model
+  useInsertionEffect(() => {
+    modelRef.current = model
+  }, [model])
+
+  // A newer listing of the root is applied in place.
+  const appliedRootRef = useRef(rootPaths)
+  useEffect(() => {
+    if (appliedRootRef.current === rootPaths) return
+    appliedRootRef.current = rootPaths
+    model.replaceChildren(null, childPage(rootPaths))
+  }, [model, rootPaths])
 
   // Badges update in place: the tree, its expansion and scroll stay put.
   useEffect(() => {
@@ -712,14 +708,13 @@ function TreeInner({
     return () => abort.abort()
   }, [model, rootPath, selectedPath])
 
-  // Manual refresh: invalidate this root's directory cache, then re-read the
-  // root + every open, loaded folder and apply each listing in place (keeps
-  // expansion + selection). Not watcher-driven — matches codex's file tree.
+  // Manual refresh: invalidate this root's directory cache, which reads the root
+  // again, then re-read every open, loaded folder and apply each listing in place
+  // (keeps expansion + selection). Not watcher-driven — matches codex's file tree.
   useEffect(() => {
     if (apiRef == null) return
     const refresh = () => {
       void queryClient.invalidateQueries({ queryKey: workspaceDirKeys.all(rootPath) }).then(() => {
-        void refreshDir('')
         for (const dir of model.getExpandedPaths()) {
           if (loadStateOf(model, dir) === 'loaded') void refreshDir(dir)
         }
@@ -739,8 +734,7 @@ function TreeInner({
   // Pierre also re-emits the *unchanged* selection while the reveal effect
   // moves it, so compare against the tree's own previous selection too:
   // only a row that differs from what the tree last had is a user pick.
-  const onSelectFileRef = useRef(onSelectFile)
-  onSelectFileRef.current = onSelectFile
+  const onSelectFileRef = useLatest(onSelectFile)
   const lastTreeSelectionRef = useRef<string | null>(null)
   useEffect(() => {
     const treePath = selectedPaths[0]
@@ -753,7 +747,7 @@ function TreeInner({
     if (keepSelection) lastSelectedRef.current = absolutePath
     else model.getItem(treePath)?.deselect()
     onSelectFileRef.current(absolutePath)
-  }, [selectedPaths, rootPath, model, keepSelection])
+  }, [selectedPaths, rootPath, model, keepSelection, onSelectFileRef])
 
   return <ThemedTree model={model} touch={touch} contentInset={contentInset} />
 }

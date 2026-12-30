@@ -10,7 +10,7 @@ import { queryClient } from '@/lib/query-client'
 import { ResponsiveDialog } from '@/components/mobile/ResponsiveDialog'
 import { toast } from 'sonner'
 import { useIsMobileShell } from '@/hooks/useIsMobile'
-import { useEffect, useEffectEvent, useId, useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { useQueries } from '@tanstack/react-query'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { Plus, Pencil, Trash2, Bot, XIcon, X, Info, ChevronRight, ChevronDown } from 'lucide-react'
@@ -170,30 +170,18 @@ export function AgentManageDialog({
     thinkingEffortValues,
   } = modelManagement
 
-  useEffect(() => {
-    if (!form.provider || modeOptions.length === 0) return
-    setForm((current) => {
-      if (!current.provider) return current
-      if (modeOptions.some((option) => option.value === current.permissionMode)) {
-        return current
-      }
-      const nextMode = currentMode || modeOptions[0]?.value || ''
-      return current.permissionMode === nextMode ? current : { ...current, permissionMode: nextMode }
-    })
-  }, [currentMode, form.provider, modeOptions])
-
   // Agent-level permission modes come from the active provider descriptor.
   const permissionOptions: Array<{ value: string; label: string; description?: string }> = (() => {
     return modeOptions.map((m) => ({ value: m.value, label: m.label, description: m.description }))
   })()
-  const permissionValue = form.permissionMode || currentMode || modeOptions[0]?.value || ''
+  // A mode this provider doesn't have falls back to the provider's own.
+  const modeKnown = modeOptions.length === 0 || modeOptions.some((option) => option.value === form.permissionMode)
+  const permissionValue = (modeKnown && form.permissionMode) || currentMode || modeOptions[0]?.value || ''
   const selectedPermission = permissionOptions.find((o) => o.value === permissionValue)
 
   // A model that doesn't offer the saved effort falls back to the provider's default.
-  useEffect(() => {
-    if (!form.thinkingLevel || !thinkingEffortValues || thinkingEffortValues.includes(form.thinkingLevel)) return
-    setForm((f) => ({ ...f, thinkingLevel: '' }))
-  }, [form.thinkingLevel, thinkingEffortValues])
+  const effortKnown = !thinkingEffortValues || thinkingEffortValues.includes(form.thinkingLevel)
+  const effortValue = effortKnown ? form.thinkingLevel : ''
 
   const openCreate = () => {
     setEditing(null)
@@ -224,15 +212,14 @@ export function AgentManageDialog({
   }
 
   // Opened on the form: fill it from what was asked each time it opens.
-  const directKind = directForm?.kind
   const directAgent = directForm?.kind === 'edit' ? directForm.agent : null
-  const fillForm = useEffectEvent(() => {
-    if (directAgent) openEdit(directAgent)
-    else openCreate()
-  })
-  useEffect(() => {
-    if (open && directKind) fillForm()
-  }, [open, directKind, directAgent?.id])
+  const directKey = open && directForm ? `${directForm.kind}:${directAgent?.id ?? ''}` : null
+  const [filledFor, setFilledFor] = useState<string | null>(null)
+  if (directKey !== filledFor) {
+    setFilledFor(directKey)
+    if (directAgent && directKey) openEdit(directAgent)
+    else if (directKey) openCreate()
+  }
 
   const handleFormClose = () => {
     setFormOpen(false)
@@ -246,9 +233,9 @@ export function AgentManageDialog({
     setSaving(true)
     try {
       const models = { workerModel: form.workerModel.trim(), backgroundModel: form.backgroundModel.trim() }
-      const permissionMode = form.permissionMode || currentMode || modeOptions[0]?.value
+      const permissionMode = permissionValue || undefined
       // A loaded model with no effort levels (e.g. Haiku) leaves it to the provider.
-      const thinkingLevel = availableModels.length > 0 && thinkingEffortOptions.length === 0 ? '' : form.thinkingLevel
+      const thinkingLevel = availableModels.length > 0 && thinkingEffortOptions.length === 0 ? '' : effortValue
       const env = form.env
         .map((e) => ({ key: e.key.trim(), value: e.value, enabled: e.enabled }))
         .filter((e) => e.key.length > 0)
@@ -750,7 +737,7 @@ export function AgentManageDialog({
                   }
                 >
                   <Select
-                    value={form.thinkingLevel || EFFORT_DEFAULT}
+                    value={effortValue || EFFORT_DEFAULT}
                     onValueChange={(v) => setForm((f) => ({ ...f, thinkingLevel: v === EFFORT_DEFAULT ? '' : v }))}
                   >
                     <SelectTrigger size="sm" variant="row" className="pl-2.5">
