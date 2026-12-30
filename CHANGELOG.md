@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.7.18] - 2026-12-30
+
+### Changed
+
+- Moved the chat environment picker and remote/SSH host indicator into the composer toolbar instead of a separate row above it (keeping the extra row only for draft chats, phones, and read-only views), and tightened spacing between steps and prose in replies.
+- Unified iOS edge-swipe back navigation across pages (projects, bots, code review, diffs, sessions, and settings) so the current page slides away with your finger over the previous page without floating arrow indicators.
+- Added a dedicated step-text color (`--step`) and improved text contrast across built-in themes, and aligned mobile PR reminder rows with the conversation row style.
+- Updated the iOS TestFlight build to 1.0.8 (182).
+
+### Fixed
+
+- Prevented delayed state updates from overwriting resets when switching conversations, review scopes, or bot-editing forms (`useResettableState`), and fixed back-stack handling when navigating nested pull requests or boards on mobile.
+
 ## [1.7.17] - 2026-12-30
 
 ### Added
