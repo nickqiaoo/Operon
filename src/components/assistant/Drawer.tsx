@@ -8,9 +8,13 @@ const TRANSITION_MS = 300
 /**
  * Two-phase open/close for a drawer that shows `value`: `shown` keeps the last
  * value mounted through the slide-out, `active` flips a frame after mount so
- * the browser animates in from off-screen. Escape closes.
+ * the browser animates in from off-screen. Escape closes. On the phone it is a page:
+ * `hidden` while a swipe back moves a picture of it off the one underneath.
  */
-export function useDrawer<T>(value: T | null, onClose: () => void): { shown: T | null; active: boolean } {
+export function useDrawer<T>(
+  value: T | null,
+  onClose: () => void,
+): { shown: T | null; active: boolean; hidden: boolean } {
   const open = value != null
   const [shown, setShown] = useState<T | null>(value)
   if (open && !Object.is(shown, value)) setShown(() => value)
@@ -30,7 +34,13 @@ export function useDrawer<T>(value: T | null, onClose: () => void): { shown: T |
 
   // The page stays mounted while another one is shown: an Escape there isn't for this drawer.
   const pageVisible = usePageVisible()
-  useBackHandler(open && pageVisible, onClose)
+  const [swiping, setSwiping] = useState(false)
+  const back = () => {
+    // Already off the screen: no slide-out after it.
+    if (swiping) setShown(null)
+    onClose()
+  }
+  useBackHandler(open && pageVisible, back, { preview: { show: setSwiping } })
   useEffect(() => {
     if (!open || !pageVisible) return
     const onKey = (e: KeyboardEvent) => {
@@ -41,7 +51,7 @@ export function useDrawer<T>(value: T | null, onClose: () => void): { shown: T |
     return () => window.removeEventListener('keydown', onKey)
   }, [open, pageVisible, onClose])
 
-  return { shown, active: open && entered }
+  return { shown, active: open && entered, hidden: open && swiping }
 }
 
 /**
@@ -50,16 +60,18 @@ export function useDrawer<T>(value: T | null, onClose: () => void): { shown: T |
  */
 export function DrawerShell({
   active,
+  hidden,
   className,
   children,
 }: {
   active: boolean
+  hidden?: boolean
   /** Overrides, e.g. the width. */
   className?: string
   children: React.ReactNode
 }) {
   return (
-    <div className="pointer-events-none absolute inset-0 z-30">
+    <div className="pointer-events-none absolute inset-0 z-30" hidden={hidden}>
       <div
         className={cn(
           'pointer-events-auto absolute right-0 top-0 flex h-full w-[640px] max-w-[92%] flex-col border-l border-border/50 bg-popover shadow-drawer dark:border-border/35',

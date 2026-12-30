@@ -73,6 +73,7 @@ import {
   SidebarProjectsGroup,
   useGroupCollapsed,
 } from '@/components/coordinator/SidebarGroups'
+import { useResettableState } from '@/hooks/useResettableState'
 
 /** Placeholder tree while the first `loadProjects` is in flight. */
 function WorkspaceListSkeleton() {
@@ -288,12 +289,12 @@ export function ProjectSidebar({
     thisMachine.label ?? intl.formatMessage({ id: 'sidebar.machine.this', defaultMessage: 'This machine' })
   // Whose tree shows (null: this machine's). Looking at another machine's does
   // not make it current; the current workspace changing brings its machine's into view.
-  const [pickedNodeId, setPickedNodeId] = useState(activeNodeId)
+  const [pickedNodeId, setPickedNodeId, resetPickedNodeId] = useResettableState(activeNodeId)
   const activeKey = activeWorkspaceId == null ? null : workspaceBucketKey(activeWorkspaceId, activeNodeId)
   const [followedKey, setFollowedKey] = useState(activeKey)
   if (followedKey !== activeKey) {
     setFollowedKey(activeKey)
-    setPickedNodeId(activeNodeId)
+    resetPickedNodeId(activeNodeId)
   }
   const pages = sidebarFocus ? NO_MACHINE_PAGES : machinePages
   // 0 is this machine, also while the picked one has no page (went offline).

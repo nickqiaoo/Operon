@@ -78,6 +78,7 @@ import {
   type FindRow,
   type TextFindTarget,
 } from './useTextFind'
+import { useResettableState } from '@/hooks/useResettableState'
 
 export interface FilePreviewHeader {
   path: string
@@ -231,13 +232,13 @@ export function FilePreviewPane({
   // A markdown file opens rendered. Line jumps work in both views, so they keep
   // the one the user is in; only the rendered document has headings to jump to.
   const openingMode: PreviewMode = isMarkdown && isText ? 'preview' : 'source'
-  const [viewMode, setViewMode] = useState<PreviewMode>(openingMode)
+  const [viewMode, setViewMode, resetViewMode] = useResettableState<PreviewMode>(openingMode)
   const headingJump = gotoHeading ? `${gotoNonce ?? ''}:${gotoHeading}` : ''
   const [shown, setShown] = useState({ path: selectedPath, headingJump })
   if (shown.path !== selectedPath || shown.headingJump !== headingJump) {
     setShown({ path: selectedPath, headingJump })
     if (shown.path !== selectedPath || headingJump)
-      setViewMode(shown.path !== selectedPath || isMarkdown ? openingMode : viewMode)
+      resetViewMode(shown.path !== selectedPath || isMarkdown ? openingMode : viewMode)
   }
   const displayPath = useMemo(
     () => (selectedPath != null ? getDisplayPath(rootPath, selectedPath) : null),
@@ -284,11 +285,11 @@ export function FilePreviewPane({
   // Rendered markdown has no lines to mark; the comparison is a source-view thing.
   const diffApplies = diff.status !== 'off' && viewMode === 'source' && !showsApp
   const showingDiff = diffApplies && diff.status === 'ready' && diff.changes.length > 0
-  const [activeChange, setActiveChange] = useState(-1)
+  const [activeChange, setActiveChange, resetActiveChange] = useResettableState(-1)
   const [shownChanges, setShownChanges] = useState(diffChanges)
   if (shownChanges !== diffChanges) {
     setShownChanges(diffChanges)
-    setActiveChange(-1)
+    resetActiveChange(-1)
   }
 
   const { entries, renderCard, selectedLines, onGutterUtilityClick } = useLineComments({

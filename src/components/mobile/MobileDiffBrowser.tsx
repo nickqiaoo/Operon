@@ -16,6 +16,7 @@ import {
 } from './MobileHeader'
 import { NativeFeaturesContext } from './useMobileTabs'
 import { useThemeStore } from '@/stores/theme-store'
+import { useResettableState } from '@/hooks/useResettableState'
 
 /**
  * Rendering every file's full PatchDiff at once freezes phones on big turns, and
@@ -120,12 +121,14 @@ export function MobileDiffBrowser<TFile extends MobileDiffFileBase>({
   const floatingOffset = useFloatingHeaderOffset()
   /** List mode: the file whose diff is open, and what became of loading it. */
   const [opened, setOpened] = useState<{ path: string; diff?: string; error?: string } | null>(null)
-  const [collapsedFilePaths, setCollapsedFilePaths] = useState<ReadonlySet<string>>(() => new Set())
+  const [collapsedFilePaths, setCollapsedFilePaths, resetCollapsedFilePaths] = useResettableState<ReadonlySet<string>>(
+    () => new Set(),
+  )
   // Before the files are drawn: a heavy diff rendered expanded even once is what freezes.
   const [stackedFiles, setStackedFiles] = useState<TFile[]>()
   if (viewMode === 'stacked' && stackedFiles !== files) {
     setStackedFiles(files)
-    setCollapsedFilePaths(collapsedAtFirst(files, collapsedFilePaths))
+    resetCollapsedFilePaths(collapsedAtFirst(files, collapsedFilePaths))
   }
 
   const theme = useThemeStore((s) => s.theme)
@@ -182,24 +185,27 @@ export function MobileDiffBrowser<TFile extends MobileDiffFileBase>({
     )
   }
 
-  const toggleStackedFile = useCallback((path: string) => {
-    setCollapsedFilePaths((prev) => {
-      const next = new Set(prev)
-      if (next.has(path)) {
-        next.delete(path)
-      } else {
-        next.add(path)
-      }
-      return next
-    })
-  }, [])
+  const toggleStackedFile = useCallback(
+    (path: string) => {
+      setCollapsedFilePaths((prev) => {
+        const next = new Set(prev)
+        if (next.has(path)) {
+          next.delete(path)
+        } else {
+          next.add(path)
+        }
+        return next
+      })
+    },
+    [setCollapsedFilePaths],
+  )
 
   const toggleAllStackedFiles = useCallback(() => {
     setCollapsedFilePaths((prev) => {
       const allCollapsed = files.length > 0 && files.every((file) => prev.has(file.path))
       return allCollapsed ? new Set() : new Set(files.map((file) => file.path))
     })
-  }, [files])
+  }, [files, setCollapsedFilePaths])
 
   const closeFile = () => setOpened(null)
   const previewList = usePageBack(viewMode !== 'stacked' && !!selectedFile, closeFile)

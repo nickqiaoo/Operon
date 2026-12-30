@@ -1,5 +1,7 @@
 import { flushSync } from 'react-dom'
 import { ContextUsageIndicator, type ContextSummary } from '@/components/ai-elements/context'
+import { COMPOSER_BUTTON } from './composer-button'
+import type { ComposerPlace } from './ComposerPlace'
 import { canScheduleAt } from '@shared/scheduled-messages'
 import { scheduleText } from './schedule-messages'
 import { SchedulePicker, type SendTime } from './SchedulePicker'
@@ -71,6 +73,7 @@ import { composerModelTitle, composerModeSymbol } from '@/components/mobile/comp
 import { NativePromptComposer } from '@/components/mobile/NativeChatComposer'
 
 import { VoiceSlot, type VoiceBinding } from './VoiceChat'
+import { useResettableState } from '@/hooks/useResettableState'
 
 interface ChatInputAreaProps {
   voice?: VoiceBinding
@@ -104,6 +107,8 @@ interface ChatInputAreaProps {
   /** Whether the active provider supports thread goals (codex). */
   goalSupported?: boolean
   contextWindow?: ContextSummary
+  /** Where the chat runs, when that is worth saying. The phone says it above the composer. */
+  place?: ComposerPlace
   /** Whether goal mode is armed — the next sent message starts a goal. */
   goalArmed?: boolean
   /** Toggle goal mode on/off (does not send). */
@@ -271,9 +276,6 @@ function permissionModeColors(mode: string, index: number) {
   }
 }
 
-const btnCn =
-  'h-8 shrink-0 gap-1.5 whitespace-nowrap rounded-full border border-transparent bg-muted/30 px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:border-border/60 hover:bg-muted hover:text-foreground dark:hover:border-border/35 @max-[440px]:gap-1 @max-[440px]:has-[>svg]:px-2'
-
 export function ChatInputArea({
   voice,
   input,
@@ -303,6 +305,7 @@ export function ChatInputArea({
   toggleFastMode,
   goalSupported = false,
   contextWindow,
+  place,
   goalArmed = false,
   onToggleGoal,
   planArmed = false,
@@ -375,8 +378,11 @@ export function ChatInputArea({
         })
       : undefined
   const [selectedAppMentions, setSelectedAppMentions] = useState<AppMentionItem[]>([])
-  const [pendingTabScope, setPendingTabScope] = useState<{ chipPath: string; scope: MentionSearchScope } | null>(null)
-  const [activeScope, setActiveScope] = useState<ActiveMentionScope | null>(null)
+  const [pendingTabScope, setPendingTabScope, resetPendingTabScope] = useResettableState<{
+    chipPath: string
+    scope: MentionSearchScope
+  } | null>(null)
+  const [activeScope, setActiveScope, resetActiveScope] = useResettableState<ActiveMentionScope | null>(null)
   const [cursorPos, setCursorPos] = useState(0)
   const [mobileActionExpanded, setMobileActionExpanded] = useState(false)
   // One footer picker open at a time: the composer sits inside a container with
@@ -395,73 +401,82 @@ export function ChatInputArea({
 
   const selectedSkillNames = useMemo(() => new Set(selectedSkills.map((s) => s.name)), [selectedSkills])
 
-  const selectPluginMention = useCallback((entry: FileEntry) => {
-    setSelectedAppMentions((prev) =>
-      prev.some((item) => item.path === entry.path)
-        ? prev
-        : [
-            ...prev,
-            {
-              kind: 'plugin',
-              path: entry.path,
-              name: entry.name,
-              app: entry.name,
-              pluginId: entry.pluginId,
-              appId: entry.appId,
-              appIcon: entry.appIcon,
-              description: entry.description,
-            },
-          ],
-    )
-    setPendingTabScope(entry.mentionSubmenu ? { chipPath: entry.path, scope: entry.mentionSubmenu } : null)
-  }, [])
+  const selectPluginMention = useCallback(
+    (entry: FileEntry) => {
+      setSelectedAppMentions((prev) =>
+        prev.some((item) => item.path === entry.path)
+          ? prev
+          : [
+              ...prev,
+              {
+                kind: 'plugin',
+                path: entry.path,
+                name: entry.name,
+                app: entry.name,
+                pluginId: entry.pluginId,
+                appId: entry.appId,
+                appIcon: entry.appIcon,
+                description: entry.description,
+              },
+            ],
+      )
+      setPendingTabScope(entry.mentionSubmenu ? { chipPath: entry.path, scope: entry.mentionSubmenu } : null)
+    },
+    [setPendingTabScope],
+  )
 
   const selectSkillMention = useCallback(
     (skill: SlashCommandItem) => {
       addSkill(skill)
       setPendingTabScope(null)
     },
-    [addSkill],
+    [addSkill, setPendingTabScope],
   )
 
-  const selectScopedResource = useCallback((entry: FileEntry, scope: ActiveMentionScope) => {
-    const resourceItem: AppMentionItem = {
-      kind: 'resource',
-      path: entry.path,
-      name: entry.name,
-      app: scope.scope.title,
-      appId: scope.scope.appId,
-      appIcon: entry.appIcon ?? scope.scope.icon,
-      description: entry.description,
-    }
-    setSelectedAppMentions((prev) => {
-      const alreadyHasResource = prev.some((item) => item.path === resourceItem.path)
-      if (alreadyHasResource) {
-        return prev.filter((item) => item.path !== scope.chipPath)
+  const selectScopedResource = useCallback(
+    (entry: FileEntry, scope: ActiveMentionScope) => {
+      const resourceItem: AppMentionItem = {
+        kind: 'resource',
+        path: entry.path,
+        name: entry.name,
+        app: scope.scope.title,
+        appId: scope.scope.appId,
+        appIcon: entry.appIcon ?? scope.scope.icon,
+        description: entry.description,
       }
-      const idx = prev.findIndex((item) => item.path === scope.chipPath)
-      if (idx === -1) return [...prev, resourceItem]
-      const next = [...prev]
-      next[idx] = resourceItem
-      return next
-    })
-    setActiveScope(null)
-    setPendingTabScope(null)
-  }, [])
+      setSelectedAppMentions((prev) => {
+        const alreadyHasResource = prev.some((item) => item.path === resourceItem.path)
+        if (alreadyHasResource) {
+          return prev.filter((item) => item.path !== scope.chipPath)
+        }
+        const idx = prev.findIndex((item) => item.path === scope.chipPath)
+        if (idx === -1) return [...prev, resourceItem]
+        const next = [...prev]
+        next[idx] = resourceItem
+        return next
+      })
+      setActiveScope(null)
+      setPendingTabScope(null)
+    },
+    [setActiveScope, setPendingTabScope],
+  )
 
-  const exitScope = useCallback(() => setActiveScope(null), [])
+  const exitScope = useCallback(() => setActiveScope(null), [setActiveScope])
 
-  const removeAppMention = useCallback((path: string) => {
-    setSelectedAppMentions((prev) => prev.filter((item) => item.path !== path))
-    setPendingTabScope((prev) => (prev?.chipPath === path ? null : prev))
-    setActiveScope((prev) => (prev?.chipPath === path ? null : prev))
-  }, [])
+  const removeAppMention = useCallback(
+    (path: string) => {
+      setSelectedAppMentions((prev) => prev.filter((item) => item.path !== path))
+      setPendingTabScope((prev) => (prev?.chipPath === path ? null : prev))
+      setActiveScope((prev) => (prev?.chipPath === path ? null : prev))
+    },
+    [setActiveScope, setPendingTabScope],
+  )
 
   const clearAppMentions = useCallback(() => {
     setSelectedAppMentions([])
     setPendingTabScope(null)
     setActiveScope(null)
-  }, [])
+  }, [setActiveScope, setPendingTabScope])
 
   const {
     mentionOverlayParts,
@@ -497,8 +512,8 @@ export function ChatInputArea({
     setWasVisible(visible)
     if (!visible) {
       mention.dismiss()
-      setActiveScope(null)
-      setPendingTabScope(null)
+      resetActiveScope(null)
+      resetPendingTabScope(null)
       slashCommand.dismiss()
     }
   }
@@ -510,7 +525,7 @@ export function ChatInputArea({
     setActiveScope({ chipPath: pendingTabScope.chipPath, scope: pendingTabScope.scope, startPos: pos })
     setPendingTabScope(null)
     textarea?.focus()
-  }, [pendingTabScope, textareaContainerRef, cursorPos])
+  }, [pendingTabScope, textareaContainerRef, cursorPos, setActiveScope, setPendingTabScope])
 
   // A skill chosen in the session panel becomes a chip here, then is cleared upstream so
   // reopening the panel does not re-add it.
@@ -678,31 +693,33 @@ export function ChatInputArea({
       if (canSteer && !steerPending) void handleSteer()
     },
     [
-      botManaged,
-      changingEnvironment,
-      quotaAt,
-      availableModels.length,
-      attachments.files.length,
-      hasPendingContext,
-      sendTime,
       pendingTabScope,
-      activeScope,
-      cursorPos,
       mention.isOpen,
-      activeSuggestion,
-      setInput,
       slashCommand,
-      selectItem,
-      handleMentionKeyDown,
+      activeSuggestion,
+      activeScope,
       input,
       selectedAppMentions,
-      removeAppMention,
       selectedSkills,
-      removeSkill,
+      handleMentionKeyDown,
       isGenerating,
+      sendTime,
       canSteer,
       steerPending,
       handleSteer,
+      botManaged,
+      changingEnvironment,
+      availableModels.length,
+      attachments.files.length,
+      hasPendingContext,
+      quotaAt,
+      cursorPos,
+      setActiveScope,
+      setPendingTabScope,
+      setInput,
+      removeAppMention,
+      removeSkill,
+      selectItem,
     ],
   )
 
@@ -723,7 +740,7 @@ export function ChatInputArea({
       setCursorPos(e.target.selectionStart ?? e.target.value.length)
       handleTextareaChange(e)
     },
-    [handleTextareaChange, pendingTabScope],
+    [handleTextareaChange, pendingTabScope, setPendingTabScope],
   )
 
   const handleKeyUp = useCallback(
@@ -918,6 +935,7 @@ export function ChatInputArea({
       fastEnabled,
       activeAction?.label,
       contextWindow != null,
+      place?.label,
     ].join('|'),
   )
   const effortOptions = selectedModel?.hasThinking ? thinkingEffortOptions : []
@@ -1397,7 +1415,7 @@ export function ChatInputArea({
       >
         <PromptInputTools
           ref={toolsRef}
-          className={cn('min-w-0 flex-1 overflow-hidden', fold >= 4 && 'gap-0.5 [&_button]:!px-1.5')}
+          className={cn('min-w-0 flex-1 overflow-hidden', fold >= 5 && 'gap-0.5 [&_button]:!px-1.5')}
           data-fold={fold}
         >
           <AttachmentButton actions={floating || botManaged ? actions : undefined} />
@@ -1412,9 +1430,9 @@ export function ChatInputArea({
               onSwitchAgent={onSwitchAgent}
               modelRefresh={modelRefresh}
               onOpen={onOpenModelPicker}
-              buttonClassName={btnCn}
+              buttonClassName={COMPOSER_BUTTON}
               disabled={isGenerating && !supportsDynamicSwitch && !canEditTurnSettings}
-              iconOnly={fold >= 3}
+              iconOnly={fold >= 4}
             />
           )}
 
@@ -1433,8 +1451,8 @@ export function ChatInputArea({
               open={openPicker === 'thinking'}
               onOpenChange={(next) => setOpenPicker((cur) => (next ? 'thinking' : cur === 'thinking' ? null : cur))}
               disabled={isGenerating && !canEditTurnSettings}
-              buttonClassName={btnCn}
-              iconOnly={fold >= 2}
+              buttonClassName={COMPOSER_BUTTON}
+              iconOnly={fold >= 3}
             />
           )}
 
@@ -1450,21 +1468,26 @@ export function ChatInputArea({
               onOpenChange={(next) => setOpenPicker((cur) => (next ? 'mode' : cur === 'mode' ? null : cur))}
               onSelect={setMode}
               disabled={isGenerating && !supportsDynamicSwitch && !canEditTurnSettings}
-              buttonClassName={cn(btnCn, modeButtonClass)}
+              buttonClassName={cn(COMPOSER_BUTTON, modeButtonClass)}
             >
-              {(!floating || fold >= 1) && (
-                <Shield aria-hidden="true" className={cn('size-3.5', fold < 1 && '@min-[400px]:hidden')} />
+              {(!floating || fold >= 2) && (
+                <Shield aria-hidden="true" className={cn('size-3.5', fold < 2 && '@min-[400px]:hidden')} />
               )}
               {/* Whole or icon only, never cut: the button's aria-label carries the mode either way. */}
-              <span className={cn('whitespace-nowrap', !floating && '@max-[400px]:sr-only', fold >= 1 && 'sr-only')}>
+              <span className={cn('whitespace-nowrap', !floating && '@max-[400px]:sr-only', fold >= 2 && 'sr-only')}>
                 {modeLabel}
               </span>
             </ComposerOptionPicker>
           )}
 
           {!floating && actionBadge}
-          {contextWindow && fold < 5 && (
+          {contextWindow && fold < 6 && (
             <ContextUsageIndicator fraction={contextWindow.fraction} details={floating ? contextWindow : undefined} />
+          )}
+          {place && (
+            <div className="group/place flex shrink-0 items-center" data-icon-only={fold >= 1}>
+              {place.node}
+            </div>
           )}
         </PromptInputTools>
         <div className="flex shrink-0 items-center gap-1.5">

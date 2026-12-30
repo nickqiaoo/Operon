@@ -34,6 +34,7 @@ import { useChatRunningStore } from '@/stores/chat-running-store'
 import { useNavigationStore } from '@/stores/navigation-store'
 import { ChatWelcome } from '@/components/coordinator/Identity'
 import { BotFormDialog } from './BotsPage'
+import { useResettableState } from '@/hooks/useResettableState'
 
 /**
  * A Bot's Home Chat: a direct conversation with it, whatever it is working on
@@ -130,7 +131,7 @@ function BotView({
   const machine = machines[0]
   const showMachine = useShowMachine(machine)
   const localNodeId = machines.find((m) => !m.remoteId)?.nodeId ?? ''
-  const [editing, setEditing] = useState(false)
+  const [editing, setEditing, resetEditing] = useResettableState(false)
   const { data: work, error } = useCoordinatorWork(active ? chatId : undefined, { nodeId })
   const phone = usePhonePanels()
   const selectCoordinatorTab = phone?.select ?? selectDesktopTab
@@ -138,7 +139,7 @@ function BotView({
   const [lastKey, setLastKey] = useState(key)
   if (key !== lastKey) {
     setLastKey(key)
-    setEditing(false)
+    resetEditing(false)
   }
   function showActivity(id?: number, source?: string) {
     if (source && source !== host) return

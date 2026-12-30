@@ -44,6 +44,7 @@ import { Input } from '@/components/ui/input'
 import { FIELD_LABEL } from '@/components/ui/form-styles'
 import { confirmDialog } from '@/lib/confirm-dialog'
 import { toast } from 'sonner'
+import { useResettableState } from '@/hooks/useResettableState'
 
 interface ProviderModel {
   id: string
@@ -105,19 +106,21 @@ function ProviderPanel({
   const queryClient = useQueryClient()
   const isCustom = provider.custom !== undefined
   const isNew = provider.id === NEW_CUSTOM_ID
-  const [name, setName] = useState(provider.custom?.name ?? '')
-  const [customApi, setCustomApi] = useState<CustomProviderApi>(provider.custom?.api ?? 'openai-completions')
-  const [apiKey, setApiKey] = useState(saved?.apiKey ?? '')
-  const [baseUrl, setBaseUrl] = useState(saved?.baseUrl ?? '')
-  const [authMethod, setAuthMethod] = useState(saved?.authMethod)
-  const [env, setEnv] = useState<Record<string, string>>(saved?.env ?? {})
-  const [manualModels, setManualModels] = useState<string[]>(saved?.manualModels ?? [])
-  const [newModelId, setNewModelId] = useState('')
-  const [showKey, setShowKey] = useState(false)
+  const [name, setName, resetName] = useResettableState(provider.custom?.name ?? '')
+  const [customApi, setCustomApi, resetCustomApi] = useResettableState<CustomProviderApi>(
+    provider.custom?.api ?? 'openai-completions',
+  )
+  const [apiKey, setApiKey, resetApiKey] = useResettableState(saved?.apiKey ?? '')
+  const [baseUrl, setBaseUrl, resetBaseUrl] = useResettableState(saved?.baseUrl ?? '')
+  const [authMethod, setAuthMethod, resetAuthMethod] = useResettableState(saved?.authMethod)
+  const [env, setEnv, resetEnv] = useResettableState<Record<string, string>>(saved?.env ?? {})
+  const [manualModels, setManualModels, resetManualModels] = useResettableState<string[]>(saved?.manualModels ?? [])
+  const [newModelId, setNewModelId, resetNewModelId] = useResettableState('')
+  const [showKey, setShowKey, resetShowKey] = useResettableState(false)
   const [savedOk, flashSavedOk, clearSavedOk] = useTransientFlag(2000)
   const [saveErr, flashSaveErr, clearSaveErr] = useTransientFlag(2000)
-  const [models, setModels] = useState<ProviderModel[]>([])
-  const [modelError, setModelError] = useState('')
+  const [models, setModels, resetModels] = useResettableState<ProviderModel[]>([])
+  const [modelError, setModelError, resetModelError] = useResettableState('')
   const intl = useIntl()
 
   const savedManualModels = saved?.manualModels ?? []
@@ -136,17 +139,17 @@ function ProviderPanel({
   const [shownKey, setShownKey] = useState(savedKey)
   if (shownKey !== savedKey) {
     setShownKey(savedKey)
-    setApiKey(saved?.apiKey ?? '')
-    setBaseUrl(saved?.baseUrl ?? '')
-    setAuthMethod(saved?.authMethod)
-    setEnv(saved?.env ?? {})
-    setManualModels(saved?.manualModels ?? [])
-    setNewModelId('')
-    setShowKey(false)
-    setModels([])
-    setModelError('')
-    setName(provider.custom?.name ?? '')
-    setCustomApi(provider.custom?.api ?? 'openai-completions')
+    resetApiKey(saved?.apiKey ?? '')
+    resetBaseUrl(saved?.baseUrl ?? '')
+    resetAuthMethod(saved?.authMethod)
+    resetEnv(saved?.env ?? {})
+    resetManualModels(saved?.manualModels ?? [])
+    resetNewModelId('')
+    resetShowKey(false)
+    resetModels([])
+    resetModelError('')
+    resetName(provider.custom?.name ?? '')
+    resetCustomApi(provider.custom?.api ?? 'openai-completions')
   }
 
   // A custom endpoint is reachable with just its address; a key is optional there.

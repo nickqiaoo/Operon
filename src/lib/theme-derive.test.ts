@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { contrastRatio, deriveUIThemeColors, normalizeHex, presetSeed, type ThemeMode } from './theme-derive'
 import { allThemes, darkThemes, type UIThemeColors } from './ui-themes'
@@ -18,12 +19,38 @@ function expectLadder(mode: ThemeMode, colors: UIThemeColors) {
   }
 }
 
+const globalsCss = readFileSync(new URL('../styles/globals.css', import.meta.url), 'utf8')
+const STEP_SHARE = Number(
+  /--color-step: color-mix\(in srgb, var\(--color-muted-foreground\) (\d+)%/.exec(globalsCss)?.[1],
+)
+
+/** What `--color-step` in globals.css comes out as: quiet text, part of the way back to the page. */
+function stepColor(colors: UIThemeColors): string {
+  const channel = (hex: string, at: number) => parseInt(hex.slice(at, at + 2), 16)
+  const mixed = [1, 3, 5].map((at) => {
+    const [text, page] = [channel(colors['muted-foreground'], at), channel(colors.background, at)]
+    return Math.round(page + ((text - page) * STEP_SHARE) / 100)
+      .toString(16)
+      .padStart(2, '0')
+  })
+  return `#${mixed.join('')}`
+}
+
 describe('presets', () => {
   it('put the rail one step above the page in every dark theme', () => {
     for (const theme of darkThemes) {
       const lift = contrastRatio(theme.colors.sidebar, '#000000') - contrastRatio(theme.colors.background, '#000000')
       expect(lift, theme.id).toBeGreaterThan(0)
     }
+  })
+
+  // The palettes come from code editors, whose text is often paler than a page
+  // of prose can take. Darken (or lift) the text here instead of copying it.
+  it.each(allThemes.map((theme) => [theme.id, theme.colors] as const))('%s has readable text', (_id, colors) => {
+    const onPage = (color: string) => contrastRatio(color, colors.background)
+    expect(onPage(colors.foreground)).toBeGreaterThanOrEqual(7)
+    expect(onPage(colors['muted-foreground'])).toBeGreaterThanOrEqual(4.5)
+    expect(onPage(stepColor(colors))).toBeGreaterThanOrEqual(3)
   })
 })
 

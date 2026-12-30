@@ -1,10 +1,11 @@
-import { defineMessages, FormattedMessage, useIntl } from 'react-intl'
-import { ChevronRight, GitPullRequest } from 'lucide-react'
+import { defineMessages, useIntl } from 'react-intl'
+import { GitPullRequest } from 'lucide-react'
 import type { AuthorTurn } from '@shared/code-review'
 import { FIRST } from '@/components/code-review/PullListPane'
 import { repoName } from '@/components/code-review/parts'
 import { ChatApiProvider } from '@/lib/chat-api-context'
 import { usePullList } from '@/lib/code-review-queries'
+import { MobileConversationRow } from './MobileConversationRow'
 import { useReviewMachine } from './use-review-machine'
 
 type Turn = 'review' | AuthorTurn
@@ -55,33 +56,28 @@ function Reminder({ active, onOpen }: { active: boolean; onOpen: (url?: string) 
   if (!total) return null
   const only = total === 1 ? (own[0] ?? review.data?.items[0]) : undefined
   return (
-    <button
-      type="button"
+    <MobileConversationRow
+      className="mt-2 w-full"
       onClick={() => onOpen(only?.url)}
-      className="mt-3 flex min-h-mobile-row w-full items-center gap-3 rounded-xl bg-field px-3 py-2 text-left active:bg-field-hover"
-    >
-      <GitPullRequest className="size-5 shrink-0 text-status-ok" strokeWidth={1.75} />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-[15px] font-medium">
-          {only ? (
-            only.title
-          ) : (
-            <FormattedMessage
-              id="codeReview.turn"
-              defaultMessage="{count, plural, one {# pull request needs you} other {# pull requests need you}}"
-              values={{ count: total }}
-            />
-          )}
-        </span>
-        <span className="block truncate text-[13px] text-muted-foreground">
-          {only
-            ? `${repoName(only.repo)} #${only.number} · ${intl.formatMessage(labels[only.authorTurn ?? 'review'])}`
-            : TURNS.filter(count)
-                .map((turn) => intl.formatMessage(counts[turn], { count: count(turn) }))
-                .join(' · ')}
-        </span>
-      </span>
-      <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-    </button>
+      icon={<GitPullRequest className="size-6 text-status-ok" strokeWidth={1.75} />}
+      label={
+        only
+          ? only.title
+          : intl.formatMessage(
+              {
+                id: 'codeReview.turn',
+                defaultMessage: '{count, plural, one {# pull request needs you} other {# pull requests need you}}',
+              },
+              { count: total },
+            )
+      }
+      subtitle={
+        only
+          ? `${repoName(only.repo)} #${only.number} · ${intl.formatMessage(labels[only.authorTurn ?? 'review'])}`
+          : TURNS.filter(count)
+              .map((turn) => intl.formatMessage(counts[turn], { count: count(turn) }))
+              .join(' · ')
+      }
+    />
   )
 }

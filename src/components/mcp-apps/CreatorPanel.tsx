@@ -15,6 +15,7 @@ import { useTabsStore } from '@/stores/tabs-store'
 import { confirmDialog } from '@/lib/confirm-dialog'
 import { AppEntry } from './AppEntry'
 import { usePreviewComments } from './usePreviewComments'
+import { useResettableState } from '@/hooks/useResettableState'
 
 const post = <T,>(action: string, data: object) =>
   request<T>('/app-creator/' + action, { method: 'POST', body: JSON.stringify(data) })
@@ -38,13 +39,13 @@ export function CreatorPanel({
   const client = useQueryClient()
   const catalog = useQuery(appCatalog())
   const installed = catalog.data?.find((app) => app.created?.id === preview.id)?.created
-  const [error, setError] = useState('')
+  const [error, setError, resetError] = useResettableState('')
   const { runtimeName, id, workspaceId, path } = preview
   // An error belongs to the revision it was about.
   const [shownRuntime, setShownRuntime] = useState(runtimeName)
   if (shownRuntime !== runtimeName) {
     setShownRuntime(runtimeName)
-    setError('')
+    resetError('')
   }
   const comments = usePreviewComments(preview, chatId, isActive)
   const commentLabel = intl.formatMessage({ id: 'creator.comment', defaultMessage: 'Comment' })
@@ -98,7 +99,7 @@ export function CreatorPanel({
       )
       if (!kept) void post('close', fields).catch(() => {})
     }
-  }, [tabId, panelId, id, chatId, runtimeName, workspaceId, path])
+  }, [tabId, panelId, id, chatId, runtimeName, workspaceId, path, setError])
 
   const add = useMutation({
     mutationFn: () => post('install', { id, chatId, runtimeName }),

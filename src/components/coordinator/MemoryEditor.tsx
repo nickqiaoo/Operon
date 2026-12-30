@@ -1,4 +1,4 @@
-import { useBackHandler } from '@/hooks/useAndroidBackButton'
+import { usePageBack } from '@/hooks/useAndroidBackButton'
 import { useState } from 'react'
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query'
 import { ChevronRight, FileText, NotebookText, Plus, X } from 'lucide-react'
@@ -81,8 +81,8 @@ export function MemoryEditor({
   const close = () => {
     if (!saving) setOpen(false)
   }
-  const { shown, active } = useDrawer(open ? true : null, close)
-  useBackHandler(open && (snapshot != null || newFile != null), () => {
+  const { shown, active, hidden } = useDrawer(open ? true : null, close)
+  const previewFiles = usePageBack(open && (snapshot != null || newFile != null), () => {
     if (!saving) showFiles()
   })
   const files = query.data?.topics ?? []
@@ -128,9 +128,9 @@ export function MemoryEditor({
       </ContextAction>
       {query.isLoadingError && <LoadFailed retry={query.refetch} />}
       {shown && (
-        <DrawerShell active={active} className="w-full max-w-full border-0 shadow-none">
+        <DrawerShell active={active} hidden={hidden} className="w-full max-w-full border-0 shadow-none">
           <div role="dialog" aria-label={title} className="flex h-full min-h-0 flex-col">
-            {!snapshot ? (
+            {(!snapshot || previewFiles) && (
               <>
                 <div className="flex items-center gap-2 border-b border-border/40 px-4 py-3">
                   <h2 className="flex-1 text-sm font-semibold">{title}</h2>
@@ -173,7 +173,7 @@ export function MemoryEditor({
                             'The project chat and threads it starts on this machine share these files. Threads on other machines do not receive them.',
                         })}
                   </p>
-                  {!readOnly && newFile !== undefined && (
+                  {!readOnly && newFile !== undefined && !previewFiles && (
                     <form
                       className="mb-2 space-y-1 px-2"
                       onSubmit={(event) => {
@@ -246,8 +246,9 @@ export function MemoryEditor({
                   ))}
                 </div>
               </>
-            ) : (
-              <>
+            )}
+            {snapshot && (
+              <div className="flex h-full min-h-0 flex-col" hidden={previewFiles}>
                 {error && (
                   <div role="alert" className="px-4 pt-3 text-xs text-destructive">
                     {error}
@@ -287,7 +288,7 @@ export function MemoryEditor({
                   onClose={close}
                   onSave={(_, text) => save(text)}
                 />
-              </>
+              </div>
             )}
           </div>
         </DrawerShell>

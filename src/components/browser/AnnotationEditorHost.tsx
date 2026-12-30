@@ -9,6 +9,7 @@ import { AnnotationDesignPanel } from './AnnotationDesignPanel'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { useLatest } from '@/hooks/useLatest'
 import { ensureAnnotationWindow, getAnnotationRoot, subscribeAnnotationRoot } from './annotation-window'
+import { useResettableState } from '@/hooks/useResettableState'
 
 const WIDTH = 360
 const PILL_HEIGHT = 56
@@ -34,21 +35,21 @@ export function AnnotationEditorHost() {
   const close = useAnnotationEditorStore((s) => s.close)
   const mountNode = useSyncExternalStore(subscribeAnnotationRoot, getAnnotationRoot)
   const requestRef = useLatest(request)
-  const [text, setText] = useState('')
-  const [panelOpen, setPanelOpen] = useState(false)
+  const [text, setText, resetText] = useResettableState('')
+  const [panelOpen, setPanelOpen, resetPanelOpen] = useResettableState(false)
   // Light-dismiss guard: true once the reveal's focus change has settled.
   const settledRef = useRef(false)
   // Latest design diff streamed from the panel (also forwarded for live preview).
   const designRef = useRef<DesignSubmission | null>(null)
-  const [hasDesign, setHasDesign] = useState(false)
+  const [hasDesign, setHasDesign, resetHasDesign] = useResettableState(false)
   // Reset content for the new target (pre-filled when editing an existing pin).
   const [shownRequest, setShownRequest] = useState<AnnotationEditorRequest | null>(null)
   if (shownRequest !== request) {
     setShownRequest(request)
     if (request != null) {
-      setText(request.initialText ?? '')
-      setPanelOpen(false)
-      setHasDesign(request.initialDesign != null)
+      resetText(request.initialText ?? '')
+      resetPanelOpen(false)
+      resetHasDesign(request.initialDesign != null)
     }
   }
 
@@ -122,7 +123,7 @@ export function AnnotationEditorHost() {
       setHasDesign(designRef.current != null)
       requestRef.current?.onDesignChange(declarations, designText)
     },
-    [requestRef],
+    [requestRef, setHasDesign],
   )
 
   if (request == null || mountNode == null) return null

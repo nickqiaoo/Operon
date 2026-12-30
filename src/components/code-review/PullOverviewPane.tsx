@@ -146,8 +146,11 @@ function Clamped({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)
   useLayoutEffect(() => {
     if (!body.current) return
-    // Cutting off only a line or two is not worth a button.
-    const observer = new ResizeObserver(([entry]) => setTall(entry.contentRect.height > CLAMP * 1.25))
+    const observer = new ResizeObserver(([{ contentRect }]) => {
+      // Hidden has no size; it stays cut off, so that it does not show in full on coming back.
+      // Cutting off only a line or two is not worth a button.
+      if (contentRect.width) setTall(contentRect.height > CLAMP * 1.25)
+    })
     observer.observe(body.current)
     return () => observer.disconnect()
   }, [])

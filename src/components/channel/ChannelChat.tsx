@@ -40,6 +40,7 @@ import { MobileHeader, MobilePageHeader } from '@/components/mobile/MobileHeader
 import { TitlebarCrumb, TitlebarDetail, TitlebarTitle } from '@/components/app-shell/TitlebarCrumbs'
 import { MemberManageDialog } from './MemberManageDialog'
 import { EmptyState } from '@/components/ui/empty-state'
+import { useResettableState } from '@/hooks/useResettableState'
 
 interface ChannelChatProps {
   channelId: number
@@ -85,8 +86,8 @@ export function ChannelChat({
   onFocusConsumed,
 }: ChannelChatProps) {
   const intl = useIntl()
-  const [atBottom, setAtBottom] = useState(true)
-  const [newCount, setNewCount] = useState(0)
+  const [atBottom, setAtBottom, resetAtBottom] = useResettableState(true)
+  const [newCount, setNewCount, resetNewCount] = useResettableState(0)
   const bottomRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -223,10 +224,10 @@ export function ChannelChat({
     const added = messages.length - counted.length
     const prepended = counted.firstId !== null && firstId !== null && firstId < counted.firstId
     if (counted.length === 0) {
-      setAtBottom(true)
-      setNewCount(0)
+      resetAtBottom(true)
+      resetNewCount(0)
     } else if (added > 0 && !prepended) {
-      setNewCount(atBottom ? 0 : newCount + added)
+      resetNewCount(atBottom ? 0 : newCount + added)
     }
   }
   const prevLengthRef = useRef(0)
@@ -343,7 +344,7 @@ export function ChannelChat({
         void loadMore()
       }
     },
-    [hasMore, loadingMore, loadMore],
+    [setAtBottom, setNewCount, hasMore, loadingMore, loadMore],
   )
 
   const scrollToBottom = () => {

@@ -211,7 +211,10 @@ export interface NativeAgentSheet {
  * growing a platform branch here.
  */
 export interface NativeShellPlugin {
-  /** iPhone edge swipe. Only pages with a live preview need a moving snapshot. */
+  /**
+   * iPhone edge swipe: a snapshot of the page follows the finger. Without `preview` the web has
+   * nothing to show under it before the swipe is done, and the plain background stands in.
+   */
   setChatSwipeTarget(options: { id: string | null; preview?: boolean }): Promise<void>
   finishChatSwipe(options: { gesture: string }): Promise<void>
   capturePage(): Promise<{ captured: boolean }>

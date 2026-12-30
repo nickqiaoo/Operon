@@ -26,6 +26,7 @@ import { isCodeProgramTool } from '../codeProgram'
 import { TodoWriteRenderer, isTodoWriteTool } from '../TodoWriteRenderer'
 import { ImageReadRenderer } from '../ImageReadRenderer'
 import { ReadImagesRow, toolImagesOf, uniqueToolImages } from '../ReadImages'
+import { useResettableState } from '@/hooks/useResettableState'
 
 type MessagePart = UIMessage['parts'][number]
 
@@ -135,19 +136,19 @@ export function ToolCallGroup({
       .map((p, i) => p.approval?.id ?? p.toolCallId ?? `part-${i}`),
   ].join('|')
   const hasApproval = approvalKey !== ''
-  const [open, setOpen] = useState(hasApproval)
+  const [open, setOpen, resetOpen] = useResettableState(hasApproval)
   // True while the group is open only because an approval opened it, so it can
   // fold itself again once that approval is settled.
-  const [openedForApproval, setOpenedForApproval] = useState(hasApproval)
+  const [openedForApproval, setOpenedForApproval, resetOpenedForApproval] = useResettableState(hasApproval)
   const [seenApprovalKey, setSeenApprovalKey] = useState(approvalKey)
   if (approvalKey !== seenApprovalKey) {
     setSeenApprovalKey(approvalKey)
     if (hasApproval && !open) {
-      setOpen(true)
-      setOpenedForApproval(true)
+      resetOpen(true)
+      resetOpenedForApproval(true)
     } else if (!hasApproval && openedForApproval) {
-      setOpen(false)
-      setOpenedForApproval(false)
+      resetOpen(false)
+      resetOpenedForApproval(false)
     }
   }
   const handleOpenChange = (next: boolean) => {

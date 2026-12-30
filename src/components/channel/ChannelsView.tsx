@@ -14,6 +14,7 @@ import { ChannelChat } from './ChannelChat'
 import { ChannelList } from './ChannelList'
 import { Input } from '@/components/ui/input'
 import { useMutation } from '@tanstack/react-query'
+import { useResettableState } from '@/hooks/useResettableState'
 
 interface ChannelsViewProps {
   /** One project's channels, or null for every project's. */
@@ -31,7 +32,7 @@ export function ChannelsView({ projectFilter, onOpenTask, newChannelOpen, onNewC
   const loadChannels = useScopedChannelStore((s) => s.loadChannels)
   const activeId = useScopedChannelStore((s) => s.activeChannelId)
   const setActiveChannel = useScopedChannelStore((s) => s.setActiveChannel)
-  const [focus, setFocus] = useState<{ channelId: number; messageId: number } | null>(null)
+  const [focus, setFocus, resetFocus] = useResettableState<{ channelId: number; messageId: number } | null>(null)
   const visible = usePageVisible()
   const active = channels.find((c) => c.id === activeId)
   const open = (channelId?: number) =>
@@ -54,7 +55,7 @@ export function ChannelsView({ projectFilter, onOpenTask, newChannelOpen, onNewC
   const [followed, setFollowed] = useState<typeof here>(null)
   if (here && followed !== here) {
     setFollowed(here)
-    setFocus(
+    resetFocus(
       here.channelId != null && here.messageId != null
         ? { channelId: here.channelId, messageId: here.messageId }
         : null,

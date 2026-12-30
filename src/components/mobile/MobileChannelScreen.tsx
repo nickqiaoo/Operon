@@ -39,6 +39,7 @@ import {
 import type { SpecChatRef } from '@shared/spec'
 import { Input } from '@/components/ui/input'
 import { useMutation } from '@tanstack/react-query'
+import { useResettableState } from '@/hooks/useResettableState'
 
 const DEFAULT_CONTROLS: TaskViewControls = {
   groupBy: 'status',
@@ -85,7 +86,7 @@ export function MobileChannelScreen(props: BoardProps) {
   const leave = () => selectChannel({})
   const top = useMobileTopInset()
   const offline = !!nodeId && !machines.discovering && !machines.boards.some((b) => b.nodeId === nodeId && b.online)
-  useBackHandler(offline, leave)
+  useBackHandler(offline, leave, { preview: 'blank' })
   if (nodeId && machines.discovering) return <Loading className="h-full" />
   if (offline) {
     return (
@@ -176,14 +177,17 @@ function BoardContent({
   const createChannel = useScopedChannelStore((s) => s.createChannel)
 
   // Task assignees open over the board.
-  const [agentsOpen, setAgentsOpen] = useState(false)
+  const [agentsOpen, setAgentsOpen, resetAgentsOpen] = useResettableState(false)
   const [creating, setCreating] = useState(false)
   const [newName, setNewName] = useState('')
   // A channel can optionally be linked to a repository.
   const [newProjectId, setNewProjectId] = useState<number | null>(null)
   // Deep-link target forwarded to TasksPage.
-  const [pendingTask, setPendingTask] = useState<{ id: number; nodeId?: string }>()
-  const [channelFocus, setChannelFocus] = useState<{ channelId: number; messageId: number } | null>(null)
+  const [pendingTask, setPendingTask, resetPendingTask] = useResettableState<{ id: number; nodeId?: string }>()
+  const [channelFocus, setChannelFocus, resetChannelFocus] = useResettableState<{
+    channelId: number
+    messageId: number
+  } | null>(null)
   const [newTaskOpen, setNewTaskOpen] = useState(false)
   const agents = useScopedChannelStore((s) => s.agents)
   const topInset = useMobileTopInset()
@@ -218,7 +222,7 @@ function BoardContent({
   const [followed, setFollowed] = useState<string | null>(null)
   if (followed !== focusKey) {
     setFollowed(focusKey)
-    setChannelFocus(
+    resetChannelFocus(
       activeChannelId != null && channel?.messageId != null
         ? { channelId: activeChannelId, messageId: channel.messageId }
         : null,
@@ -240,8 +244,8 @@ function BoardContent({
   if (takenLink !== taskLink) {
     setTakenLink(taskLink)
     if (openTaskId != null) {
-      setAgentsOpen(false)
-      setPendingTask({ id: openTaskId, nodeId: openTaskNode })
+      resetAgentsOpen(false)
+      resetPendingTask({ id: openTaskId, nodeId: openTaskNode })
     }
   }
   useEffect(() => {

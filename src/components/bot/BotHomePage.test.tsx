@@ -304,17 +304,11 @@ it('reveals Activity during an iOS worker swipe and keeps the worker mounted on 
   expect(get('project-thread')).toBe(worker)
   expect(worker?.classList.contains('hidden')).toBe(false)
   await renderPhone(true)
-  const file = swipe.target.mock.calls.at(-1)?.[0]
-  expect(file?.preview).toBe(false)
-  const fileId = file?.id
-  if (!fileId) throw new Error('Expected a swipe target for the open file')
-  const filePhase = (phase: SwipeEvent['phase']) =>
-    act(async () => swipe.listener?.({ id: fileId, gesture: 'file', phase }))
-  await filePhase('begin')
-  await phase('first', 'commit')
+  // A sheet is no page: neither it nor what is under it is swiped away from the side.
+  expect(swipe.target).toHaveBeenLastCalledWith({ id: null })
+  await phase('late', 'begin')
+  await phase('late', 'commit')
   expect(close).not.toHaveBeenCalled()
-  await filePhase('commit')
-  expect(close).toHaveBeenCalledOnce()
   expect(get('project-thread')).toBe(worker)
   await renderPhone(false)
   expect(swipe.target).toHaveBeenLastCalledWith({ id, preview: true })

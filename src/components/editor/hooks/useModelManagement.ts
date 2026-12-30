@@ -3,6 +3,7 @@ import { effortOptionsForModel } from '@/lib/effort-levels'
 import { useQueryClient } from '@tanstack/react-query'
 import { apiOn, useChatNodeId } from '@/lib/chat-api-context'
 import { providerKeys, useProviderModels, type ProviderModelsResponse } from '@/lib/provider-queries'
+import { useResettableState } from '@/hooks/useResettableState'
 
 export interface DynamicModel {
   id: string
@@ -182,9 +183,11 @@ function deriveProviderCatalog(providerId: string, data: ProviderModelsResponse)
 }
 
 export function useModelManagement(initialModel: string, providerId?: string, initialOptions?: InitialModelOptions) {
-  const [model, setModelState] = useState(initialModel)
-  const [currentModes, setCurrentModes] = useState<Record<string, string>>({})
-  const [currentServiceTiers, setCurrentServiceTiers] = useState<Record<string, string>>({})
+  const [model, setModel, resetModel] = useResettableState(initialModel)
+  const [currentModes, setCurrentModes, resetCurrentModes] = useResettableState<Record<string, string>>({})
+  const [currentServiceTiers, setCurrentServiceTiers, resetCurrentServiceTiers] = useResettableState<
+    Record<string, string>
+  >({})
 
   // Served from the shared query cache: every tab on the same provider reads
   // one entry, a settings save refreshes them all (`invalidateProviderQueries`),
@@ -245,13 +248,13 @@ export function useModelManagement(initialModel: string, providerId?: string, in
     const key = `${providerId}\u0000${initialMode ?? ''}\u0000${initialServiceTier ?? ''}`
     if (seededFor !== key) {
       setSeededFor(key)
-      setCurrentModes(resolvedMode ? { [providerId]: resolvedMode } : {})
-      setCurrentServiceTiers(resolvedServiceTier ? { [providerId]: resolvedServiceTier } : {})
+      resetCurrentModes(resolvedMode ? { [providerId]: resolvedMode } : {})
+      resetCurrentServiceTiers(resolvedServiceTier ? { [providerId]: resolvedServiceTier } : {})
     } else {
       if (resolvedMode && !(providerId in currentModes))
-        setCurrentModes({ ...currentModes, [providerId]: resolvedMode })
+        resetCurrentModes({ ...currentModes, [providerId]: resolvedMode })
       if (resolvedServiceTier && !(providerId in currentServiceTiers))
-        setCurrentServiceTiers({ ...currentServiceTiers, [providerId]: resolvedServiceTier })
+        resetCurrentServiceTiers({ ...currentServiceTiers, [providerId]: resolvedServiceTier })
     }
   }
 
@@ -260,7 +263,7 @@ export function useModelManagement(initialModel: string, providerId?: string, in
     availableModels.length > 0 &&
     (!model || (!catalogPending && !initialOptions?.preserveModel && !availableModels.find((m) => m.id === model)))
   ) {
-    setModelState(availableModels[0].id)
+    resetModel(availableModels[0].id)
   }
 
   // A server-owned chat may use a valid model absent from a short UI catalog.
@@ -291,14 +294,14 @@ export function useModelManagement(initialModel: string, providerId?: string, in
   // When the selected model doesn't support 'auto' / fast mode, drop those
   // selections so we never send an unsupported config (e.g. switching to Haiku).
   if (currentProviderId && selectedModel?.supportsAutoMode === false && currentModes[currentProviderId] === 'auto') {
-    setCurrentModes({ ...currentModes, [currentProviderId]: 'default' })
+    resetCurrentModes({ ...currentModes, [currentProviderId]: 'default' })
   }
   if (
     currentProviderId &&
     selectedModel?.supportsFastMode === false &&
     currentServiceTiers[currentProviderId] === 'fast'
   ) {
-    setCurrentServiceTiers({ ...currentServiceTiers, [currentProviderId]: '' })
+    resetCurrentServiceTiers({ ...currentServiceTiers, [currentProviderId]: '' })
   }
   const currentProviderConfig = currentProviderId ? providerConfigs[currentProviderId] : undefined
   const modeOptions = useMemo(() => {
@@ -326,16 +329,12 @@ export function useModelManagement(initialModel: string, providerId?: string, in
     () => (catalogPending || !modelListed ? undefined : thinkingEffortOptions.map((option) => option.value)),
     [catalogPending, modelListed, thinkingEffortOptions],
   )
-  const setModel = useCallback((newModel: string) => {
-    setModelState(newModel)
-  }, [])
-
   const setMode = useCallback(
     (nextMode: string) => {
       if (!currentProviderId) return
       setCurrentModes((prev) => ({ ...prev, [currentProviderId]: nextMode }))
     },
-    [currentProviderId],
+    [currentProviderId, setCurrentModes],
   )
 
   const setServiceTier = useCallback(
@@ -343,7 +342,7 @@ export function useModelManagement(initialModel: string, providerId?: string, in
       if (!currentProviderId) return
       setCurrentServiceTiers((prev) => ({ ...prev, [currentProviderId]: nextServiceTier }))
     },
-    [currentProviderId],
+    [currentProviderId, setCurrentServiceTiers],
   )
 
   const toggleFastMode = useCallback(() => {
@@ -353,7 +352,7 @@ export function useModelManagement(initialModel: string, providerId?: string, in
     const fallbackServiceTier = serviceTierOptions.find((option) => option.value !== 'fast')?.value ?? ''
     const nextServiceTier = currentServiceTier === 'fast' ? fallbackServiceTier : 'fast'
     setCurrentServiceTiers((prev) => ({ ...prev, [currentProviderId]: nextServiceTier }))
-  }, [currentProviderId, currentServiceTier, serviceTierOptions])
+  }, [currentProviderId, currentServiceTier, serviceTierOptions, setCurrentServiceTiers])
 
   const modelsLoading = !!providerId && modelsQuery.isPending
   const modelsFailed = modelsQuery.isLoadingError
@@ -371,6 +370,8 @@ export function useModelManagement(initialModel: string, providerId?: string, in
     () => ({
       model,
       setModel,
+      /** `setModel` for while rendering (see useResettableState). */
+      resetModel,
       availableModels: visibleModels,
       selectedModel,
       currentProviderConfig,
@@ -400,6 +401,7 @@ export function useModelManagement(initialModel: string, providerId?: string, in
     [
       model,
       setModel,
+      resetModel,
       visibleModels,
       selectedModel,
       currentProviderConfig,

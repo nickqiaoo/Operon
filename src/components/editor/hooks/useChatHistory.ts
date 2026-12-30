@@ -6,6 +6,7 @@ import type { UIMessage } from 'ai'
 import type { SshEnvironmentRef } from '@shared/ssh-environment'
 import { useChatParentStore, type ParentChatInfo } from '@/hooks/useChatChildren'
 import { useLatest } from '@/hooks/useLatest'
+import { useResettableState } from '@/hooks/useResettableState'
 
 /**
  * Deliberately small: a page is sized by bytes on the wire, not by what fits on
@@ -80,30 +81,31 @@ export function useChatHistory(
   const api = useChatApi()
   const chatNodeId = useChatNodeId()
   // A new chat has nothing to load.
-  const [historyLoaded, setHistoryLoaded] = useState(dbChatId === undefined)
+  const [historyLoaded, setHistoryLoaded, resetHistoryLoaded] = useResettableState(dbChatId === undefined)
   const [loadedModel, setLoadedModel] = useState<string | null>(null)
   const [loadedProviderId, setLoadedProviderId] = useState<string | null>(null)
   const [loadedThinkingLevel, setLoadedThinkingLevel] = useState<string | null>(null)
   /** The mode the chat last ran or was switched to (server-side `metadata.modeId`). */
-  const [loadedModeId, setLoadedModeId] = useState<string | null>(null)
-  const [loadedSshEnvironment, setLoadedSshEnvironment] = useState<SshEnvironmentRef>()
+  const [loadedModeId, setLoadedModeId, resetLoadedModeId] = useResettableState<string | null>(null)
+  const [loadedSshEnvironment, setLoadedSshEnvironment, resetLoadedSshEnvironment] =
+    useResettableState<SshEnvironmentRef>()
   /** Server-side time of the last persisted message — survives closing the tab. */
-  const [loadedUpdatedAt, setLoadedUpdatedAt] = useState<number | null>(null)
+  const [loadedUpdatedAt, setLoadedUpdatedAt, resetLoadedUpdatedAt] = useResettableState<number | null>(null)
   /** The workspace this conversation originally belonged to, and whether it was removed. */
-  const [loadedWorkspaceId, setLoadedWorkspaceId] = useState<number | null>(null)
-  const [loadedWorkspaceRemoved, setLoadedWorkspaceRemoved] = useState(false)
+  const [loadedWorkspaceId, setLoadedWorkspaceId, resetLoadedWorkspaceId] = useResettableState<number | null>(null)
+  const [loadedWorkspaceRemoved, setLoadedWorkspaceRemoved, resetLoadedWorkspaceRemoved] = useResettableState(false)
   /** The parent conversation that spawned this child agent, if any. */
-  const [loadedBot, setLoadedBot] = useState<NotificationBot>()
-  const [loadedParentChat, setLoadedParentChat] = useState<ParentChatInfo | null>(null)
+  const [loadedBot, setLoadedBot, resetLoadedBot] = useResettableState<NotificationBot>()
+  const [loadedParentChat, setLoadedParentChat, resetLoadedParentChat] = useResettableState<ParentChatInfo | null>(null)
   /**
    * Why the first page did not load (the machine the chat lives on is offline, a
    * server error). `historyLoaded` is still set, so nothing waits on it forever;
    * ChatPanel shows this instead of an empty conversation.
    */
-  const [loadError, setLoadError] = useState<unknown>(null)
+  const [loadError, setLoadError, resetLoadError] = useResettableState<unknown>(null)
   /** Bumped by `retry` to load the first page again. */
   const [attempt, setAttempt] = useState(0)
-  const [hasMore, setHasMore] = useState(false)
+  const [hasMore, setHasMore, resetHasMore] = useResettableState(false)
   const [loadingMore, setLoadingMore] = useState(false)
   /** Synchronous twin of `loadingMore`: two scroll / resize callbacks in one frame both saw the state false. */
   const loadingMoreRef = useRef(false)
@@ -120,16 +122,16 @@ export function useChatHistory(
   const [requested, setRequested] = useState(request)
   if (requested !== request) {
     setRequested(request)
-    setHistoryLoaded(dbChatId === undefined)
-    setHasMore(false)
-    setLoadedUpdatedAt(null)
-    setLoadedWorkspaceId(null)
-    setLoadedWorkspaceRemoved(false)
-    setLoadedBot(undefined)
-    setLoadedParentChat(null)
-    setLoadedSshEnvironment(undefined)
-    setLoadedModeId(null)
-    setLoadError(null)
+    resetHistoryLoaded(dbChatId === undefined)
+    resetHasMore(false)
+    resetLoadedUpdatedAt(null)
+    resetLoadedWorkspaceId(null)
+    resetLoadedWorkspaceRemoved(false)
+    resetLoadedBot(undefined)
+    resetLoadedParentChat(null)
+    resetLoadedSshEnvironment(undefined)
+    resetLoadedModeId(null)
+    resetLoadError(null)
   }
 
   useEffect(() => {
@@ -192,7 +194,24 @@ export function useChatHistory(
     return () => {
       active = false
     }
-  }, [api, chatNodeId, dbChatId, setMessagesRef, timestamp, attempt])
+  }, [
+    api,
+    chatNodeId,
+    dbChatId,
+    setMessagesRef,
+    timestamp,
+    attempt,
+    setHasMore,
+    setLoadedSshEnvironment,
+    setLoadedWorkspaceId,
+    setLoadedWorkspaceRemoved,
+    setLoadedBot,
+    setLoadedParentChat,
+    setHistoryLoaded,
+    setLoadedModeId,
+    setLoadedUpdatedAt,
+    setLoadError,
+  ])
 
   const retry = useCallback(() => setAttempt((n) => n + 1), [])
 
@@ -237,7 +256,7 @@ export function useChatHistory(
           setLoadingMore(false)
         })
     },
-    [api, hasMore, setMessagesRef],
+    [api, hasMore, setHasMore, setMessagesRef],
   )
 
   return {

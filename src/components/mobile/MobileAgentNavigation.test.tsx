@@ -153,8 +153,11 @@ const render = (openChatId?: number) =>
       </IntlProvider>
     </QueryClientProvider>,
   )
-const shown = () => container.querySelector('[data-chat]')?.getAttribute('data-chat')
-const click = (selector: string) => act(async () => container.querySelector<HTMLButtonElement>(selector)!.click())
+/** The conversation a swipe back would show is mounted too, under the open one. */
+const covered = ':not([inert] *)'
+const shown = () => container.querySelector('[data-chat]' + covered)?.getAttribute('data-chat')
+const click = (selector: string) =>
+  act(async () => container.querySelector<HTMLButtonElement>(selector + covered)!.click())
 const back = () =>
   act(async () => {
     expect(dispatchBack()).toBe(true)
@@ -213,23 +216,28 @@ it('keeps the parent across workspace changes and ignores background tabs', asyn
   await click(row)
   expect(useEditorStore.getState().currentWorkspaceId).toBe(2)
   expect(shown()).toBe('chat:2')
+  // Still swiped off as a page, over the plain background: its parent is not mounted.
+  expect(bridge.setTarget).toHaveBeenLastCalledWith({ id: expect.any(String), preview: false })
   await back()
   expect(useEditorStore.getState().currentWorkspaceId).toBe(1)
   expect(shown()).toBe('chat:1')
 })
 
-it('cancels and commits iOS edge swipes without previewing the chat list under a child', async () => {
+it('shows the parent, not the chat list, under a child swiped back', async () => {
   await act(async () => render())
   await click(row)
   const target = bridge.setTarget.mock.calls.at(-1)![0]
-  expect(target).toMatchObject({ id: expect.any(String), preview: false })
+  expect(target).toMatchObject({ id: expect.any(String), preview: true })
+  const parent = container.querySelector('[data-chat="chat:1"]')
   const swipe = (phase: Swipe['phase']) => act(async () => bridge.swipe!({ id: target.id!, gesture: 'edge', phase }))
   await swipe('begin')
+  expect(shown()).toBe('chat:1')
   await swipe('cancel')
   expect(shown()).toBe('chat:2')
   await swipe('begin')
   await swipe('commit')
   expect(shown()).toBe('chat:1')
+  expect(container.querySelector('[data-chat="chat:1"]')).toBe(parent)
   expect(leave).not.toHaveBeenCalled()
 })
 

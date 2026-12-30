@@ -1,5 +1,5 @@
 import { contextProjectGroups } from './context-projects'
-import { Activity, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Activity, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Toaster, toast } from 'sonner'
 import { useIntl } from 'react-intl'
 import {
@@ -72,6 +72,7 @@ import { useThisMachineLabel } from '@/components/project/RemoteMachineTrees'
 import { machineDisplayName } from '@/lib/machine-device'
 import { useMobileMachineTrees } from './remote-machines'
 import { setAnalyticsScreen } from '@/lib/analytics'
+import { useResettableState } from '@/hooks/useResettableState'
 
 /** The open conversation's native-bar button (`action:session`) that opens its Session panel. */
 const SESSION_PANEL_ACTION = 'session'
@@ -120,7 +121,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
     }
     return { tab: readSavedTab() }
   })
-  const [tab, setTab] = useState(entry.tab)
+  const [tab, setTab, resetTab] = useResettableState(entry.tab)
   const [initialChatTabId, setInitialChatTabId] = useState<string>()
 
   useEffect(() => {
@@ -132,7 +133,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
   }, [tab])
 
   const [switcherOpen, setSwitcherOpen] = useState(false)
-  const [selectedSpec, setSelectedSpec] = useState<{
+  const [selectedSpec, setSelectedSpec, resetSelectedSpec] = useResettableState<{
     id: number
     projectId: number
     returnWorkspaceId: number | null
@@ -148,12 +149,15 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
   const [immersive, setImmersive] = useState(false)
   // Pending inbox deep-link: switch to the right tab, then the target screen
   // opens the specific chat/task and clears this via onDeepLinkConsumed.
-  const [deepLink, setDeepLink] = useState<NotificationTarget | null>(null)
+  const [deepLink, setDeepLink, resetDeepLink] = useResettableState<NotificationTarget | null>(null)
   const [extra, setExtra] = useState<'more' | 'changes' | 'files' | null>(() =>
     !resumeWorkbench && wasOnChanges() ? 'changes' : null,
   )
   // Pull requests open over whatever is on screen, which stays as it is under them.
   const [pulls, setPulls] = useState<OpenPulls | null>(null)
+  // A swipe back from them shows that page, whichever it is.
+  const [previewUnderPulls, setPreviewUnderPulls] = useState(false)
+  const pullsCover = !!pulls && !previewUnderPulls
   useEffect(
     () =>
       onPhoneOpenPull((url) => {
@@ -164,62 +168,66 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
       }),
     [],
   )
-  const [returnTab, setReturnTab] = useState<MobileTab>()
+  const [returnTab, setReturnTab, resetReturnTab] = useResettableState<MobileTab>()
   const main = useNavigationStore((s) => s.main)
   const boardTaskId = useNavigationStore((s) => s.boardTaskId)
   const coordinator = main.kind === 'project' || main.kind === 'bot' ? main : null
   const board = main.kind === 'board' && main.view === 'board' ? main : null
   const channelRoute = main.kind === 'board' && main.view === 'channels' ? main : null
-  const boardOrigin = useRef<MainView | null>(null)
-  useLayoutEffect(() => {
-    if (!board) boardOrigin.current = null
-  }, [board])
+  const [boardOrigin, setBoardOrigin] = useState<MainView | null>(null)
+  if (!board && boardOrigin) setBoardOrigin(null)
 
   // Bot details and task links can open a channel directly on another machine.
   const [followedRoute, setFollowedRoute] = useState<typeof channelRoute>(null)
   if (followedRoute !== channelRoute) {
     setFollowedRoute(channelRoute)
     if (channelRoute) {
-      setTab('channel')
-      setSelectedSpec(null)
-      setReturnTab(undefined)
-      setDeepLink(null)
+      resetTab('channel')
+      resetSelectedSpec(null)
+      resetReturnTab(undefined)
+      resetDeepLink(null)
     }
   }
   const focus = useDesktopFocus(useActiveConversations({ includeInfo: true }))
   const pending = activeAttentionCounts(focus.rows).needs
   const [openingChat, setOpeningChat] = useState(false)
   const request = useRef(0)
-  const chooseTab = useCallback((next: MobileTab) => {
-    request.current++
-    setOpeningChat(false)
-    setReturnTab(undefined)
-    setInitialChatTabId(undefined)
-    setExtra(null)
-    setPulls(null)
-    setDeepLink(null)
-    setTab(next)
-    const nav = useNavigationStore.getState()
-    if (next === 'projects' || next === 'bots') nav.showMain({ kind: next })
-    else if (next === 'channel') nav.showMain({ kind: 'board', view: 'channels' })
-    else nav.showWorkbench()
-  }, [])
+  const chooseTab = useCallback(
+    (next: MobileTab) => {
+      request.current++
+      setOpeningChat(false)
+      setReturnTab(undefined)
+      setInitialChatTabId(undefined)
+      setExtra(null)
+      setPulls(null)
+      setDeepLink(null)
+      setTab(next)
+      const nav = useNavigationStore.getState()
+      if (next === 'projects' || next === 'bots') nav.showMain({ kind: next })
+      else if (next === 'channel') nav.showMain({ kind: 'board', view: 'channels' })
+      else nav.showWorkbench()
+    },
+    [setDeepLink, setReturnTab, setTab],
+  )
   // Board is a pushed page. Keep the current tab (and any open channel) underneath.
-  const openBoard = useCallback((taskId?: number, nodeId?: string) => {
-    const nav = useNavigationStore.getState()
-    if (nav.main.kind !== 'board' || nav.main.view !== 'board') boardOrigin.current = nav.main
-    request.current++
-    setOpeningChat(false)
-    setExtra(null)
-    setPulls(null)
-    setDeepLink(null)
-    nav.showMain({ kind: 'board', view: 'board', nodeId }, taskId)
-  }, [])
+  const openBoard = useCallback(
+    (taskId?: number, nodeId?: string) => {
+      const nav = useNavigationStore.getState()
+      if (nav.main.kind !== 'board' || nav.main.view !== 'board') setBoardOrigin(nav.main)
+      request.current++
+      setOpeningChat(false)
+      setExtra(null)
+      setPulls(null)
+      setDeepLink(null)
+      nav.showMain({ kind: 'board', view: 'board', nodeId }, taskId)
+    },
+    [setDeepLink],
+  )
   const closeBoard = () => {
     const nav = useNavigationStore.getState()
     if (board?.logicalProjectId) {
       nav.showMain({ kind: 'project', logicalProjectId: board.logicalProjectId, nodeId: board.nodeId })
-    } else if (boardOrigin.current) nav.showMain(boardOrigin.current)
+    } else if (boardOrigin) nav.showMain(boardOrigin)
     else chooseTab(tab)
   }
   const openAccount = () => {
@@ -267,7 +275,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
   const [previewRoot, setPreviewRoot] = useState(false)
   // Whether a tab's own page is the one pull requests would open over.
   const onRoot = !coordinator && !extra && !board
-  const showRoot = previewRoot || (onRoot && !pulls)
+  const showRoot = previewRoot || (onRoot && !pullsCover)
   const tabBarVisible = !keyboardOpen && !immersive && showRoot
   const screen = channelRoute ? 'channel' : tab
   // The chat that was open when the app loaded. Once the Chats screen has gone away
@@ -291,7 +299,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
       setSelectedSpec(null)
       setActiveWorkspace(workspaceId, projectId, nodeId)
     },
-    [setActiveWorkspace],
+    [setActiveWorkspace, setSelectedSpec],
   )
 
   const openWebContextSheet = useCallback(() => {
@@ -315,7 +323,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
       setDeepLink(null)
       setTab('chats')
     },
-    [setActiveWorkspace],
+    [setActiveWorkspace, setDeepLink, setSelectedSpec, setTab],
   )
 
   // The picker only selects context; sessions load on the Chats page.
@@ -373,7 +381,14 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
 
   useInboxStream()
   useMobileSwipeBack()
-  const focusBoard = board && !board.logicalProjectId && tab === 'focus'
+  // Only a tab's own page stays under Board: a Project, a Bot or a channel is opened again.
+  const boardOverTab =
+    !!board &&
+    !board.logicalProjectId &&
+    tab !== 'channel' &&
+    boardOrigin?.kind !== 'project' &&
+    boardOrigin?.kind !== 'bot'
+  const focusBoard = boardOverTab && tab === 'focus'
   const backFromPage = () => {
     const close = extra ? () => setExtra(null) : closeBoard
     if (!previewRoot && (extra === 'more' || focusBoard)) void transitionPage('pop', close, features.pageTransition)
@@ -381,12 +396,12 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
   }
   useBackHandler(!!extra || !!board, backFromPage, {
     fallback: true,
-    preview: extra || focusBoard ? { id: extra ?? 'board', show: setPreviewRoot } : undefined,
+    preview: extra || boardOverTab ? { id: extra ?? 'board', show: setPreviewRoot } : 'blank',
   })
   const pullsOverFocus = screen === 'focus' && onRoot
   const closePulls = () => {
     const close = () => setPulls(null)
-    if (!previewRoot && pullsOverFocus) void transitionPage('pop', close, features.pageTransition)
+    if (!previewUnderPulls && pullsOverFocus) void transitionPage('pop', close, features.pageTransition)
     else close()
   }
   // Last resorts, after every screen has had its turn: close the context
@@ -479,7 +494,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
           if (id === request.current) setOpeningChat(false)
         })
     },
-    [chooseTab, openBoard, setActiveWorkspace, tab],
+    [chooseTab, openBoard, setActiveWorkspace, setDeepLink, setReturnTab, setSelectedSpec, setTab, tab],
   )
 
   const openContextChat = useCallback(
@@ -494,7 +509,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
       setTab('chats')
       setDeepLink({ chatId: target.chatId, title: target.title, subAgent: target.subAgent })
     },
-    [selectedSpec?.projectId],
+    [selectedSpec?.projectId, setDeepLink, setTab],
   )
 
   const handleOpenFocusEntry = async (entry: ActiveEntry) => {
@@ -841,7 +856,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
     if (!nativeTabBar) return
     const spec = nativeHeader ? (headerRef.current?.spec ?? null) : null
     // Files can be pushed directly from Chats or from Settings.
-    const webOnlyPage = (extra === 'more' || extra === 'files' || !!pulls) && !spec?.navigation
+    const webOnlyPage = (extra === 'more' || extra === 'files' || pullsCover) && !spec?.navigation
     if (fullscreenOverlayCount > 0 || (!showRoot && ((coordinator && !nativeRootHeaders) || webOnlyPage))) {
       void NativeShell.setTopBar({ mode: 'hidden', title: topBarTitle, unread: false, interactive: true }).catch(
         () => {},
@@ -903,11 +918,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
           : {}),
       }
     }
-    const mode = header
-      ? 'header'
-      : !coordinator && !board && !pulls && immersive && screen === 'chats'
-        ? 'back'
-        : 'hidden'
+    const mode = header ? 'header' : showRoot && immersive && screen === 'chats' ? 'back' : 'hidden'
     void NativeShell.setTopBar({
       mode,
       title: topBarTitle,
@@ -947,9 +958,8 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
     nativeRootHeaders,
     screen,
     coordinator,
-    board,
     extra,
-    pulls,
+    pullsCover,
     showRoot,
     immersive,
     topBarTitle,
@@ -987,7 +997,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
     openContext: () => (nativeTabBar ? void openNativeContextSheet() : openWebContextSheet()),
     bell: null,
     rootMenu:
-      showRoot && screen === 'chats' && !selectedSpec
+      showRoot && screen === 'chats' && !selectedSpec && !fromFocus
         ? {
             label: 'Workspace',
             symbol: 'folder',
@@ -1053,21 +1063,21 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
           >
             {/* What is under it keeps its layout: a transcript that lost its height would come back at its end. */}
             {pulls && (
-              <div className="absolute inset-0 z-30 bg-background" hidden={previewRoot}>
-                <PageVisibleContext value={!previewRoot}>
+              <div className="absolute inset-0 z-30 bg-background" hidden={!pullsCover}>
+                <PageVisibleContext value={pullsCover}>
                   <MobileCodeReview
                     open={pulls}
                     keyboardOpen={keyboardOpen}
                     onChange={setPulls}
                     onBack={closePulls}
-                    onPreviewUnder={pullsOverFocus ? setPreviewRoot : undefined}
+                    onPreviewUnder={setPreviewUnderPulls}
                   />
                 </PageVisibleContext>
               </div>
             )}
             {(extra || coordinator) && (
-              <div className={cn('h-full', pulls && 'invisible')} inert={!!pulls} hidden={previewRoot}>
-                <PageVisibleContext value={!previewRoot && !pulls}>
+              <div className={cn('h-full', pullsCover && 'invisible')} inert={pullsCover} hidden={previewRoot}>
+                <PageVisibleContext value={!previewRoot && !pullsCover}>
                   {extra === 'more' && (
                     <MobileMoreScreen onBack={backFromPage} onOpenChat={(chat) => void handleOpenNotification(chat)} />
                   )}
@@ -1161,8 +1171,12 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
               </Activity>
             )}
             {(board || ((previewRoot || onRoot) && screen === 'channel')) && (
-              <div className={cn('h-full', pulls && 'invisible')} inert={!!pulls} hidden={!!board && previewRoot}>
-                <PageVisibleContext value={!pulls && (!board || !previewRoot)}>
+              <div
+                className={cn('h-full', pullsCover && 'invisible')}
+                inert={pullsCover}
+                hidden={!!board && previewRoot}
+              >
+                <PageVisibleContext value={!pullsCover && (!board || !previewRoot)}>
                   <MobileChannelScreen
                     key={board ? 'tasks' : 'channels'}
                     channel={board ? undefined : (channelRoute ?? {})}

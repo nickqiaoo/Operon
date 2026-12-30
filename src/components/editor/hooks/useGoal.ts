@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { useChatApi } from '@/lib/chat-api-context'
 import type { CodexGoal } from '@/types/goal'
 import { useLatest } from '@/hooks/useLatest'
+import { useResettableState } from '@/hooks/useResettableState'
 
 /** Undefined means no update; null is an explicit goal/cleared snapshot. */
 export function goalFromLastAssistant(messages: UIMessage[], fromIndex: number): CodexGoal | null | undefined {
@@ -26,7 +27,7 @@ interface UseGoalArgs {
 
 export function useGoal({ dbChatId, messages, supported, isGenerating, sendGoalMessage, stop }: UseGoalArgs) {
   const api = useChatApi()
-  const [goal, setGoal] = useState<CodexGoal | null>(null)
+  const [goal, setGoal, resetGoal] = useResettableState<CodexGoal | null>(null)
   const [pending, setPending] = useState(false)
   const goalRef = useLatest(goal)
   const chatRef = useLatest(dbChatId)
@@ -42,7 +43,7 @@ export function useGoal({ dbChatId, messages, supported, isGenerating, sendGoalM
     setShown({ dbChatId, supported })
     // A goal set in a new chat stays when that chat is saved and gets its id.
     const justPersisted = shown.dbChatId === undefined && dbChatId !== undefined && goal !== null
-    if (!supported || (shown.dbChatId !== dbChatId && !justPersisted)) setGoal(null)
+    if (!supported || (shown.dbChatId !== dbChatId && !justPersisted)) resetGoal(null)
   }
 
   // Rehydrate on opening a chat and reconcile when a stream settles, including
@@ -68,7 +69,7 @@ export function useGoal({ dbChatId, messages, supported, isGenerating, sendGoalM
     return () => {
       cancelled = true
     }
-  }, [api, dbChatId, goalRef, messagesLenRef, supported, isGenerating])
+  }, [api, dbChatId, goalRef, messagesLenRef, supported, isGenerating, setGoal])
 
   // Also consume the final metadata flush after isGenerating becomes false.
   useEffect(() => {
@@ -83,7 +84,7 @@ export function useGoal({ dbChatId, messages, supported, isGenerating, sendGoalM
     if (latest === undefined) return
     revisionRef.current += 1
     setGoal(latest)
-  }, [messages, supported, isGenerating])
+  }, [messages, supported, isGenerating, setGoal])
 
   const startGoal = useCallback(
     (objective: string) => {
@@ -104,7 +105,7 @@ export function useGoal({ dbChatId, messages, supported, isGenerating, sendGoalM
       })
       return true
     },
-    [chatRef, dbChatId, isGenerating, messagesLenRef, sendGoalMessage, supported],
+    [chatRef, dbChatId, isGenerating, messagesLenRef, sendGoalMessage, setGoal, supported],
   )
 
   const controlGoal = useCallback(
@@ -132,7 +133,7 @@ export function useGoal({ dbChatId, messages, supported, isGenerating, sendGoalM
           setPending(false)
         })
     },
-    [api, chatRef, dbChatId, messagesLenRef, stop],
+    [api, chatRef, dbChatId, messagesLenRef, setGoal, stop],
   )
 
   const clearGoal = useCallback(() => {

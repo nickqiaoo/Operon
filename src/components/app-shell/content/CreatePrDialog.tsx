@@ -9,6 +9,7 @@ import type { PrRepoStatus } from '@/lib/git-queries'
 import type { PrAction, StartPrInput } from './use-pr-creation'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { useResettableState } from '@/hooks/useResettableState'
 
 interface CreatePrDialogProps {
   open: boolean
@@ -37,9 +38,9 @@ export function CreatePrDialog({
   onStart,
 }: CreatePrDialogProps) {
   const intl = useIntl()
-  const [title, setTitle] = useState('')
-  const [body, setBody] = useState('')
-  const [commitLocalChanges, setCommitLocalChanges] = useState(true)
+  const [title, setTitle, resetTitle] = useResettableState('')
+  const [body, setBody, resetBody] = useResettableState('')
+  const [commitLocalChanges, setCommitLocalChanges, resetCommitLocalChanges] = useResettableState(true)
 
   const branch = status.currentBranch ?? ''
   const base = status.defaultBranch ?? 'main'
@@ -91,7 +92,7 @@ export function CreatePrDialog({
     actions.findIndex((a) => !a.disabled),
     0,
   )
-  const [selected, setSelected] = useState(firstEnabled)
+  const [selected, setSelected, resetSelected] = useResettableState(firstEnabled)
 
   // Opening it starts an empty form.
   const formKey = open ? `${thread}:${firstEnabled}` : null
@@ -99,10 +100,10 @@ export function CreatePrDialog({
   if (formKey !== shownForm) {
     setShownForm(formKey)
     if (formKey !== null) {
-      setTitle('')
-      setBody('')
-      setCommitLocalChanges(!thread)
-      setSelected(firstEnabled)
+      resetTitle('')
+      resetBody('')
+      resetCommitLocalChanges(!thread)
+      resetSelected(firstEnabled)
     }
   }
 

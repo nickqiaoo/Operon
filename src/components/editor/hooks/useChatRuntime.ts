@@ -12,6 +12,7 @@ import { trackEvent } from '@/lib/analytics'
 import { pickEffort } from '@/lib/effort-levels'
 import { turnSettingsSaved } from '@/lib/turn-settings-saves'
 import { useLatest } from '@/hooks/useLatest'
+import { useResettableState } from '@/hooks/useResettableState'
 
 /** Upper bound on how long a Stop may hold back transcript reconciliation. */
 const ABORT_SETTLE_TIMEOUT_MS = 8000
@@ -293,7 +294,7 @@ export function useChatRuntime({
   const [historyDbChatId, setHistoryDbChatId] = useState(dbChatId)
   const dbChatIdRef = useRef<number | undefined>(dbChatId)
   /** The id a new chat was just given, until the tab reports it as `dbChatId`. */
-  const [assignedChatId, setAssignedChatId] = useState<number>()
+  const [assignedChatId, setAssignedChatId, resetAssignedChatId] = useResettableState<number>()
 
   // Turn bookkeeping, used by the attach rule further down.
   /** The turn whose stream this surface holds, from X-Turn-Id on the POST or GET that brought it. */
@@ -322,13 +323,13 @@ export function useChatRuntime({
    * reopened mid-turn looks finished for a moment. Anything that keys off "the
    * turn is over" has to wait for this instead.
    */
-  const [nodeTurnActive, setNodeTurnActive] = useState<boolean | null>(null)
+  const [nodeTurnActive, setNodeTurnActive, resetNodeTurnActive] = useResettableState<boolean | null>(null)
 
   const [shownDbChatId, setShownDbChatId] = useState(dbChatId)
   if (shownDbChatId !== dbChatId) {
     setShownDbChatId(dbChatId)
-    setAssignedChatId(undefined)
-    setNodeTurnActive(null)
+    resetAssignedChatId(undefined)
+    resetNodeTurnActive(null)
     // Not for the id a new chat gets with its first message: there is no history to load.
     if (dbChatId === undefined || historyDbChatId !== undefined) setHistoryDbChatId(dbChatId)
   }
@@ -375,7 +376,7 @@ export function useChatRuntime({
       setAssignedChatId(id)
       setTabChatId(chatId, id)
     },
-    [chatId, setTabChatId],
+    [chatId, setAssignedChatId, setTabChatId],
   )
 
   const [{ transport, follow }] = useState(createTurnTransport)
@@ -645,7 +646,7 @@ export function useChatRuntime({
       onError: () => setNodeTurnActive((prev) => (prev === null ? false : prev)),
     })
     return unsubscribe
-  }, [dbChatId, nodeId])
+  }, [dbChatId, nodeId, setNodeTurnActive])
 
   // A dropped stream shows as a network error. Retry with a short backoff (the
   // network is often not usable in the first second after a wake), bounded per

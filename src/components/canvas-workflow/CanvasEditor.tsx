@@ -34,6 +34,7 @@ import { EndNodeComponent } from './nodes/EndNode'
 import { IterationNodeComponent, LoopNodeComponent } from './nodes/GroupNode'
 import { SubWorkflowNodeComponent } from './nodes/SubWorkflowNode'
 import { ApprovalNodeComponent } from './nodes/ApprovalNode'
+import { useResettableState } from '@/hooks/useResettableState'
 
 type CanvasNode = Node<Record<string, unknown>>
 
@@ -201,13 +202,13 @@ function CanvasEditorInner({
 
   const visible = usePageVisible()
   const paletteTrigger = useRef<HTMLButtonElement>(null)
-  const [palette, setPalette] = useState(nodes.length === 0)
+  const [palette, setPalette, resetPalette] = useResettableState(nodes.length === 0)
   const hasNodes = nodes.length > 0
   // Opened for an empty canvas; a graph that arrives after mount closes it again.
   const [hadNodes, setHadNodes] = useState(hasNodes)
   if (hadNodes !== hasNodes) {
     setHadNodes(hasNodes)
-    if (hasNodes) setPalette(false)
+    if (hasNodes) resetPalette(false)
   }
   const [focused, setFocused] = useState(false)
   // Keyboard shortcuts
@@ -252,7 +253,7 @@ function CanvasEditorInner({
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [readOnly, visible, palette, containerRef, nodes, onNodesChange, onDuplicateNodes])
+  }, [readOnly, visible, palette, containerRef, nodes, onNodesChange, onDuplicateNodes, setPalette])
 
   // Check if the context menu node can have "Continue Session"
   const showContinueSession =

@@ -7,6 +7,7 @@ import { ChannelStoreContext } from '@/stores/channel-store'
 import type { ChannelAttachment, ChannelMessage, ChannelEvent, ThreadRootActivity } from '@/types/channel'
 import { useLatest } from '@/hooks/useLatest'
 import { useStore } from 'zustand'
+import { useResettableState } from '@/hooks/useResettableState'
 
 interface UseChannelOptions {
   channelId: number | null
@@ -86,20 +87,20 @@ function mergeMessages(snapshot: ChannelMessage[], live: ChannelMessage[]): Chan
 }
 
 export function useChannel({ channelId }: UseChannelOptions) {
-  const [messages, setMessages] = useState<ChannelMessage[]>([])
-  const [threadMessages, setThreadMessages] = useState<ChannelMessage[]>([])
+  const [messages, setMessages, resetMessages] = useResettableState<ChannelMessage[]>([])
+  const [threadMessages, setThreadMessages, resetThreadMessages] = useResettableState<ChannelMessage[]>([])
   const [typingAgentIds, setTypingAgentIds] = useState<Set<number>>(new Set())
-  const [loading, setLoading] = useState(!!channelId)
+  const [loading, setLoading, resetLoading] = useResettableState(!!channelId)
   const [loadingMore, setLoadingMore] = useState(false)
-  const [hasMore, setHasMore] = useState(false)
+  const [hasMore, setHasMore, resetHasMore] = useResettableState(false)
   // A new channel starts empty.
   const [shownChannel, setShownChannel] = useState(channelId)
   if (shownChannel !== channelId) {
     setShownChannel(channelId)
-    setMessages([])
-    setHasMore(false)
-    setLoading(!!channelId)
-    if (!channelId) setThreadMessages([])
+    resetMessages([])
+    resetHasMore(false)
+    resetLoading(!!channelId)
+    if (!channelId) resetThreadMessages([])
   }
   const typingTimers = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map())
   const api = useChatApi()
@@ -133,7 +134,7 @@ export function useChannel({ channelId }: UseChannelOptions) {
         ),
       )
     },
-    [applyThreadActivity],
+    [applyThreadActivity, setMessages],
   )
 
   // Field selectors, not the whole store. This hook backs the whole chat
@@ -171,7 +172,7 @@ export function useChannel({ channelId }: UseChannelOptions) {
     return () => {
       cancelled = true
     }
-  }, [api, applyThreadActivity, channelId])
+  }, [api, applyThreadActivity, channelId, setHasMore, setLoading, setMessages])
 
   // Mirrors of the paging state that `loadMore` reads. Kept in refs so its
   // identity depends on `channelId` alone: it feeds ChannelChat's scroll
@@ -212,7 +213,7 @@ export function useChannel({ channelId }: UseChannelOptions) {
         loadingMoreRef.current = false
         setLoadingMore(false)
       })
-  }, [api, applyThreadActivity, channelId, currentChannelRef])
+  }, [api, applyThreadActivity, channelId, currentChannelRef, setHasMore, setMessages])
 
   // Sync thread roots to store for sidebar display
   useEffect(() => {
@@ -226,7 +227,7 @@ export function useChannel({ channelId }: UseChannelOptions) {
   const [shownThread, setShownThread] = useState(threadRootId)
   if (threadRootId && shownThread !== threadRootId) {
     setShownThread(threadRootId)
-    setThreadMessages(threadMessages.filter((m) => m.threadRootId === threadRootId))
+    resetThreadMessages(threadMessages.filter((m) => m.threadRootId === threadRootId))
   }
   useEffect(() => {
     if (!channelId || !threadRootId) return
@@ -248,7 +249,7 @@ export function useChannel({ channelId }: UseChannelOptions) {
     return () => {
       cancelled = true
     }
-  }, [api, channelId, threadRootId])
+  }, [api, channelId, setThreadMessages, threadRootId])
 
   const clearTyping = useCallback((agentId: number) => {
     setTypingAgentIds((prev) => {
@@ -317,7 +318,16 @@ export function useChannel({ channelId }: UseChannelOptions) {
         clearTyping(event.agentId)
       }
     },
-    [applyThreadActivity, channelId, clearTyping, queryClient, updateReplyCount, channelStore],
+    [
+      channelStore,
+      updateReplyCount,
+      setThreadMessages,
+      setMessages,
+      applyThreadActivity,
+      clearTyping,
+      queryClient,
+      channelId,
+    ],
   )
 
   // SSE subscription
@@ -380,7 +390,7 @@ export function useChannel({ channelId }: UseChannelOptions) {
         if (currentChannelRef.current === channel) setList((prev) => setLocalState(prev, local.id, 'failed'))
       })
     },
-    [api, currentChannelRef, updateReplyCount],
+    [api, currentChannelRef, setMessages, setThreadMessages, updateReplyCount],
   )
 
   const sendMessage = useCallback(
@@ -390,7 +400,7 @@ export function useChannel({ channelId }: UseChannelOptions) {
       setMessages((prev) => [...prev, local])
       await postMessage(local)
     },
-    [channelId, postMessage],
+    [channelId, postMessage, setMessages],
   )
 
   const sendThreadReply = useCallback(
@@ -400,7 +410,7 @@ export function useChannel({ channelId }: UseChannelOptions) {
       setThreadMessages((prev) => [...prev.filter((m) => m.threadRootId === threadRootId), local])
       await postMessage(local)
     },
-    [channelId, threadRootId, postMessage],
+    [channelId, threadRootId, setThreadMessages, postMessage],
   )
 
   /** Send a failed message again, where it is. */
@@ -414,13 +424,16 @@ export function useChannel({ channelId }: UseChannelOptions) {
       setList((prev) => setLocalState(prev, localId, 'sending'))
       void postMessage(local)
     },
-    [messagesRef, postMessage, threadMessagesRef],
+    [messagesRef, postMessage, setMessages, setThreadMessages, threadMessagesRef],
   )
 
-  const discardSend = useCallback((localId: number) => {
-    setMessages((prev) => prev.filter((m) => m.id !== localId))
-    setThreadMessages((prev) => prev.filter((m) => m.id !== localId))
-  }, [])
+  const discardSend = useCallback(
+    (localId: number) => {
+      setMessages((prev) => prev.filter((m) => m.id !== localId))
+      setThreadMessages((prev) => prev.filter((m) => m.id !== localId))
+    },
+    [setMessages, setThreadMessages],
+  )
 
   return {
     messages,

@@ -11,7 +11,7 @@ import { ChatApiProvider } from '@/lib/chat-api-context'
 import type { NodeKey } from '@/lib/chat-ref'
 import { codeReviewKeys } from '@/lib/code-review-queries'
 import { openExternalUrl } from '@/lib/open-external'
-import { usePageVisible } from '@/lib/page-visibility'
+import { PageVisibleContext, usePageVisible } from '@/lib/page-visibility'
 import { useCodeReviewStore } from '@/stores/code-review-store'
 import { MobilePageBar, useFloatingHeaderOffset, type MobileHeaderMenu } from './MobileHeader'
 import { MobilePull, pullName } from './MobilePull'
@@ -40,17 +40,21 @@ export function MobileCodeReview({
   keyboardOpen: boolean
   onChange: (open: OpenPulls) => void
   onBack: () => void
-  /** Shows what lies under this page while a swipe back is under way, where that can be shown. */
-  onPreviewUnder?: (show: boolean) => void
+  /** Shows what lies under this page while a swipe back from it is under way. */
+  onPreviewUnder: (show: boolean) => void
 }) {
   const visible = usePageVisible()
   const { list, urls } = open
-  const url = urls.at(-1)
-  const [previewingList, setPreviewingList] = useState(false)
-  const back = () => (urls.length + Number(list) > 1 ? onChange({ list, urls: urls.slice(0, -1) }) : onBack())
-  // The list stays mounted under the first pull request; one that a second was opened from does not.
-  const preview = !url ? onPreviewUnder : list && urls.length === 1 ? setPreviewingList : undefined
-  useBackHandler(true, back, { preview: preview && { id: `pulls:${urls.length}`, show: preview } })
+  // While a swipe back is under way, the page below the last one shows.
+  const [peeking, setPeeking] = useState(false)
+  /** Which of `urls` shows; -1 is the list. */
+  const shown = urls.length - (peeking ? 2 : 1)
+  const url = urls[shown]
+  /** How the page at `index` of `urls` is left. */
+  const leaving = (index: number) =>
+    index + Number(list) > 0
+      ? { onBack: () => onChange({ list, urls: urls.slice(0, index) }), onPeek: setPeeking }
+      : { onBack, onPeek: onPreviewUnder }
 
   const review = useReviewMachine(visible)
   // Once there is one it stays: a machine that drops out must not turn the page into another's.
@@ -63,53 +67,77 @@ export function MobileCodeReview({
   }
   const menu = useMachineMenu(review.machines, machine ?? review.fallback, pick)
 
-  const listShown = !url || previewingList
   if (!machine || (machine.state !== 'signed-in' && machine.state !== 'asking')) {
+    const { onBack: back, onPeek } = leaving(urls.length - 1)
     return (
-      <Page
-        title={url ? pullName(url).number : undefined}
-        subtitle={url && pullName(url).repo}
-        menu={menu}
-        onBack={back}
-      >
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto">
-          {review.asking && !machine ? (
-            <Loading />
-          ) : (
-            <NoGithub machine={machine ?? review.fallback} retry={review.retry} />
-          )}
-          {/* A link still leads somewhere. */}
-          {url && !(review.asking && !machine) && <ViewOnGithub url={url} />}
-        </div>
-      </Page>
+      <Layer key={urls.length} shown onBack={back} onPeek={onPeek}>
+        <Page
+          title={url ? pullName(url).number : undefined}
+          subtitle={url && pullName(url).repo}
+          menu={menu}
+          onBack={back}
+        >
+          <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto">
+            {review.asking && !machine ? (
+              <Loading />
+            ) : (
+              <NoGithub machine={machine ?? review.fallback} retry={review.retry} />
+            )}
+            {/* A link still leads somewhere. */}
+            {url && !(review.asking && !machine) && <ViewOnGithub url={url} />}
+          </div>
+        </Page>
+      </Layer>
     )
   }
   return (
     <ChatApiProvider nodeId={machine.nodeId}>
+      {/* All stay mounted, so that each is as it was left when a swipe or Back shows it again. */}
       {list && (
-        <div className="h-full" hidden={!listShown}>
+        <Layer shown={shown < 0} {...leaving(-1)}>
           <PullList
             key={machine.key}
-            active={visible && listShown}
+            active={visible && shown < 0}
             machine={review.machines.length > 1 ? machine.label : undefined}
             menu={menu}
-            onBack={back}
+            onBack={onBack}
             onSelect={(next) => onChange({ list, urls: [next] })}
           />
-        </div>
+        </Layer>
       )}
-      {url && (
-        <div className="h-full" hidden={previewingList}>
+      {urls.map((each, index) => (
+        <Layer key={`${index} ${machine.key} ${each}`} shown={index === shown} {...leaving(index)}>
           <MobilePull
-            key={`${machine.key} ${url}`}
-            url={url}
-            active={visible && !previewingList}
+            url={each}
+            active={visible && index === shown}
             keyboardOpen={keyboardOpen}
-            onBack={back}
+            onBack={leaving(index).onBack}
           />
-        </div>
-      )}
+        </Layer>
+      ))}
     </ChatApiProvider>
+  )
+}
+
+/** One page of the pile, with its own place in the order Back goes through: a file open in it comes before it. */
+function Layer({
+  shown,
+  onBack,
+  onPeek,
+  children,
+}: {
+  shown: boolean
+  onBack: () => void
+  /** Shows the page below while this one is swiped away. */
+  onPeek: (show: boolean) => void
+  children: ReactNode
+}) {
+  const visible = usePageVisible()
+  useBackHandler(true, onBack, { preview: { show: onPeek } })
+  return (
+    <div className="h-full" hidden={!shown}>
+      <PageVisibleContext value={visible && shown}>{children}</PageVisibleContext>
+    </div>
   )
 }
 

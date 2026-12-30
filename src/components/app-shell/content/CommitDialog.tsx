@@ -19,6 +19,7 @@ import { useGitWorkflow } from './use-git-workflow'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { FIELD_LABEL } from '@/components/ui/form-styles'
+import { useResettableState } from '@/hooks/useResettableState'
 
 /** Codex next-step actions shown in the unified commit/push modal. */
 type NextStep = 'commit' | 'commit-and-push' | 'push'
@@ -49,16 +50,16 @@ export function CommitDialog({
   const api = useChatApi()
   const intl = useIntl()
   const { run, running } = useGitWorkflow(rootPath)
-  const [nextStep, setNextStep] = useState<NextStep>('commit')
-  const [message, setMessage] = useState('')
-  const [includeUnstaged, setIncludeUnstaged] = useState(true)
-  const [force, setForce] = useState(false)
-  const [generating, setGenerating] = useState(false)
+  const [nextStep, setNextStep, resetNextStep] = useResettableState<NextStep>('commit')
+  const [message, setMessage, resetMessage] = useResettableState('')
+  const [includeUnstaged, setIncludeUnstaged, resetIncludeUnstaged] = useResettableState(true)
+  const [force, setForce, resetForce] = useResettableState(false)
+  const [generating, setGenerating, resetGenerating] = useResettableState(false)
   // The branch this dialog created, until the repo's status catches up.
-  const [createdBranch, setCreatedBranch] = useState<string | null>(null)
+  const [createdBranch, setCreatedBranch, resetCreatedBranch] = useResettableState<string | null>(null)
   // Non-null once the user picks "New branch" — created right before the commit
   // so an abandoned dialog leaves the repo untouched.
-  const [newBranch, setNewBranch] = useState<string | null>(null)
+  const [newBranch, setNewBranch, resetNewBranch] = useResettableState<string | null>(null)
 
   // Opening it starts an empty form.
   const formKey = open ? `${rootPath}\n${branch ?? ''}` : null
@@ -66,12 +67,12 @@ export function CommitDialog({
   if (formKey !== shownForm) {
     setShownForm(formKey)
     if (formKey !== null) {
-      setMessage('')
-      setIncludeUnstaged(true)
-      setForce(false)
-      setGenerating(false)
-      setCreatedBranch(null)
-      setNewBranch(null)
+      resetMessage('')
+      resetIncludeUnstaged(true)
+      resetForce(false)
+      resetGenerating(false)
+      resetCreatedBranch(null)
+      resetNewBranch(null)
     }
   }
 
@@ -100,7 +101,7 @@ export function CommitDialog({
   const [shownPossible, setShownPossible] = useState<string | null>(null)
   if (possible !== shownPossible) {
     setShownPossible(possible)
-    if (possible !== null) setNextStep(!canCommit && canPush ? 'push' : 'commit')
+    if (possible !== null) resetNextStep(!canCommit && canPush ? 'push' : 'commit')
   }
 
   const busy = running || generating

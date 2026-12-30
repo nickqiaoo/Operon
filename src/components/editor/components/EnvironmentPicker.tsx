@@ -27,6 +27,8 @@ import {
   useTestSshEnvironment,
   type ChatEnvironment,
 } from '@/lib/ssh-environment-queries'
+import { COMPOSER_BUTTON } from './composer-button'
+import { PLACE_TEXT } from './ComposerPlace'
 import { useDraftChatStore } from '@/stores/draft-chat-store'
 import { useEditorStore } from '@/stores/editor-store'
 import { useNavigationStore } from '@/stores/navigation-store'
@@ -92,6 +94,7 @@ export function EnvironmentPicker({
   busy = false,
   localDir,
   onChanging,
+  inToolbar = false,
 }: {
   tabId: string
   selected?: SshEnvironmentRef
@@ -101,6 +104,8 @@ export function EnvironmentPicker({
   /** The chat's workspace on this machine, when it has one: what "Local" attaches. */
   localDir?: string | null
   onChanging?: (changing: boolean) => void
+  /** In the composer's toolbar: one of its pills, which keeps only the icon when room runs out. */
+  inToolbar?: boolean
 }) {
   const intl = useIntl()
   const t = intl.formatMessage
@@ -196,9 +201,14 @@ export function EnvironmentPicker({
           if (next && chatId) void live.refetch()
         }}
       >
-        <DropdownMenuTrigger aria-label={t(messages.trigger)} className={triggerClassName} disabled={creating}>
+        <DropdownMenuTrigger
+          aria-label={t(messages.trigger)}
+          title={inToolbar ? rootLabel : undefined}
+          className={cn(triggerClassName, inToolbar && [COMPOSER_BUTTON, 'data-[state=open]:bg-muted'])}
+          disabled={creating}
+        >
           <Icon className="size-3.5 shrink-0" />
-          <span className="max-w-36 truncate">
+          <span className={inToolbar ? PLACE_TEXT : 'max-w-36 truncate'}>
             {rootLabel}
             {additional.length > 0 && ' +' + additional.length}
           </span>

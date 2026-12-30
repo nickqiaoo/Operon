@@ -4,7 +4,9 @@ import { useIntl } from 'react-intl'
 import type { SshEnvironmentRef } from '@shared/ssh-environment'
 import { Context, ContextContent, ContextDetailedContent, ContextTrigger } from '@/components/ai-elements/context'
 import { getChatDraftSkills, setChatDraftSkills } from '@/lib/chat-drafts'
+import { useRemoteMachine } from '@/lib/machine-reachability'
 import { hasNativeComposer } from '@/lib/native-composer'
+import { useChatEnvironments } from '@/lib/ssh-environment-queries'
 import { cn } from '@/lib/utils'
 import { annotationsForWorkspace, useAnnotationsStore } from '@/stores/annotations-store'
 import { useChatPromptSuggestion } from '@/stores/chat-prompt-suggestion-store'
@@ -16,6 +18,7 @@ import { AppContextTray } from '../comments/AppContextTray'
 import { LineCommentTray } from '../comments/LineCommentTray'
 import { SelectedTextTray } from '../comments/SelectedTextTray'
 import { ChatComposer } from '../components/ChatComposer'
+import { RemotePlace, SshPlace, type ComposerPlace } from '../components/ComposerPlace'
 import { DraftChatBar } from '../components/DraftChatBar'
 import { EnvironmentPicker } from '../components/EnvironmentPicker'
 import { GoalBanner } from '../components/GoalBanner'
@@ -149,6 +152,16 @@ export const ComposerDock = memo(function ComposerDock({
   const messagePlaceholder = useMessagePlaceholder(chat)
   const [initialSkills] = useState(() => getChatDraftSkills(chatId))
   const saveSkills = useCallback((skills: SlashCommandItem[]) => setChatDraftSkills(chatId, skills), [chatId])
+  const environment: EnvironmentProps = {
+    chat,
+    sshEnvironment,
+    canPick: (savedProviderId ?? chat.providerId) === 'custom' && readOnlyReason == null,
+    busy: isGenerating || turnSettling || compacting,
+  }
+  // A draft still picks its agent and project there; a phone's composer is drawn by the
+  // system, with no room for this; a read-only chat has no composer.
+  const placeAbove = isDraft || isMobile || readOnlyReason != null
+  const place = useComposerPlace(environment, !placeAbove)
   const steerable = isGenerating && settings.supportsInjection && !!liveChatId
 
   return (
@@ -203,13 +216,7 @@ export const ComposerDock = memo(function ComposerDock({
           onResume={goal.resume}
         />
       )}
-      <EnvironmentLine
-        chat={chat}
-        isDraft={isDraft}
-        sshEnvironment={sshEnvironment}
-        canPick={(savedProviderId ?? chat.providerId) === 'custom' && readOnlyReason == null}
-        busy={isGenerating || turnSettling || compacting}
-      />
+      {placeAbove && <EnvironmentLine isDraft={isDraft} {...environment} />}
       {readOnlyReason != null ? (
         <div
           role="status"
@@ -275,6 +282,7 @@ export const ComposerDock = memo(function ComposerDock({
             contextWindow={
               botManaged || (isMobile && !usageInPanel && !nativeComposer) ? undefined : usage.contextWindow
             }
+            place={place}
             goalSupported={goal.supported}
             goalArmed={goal.armed}
             onToggleGoal={goal.toggle}
@@ -345,59 +353,88 @@ function useMessagePlaceholder({
   return undefined
 }
 
-/**
- * Where the chat runs: chosen here before the first send, stated afterwards
- * when it is somewhere else (an SSH host, another of the user's machines).
- */
-function EnvironmentLine({
-  chat,
-  isDraft,
-  sshEnvironment,
-  canPick,
-  busy,
-}: {
+interface EnvironmentProps {
   chat: ChatIdentity
-  isDraft: boolean
   sshEnvironment: SshEnvironmentRef | undefined
   /** This agent can move between environments during a conversation. */
   canPick: boolean
   busy: boolean
-}) {
-  const { chatId, tab, dbChatId, providerId, nodeId, workspaceId, isMobile } = chat
-  const session = useChatSessionStore()
-  const bindingVoice = useChatSession((state) => state.bindingVoice)
-  const setChanging = useCallback(
-    (changingEnvironment: boolean) => session.setState({ changingEnvironment }),
-    [session],
-  )
+}
+
+/** Whether the chat's environments can still be changed after its first message. */
+function picksEnvironment({ chat: { dbChatId, tab }, canPick }: EnvironmentProps): boolean {
+  return !!dbChatId && canPick && !tab?.isSubAgent && !tab?.isSideChat
+}
+
+/**
+ * Where the chat runs, for the composer's toolbar: the picker while it can change, a
+ * name when it is somewhere else (an SSH host, another of the user's machines), nothing
+ * for an ordinary chat on this machine.
+ */
+function useComposerPlace(environment: EnvironmentProps, enabled: boolean): ComposerPlace | undefined {
+  const { chat, sshEnvironment } = environment
+  const picks = enabled && picksEnvironment(environment)
+  const { data: additional } = useChatEnvironments(picks ? chat.dbChatId : undefined)
+  const { shortName, unreachable } = useRemoteMachine(enabled ? chat.nodeId : undefined)
+  if (!enabled) return undefined
+  if (picks) {
+    return {
+      label: `${sshEnvironment?.name ?? 'local'}+${additional?.length ?? 0}`,
+      node: <ChatEnvironmentPicker {...environment} inToolbar />,
+    }
+  }
+  if (sshEnvironment) return { label: sshEnvironment.name, node: <SshPlace environment={sshEnvironment} /> }
+  if (chat.nodeId == null) return undefined
+  return { label: `${shortName}|${unreachable}`, node: <RemotePlace nodeId={chat.nodeId} /> }
+}
+
+function ChatEnvironmentPicker({ chat, sshEnvironment, busy, inToolbar }: EnvironmentProps & { inToolbar?: boolean }) {
+  const { chatId, dbChatId, nodeId, workspaceId, isMobile } = chat
+  const setChanging = useSetChangingEnvironment()
   const localDir = useProjectStore((s) => findWorkspaceOn(s, nodeId, workspaceId)?.worktreePath ?? null)
+  return (
+    <EnvironmentPicker
+      onChanging={setChanging}
+      tabId={chatId}
+      chatId={dbChatId}
+      selected={sshEnvironment}
+      localDir={localDir}
+      isMobile={isMobile}
+      busy={busy}
+      inToolbar={inToolbar}
+    />
+  )
+}
+
+function useSetChangingEnvironment() {
+  const session = useChatSessionStore()
+  return useCallback((changingEnvironment: boolean) => session.setState({ changingEnvironment }), [session])
+}
+
+/** The same above the composer, where its toolbar can't say it. A draft chooses it here. */
+function EnvironmentLine({ isDraft, ...environment }: EnvironmentProps & { isDraft: boolean }) {
+  const { chat, sshEnvironment } = environment
+  const bindingVoice = useChatSession((state) => state.bindingVoice)
+  const setChanging = useSetChangingEnvironment()
 
   if (isDraft) {
     return (
       <div inert={bindingVoice} className="contents">
         <DraftChatBar
           onChanging={setChanging}
-          tabId={chatId}
-          providerId={tab?.providerId ?? providerId}
-          workspaceId={workspaceId}
+          tabId={chat.chatId}
+          providerId={chat.tab?.providerId ?? chat.providerId}
+          workspaceId={chat.workspaceId}
           sshEnvironment={sshEnvironment}
-          isMobile={isMobile}
+          isMobile={chat.isMobile}
         />
       </div>
     )
   }
-  if (dbChatId && canPick && !tab?.isSubAgent && !tab?.isSideChat) {
+  if (picksEnvironment(environment)) {
     return (
       <div className="mb-1.5 flex min-w-0 items-center px-1">
-        <EnvironmentPicker
-          onChanging={setChanging}
-          tabId={chatId}
-          chatId={dbChatId}
-          selected={sshEnvironment}
-          localDir={localDir}
-          isMobile={isMobile}
-          busy={busy}
-        />
+        <ChatEnvironmentPicker {...environment} />
       </div>
     )
   }
@@ -410,7 +447,7 @@ function EnvironmentLine({
       </div>
     )
   }
-  return nodeId != null ? <RemoteMachineLabel nodeId={nodeId} /> : null
+  return chat.nodeId != null ? <RemoteMachineLabel nodeId={chat.nodeId} /> : null
 }
 
 /**

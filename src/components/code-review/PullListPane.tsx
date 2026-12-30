@@ -31,6 +31,7 @@ import {
   useSidebarOpenness,
   type AssistantActivity,
 } from './parts'
+import { useResettableState } from '@/hooks/useResettableState'
 
 const sectionTitles = defineMessages({
   recent: { id: 'codeReview.group.recent', defaultMessage: 'Recent' },
@@ -243,8 +244,8 @@ function Sections({ active, selected, activity, density, onSelect }: RowProps & 
   // Freeze the Recent list order for the duration of this visit to Code Review so
   // clicking around the sidebar never jumps or shuffles items under the pointer.
   const [recentSnapshot, setRecentSnapshot] = useState<string[]>(() => recent.map((item) => item.url))
-  const [recentLimit, setRecentLimit] = useState(RECENT_STEP)
-  const [picked, setPicked] = useState<{ url: string; section: PullSection } | null>(null)
+  const [recentLimit, setRecentLimit, resetRecentLimit] = useResettableState(RECENT_STEP)
+  const [picked, setPicked, resetPicked] = useResettableState<{ url: string; section: PullSection } | null>(null)
 
   // Leaving Code Review and coming back refreshes the Recent snapshot.
   const [wasActive, setWasActive] = useState(active)
@@ -252,8 +253,8 @@ function Sections({ active, selected, activity, density, onSelect }: RowProps & 
     setWasActive(active)
     if (active) {
       setRecentSnapshot(recent.map((item) => item.url))
-      setRecentLimit(RECENT_STEP)
-      setPicked(null)
+      resetRecentLimit(RECENT_STEP)
+      resetPicked(null)
     }
   }
 
