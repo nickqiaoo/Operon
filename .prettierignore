@@ -1,0 +1,20 @@
+# Only code and styles are formatted. Docs, JSON, YAML and HTML stay as written.
+*
+!*/
+!*.ts
+!*.tsx
+!*.js
+!*.mjs
+!*.cjs
+!*.css
+
+# Build output that only a nested .gitignore covers (Prettier reads the root one).
+android/
+ios/
+web/dist/
+server/src/builtin-plugins/canvas-workflow/ui/
+server/src/builtin-plugins/open-artifacts/skills/
+
+# Forked from shadcn; UPSTREAM.md diffs these files against the original.
+src/lib/shadcn-react/message-scroller/
+src/lib/shadcn-react/use-render/

@@ -59,6 +59,11 @@ jobs:
         if: matrix.suite == 'App'
         run: npm run check:hooks
 
+      # Layout only (quotes, line breaks). Fix with `npm run format`.
+      - name: Format check
+        if: matrix.suite == 'App'
+        run: npm run check:format
+
       - name: Prepare the built-in Open Artifacts runtime
         if: matrix.suite == 'App'
         run: npm run prepare:open-artifacts
