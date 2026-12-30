@@ -2,12 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { lstat, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import {
-  canonicalSkillsDir,
-  linkIntoTarget,
-  resolveExistingTargets,
-  resolveInstallTargets,
-} from './skill-targets.js'
+import { canonicalSkillsDir, linkIntoTarget, resolveExistingTargets, resolveInstallTargets } from './skill-targets.js'
 
 const tempDirs: string[] = []
 
@@ -65,9 +60,7 @@ describe('resolveInstallTargets — global', () => {
     const targets = await resolveInstallTargets({ scope: 'global', homeDir })
 
     expect(targets.map((t) => t.id).sort()).toEqual(['agents', 'claude', 'codex', 'grok', 'opencode'])
-    expect(targets.find((t) => t.id === 'opencode')!.dir).toBe(
-      path.join(homeDir, '.config', 'opencode', 'skills'),
-    )
+    expect(targets.find((t) => t.id === 'opencode')!.dir).toBe(path.join(homeDir, '.config', 'opencode', 'skills'))
   })
 
   it('gives Claude Code a real copy rather than a symlink', async () => {
@@ -111,9 +104,7 @@ describe('resolveInstallTargets — project', () => {
 
     // Codex, Cursor, Gemini and friends all read .agents/skills inside a project —
     // writing it once must still credit every one of them.
-    expect(canonical!.agents).toEqual(
-      expect.arrayContaining(['operon', 'codex', 'cursor', 'antigravity', 'copilot']),
-    )
+    expect(canonical!.agents).toEqual(expect.arrayContaining(['operon', 'codex', 'cursor', 'antigravity', 'copilot']))
   })
 
   it('refuses project scope without a workspace path', async () => {
@@ -147,9 +138,7 @@ describe('canonicalSkillsDir', () => {
     const workspacePath = await makeRoot()
 
     expect(canonicalSkillsDir({ scope: 'global', homeDir })).toBe(path.join(homeDir, '.agents', 'skills'))
-    expect(canonicalSkillsDir({ scope: 'project', workspacePath })).toBe(
-      path.join(workspacePath, '.agents', 'skills'),
-    )
+    expect(canonicalSkillsDir({ scope: 'project', workspacePath })).toBe(path.join(workspacePath, '.agents', 'skills'))
   })
 })
 

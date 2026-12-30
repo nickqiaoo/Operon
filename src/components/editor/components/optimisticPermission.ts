@@ -1,8 +1,8 @@
-export type OptimisticPermissionOutcome = 'allow' | 'deny';
+export type OptimisticPermissionOutcome = 'allow' | 'deny'
 
 export interface OptimisticPermissionDecision {
-  approvalId: string;
-  outcome: OptimisticPermissionOutcome;
+  approvalId: string
+  outcome: OptimisticPermissionOutcome
 }
 
 /**
@@ -14,5 +14,5 @@ export function getOptimisticPermissionOutcome(
   approvalId: string | undefined,
   decision: OptimisticPermissionDecision | null,
 ): OptimisticPermissionOutcome | null {
-  return approvalId && decision?.approvalId === approvalId ? decision.outcome : null;
+  return approvalId && decision?.approvalId === approvalId ? decision.outcome : null
 }

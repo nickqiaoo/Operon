@@ -8,11 +8,16 @@ import { providerKeys, type ProviderModelsResponse } from '@/lib/provider-querie
 import { useModelManagement } from '../hooks/useModelManagement'
 import { ModelSelectorPanel } from './ModelSelectorPanel'
 
-vi.mock('@/hooks/useIsMobile', async importOriginal => ({ ...await importOriginal<typeof import('@/hooks/useIsMobile')>(), useIsMobileShell: () => false }))
+vi.mock('@/hooks/useIsMobile', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/useIsMobile')>()),
+  useIsMobileShell: () => false,
+}))
 
 function Picker() {
   const { selectedModel, availableModels, model, setModel, modelRefresh } = useModelManagement('saved', 'antigravity')
-  return <ModelSelectorPanel {...{ selectedModel, availableModels, model, setModel, modelRefresh }} buttonClassName="" />
+  return (
+    <ModelSelectorPanel {...{ selectedModel, availableModels, model, setModel, modelRefresh }} buttonClassName="" />
+  )
 }
 
 test('retries on open, preserves the selection and updates the open menu on manual refresh', async () => {
@@ -22,14 +27,22 @@ test('retries on open, preserves the selection and updates the open menu on manu
   const client = new QueryClient()
   const key = providerKeys.models('antigravity')
   const fallback: ProviderModelsResponse = {
-    modelsPending: true, modelSource: 'fallback', models: [{ modelId: 'default', name: 'Default' }],
+    modelsPending: true,
+    modelSource: 'fallback',
+    models: [{ modelId: 'default', name: 'Default' }],
   }
   client.setQueryData(key, fallback)
   const request = vi.spyOn(api, 'getProviderModels').mockResolvedValueOnce(fallback)
   try {
-    await act(async () => root.render(
-      <QueryClientProvider client={client}><IntlProvider locale="en"><Picker /></IntlProvider></QueryClientProvider>,
-    ))
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={client}>
+          <IntlProvider locale="en">
+            <Picker />
+          </IntlProvider>
+        </QueryClientProvider>,
+      ),
+    )
     const trigger = host.querySelector<HTMLButtonElement>('[data-testid="chat-model-selector"]')!
     expect(trigger.textContent).toContain('saved')
     await act(async () => trigger.click())
@@ -37,7 +50,12 @@ test('retries on open, preserves the selection and updates the open menu on manu
     const button = document.querySelector<HTMLButtonElement>('button[aria-label="Refresh models"]')!
     await vi.waitFor(() => expect(button.disabled).toBe(false))
     expect(document.body.textContent).toContain('Showing default models')
-    request.mockResolvedValueOnce({ models: [{ modelId: 'other', name: 'Other' }, { modelId: 'saved', name: 'Saved model' }] })
+    request.mockResolvedValueOnce({
+      models: [
+        { modelId: 'other', name: 'Other' },
+        { modelId: 'saved', name: 'Saved model' },
+      ],
+    })
     await act(async () => button.click())
     await vi.waitFor(() => expect(trigger.textContent).toContain('Saved model'))
     expect(document.querySelector('[data-testid="model-selector-list"]')?.textContent).toContain('Other')

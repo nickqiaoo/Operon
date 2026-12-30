@@ -48,10 +48,11 @@ function cloudCredential(providerId: string): StoredCredential {
  */
 const credentials: CredentialStore = {
   read: async (providerId) => cloudCredential(providerId),
-  list: async () => Object.keys(getProviderConfigs()).flatMap((providerId) => {
-    const credential = cloudCredential(providerId)
-    return credential ? [{ providerId, type: credential.type }] : []
-  }),
+  list: async () =>
+    Object.keys(getProviderConfigs()).flatMap((providerId) => {
+      const credential = cloudCredential(providerId)
+      return credential ? [{ providerId, type: credential.type }] : []
+    }),
   modify: async (providerId, change) => {
     const current = cloudCredential(providerId)
     if (await change(current)) throw new Error(`Credentials for ${providerId} are changed in Settings`)
@@ -132,7 +133,10 @@ export function syncModelProvider(providerId: string): void {
 
 /** Register every provider operon knows of and every one the user has configured. */
 export function syncModelProviders(): void {
-  for (const providerId of new Set([...piCatalog.getProviders().map((provider) => provider.id), ...Object.keys(getProviderConfigs())])) {
+  for (const providerId of new Set([
+    ...piCatalog.getProviders().map((provider) => provider.id),
+    ...Object.keys(getProviderConfigs()),
+  ])) {
     syncModelProvider(providerId)
   }
 }

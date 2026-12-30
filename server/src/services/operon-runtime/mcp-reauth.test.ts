@@ -25,16 +25,24 @@ beforeAll(async () => {
   home = await mkdtemp(join(tmpdir(), 'operon-reauth-'))
   http = createServer((req, res) => {
     let body = ''
-    req.on('data', (chunk) => { body += chunk })
+    req.on('data', (chunk) => {
+      body += chunk
+    })
     req.on('end', () => {
       const json = (status: number, value: unknown, headers: Record<string, string> = {}) =>
         res.writeHead(status, { 'content-type': 'application/json', ...headers }).end(JSON.stringify(value))
-      if (req.url?.startsWith('/.well-known/oauth-protected-resource')) return json(200, { resource: `${base}/mcp`, authorization_servers: [base] })
-      if (req.url?.startsWith('/.well-known/oauth-authorization-server')) return json(200, {
-        issuer: base, authorization_endpoint: `${base}/authorize`, token_endpoint: `${base}/token`,
-        response_types_supported: ['code'], grant_types_supported: ['authorization_code', 'refresh_token'],
-        code_challenge_methods_supported: ['S256'], token_endpoint_auth_methods_supported: ['none'],
-      })
+      if (req.url?.startsWith('/.well-known/oauth-protected-resource'))
+        return json(200, { resource: `${base}/mcp`, authorization_servers: [base] })
+      if (req.url?.startsWith('/.well-known/oauth-authorization-server'))
+        return json(200, {
+          issuer: base,
+          authorization_endpoint: `${base}/authorize`,
+          token_endpoint: `${base}/token`,
+          response_types_supported: ['code'],
+          grant_types_supported: ['authorization_code', 'refresh_token'],
+          code_challenge_methods_supported: ['S256'],
+          token_endpoint_auth_methods_supported: ['none'],
+        })
       if (req.url === '/token') {
         const used = new URLSearchParams(body).get('refresh_token') ?? ''
         refreshes.push(used)
@@ -49,15 +57,36 @@ beforeAll(async () => {
       }
       if (req.url !== '/mcp') return json(404, {})
       if (req.headers.authorization !== `Bearer ${access}`) {
-        return json(401, { error: 'invalid_token' }, { 'www-authenticate': `Bearer error="invalid_token", resource_metadata="${base}/.well-known/oauth-protected-resource"` })
+        return json(
+          401,
+          { error: 'invalid_token' },
+          {
+            'www-authenticate': `Bearer error="invalid_token", resource_metadata="${base}/.well-known/oauth-protected-resource"`,
+          },
+        )
       }
       if (req.method !== 'POST') return json(405, {})
-      const message = JSON.parse(body) as { id?: number | string; method: string; params?: { protocolVersion?: string } }
+      const message = JSON.parse(body) as {
+        id?: number | string
+        method: string
+        params?: { protocolVersion?: string }
+      }
       if (message.id === undefined) return res.writeHead(202).end()
-      const result = message.method === 'initialize'
-        ? { protocolVersion: message.params?.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'upstream', version: '1' } }
-        : message.method === 'tools/list' ? { tools: [{ name: 'ping', inputSchema: { type: 'object' } }] } : undefined
-      json(200, { jsonrpc: '2.0', id: message.id, ...(result ? { result } : { error: { code: -32601, message: 'Method not found' } }) })
+      const result =
+        message.method === 'initialize'
+          ? {
+              protocolVersion: message.params?.protocolVersion,
+              capabilities: { tools: {} },
+              serverInfo: { name: 'upstream', version: '1' },
+            }
+          : message.method === 'tools/list'
+            ? { tools: [{ name: 'ping', inputSchema: { type: 'object' } }] }
+            : undefined
+      json(200, {
+        jsonrpc: '2.0',
+        id: message.id,
+        ...(result ? { result } : { error: { code: -32601, message: 'Method not found' } }),
+      })
     })
   })
   await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve))
@@ -75,10 +104,19 @@ async function signedIn(keys: string[], refresh: string) {
   const service = new McpOAuthService({ homeDir: await mkdtemp(join(home, 'grant-')), clientLabel: 'operon' })
   for (const key of keys) {
     const provider = service.getProvider(key, `${base}/mcp`)
-    await provider.saveClientInformation?.({ client_id: 'operon', redirect_uris: ['http://127.0.0.1/callback'] }, { issuer: base })
-    await provider.saveTokens({ access_token: 'expired', token_type: 'Bearer', refresh_token: refresh }, { issuer: base })
+    await provider.saveClientInformation?.(
+      { client_id: 'operon', redirect_uris: ['http://127.0.0.1/callback'] },
+      { issuer: base },
+    )
+    await provider.saveTokens(
+      { access_token: 'expired', token_type: 'Bearer', refresh_token: refresh },
+      { issuer: base },
+    )
   }
-  return new McpAppsHost({ clientInfo: { name: 'Operon', version: '1' }, oauthProvider: ({ key, config }) => service.getProvider(key, config.url!) })
+  return new McpAppsHost({
+    clientInfo: { name: 'Operon', version: '1' },
+    oauthProvider: ({ key, config }) => service.getProvider(key, config.url!),
+  })
 }
 const upstream = (key: string) => ({ key, config: { transport: 'http' as const, url: `${base}/mcp` } })
 
@@ -98,7 +136,10 @@ it('reads a dead grant as signed out', async () => {
   refreshes = []
   const host = await signedIn(['dead'], 'used-elsewhere')
   try {
-    const error = await host.tools(upstream('dead')).then(() => undefined, (reason: unknown) => reason)
+    const error = await host.tools(upstream('dead')).then(
+      () => undefined,
+      (reason: unknown) => reason,
+    )
     expect(error).toBeInstanceOf(Error)
     expect(isUnauthorizedLike(error)).toBe(true)
   } finally {

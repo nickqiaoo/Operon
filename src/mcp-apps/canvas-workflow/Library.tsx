@@ -110,10 +110,7 @@ export function Library({
   }
   const orderedProjects =
     currentProjectId !== null
-      ? [
-          ...projects.filter((p) => p.id === currentProjectId),
-          ...projects.filter((p) => p.id !== currentProjectId),
-        ]
+      ? [...projects.filter((p) => p.id === currentProjectId), ...projects.filter((p) => p.id !== currentProjectId)]
       : projects
 
   const newButtonContent = (

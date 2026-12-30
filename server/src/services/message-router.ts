@@ -4,9 +4,7 @@
  * a workspace. No runtime or timer owns the underlying pending messages.
  */
 
-import type {
-  ScopedChatStorageAdapter,
-} from '../storage/interface.js'
+import type { ScopedChatStorageAdapter } from '../storage/interface.js'
 import type { FileUIPart } from 'ai'
 import type { ScopedChat } from '../types/scoped-chat.js'
 import { injectIntoChat } from './ai.js'
@@ -98,16 +96,14 @@ function wakeAndStart(storage: ScopedChatStorageAdapter, delivery: ScopedChatDel
   const id = delivery.binding.id
   const pending = starting.get(id)
   if (pending) return pending
-  const start = Promise.resolve().then(() => startOnce(storage, delivery, tag)).finally(() => starting.delete(id))
+  const start = Promise.resolve()
+    .then(() => startOnce(storage, delivery, tag))
+    .finally(() => starting.delete(id))
   starting.set(id, start)
   return start
 }
 
-async function startOnce(
-  storage: ScopedChatStorageAdapter,
-  delivery: ScopedChatDelivery,
-  tag: string,
-): Promise<void> {
+async function startOnce(storage: ScopedChatStorageAdapter, delivery: ScopedChatDelivery, tag: string): Promise<void> {
   const binding = storage.getScopedChat(delivery.binding.id)
   if (!binding) return
   let workspaceId = binding.workspaceId
@@ -116,10 +112,7 @@ async function startOnce(
     try {
       workspaceId = await delivery.ensureWorkspace()
     } catch (err) {
-      console.error(
-        `[${tag}] ensureWorkspace failed for binding=${binding.id} agent=${binding.agentId}:`,
-        err,
-      )
+      console.error(`[${tag}] ensureWorkspace failed for binding=${binding.id} agent=${binding.agentId}:`, err)
       return
     }
     if (workspaceId == null) {
@@ -136,10 +129,7 @@ async function startOnce(
   try {
     await delivery.startChat(delivery.wakePrompt, workspaceId)
   } catch (err) {
-    console.error(
-      `[${tag}] startChat failed for binding=${binding.id} agent=${binding.agentId}:`,
-      err,
-    )
+    console.error(`[${tag}] startChat failed for binding=${binding.id} agent=${binding.agentId}:`, err)
     storage.updateScopedChat(binding.id, { status: 'idle' })
     throw err
   }
@@ -152,9 +142,6 @@ async function startOnce(
  * needed — that logic stays platform-specific because the unread query
  * differs per stream (channel_messages vs inbox).
  */
-export function markChatIdle(
-  storage: ScopedChatStorageAdapter,
-  executionChatId: number,
-): void {
+export function markChatIdle(storage: ScopedChatStorageAdapter, executionChatId: number): void {
   storage.updateScopedChat(executionChatId, { status: 'idle' })
 }

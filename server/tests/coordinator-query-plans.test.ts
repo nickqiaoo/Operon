@@ -27,23 +27,39 @@ function plans(db: Database.Database, call: () => unknown) {
   })
   call()
   spy.mockRestore()
-  return sqls.map(sql => {
+  return sqls.map((sql) => {
     const params = (sql.match(/\?/g) ?? []).map(() => 1)
-    const plan = (db.prepare('EXPLAIN QUERY PLAN ' + sql).all(...params) as { detail: string }[]).map(row => row.detail)
+    const plan = (db.prepare('EXPLAIN QUERY PLAN ' + sql).all(...params) as { detail: string }[]).map(
+      (row) => row.detail,
+    )
     return { sql: sql.replace(/\s+/g, ' ').trim(), plan }
   })
 }
 
 function seed(count: number) {
-  const insert = storage.getDatabase().prepare(`INSERT INTO chats (tp, title, updated_at, metadata) VALUES (?, 'c', 0, ?)`)
+  const insert = storage
+    .getDatabase()
+    .prepare(`INSERT INTO chats (tp, title, updated_at, metadata) VALUES (?, 'c', 0, ?)`)
   storage.getDatabase().transaction(() => {
     for (let i = 0; i < count; i++) {
       const subagent = i % 3 === 0
       const worker = i % 9 === 0 ? 'private' : undefined
-      insert.run(subagent ? 'subagent' : 'chat', JSON.stringify(subagent ? { externalAgent: {
-        botId: i % 7, parentChatId: i % 11, operationId: 'op-' + i, ...(worker && { worker }),
-        lastTurn: { turnId: 't' + i, status: i % 18 === 0 ? 'running' : 'completed' },
-      } } : {}))
+      insert.run(
+        subagent ? 'subagent' : 'chat',
+        JSON.stringify(
+          subagent
+            ? {
+                externalAgent: {
+                  botId: i % 7,
+                  parentChatId: i % 11,
+                  operationId: 'op-' + i,
+                  ...(worker && { worker }),
+                  lastTurn: { turnId: 't' + i, status: i % 18 === 0 ? 'running' : 'completed' },
+                },
+              }
+            : {},
+        ),
+      )
     }
   })()
 }
@@ -59,12 +75,12 @@ it('reads bot work, bot use and interrupted workers through indexes, not a scan 
   }
   const scans: string[] = []
   for (const [name, statements] of Object.entries(checks)) {
-    const chats = statements.filter(s => /\bFROM chats\b/.test(s.sql))
+    const chats = statements.filter((s) => /\bFROM chats\b/.test(s.sql))
     expect(chats.length, name).toBeGreaterThan(0)
     for (const { sql, plan } of chats) {
       console.info(`[plan] ${name}: ${sql}\n  ${plan.join('\n  ')}`)
       // Scanning an index of every delegated chat is still a scan.
-      if (plan.some(step => /^SCAN (chats|h)\b/.test(step))) scans.push(name + ': ' + plan.join(' | '))
+      if (plan.some((step) => /^SCAN (chats|h)\b/.test(step))) scans.push(name + ': ' + plan.join(' | '))
     }
   }
   expect(scans).toEqual([])
@@ -74,23 +90,45 @@ it('returns the same rows as a plain scan', () => {
   seed(600)
   const store = storage.coordinators
   const db = storage.getDatabase()
-  const scan = (where: string, ...params: number[]) => (db.prepare(`SELECT id FROM chats NOT INDEXED WHERE ${where} ORDER BY id`)
-    .all(...params) as { id: number }[]).map(row => row.id)
-  for (const [bot, home] of [[3, 5], [0, 0], [6, 10]]) {
-    expect([...store.botThreads(bot, home)].sort((a, b) => a - b)).toEqual(scan(`tp='subagent' AND
-      (json_extract(metadata,'$.externalAgent.botId')=? OR json_extract(metadata,'$.externalAgent.parentChatId')=?)`, bot, home))
+  const scan = (where: string, ...params: number[]) =>
+    (db.prepare(`SELECT id FROM chats NOT INDEXED WHERE ${where} ORDER BY id`).all(...params) as { id: number }[]).map(
+      (row) => row.id,
+    )
+  for (const [bot, home] of [
+    [3, 5],
+    [0, 0],
+    [6, 10],
+  ]) {
+    expect([...store.botThreads(bot, home)].sort((a, b) => a - b)).toEqual(
+      scan(
+        `tp='subagent' AND
+      (json_extract(metadata,'$.externalAgent.botId')=? OR json_extract(metadata,'$.externalAgent.parentChatId')=?)`,
+        bot,
+        home,
+      ),
+    )
   }
   expect(store.usesBot(3)).toBe(true)
   expect(store.usesBot(99)).toBe(false)
-  expect(store.wakes.interruptedWorkers().map(row => row.id).sort((a, b) => a - b)).toEqual(scan(`tp='subagent'
+  expect(
+    store.wakes
+      .interruptedWorkers()
+      .map((row) => row.id)
+      .sort((a, b) => a - b),
+  ).toEqual(
+    scan(`tp='subagent'
     AND json_extract(metadata,'$.externalAgent.worker') IN ('private','scheduled')
-    AND json_extract(metadata,'$.externalAgent.lastTurn.status') IN ('running','queued')`))
+    AND json_extract(metadata,'$.externalAgent.lastTurn.status') IN ('running','queued')`),
+  )
 })
 
 it('creates the indexes on a fresh database', () => {
   seed(30)
-  const indexes = storage.getDatabase().prepare(`SELECT name FROM sqlite_master WHERE type='index' AND name LIKE 'idx_subagent_%' ORDER BY name`)
-    .pluck().all()
+  const indexes = storage
+    .getDatabase()
+    .prepare(`SELECT name FROM sqlite_master WHERE type='index' AND name LIKE 'idx_subagent_%' ORDER BY name`)
+    .pluck()
+    .all()
   expect(indexes).toEqual(['idx_subagent_bot', 'idx_subagent_parent', 'idx_subagent_worker_turn'])
   expect(storage.getDatabase().prepare('PRAGMA quick_check').pluck().get()).toBe('ok')
 })

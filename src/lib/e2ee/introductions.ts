@@ -1,8 +1,14 @@
 import { DELEGATION_NODE_ID, isPhoneDirectAddress, type DelegationMachine } from '@shared/delegations'
 import { createDeviceKeypair, deviceIntroductionKey, fingerprintPublicKey, open, seal } from '@shared/e2ee/crypto'
 import {
-  PAIRING_HEADER, REMOTE_E2EE_VERSION, base64ToBytes, bytesToBase64, decodeEnvelope, pairingAad,
-  type DeviceIntroduction, type StoredRemotePairing,
+  PAIRING_HEADER,
+  REMOTE_E2EE_VERSION,
+  base64ToBytes,
+  bytesToBase64,
+  decodeEnvelope,
+  pairingAad,
+  type DeviceIntroduction,
+  type StoredRemotePairing,
 } from '@shared/e2ee/protocol'
 import { remoteTransport, requestVia } from '../api-client'
 import { getRouteMode, isAccountless, rememberLocalMachine, saveDirectAddress } from '../remote-route'
@@ -20,12 +26,15 @@ async function introduce(source: StoredRemotePairing, target: string, signal: Ab
   // accept the same key on retry. Drafts are never used for normal traffic.
   const draftId = 'intro:' + target
   const draft = await getRemotePairing(draftId)
-  const keys = draft?.deviceId === source.deviceId
-    ? { privateKey: base64ToBytes(draft.devicePrivateKey), publicKey: base64ToBytes(draft.devicePublicKey) }
-    : createDeviceKeypair()
+  const keys =
+    draft?.deviceId === source.deviceId
+      ? { privateKey: base64ToBytes(draft.devicePrivateKey), publicKey: base64ToBytes(draft.devicePublicKey) }
+      : createDeviceKeypair()
   const publicKey = bytesToBase64(keys.publicKey)
   const offer = await requestVia<DeviceIntroduction>(remoteTransport(source.nodeId), '/e2ee/introductions', {
-    method: 'POST', signal, body: JSON.stringify({ target, publicKey, directOnly }),
+    method: 'POST',
+    signal,
+    body: JSON.stringify({ target, publicKey, directOnly }),
   })
   if (offer.nodeId !== target || !offer.pairingId.startsWith('intro:') || !offer.desktopId) return false
   const lan = getRouteMode(target) === 'broker' ? null : await pairingLan(target, offer.lan, signal)
@@ -33,16 +42,29 @@ async function introduce(source: StoredRemotePairing, target: string, signal: Ab
   const peer = base64ToBytes(offer.nodePublicKey)
   const key = deviceIntroductionKey(keys.privateKey, peer, offer.pairingId, target, source.deviceId)
   const pairing: StoredRemotePairing = {
-    v: 1, nodeId: target, desktopId: offer.desktopId, nodePublicKey: offer.nodePublicKey,
-    nodeFingerprint: fingerprintPublicKey(peer), deviceId: source.deviceId,
-    devicePrivateKey: bytesToBase64(keys.privateKey), devicePublicKey: publicKey,
-    keyId: fingerprintPublicKey(keys.publicKey), pairedAt: Date.now(), introducedBy: source.nodeId,
+    v: 1,
+    nodeId: target,
+    desktopId: offer.desktopId,
+    nodePublicKey: offer.nodePublicKey,
+    nodeFingerprint: fingerprintPublicKey(peer),
+    deviceId: source.deviceId,
+    devicePrivateKey: bytesToBase64(keys.privateKey),
+    devicePublicKey: publicKey,
+    keyId: fingerprintPublicKey(keys.publicKey),
+    pairedAt: Date.now(),
+    introducedBy: source.nodeId,
   }
   await saveRemotePairing({ ...pairing, nodeId: draftId })
-  const base = lan ? lanOrigin(lan) + '/api' : directOnly ? `${offer.direct}/api` : await remoteTransport(target).baseUrl()
+  const base = lan
+    ? lanOrigin(lan) + '/api'
+    : directOnly
+      ? `${offer.direct}/api`
+      : await remoteTransport(target).baseUrl()
   const envelope = seal(new Uint8Array(), key, pairingAad(offer.pairingId, 'claim'))
   const init: RequestInit = {
-    method: 'POST', signal, redirect: 'error',
+    method: 'POST',
+    signal,
+    redirect: 'error',
     headers: { 'content-type': 'application/json', [PAIRING_HEADER]: REMOTE_E2EE_VERSION },
     body: JSON.stringify({ pairingId: offer.pairingId, envelope }),
   }
@@ -50,7 +72,8 @@ async function introduce(source: StoredRemotePairing, target: string, signal: Ab
   const result = lan ? await lanFetch(lan, new Request(url, init)) : await fetch(url, init)
   if (!result.ok) return false
   const confirmation = open(decodeEnvelope(await result.text()), key, pairingAad(offer.pairingId, 'status-response'))
-  if (new TextDecoder().decode(confirmation) !== offer.desktopId || signal.aborted || await getRemotePairing(target)) return false
+  if (new TextDecoder().decode(confirmation) !== offer.desktopId || signal.aborted || (await getRemotePairing(target)))
+    return false
   await saveRemotePairing(pairing)
   if (offer.direct) saveDirectAddress(target, offer.direct)
   if (offer.lan) saveLanInfo(target, offer.lan)
@@ -63,7 +86,7 @@ async function introduce(source: StoredRemotePairing, target: string, signal: Ab
  * With an account, intersect the encrypted peer list with the account directory.
  * Without one, the paired machine is itself the directory. */
 export async function syncDevicePairings(machines: DelegationMachine[], signal: AbortSignal): Promise<boolean> {
-  const missing = new Set(machines.filter(m => m.online && m.paired === false).map(m => m.nodeId))
+  const missing = new Set(machines.filter((m) => m.online && m.paired === false).map((m) => m.nodeId))
   if (!isAccountless() && !missing.size) return false
   let changed = false
   for (const machine of machines) {
@@ -77,7 +100,8 @@ export async function syncDevicePairings(machines: DelegationMachine[], signal: 
     if (!Array.isArray(directory?.peers)) continue
     for (const target of directory.peers) {
       if (signal.aborted) return changed
-      if (!DELEGATION_NODE_ID.test(target) || target === machine.nodeId || (!isAccountless() && !missing.has(target))) continue
+      if (!DELEGATION_NODE_ID.test(target) || target === machine.nodeId || (!isAccountless() && !missing.has(target)))
+        continue
       const attempt = () => introduce(source, target, AbortSignal.any([signal, AbortSignal.timeout(15000)]))
       try {
         const paired = globalThis.navigator?.locks

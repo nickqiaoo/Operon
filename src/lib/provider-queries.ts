@@ -80,9 +80,9 @@ export interface ProviderModelsResponse {
 export const providerKeys = {
   all: ['providers'] as const,
   /** `nodeId`: the registry of the machine a remote tab's chat lives on. */
-  list: (nodeId?: string) => nodeId ? ['providers', 'list', nodeId] as const : ['providers', 'list'] as const,
+  list: (nodeId?: string) => (nodeId ? (['providers', 'list', nodeId] as const) : (['providers', 'list'] as const)),
   models: (providerId: string, nodeId?: string) =>
-    nodeId ? ['providers', 'models', providerId, nodeId] as const : ['providers', 'models', providerId] as const,
+    nodeId ? (['providers', 'models', providerId, nodeId] as const) : (['providers', 'models', providerId] as const),
   decisionModels: () => ['providers', 'decision-models'] as const,
   configs: () => ['providers', 'configs'] as const,
   antigravityAuth: () => ['providers', 'antigravity-auth'] as const,
@@ -143,7 +143,7 @@ export function providerModelsQuery(providerId: string, chatNodeId?: string) {
     queryKey: providerKeys.models(providerId, chatNodeId),
     queryFn: () => apiOn(chatNodeId).getProviderModels(providerId),
     staleTime: THIRTY_SECONDS,
-    refetchOnReconnect: query => query.state.data?.modelsPending ? 'always' : true,
+    refetchOnReconnect: (query) => (query.state.data?.modelsPending ? 'always' : true),
     refetchInterval: ({ state }) =>
       modelPollInterval(providerId, state.data, state.status === 'error' ? state.errorUpdateCount : 0),
   })
@@ -168,14 +168,21 @@ const selectSideChat = (data: ProviderModelsResponse) => data.features?.sideChat
  */
 export function useProviderSupportsSideChat(providerId: string | undefined): boolean {
   const chatNodeId = useChatNodeId()
-  const { data } = useQuery({ ...providerModelsQuery(providerId ?? '', chatNodeId), enabled: false, select: selectSideChat })
+  const { data } = useQuery({
+    ...providerModelsQuery(providerId ?? '', chatNodeId),
+    enabled: false,
+    select: selectSideChat,
+  })
   return !!providerId && data === true
 }
 
 /** Non-reactive read of the same, for event handlers and store code. */
 export function providerSupportsSideChat(providerId: string | undefined, chatNodeId?: string): boolean {
   if (providerId == null) return false
-  return queryClient.getQueryData<ProviderModelsResponse>(providerKeys.models(providerId, chatNodeId))?.features?.sideChat === true
+  return (
+    queryClient.getQueryData<ProviderModelsResponse>(providerKeys.models(providerId, chatNodeId))?.features
+      ?.sideChat === true
+  )
 }
 
 /**
@@ -184,7 +191,10 @@ export function providerSupportsSideChat(providerId: string | undefined, chatNod
  * An unknown id falls back to itself, and no specific model ("" or "default")
  * to undefined. Display only: the id a request sends never changes.
  */
-export function modelDisplayName(data: ProviderModelsResponse | undefined, modelId: string | null | undefined): string | undefined {
+export function modelDisplayName(
+  data: ProviderModelsResponse | undefined,
+  modelId: string | null | undefined,
+): string | undefined {
   if (!modelId || modelId === 'default') return undefined
   const option = data?.configOptions?.find((c) => c.category === 'model')?.options?.find((o) => o.value === modelId)
   const listed = data?.models?.find((m) => (m.id ?? m.modelId) === modelId)
@@ -192,7 +202,11 @@ export function modelDisplayName(data: ProviderModelsResponse | undefined, model
 }
 
 /** `modelDisplayName` for a model on `nodeId`'s machine (undefined: this one), from the cached catalog. */
-export function useModelDisplayName(providerId: string | null | undefined, modelId: string | null | undefined, nodeId?: string) {
+export function useModelDisplayName(
+  providerId: string | null | undefined,
+  modelId: string | null | undefined,
+  nodeId?: string,
+) {
   const { data } = useQuery({
     ...providerModelsQuery(providerId ?? '', nodeId),
     enabled: !!providerId && !!modelId && modelId !== 'default',
@@ -239,13 +253,19 @@ const NO_EFFORT_OPTIONS: ProviderEffortOption[] = []
  * The effort levels a settings picker offers for a model. Empty until a model is picked, or when
  * the model has none. Reads the same cache entry as `useProviderModels`.
  */
-export function useProviderEffortOptions(providerId: string | undefined, modelId: string | undefined): ProviderEffortOption[] {
+export function useProviderEffortOptions(
+  providerId: string | undefined,
+  modelId: string | undefined,
+): ProviderEffortOption[] {
   const { data } = useProviderModels(providerId)
   return useMemo(() => {
     if (!data || !modelId) return NO_EFFORT_OPTIONS
     const levels = data.configOptions?.find((c) => c.category === 'thought_level')?.options ?? []
     const model = data.configOptions?.find((c) => c.category === 'model')?.options.find((o) => o.value === modelId)
-    return effortOptionsForModel(levels.map((o) => ({ value: o.value, label: o.name })), model?.supportedEffortLevels)
+    return effortOptionsForModel(
+      levels.map((o) => ({ value: o.value, label: o.name })),
+      model?.supportedEffortLevels,
+    )
   }, [data, modelId])
 }
 
@@ -258,7 +278,11 @@ export function useProviderConfigs() {
 /** Antigravity's sign-in state. Always re-read on mount: the `agy` CLI shares it and can change it. */
 export function useAntigravityAuthStatus() {
   const api = useChatApi()
-  return useQuery({ queryKey: providerKeys.antigravityAuth(), queryFn: () => api.antigravityAuthStatus(), staleTime: 0 })
+  return useQuery({
+    queryKey: providerKeys.antigravityAuth(),
+    queryFn: () => api.antigravityAuthStatus(),
+    staleTime: 0,
+  })
 }
 
 /**

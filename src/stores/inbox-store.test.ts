@@ -1,25 +1,25 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
-import type { InboxListPage } from "@/lib/api-client"
-import type { Notification } from "@/types/notification"
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { InboxListPage } from '@/lib/api-client'
+import type { Notification } from '@/types/notification'
 
 const { inboxList, inboxMarkRead } = vi.hoisted(() => ({
   inboxList: vi.fn<() => Promise<InboxListPage>>(),
   inboxMarkRead: vi.fn().mockResolvedValue({ ids: [] }),
 }))
 
-vi.mock("@/lib/api", () => ({
+vi.mock('@/lib/api', () => ({
   api: {
     inboxList,
     inboxMarkRead,
   },
 }))
 
-import { inboxVisibleItems, useInboxStore } from "./inbox-store"
+import { inboxVisibleItems, useInboxStore } from './inbox-store'
 
-function notification(id: number, severity: Notification["severity"] = "info"): Notification {
+function notification(id: number, severity: Notification['severity'] = 'info'): Notification {
   return {
     id,
-    kind: "chat_complete",
+    kind: 'chat_complete',
     severity,
     projectId: 1,
     workspaceId: 1,
@@ -42,7 +42,7 @@ beforeEach(() => {
   useInboxStore.setState({
     items: [],
     counts: { total: 0, action: 0 },
-    filter: "all",
+    filter: 'all',
     loading: false,
     loaded: false,
     loadingMore: false,
@@ -51,21 +51,30 @@ beforeEach(() => {
   })
 })
 
-describe("assistant unread notifications", () => {
-  it("keeps assistant counts from the initial stream snapshot without loading the inbox", () => {
+describe('assistant unread notifications', () => {
+  it('keeps assistant counts from the initial stream snapshot without loading the inbox', () => {
     useInboxStore.getState().applyEvent({
-      type: "counts", total: 0, action: 0, assistantTotal: 2, assistantAction: 1,
+      type: 'counts',
+      total: 0,
+      action: 0,
+      assistantTotal: 2,
+      assistantAction: 1,
     })
 
     expect(useInboxStore.getState().counts).toEqual({
-      total: 0, action: 0, assistantTotal: 2, assistantAction: 1,
+      total: 0,
+      action: 0,
+      assistantTotal: 2,
+      assistantAction: 1,
     })
     expect(inboxList).not.toHaveBeenCalled()
   })
 
-  it("does not mark the assistant read when marking the inbox read", async () => {
+  it('does not mark the assistant read when marking the inbox read', async () => {
     const assistant: Notification = {
-      ...notification(2), kind: "assistant_message", sourceKey: "assistant:message",
+      ...notification(2),
+      kind: 'assistant_message',
+      sourceKey: 'assistant:message',
     }
     useInboxStore.setState({ items: [notification(1), assistant] })
 
@@ -76,21 +85,32 @@ describe("assistant unread notifications", () => {
     expect(inboxMarkRead).toHaveBeenCalledWith({ all: true })
   })
 
-  it("clears assistant counts after the assistant is read", () => {
+  it('clears assistant counts after the assistant is read', () => {
     useInboxStore.getState().applyEvent({
-      type: "counts", total: 1, action: 0, assistantTotal: 2, assistantAction: 1,
+      type: 'counts',
+      total: 1,
+      action: 0,
+      assistantTotal: 2,
+      assistantAction: 1,
     })
     useInboxStore.getState().applyEvent({
-      type: "counts", total: 1, action: 0, assistantTotal: 0, assistantAction: 0,
+      type: 'counts',
+      total: 1,
+      action: 0,
+      assistantTotal: 0,
+      assistantAction: 0,
     })
     expect(useInboxStore.getState().counts).toEqual({
-      total: 1, action: 0, assistantTotal: 0, assistantAction: 0,
+      total: 1,
+      action: 0,
+      assistantTotal: 0,
+      assistantAction: 0,
     })
   })
 })
 
-describe("inbox pagination", () => {
-  it("loads the first page, then appends a deduplicated cursor page", async () => {
+describe('inbox pagination', () => {
+  it('loads the first page, then appends a deduplicated cursor page', async () => {
     inboxList
       .mockResolvedValueOnce({
         notifications: [notification(5), notification(4)],
@@ -114,24 +134,24 @@ describe("inbox pagination", () => {
     expect(useInboxStore.getState().nextCursor).toBeNull()
   })
 
-  it("reloads the first server-filtered page when the filter changes", async () => {
+  it('reloads the first server-filtered page when the filter changes', async () => {
     inboxList.mockResolvedValue({
-      notifications: [notification(2, "action")],
+      notifications: [notification(2, 'action')],
       hasMore: false,
     })
 
-    await useInboxStore.getState().setFilter("action")
+    await useInboxStore.getState().setFilter('action')
 
-    expect(inboxList).toHaveBeenCalledWith({ severity: "action", limit: 50 })
-    expect(useInboxStore.getState().filter).toBe("action")
+    expect(inboxList).toHaveBeenCalledWith({ severity: 'action', limit: 50 })
+    expect(useInboxStore.getState().filter).toBe('action')
     expect(useInboxStore.getState().items.map((item) => item.id)).toEqual([2])
   })
 
-  it("only shows rows that asked for the user under Needs you", () => {
-    useInboxStore.setState({ items: [notification(2), notification(1, "action")] })
+  it('only shows rows that asked for the user under Needs you', () => {
+    useInboxStore.setState({ items: [notification(2), notification(1, 'action')] })
     const { items } = useInboxStore.getState()
 
-    expect(inboxVisibleItems(items, "all").map((n) => n.id)).toEqual([2, 1])
-    expect(inboxVisibleItems(items, "action").map((n) => n.id)).toEqual([1])
+    expect(inboxVisibleItems(items, 'all').map((n) => n.id)).toEqual([2, 1])
+    expect(inboxVisibleItems(items, 'action').map((n) => n.id)).toEqual([1])
   })
 })

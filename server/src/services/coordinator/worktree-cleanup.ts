@@ -30,12 +30,19 @@ export interface WorktreeCleanupDeps {
 }
 
 async function git(cwd: string, args: string[]): Promise<string> {
-  const { stdout } = await run('git', ['-C', cwd, ...args], { maxBuffer: 4 * 1024 * 1024, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } })
+  const { stdout } = await run('git', ['-C', cwd, ...args], {
+    maxBuffer: 4 * 1024 * 1024,
+    env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
+  })
   return stdout
 }
 
 async function tryGit(cwd: string, args: string[]): Promise<string | undefined> {
-  try { return (await git(cwd, args)).trim() } catch { return undefined }
+  try {
+    return (await git(cwd, args)).trim()
+  } catch {
+    return undefined
+  }
 }
 
 async function canonical(path: string) {
@@ -57,18 +64,27 @@ async function gitDir(cwd: string, flag: '--git-common-dir' | '--show-toplevel')
  * branch goes only through `update-ref -d <ref> <base>`, which refuses if the
  * branch moved in the meantime; never `branch -D`.
  */
-export async function removeUntouchedWorktree(ws: Workspace, base: string, deps: WorktreeCleanupDeps): Promise<WorktreeKeptReason | undefined> {
+export async function removeUntouchedWorktree(
+  ws: Workspace,
+  base: string,
+  deps: WorktreeCleanupDeps,
+): Promise<WorktreeKeptReason | undefined> {
   const root = deps.repositoryRoot
   if (!root) return 'repository_missing'
-  const isDirectory = await stat(ws.worktreePath).then(s => s.isDirectory(), () => false)
+  const isDirectory = await stat(ws.worktreePath).then(
+    (s) => s.isDirectory(),
+    () => false,
+  )
   if (!isDirectory) return 'worktree_missing'
   if (!/^[0-9a-f]{40,64}$/.test(base)) return 'unverifiable'
   const branchRef = 'refs/heads/' + ws.branchName
-  if (!ws.branchName || await tryGit(root, ['check-ref-format', branchRef]) === undefined) return 'unverifiable'
+  if (!ws.branchName || (await tryGit(root, ['check-ref-format', branchRef])) === undefined) return 'unverifiable'
 
   const [mainCommon, ownCommon, top, path] = await Promise.all([
-    gitDir(root, '--git-common-dir'), gitDir(ws.worktreePath, '--git-common-dir'),
-    gitDir(ws.worktreePath, '--show-toplevel'), canonical(ws.worktreePath),
+    gitDir(root, '--git-common-dir'),
+    gitDir(ws.worktreePath, '--git-common-dir'),
+    gitDir(ws.worktreePath, '--show-toplevel'),
+    canonical(ws.worktreePath),
   ])
   if (!mainCommon || !ownCommon || !top) return 'unverifiable'
   if (mainCommon !== ownCommon || top !== path) return 'not_this_worktree'

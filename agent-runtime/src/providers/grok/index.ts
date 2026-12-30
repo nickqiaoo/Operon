@@ -1,6 +1,12 @@
 import { defineProvider } from '../../runtime.js'
 import type { RuntimeContext } from '../../context.js'
-import type { AgentSession, ProviderDescriptor, ProviderInfo, RuntimeProviderFactory, SessionOptions } from '../../types.js'
+import type {
+  AgentSession,
+  ProviderDescriptor,
+  ProviderInfo,
+  RuntimeProviderFactory,
+  SessionOptions,
+} from '../../types.js'
 import { AcpRuntimeSession, buildAcpDescriptor, probeAcpModels } from '../acp/index.js'
 import { GROK_CONFIG } from './config.js'
 import type { AcpAccountUsage } from '../antigravity/usage.js'
@@ -24,11 +30,7 @@ export class GrokRuntimeProvider implements RuntimeProviderFactory {
     const ctx = await probeAcpModels(this.ctx, GROK_CONFIG)
     const discovery = GROK_CONFIG.extractModels(ctx, this.currentModelId)
     this.currentModelId = discovery.currentModelId
-    return buildAcpDescriptor(
-      GROK_CONFIG,
-      { ...discovery, currentModeId: this.currentModeId },
-      ctx,
-    )
+    return buildAcpDescriptor(GROK_CONFIG, { ...discovery, currentModeId: this.currentModeId }, ctx)
   }
 
   async createSession(params: SessionOptions): Promise<AgentSession> {

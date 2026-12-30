@@ -55,7 +55,9 @@ export function SkillDetail({
 
   useEffect(() => {
     if (!skill.path) {
-      setError(intl.formatMessage({ id: 'editor.skill.noPath', defaultMessage: 'This skill does not report a file path.' }))
+      setError(
+        intl.formatMessage({ id: 'editor.skill.noPath', defaultMessage: 'This skill does not report a file path.' }),
+      )
       return
     }
     let cancelled = false
@@ -74,23 +76,29 @@ export function SkillDetail({
     }
   }, [skill.path, intl])
 
-
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {onBack && <div className="flex items-center gap-2 border-b border-border/40 px-3.5 py-2">
-        <button
-          type="button"
-          onClick={onBack}
-          className="flex items-center gap-1 rounded px-1 py-0.5 text-xs text-muted-foreground hover:bg-secondary-hover hover:text-foreground"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          <FormattedMessage id="editor.session.skills" defaultMessage="Skills" />
-        </button>
-        <span className="min-w-0 flex-1 truncate font-mono text-[13px] font-medium">{skill.name}</span>
-      </div>}
+      {onBack && (
+        <div className="flex items-center gap-2 border-b border-border/40 px-3.5 py-2">
+          <button
+            type="button"
+            onClick={onBack}
+            className="flex items-center gap-1 rounded px-1 py-0.5 text-xs text-muted-foreground hover:bg-secondary-hover hover:text-foreground"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <FormattedMessage id="editor.session.skills" defaultMessage="Skills" />
+          </button>
+          <span className="min-w-0 flex-1 truncate font-mono text-[13px] font-medium">{skill.name}</span>
+        </div>
+      )}
 
       <div className="flex items-center gap-1.5 border-b border-border/40 px-3.5 py-2">
-        <Button size="sm" variant="secondary" className={onBack ? "h-7 gap-1.5 text-xs" : "h-10 gap-1.5 text-sm"} onClick={onUse}>
+        <Button
+          size="sm"
+          variant="secondary"
+          className={onBack ? 'h-7 gap-1.5 text-xs' : 'h-10 gap-1.5 text-sm'}
+          onClick={onUse}
+        >
           <CornerDownLeft className="h-3.5 w-3.5" />
           <FormattedMessage id="editor.skill.use" defaultMessage="Use skill" />
         </Button>
@@ -121,10 +129,12 @@ export function SkillDetail({
                 carries no specificity at all. */}
             <MarkdownRenderer
               content={parsed?.body ?? ''}
-              className={onBack
-                ? "text-[13px] [&_h1]:text-sm [&_h2]:text-[13px] [&_h3]:text-[13px] [&_h4]:text-[13px] [&_h1]:mt-4 [&_h2]:mt-4 [&_p]:text-[13px] [&_li]:text-[13px] [&_pre]:text-xs [&_code]:text-xs"
-                // design-ok T2: the phone's sheet
-                : "text-[15px] [&_h1]:text-lg [&_h2]:text-base [&_h3]:text-base [&_p]:text-[15px] [&_li]:text-[15px]"}
+              className={
+                onBack
+                  ? 'text-[13px] [&_h1]:text-sm [&_h2]:text-[13px] [&_h3]:text-[13px] [&_h4]:text-[13px] [&_h1]:mt-4 [&_h2]:mt-4 [&_p]:text-[13px] [&_li]:text-[13px] [&_pre]:text-xs [&_code]:text-xs'
+                  : // design-ok T2: the phone's sheet
+                    'text-[15px] [&_h1]:text-lg [&_h2]:text-base [&_h3]:text-base [&_p]:text-[15px] [&_li]:text-[15px]'
+              }
             />
           </>
         )}

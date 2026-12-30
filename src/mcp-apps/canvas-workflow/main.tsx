@@ -27,16 +27,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { TraceLine } from '@/components/ui/trace'
-import {
-  ChevronLeft,
-  ExternalLink,
-  History,
-  Loader2,
-  Maximize2,
-  Network,
-  PanelRight,
-  Play,
-} from 'lucide-react'
+import { ChevronLeft, ExternalLink, History, Loader2, Maximize2, Network, PanelRight, Play } from 'lucide-react'
 import { z } from 'zod'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { canvasEditArgs, canvasReadArgs, type CanvasOpResult } from '@shared/canvas-ops'
@@ -383,9 +374,7 @@ function Workspace() {
    * included), otherwise the saved one, which then becomes the open workflow. `loaded` = it was just
    * fetched, so the canvas does not show it yet.
    */
-  const ensureOpen = async (
-    target: number,
-  ): Promise<{ graph: CanvasGraph; name: string; loaded: boolean }> => {
+  const ensureOpen = async (target: number): Promise<{ graph: CanvasGraph; name: string; loaded: boolean }> => {
     if (idRef.current === target && versionRef.current !== undefined) {
       return {
         graph: { nodes: fromReactFlowNodes(nodesRef.current), edges: fromReactFlowEdges(edgesRef.current) },
@@ -780,18 +769,29 @@ function Workspace() {
                 )
               )}
               <div className="flex-1" />
-              {!compact && outcome?.status === 'error' &&
+              {!compact &&
+                outcome?.status === 'error' &&
                 btn('Fix this node', () =>
                   action(() =>
                     message(
-                      'Fix node ' + nodeId + ' of canvas workflow ' + id + '. Run ' + activeRun?.id + ' failed: ' + outcome.error,
+                      'Fix node ' +
+                        nodeId +
+                        ' of canvas workflow ' +
+                        id +
+                        '. Run ' +
+                        activeRun?.id +
+                        ' failed: ' +
+                        outcome.error,
                       true,
                     ),
                   ),
                 )}
-              {!compact && activeRun &&
+              {!compact &&
+                activeRun &&
                 btn('Explain run', () =>
-                  action(() => message('Explain canvas workflow run ' + activeRun.id + ' (' + activeRun.status + ').', false)),
+                  action(() =>
+                    message('Explain canvas workflow run ' + activeRun.id + ' (' + activeRun.status + ').', false),
+                  ),
                 )}
               {!compact && (
                 <Button
@@ -805,8 +805,12 @@ function Workspace() {
                   {running ? 'Running…' : 'Run'}
                 </Button>
               )}
-              {!compact && iconBtn('Run history', <History className="h-4 w-4" />, () => setRunPanel(!runPanel), runPanel)}
-              {compact && iconBtn('Open in panel', <PanelRight className="h-4 w-4" />, () => action(() => link('workflow_editor', workflowPath)))}
+              {!compact &&
+                iconBtn('Run history', <History className="h-4 w-4" />, () => setRunPanel(!runPanel), runPanel)}
+              {compact &&
+                iconBtn('Open in panel', <PanelRight className="h-4 w-4" />, () =>
+                  action(() => link('workflow_editor', workflowPath)),
+                )}
               {!compact &&
                 payload.view === 'workflow_editor' &&
                 iconBtn('Open in Workflow', <ExternalLink className="h-4 w-4" />, () =>

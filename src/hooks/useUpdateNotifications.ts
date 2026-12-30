@@ -1,7 +1,7 @@
-import { useEffect } from "react"
-import { toast } from "sonner"
+import { useEffect } from 'react'
+import { toast } from 'sonner'
 
-import { useUpdateStore } from "@/stores/update-store"
+import { useUpdateStore } from '@/stores/update-store'
 
 type UpdateStatus =
   | { event: 'checking' }
@@ -24,9 +24,7 @@ export function useUpdateNotifications(): void {
         case 'not-available':
           if (status.manual) {
             toast.success(
-              status.version
-                ? `You're on the latest version (v${status.version})`
-                : `You're on the latest version`,
+              status.version ? `You're on the latest version (v${status.version})` : `You're on the latest version`,
               { duration: 3000 },
             )
           }

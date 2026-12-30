@@ -104,10 +104,35 @@ describe('graph-ops', () => {
 
   it('cascade-removes group children, ai-session continuations and connected edges on remove_node', () => {
     const nodes: CanvasNodeDef[] = [
-      { id: 'loop1', type: 'loop', name: 'Loop', position: { x: 0, y: 0 }, data: { until: '', maxIterations: 5, variables: [], output: '' } },
-      { id: 'child1', type: 'template', name: 'Child', parentId: 'loop1', position: { x: 40, y: 80 }, data: { template: '' } },
-      { id: 'ai1', type: 'ai', name: 'AI', position: { x: 300, y: 0 }, data: { providerId: 'claude-code', userPrompt: '' } },
-      { id: 'sess1', type: 'ai-session', name: 'Session', position: { x: 600, y: 0 }, data: { parentNodeId: 'ai1', prompt: '' } },
+      {
+        id: 'loop1',
+        type: 'loop',
+        name: 'Loop',
+        position: { x: 0, y: 0 },
+        data: { until: '', maxIterations: 5, variables: [], output: '' },
+      },
+      {
+        id: 'child1',
+        type: 'template',
+        name: 'Child',
+        parentId: 'loop1',
+        position: { x: 40, y: 80 },
+        data: { template: '' },
+      },
+      {
+        id: 'ai1',
+        type: 'ai',
+        name: 'AI',
+        position: { x: 300, y: 0 },
+        data: { providerId: 'claude-code', userPrompt: '' },
+      },
+      {
+        id: 'sess1',
+        type: 'ai-session',
+        name: 'Session',
+        position: { x: 600, y: 0 },
+        data: { parentNodeId: 'ai1', prompt: '' },
+      },
       { id: 'keep', type: 'end', name: 'End', position: { x: 900, y: 0 }, data: { outputs: [] } },
     ]
     const edges: CanvasEdgeDef[] = [
@@ -153,11 +178,15 @@ describe('graph-ops', () => {
     // If handles
     const branch1 = applyCanvasOp(c1.graph, { op: 'connect', source: 'cond', target: 'a', sourceHandle: 'case1' }, 5)
     expect(branch1.result.id).toBe('e-cond-case1-a')
-    const branchElse = applyCanvasOp(branch1.graph, { op: 'connect', source: 'cond', target: 'b', sourceHandle: 'else' }, 6)
-    expect(branchElse.result.id).toBe('e-cond-else-b')
-    expect(() => applyCanvasOp(c1.graph, { op: 'connect', source: 'cond', target: 'a', sourceHandle: 'nope' }, 7)).toThrow(
-      CanvasOpError,
+    const branchElse = applyCanvasOp(
+      branch1.graph,
+      { op: 'connect', source: 'cond', target: 'b', sourceHandle: 'else' },
+      6,
     )
+    expect(branchElse.result.id).toBe('e-cond-else-b')
+    expect(() =>
+      applyCanvasOp(c1.graph, { op: 'connect', source: 'cond', target: 'a', sourceHandle: 'nope' }, 7),
+    ).toThrow(CanvasOpError)
     expect(() => applyCanvasOp(c1.graph, { op: 'connect', source: 'a', target: 'b', sourceHandle: 'else' }, 8)).toThrow(
       CanvasOpError,
     )
@@ -188,8 +217,18 @@ describe('graph-ops', () => {
 
   it('lays out top-level nodes while keeping child relative positions and edges intact', () => {
     const makeId = counter()
-    let g = applyCanvasOp(empty, { op: 'add_node', type: 'loop', id: 'g1', position: { x: 500, y: 500 } }, 0, makeId).graph
-    g = applyCanvasOp(g, { op: 'add_node', type: 'template', id: 'child', parentId: 'g1', position: { x: 40, y: 80 } }, 1, makeId).graph
+    let g = applyCanvasOp(
+      empty,
+      { op: 'add_node', type: 'loop', id: 'g1', position: { x: 500, y: 500 } },
+      0,
+      makeId,
+    ).graph
+    g = applyCanvasOp(
+      g,
+      { op: 'add_node', type: 'template', id: 'child', parentId: 'g1', position: { x: 40, y: 80 } },
+      1,
+      makeId,
+    ).graph
     g = applyCanvasOp(g, { op: 'add_node', type: 'end', id: 'e1', position: { x: 500, y: 500 } }, 2, makeId).graph
     g = applyCanvasOp(g, { op: 'connect', source: 'g1', target: 'e1' }, 3).graph
 

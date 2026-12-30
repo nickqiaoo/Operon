@@ -67,18 +67,14 @@ export interface WizardResult {
  * completes or aborts. Safe to call concurrently for different channels —
  * state is local to each call.
  */
-export async function runSetupWizard(
-  deps: WizardDeps,
-  ref: ChannelRef,
-): Promise<WizardResult> {
+export async function runSetupWizard(deps: WizardDeps, ref: ChannelRef): Promise<WizardResult> {
   const { provider, storage, sessionConfigStore } = deps
   const channelKey = providerChannelKey(provider, ref)
 
   // Step 1: Provider selection
   const providers = getProviders().filter((p) => p.available)
   if (providers.length === 0) {
-    await provider.send(ref,
-      'No AI providers available. Configure providers in the desktop app first.')
+    await provider.send(ref, 'No AI providers available. Configure providers in the desktop app first.')
     return { success: false }
   }
 
@@ -124,12 +120,13 @@ export async function runSetupWizard(
   sessionConfigStore.set(channelKey, config)
 
   const modelLine = modelId ? `**Model**: ${modelId}\n` : ''
-  await provider.send(ref,
+  await provider.send(
+    ref,
     `**Session ready!**\n\n` +
-    `**Provider**: ${providerId}\n` +
-    `**Workspace**: ${projectName || 'workspace'}\n` +
-    modelLine +
-    `\nSend a message to start chatting.`,
+      `**Provider**: ${providerId}\n` +
+      `**Workspace**: ${projectName || 'workspace'}\n` +
+      modelLine +
+      `\nSend a message to start chatting.`,
   )
 
   console.log(`[Interactive:Wizard] Complete: key=${channelKey} provider=${providerId} workspace=${workspaceId}`)

@@ -2,12 +2,7 @@ import { useEffect } from 'react'
 import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './api'
 import { apiOn, onNode, useChatNodeId, useChatTransport } from './chat-api-context'
-import {
-  subscribe,
-  watchRepo,
-  unwatchRepo,
-  type GitRepoChangedEvent,
-} from './git-repo-events'
+import { subscribe, watchRepo, unwatchRepo, type GitRepoChangedEvent } from './git-repo-events'
 
 /**
  * TanStack Query layer for git data, plus the central watcher → invalidation
@@ -25,8 +20,7 @@ export const gitKeys = {
   status: (root: string) => ['git', root, 'status'] as const,
   // `variant` discriminates range scopes (the chosen base branch / commit sha)
   // so switching base/commit doesn't read a stale cached diff.
-  review: (root: string, scope: GitScope, variant = '') =>
-    ['git', root, 'review', scope, variant] as const,
+  review: (root: string, scope: GitScope, variant = '') => ['git', root, 'review', scope, variant] as const,
   fullFile: (root: string, scope: GitScope, path: string, variant = '') =>
     ['git', root, 'full-file', scope, path, variant] as const,
   defaultBase: (root: string) => ['git', root, 'default-base'] as const,

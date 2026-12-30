@@ -2,58 +2,58 @@
  * Tracks active tool executions during a turn
  */
 
-import type { CommandExecution, FileChange, McpToolCall, WebSearch, CollabAgentToolCall } from '../protocol/index.js';
-import { safeJsonStringify } from '../converters/index.js';
+import type { CommandExecution, FileChange, McpToolCall, WebSearch, CollabAgentToolCall } from '../protocol/index.js'
+import { safeJsonStringify } from '../converters/index.js'
 
 export interface ToolInfo {
-  toolName: string;
-  input: string;
-  dynamic?: boolean;
+  toolName: string
+  input: string
+  dynamic?: boolean
 }
 
-type ToolItem = CommandExecution | FileChange | McpToolCall | WebSearch | CollabAgentToolCall;
+type ToolItem = CommandExecution | FileChange | McpToolCall | WebSearch | CollabAgentToolCall
 
-const TOOL_TYPES = new Set(['commandexecution', 'filechange', 'mcptoolcall', 'websearch', 'collabagenttoolcall']);
+const TOOL_TYPES = new Set(['commandexecution', 'filechange', 'mcptoolcall', 'websearch', 'collabagenttoolcall'])
 
 function normalizeToolType(type: string): string {
-  return type.toLowerCase();
+  return type.toLowerCase()
 }
 
 function isCommandExecution(item: ToolItem): item is CommandExecution {
-  return normalizeToolType(item.type) === 'commandexecution';
+  return normalizeToolType(item.type) === 'commandexecution'
 }
 
 function isFileChange(item: ToolItem): item is FileChange {
-  return normalizeToolType(item.type) === 'filechange';
+  return normalizeToolType(item.type) === 'filechange'
 }
 
 function isMcpToolCall(item: ToolItem): item is McpToolCall {
-  return normalizeToolType(item.type) === 'mcptoolcall';
+  return normalizeToolType(item.type) === 'mcptoolcall'
 }
 
 function isWebSearch(item: ToolItem): item is WebSearch {
-  return normalizeToolType(item.type) === 'websearch';
+  return normalizeToolType(item.type) === 'websearch'
 }
 
 function isCollabAgentToolCall(item: ToolItem): item is CollabAgentToolCall {
-  return normalizeToolType(item.type) === 'collabagenttoolcall';
+  return normalizeToolType(item.type) === 'collabagenttoolcall'
 }
 
 export function isToolItem(item: { type: string }): item is ToolItem {
-  return TOOL_TYPES.has(normalizeToolType(item.type));
+  return TOOL_TYPES.has(normalizeToolType(item.type))
 }
 
 export function resolveToolName(item: ToolItem): { toolName: string; dynamic?: boolean } {
-  if (isCommandExecution(item)) return { toolName: 'exec', dynamic: true };
-  if (isFileChange(item)) return { toolName: 'patch', dynamic: true };
-  if (isWebSearch(item)) return { toolName: 'web_search', dynamic: true };
+  if (isCommandExecution(item)) return { toolName: 'exec', dynamic: true }
+  if (isFileChange(item)) return { toolName: 'patch', dynamic: true }
+  if (isWebSearch(item)) return { toolName: 'web_search', dynamic: true }
   if (isMcpToolCall(item)) {
-    return { toolName: `mcp__${item.server}__${item.tool}`, dynamic: true };
+    return { toolName: `mcp__${item.server}__${item.tool}`, dynamic: true }
   }
   if (isCollabAgentToolCall(item)) {
-    return { toolName: 'codex_collab_agent', dynamic: true };
+    return { toolName: 'codex_collab_agent', dynamic: true }
   }
-  return { toolName: 'tool' };
+  return { toolName: 'tool' }
 }
 
 export function buildToolInputPayload(item: ToolItem): unknown {
@@ -62,13 +62,13 @@ export function buildToolInputPayload(item: ToolItem): unknown {
       command: item.command,
       cwd: item.cwd,
       status: item.status,
-    };
+    }
   }
   if (isFileChange(item)) {
     return {
       changes: item.changes,
       status: item.status,
-    };
+    }
   }
   if (isMcpToolCall(item)) {
     return {
@@ -76,43 +76,43 @@ export function buildToolInputPayload(item: ToolItem): unknown {
       tool: item.tool,
       arguments: item.arguments,
       status: item.status,
-    };
+    }
   }
   if (isWebSearch(item)) {
     return {
       query: item.query,
-    };
+    }
   }
   if (isCollabAgentToolCall(item)) {
     const payload: Record<string, unknown> = {
       tool: item.tool,
       status: item.status,
-    };
-    if (item.prompt) payload.prompt = item.prompt;
-    if (item.agentId) payload.agentId = item.agentId;
-    if (item.agentsStates) payload.agentsStates = item.agentsStates;
-    return payload;
+    }
+    if (item.prompt) payload.prompt = item.prompt
+    if (item.agentId) payload.agentId = item.agentId
+    if (item.agentsStates) payload.agentsStates = item.agentsStates
+    return payload
   }
-  return undefined;
+  return undefined
 }
 
 export function buildToolResultPayload(item: ToolItem): {
-  result: Record<string, unknown>;
-  isError?: boolean;
+  result: Record<string, unknown>
+  isError?: boolean
 } {
   if (isCommandExecution(item)) {
     const result: Record<string, unknown> = {
       command: item.command,
       cwd: item.cwd,
       status: item.status,
-    };
-    if (item.aggregatedOutput !== undefined) result.aggregatedOutput = item.aggregatedOutput;
-    if (item.exitCode !== undefined) result.exitCode = item.exitCode;
-    if (item.durationMs !== undefined) result.durationMs = item.durationMs;
-    if (item.processId !== undefined) result.processId = item.processId;
+    }
+    if (item.aggregatedOutput !== undefined) result.aggregatedOutput = item.aggregatedOutput
+    if (item.exitCode !== undefined) result.exitCode = item.exitCode
+    if (item.durationMs !== undefined) result.durationMs = item.durationMs
+    if (item.processId !== undefined) result.processId = item.processId
 
-    const isError = item.exitCode !== undefined && item.exitCode !== 0;
-    return { result, isError: isError ? true : undefined };
+    const isError = item.exitCode !== undefined && item.exitCode !== 0
+    return { result, isError: isError ? true : undefined }
   }
 
   if (isFileChange(item)) {
@@ -121,7 +121,7 @@ export function buildToolResultPayload(item: ToolItem): {
         changes: item.changes,
         status: item.status,
       },
-    };
+    }
   }
 
   if (isMcpToolCall(item)) {
@@ -129,53 +129,53 @@ export function buildToolResultPayload(item: ToolItem): {
       server: item.server,
       tool: item.tool,
       status: item.status,
-    };
-    if (item.result !== undefined) result.result = item.result;
-    if (item.error !== undefined) result.error = item.error;
-    if (item.durationMs !== undefined) result.durationMs = item.durationMs;
-    return { result, isError: item.error ? true : undefined };
+    }
+    if (item.result !== undefined) result.result = item.result
+    if (item.error !== undefined) result.error = item.error
+    if (item.durationMs !== undefined) result.durationMs = item.durationMs
+    return { result, isError: item.error ? true : undefined }
   }
 
   if (isWebSearch(item)) {
-    return { result: { query: item.query } };
+    return { result: { query: item.query } }
   }
 
   if (isCollabAgentToolCall(item)) {
     const result: Record<string, unknown> = {
       tool: item.tool,
       status: item.status,
-    };
-    if (item.prompt) result.prompt = item.prompt;
-    if (item.agentId) result.agentId = item.agentId;
-    if (item.agentsStates) result.agentsStates = item.agentsStates;
-    if (item.result !== undefined) result.result = item.result;
-    if (item.error !== undefined) result.error = item.error;
-    if (item.durationMs !== undefined) result.durationMs = item.durationMs;
-    return { result, isError: item.error ? true : undefined };
+    }
+    if (item.prompt) result.prompt = item.prompt
+    if (item.agentId) result.agentId = item.agentId
+    if (item.agentsStates) result.agentsStates = item.agentsStates
+    if (item.result !== undefined) result.result = item.result
+    if (item.error !== undefined) result.error = item.error
+    if (item.durationMs !== undefined) result.durationMs = item.durationMs
+    return { result, isError: item.error ? true : undefined }
   }
 
-  return { result: {} };
+  return { result: {} }
 }
 
 export class ToolTracker {
-  private activeTools = new Map<string, ToolInfo>();
+  private activeTools = new Map<string, ToolInfo>()
 
   start(item: ToolItem): ToolInfo {
-    const { toolName, dynamic } = resolveToolName(item);
-    const inputPayload = buildToolInputPayload(item);
-    const input = safeJsonStringify(inputPayload);
-    const info: ToolInfo = { toolName, input, dynamic };
-    this.activeTools.set(item.id, info);
-    return info;
+    const { toolName, dynamic } = resolveToolName(item)
+    const inputPayload = buildToolInputPayload(item)
+    const input = safeJsonStringify(inputPayload)
+    const info: ToolInfo = { toolName, input, dynamic }
+    this.activeTools.set(item.id, info)
+    return info
   }
 
   complete(itemId: string): ToolInfo | undefined {
-    const info = this.activeTools.get(itemId);
-    this.activeTools.delete(itemId);
-    return info;
+    const info = this.activeTools.get(itemId)
+    this.activeTools.delete(itemId)
+    return info
   }
 
   get(itemId: string): ToolInfo | undefined {
-    return this.activeTools.get(itemId);
+    return this.activeTools.get(itemId)
   }
 }

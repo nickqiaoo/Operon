@@ -17,16 +17,22 @@ const validEntry = {
 
 describe('extension marketplace index', () => {
   it('parses a valid first-party entry', () => {
-    const parsed = parseMarketplaceIndex({ schemaVersion: 1, generatedAt: '2026-09-02T00:00:00Z', extensions: [validEntry] })
+    const parsed = parseMarketplaceIndex({
+      schemaVersion: 1,
+      generatedAt: '2026-09-02T00:00:00Z',
+      extensions: [validEntry],
+    })
     expect(parsed.extensions[0]).toMatchObject({ id: 'peers', publisher: { verified: true } })
   })
 
   it('rejects artifacts hosted outside the configured marketplace', () => {
-    expect(() => parseMarketplaceIndex({
-      schemaVersion: 1,
-      generatedAt: '2026-09-02T00:00:00Z',
-      extensions: [{ ...validEntry, downloadUrl: 'https://example.com/peers.zip' }],
-    })).toThrow(/must stay on/)
+    expect(() =>
+      parseMarketplaceIndex({
+        schemaVersion: 1,
+        generatedAt: '2026-09-02T00:00:00Z',
+        extensions: [{ ...validEntry, downloadUrl: 'https://example.com/peers.zip' }],
+      }),
+    ).toThrow(/must stay on/)
   })
 
   it('compares release and prerelease versions', () => {

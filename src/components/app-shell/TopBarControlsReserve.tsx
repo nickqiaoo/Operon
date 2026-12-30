@@ -1,4 +1,4 @@
-import { motion, motionValue, useTransform } from "motion/react"
+import { motion, motionValue, useTransform } from 'motion/react'
 
 /**
  * The right panel's width as it animates, written by RightPanel. Headers read

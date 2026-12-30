@@ -50,7 +50,12 @@ afterEach(async () => {
 describe('final Spec archive', () => {
   it('captures direct edits and nested files, then lands code without this spec directory', async () => {
     const { storage, artifacts, loc } = fixture()
-    await writeSpecFiles(storage, loc, { 'design.md': 'design', 'candidates/A.md': 'A', 'feedback.md': 'old' }, 'design')
+    await writeSpecFiles(
+      storage,
+      loc,
+      { 'design.md': 'design', 'candidates/A.md': 'A', 'feedback.md': 'old' },
+      'design',
+    )
     await fs.writeFile(path.join(worktree, specDir(7), 'design.md'), 'edited design')
     await fs.writeFile(path.join(worktree, specDir(7), 'report.md'), 'agent report')
     await fs.rm(path.join(worktree, specDir(7), 'feedback.md'))
@@ -77,10 +82,11 @@ describe('final Spec archive', () => {
     const { storage, artifacts, loc } = fixture()
     await writeSpecFiles(storage, loc, { 'design.md': 'design' }, 'design')
     await fs.writeFile(path.join(worktree, specDir(7), 'design.md'), 'latest edit')
-    const landing = () => withSpecFilesArchived(storage, loc, async () => {
-      if (failure === 'thrown') throw new Error('merge failed')
-      return { ok: false, reason: 'main is dirty' }
-    })
+    const landing = () =>
+      withSpecFilesArchived(storage, loc, async () => {
+        if (failure === 'thrown') throw new Error('merge failed')
+        return { ok: false, reason: 'main is dirty' }
+      })
     if (failure === 'thrown') await expect(landing()).rejects.toThrow('merge failed')
     else expect(await landing()).toMatchObject({ ok: false })
 
@@ -94,7 +100,9 @@ describe('final Spec archive', () => {
     const { storage, loc } = fixture()
     await writeSpecFiles(storage, loc, { 'design.md': 'design' }, 'design')
     const head = git(worktree, 'rev-parse', 'HEAD')
-    storage.specArtifactsWrite.mockImplementationOnce(() => { throw new Error('Database full') })
+    storage.specArtifactsWrite.mockImplementationOnce(() => {
+      throw new Error('Database full')
+    })
     const land = vi.fn(async () => ({ ok: true }))
     await expect(withSpecFilesArchived(storage, loc, land)).rejects.toThrow('Database full')
     expect(land).not.toHaveBeenCalled()

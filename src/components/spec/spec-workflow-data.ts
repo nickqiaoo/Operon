@@ -35,23 +35,38 @@ export interface WorkflowPhase {
 }
 
 const CURRENT_PHASE: Record<SpecStage, number> = {
-  grounding: 0, designing: 1, awaiting_answers: 3, awaiting_design: 3,
-  building: 4, reviewing: 5, awaiting_signoff: 5, integrating: 5,
-  done: 6, stopped: -1, failed: -1,
+  grounding: 0,
+  designing: 1,
+  awaiting_answers: 3,
+  awaiting_design: 3,
+  building: 4,
+  reviewing: 5,
+  awaiting_signoff: 5,
+  integrating: 5,
+  done: 6,
+  stopped: -1,
+  failed: -1,
 }
 
 function phaseFor(agent: SpecAgentRun): WorkflowPhaseId | null {
   switch (agent.phase?.toLowerCase()) {
-    case 'ground': return 'explore'
-    case 'design': return 'design'
-    case 'judge': return 'evaluate'
+    case 'ground':
+      return 'explore'
+    case 'design':
+      return 'design'
+    case 'judge':
+      return 'evaluate'
     case 'synthesize':
     case 'revise':
     case 'builder check':
-    case 'tickets': return 'plan'
-    case 'build': return 'build'
-    case 'review': return 'verify'
-    default: return null
+    case 'tickets':
+      return 'plan'
+    case 'build':
+      return 'build'
+    case 'review':
+      return 'verify'
+    default:
+      return null
   }
 }
 
@@ -82,8 +97,8 @@ function laneState(calls: SpecAgentRun[], fallback: WorkflowState, ticket?: Spec
 }
 
 function durationOf(calls: SpecAgentRun[]): number {
-  const start = Math.min(...calls.flatMap((call) => call.startedAt == null ? [] : [call.startedAt]))
-  const end = Math.max(...calls.flatMap((call) => call.endedAt == null ? [] : [call.endedAt]))
+  const start = Math.min(...calls.flatMap((call) => (call.startedAt == null ? [] : [call.startedAt])))
+  const end = Math.max(...calls.flatMap((call) => (call.endedAt == null ? [] : [call.endedAt])))
   return Number.isFinite(start) && Number.isFinite(end) && end >= start ? end - start : 0
 }
 
@@ -92,10 +107,21 @@ export function workflowDuration(calls: SpecAgentRun[]): string | null {
   if (ms <= 0) return null
   const minutes = Math.floor(ms / 60_000)
   const seconds = Math.floor((ms % 60_000) / 1000)
-  return minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : minutes > 0 ? `${minutes}m ${seconds}s` : `${seconds}s`
+  return minutes >= 60
+    ? `${Math.floor(minutes / 60)}h ${minutes % 60}m`
+    : minutes > 0
+      ? `${minutes}m ${seconds}s`
+      : `${seconds}s`
 }
 
-function addLane(lanes: WorkflowLane[], key: string, title: string, call: SpecAgentRun, artifact: WorkflowArtifact, subtitle = '') {
+function addLane(
+  lanes: WorkflowLane[],
+  key: string,
+  title: string,
+  call: SpecAgentRun,
+  artifact: WorkflowArtifact,
+  subtitle = '',
+) {
   let lane = lanes.find((entry) => entry.key === key)
   if (!lane) {
     lane = { key, title, subtitle, state: 'pending', calls: [], artifact }
@@ -110,7 +136,14 @@ export function buildSpecWorkflow(spec: SpecView): WorkflowPhase[] {
   const interrupted = spec.run.stage === 'failed' || spec.run.stage === 'stopped'
   const phases: WorkflowPhase[] = WORKFLOW_PHASES.map((definition, index) => ({
     ...definition,
-    state: index < active || spec.run.stage === 'done' ? 'done' : index > active ? 'pending' : interrupted || ['awaiting_answers', 'awaiting_design', 'awaiting_signoff'].includes(spec.run.stage) ? 'attention' : 'running',
+    state:
+      index < active || spec.run.stage === 'done'
+        ? 'done'
+        : index > active
+          ? 'pending'
+          : interrupted || ['awaiting_answers', 'awaiting_design', 'awaiting_signoff'].includes(spec.run.stage)
+            ? 'attention'
+            : 'running',
     calls: [],
     lanes: [],
   }))
@@ -127,7 +160,13 @@ export function buildSpecWorkflow(spec: SpecView): WorkflowPhase[] {
       addLane(phase.lanes, key, key === 'Context synthesis' ? key : label.replace('explorer · ', ''), call, 'brief')
     } else if (id === 'design') {
       const key = label.startsWith('candidate ') ? label : 'Shared context'
-      addLane(phase.lanes, key, key === 'Shared context' ? key : label.replace(/^candidate /, 'Candidate '), call, 'candidates')
+      addLane(
+        phase.lanes,
+        key,
+        key === 'Shared context' ? key : label.replace(/^candidate /, 'Candidate '),
+        call,
+        'candidates',
+      )
     } else if (id === 'evaluate') {
       addLane(phase.lanes, 'judge', 'Design evaluation', call, 'candidates')
     } else if (id === 'plan') {
@@ -135,10 +174,22 @@ export function buildSpecWorkflow(spec: SpecView): WorkflowPhase[] {
     } else if (id === 'build') {
       const key = spec.tickets?.find((ticket) => new RegExp(`\\b${ticket.key}\\b`, 'i').test(label))?.key
       const ticket = spec.tickets?.find((entry) => entry.key === key)
-      addLane(phase.lanes, key ?? 'coordination', ticket ? `${ticket.key} · ${fileCitationsToText(ticket.title)}` : 'Build coordination', call, 'tickets')
+      addLane(
+        phase.lanes,
+        key ?? 'coordination',
+        ticket ? `${ticket.key} · ${fileCitationsToText(ticket.title)}` : 'Build coordination',
+        call,
+        'tickets',
+      )
     } else {
       const key = fullLabel.startsWith('review change · ') ? fullLabel : 'Review synthesis'
-      addLane(phase.lanes, key, key === 'Review synthesis' ? key : `Reviewer · ${fullLabel.slice('review change · '.length)}`, call, 'review')
+      addLane(
+        phase.lanes,
+        key,
+        key === 'Review synthesis' ? key : `Reviewer · ${fullLabel.slice('review change · '.length)}`,
+        call,
+        'review',
+      )
     }
   }
 
@@ -146,7 +197,15 @@ export function buildSpecWorkflow(spec: SpecView): WorkflowPhase[] {
     if (phase.id === 'build') {
       for (const ticket of spec.tickets ?? []) {
         if (!phase.lanes.some((lane) => lane.key === ticket.key)) {
-          phase.lanes.push({ key: ticket.key, title: `${ticket.key} · ${fileCitationsToText(ticket.title)}`, subtitle: '', state: 'pending', calls: [], artifact: 'tickets', ticketKey: ticket.key })
+          phase.lanes.push({
+            key: ticket.key,
+            title: `${ticket.key} · ${fileCitationsToText(ticket.title)}`,
+            subtitle: '',
+            state: 'pending',
+            calls: [],
+            artifact: 'tickets',
+            ticketKey: ticket.key,
+          })
         }
       }
     }
@@ -159,7 +218,12 @@ export function buildSpecWorkflow(spec: SpecView): WorkflowPhase[] {
     }
     // A phase with recorded calls is not complete while any call is still active.
     if (phase.calls.some((call) => call.state === 'running') && phase.state === 'done') phase.state = 'running'
-    if (phase.id === 'build' && phase.lanes.some((lane) => lane.state === 'attention') && !phase.lanes.some((lane) => lane.state === 'running')) phase.state = 'attention'
+    if (
+      phase.id === 'build' &&
+      phase.lanes.some((lane) => lane.state === 'attention') &&
+      !phase.lanes.some((lane) => lane.state === 'running')
+    )
+      phase.state = 'attention'
   }
   return phases
 }

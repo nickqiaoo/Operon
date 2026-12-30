@@ -64,12 +64,8 @@ export async function serveMcpStatefulOverHono(
   holder: StatefulMcpTransportHolder,
 ): Promise<Response> {
   const { incoming, outgoing } = c.env as HttpBindings
-  const parsedBody = incoming.method === 'POST'
-    ? await readJsonBody(incoming)
-    : undefined
-  const startsNewClient =
-    incoming.headers['mcp-session-id'] === undefined &&
-    isInitializeRequest(parsedBody)
+  const parsedBody = incoming.method === 'POST' ? await readJsonBody(incoming) : undefined
+  const startsNewClient = incoming.headers['mcp-session-id'] === undefined && isInitializeRequest(parsedBody)
   const transport = await selectStatefulTransport(server, holder, startsNewClient)
   await transport.handleRequest(incoming, outgoing, parsedBody)
   return RESPONSE_ALREADY_SENT
@@ -109,7 +105,7 @@ async function selectStatefulTransport(
         await previous.close()
       }
 
-      selected = holder.transport ?? await connectStatefulTransport(server, holder)
+      selected = holder.transport ?? (await connectStatefulTransport(server, holder))
     })
   holder.transition = transition
   await transition

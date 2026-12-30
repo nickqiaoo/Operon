@@ -40,10 +40,20 @@ export function externalAgentResultMessage(fields: ExternalAgentResultFields, me
 ${machine}<status>${fields.status}</status>
 ${where}<prompt-source>${source}</prompt-source>
 <prompt>${escape(fields.prompt.slice(0, 8_000))}</prompt>
-<result>${escape(fields.status === 'completed' ? fields.result : fields.error ?? fields.status)}</result>
+<result>${escape(fields.status === 'completed' ? fields.result : (fields.error ?? fields.status))}</result>
 </external-agent-result>
-${!dispatched ? 'The user is talking to this agent directly; this is for your information. Do not act on it unless the user asks. No reply is needed: end your turn without saying anything.' : fields.status === 'cancelled' ? 'The user stopped this turn. Do not restart it automatically; wait for further instructions.' : 'Use this result to continue. If the agent is asking the user something, tell the user the question and that they can answer in the agent\'s tab, then end your turn. Do not answer it on the user\'s behalf or send the agent a reply the user did not give. To follow up with this same agent, call external_agent_send with its agent_id.'}`
-  return { id: messageId, role: 'user', parts: [{ type: 'text', text }], metadata: { externalAgentResult: {
-    agentId: fields.agentId, turnId: fields.turnId, childChatId: fields.childChatId, status: fields.status,
-  } } }
+${!dispatched ? 'The user is talking to this agent directly; this is for your information. Do not act on it unless the user asks. No reply is needed: end your turn without saying anything.' : fields.status === 'cancelled' ? 'The user stopped this turn. Do not restart it automatically; wait for further instructions.' : "Use this result to continue. If the agent is asking the user something, tell the user the question and that they can answer in the agent's tab, then end your turn. Do not answer it on the user's behalf or send the agent a reply the user did not give. To follow up with this same agent, call external_agent_send with its agent_id."}`
+  return {
+    id: messageId,
+    role: 'user',
+    parts: [{ type: 'text', text }],
+    metadata: {
+      externalAgentResult: {
+        agentId: fields.agentId,
+        turnId: fields.turnId,
+        childChatId: fields.childChatId,
+        status: fields.status,
+      },
+    },
+  }
 }

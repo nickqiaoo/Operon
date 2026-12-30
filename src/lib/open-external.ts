@@ -7,9 +7,9 @@
  * build instead of silently no-opping `window.electronAPI?.openExternal(...)`.
  */
 export function openExternalUrl(url: string): void {
-  if (typeof window !== "undefined" && window.electronAPI?.openExternal) {
+  if (typeof window !== 'undefined' && window.electronAPI?.openExternal) {
     void window.electronAPI.openExternal(url)
     return
   }
-  window.open(url, "_blank", "noopener,noreferrer")
+  window.open(url, '_blank', 'noopener,noreferrer')
 }

@@ -200,7 +200,7 @@ function Sidebar({
             </Row>
           </Group>
           <Group label="Bots">
-            {bots.map(bot => (
+            {bots.map((bot) => (
               <Row
                 key={bot.name}
                 icon={<BotAvatar avatar={bot.avatar} className="size-5" />}
@@ -230,7 +230,7 @@ function Sidebar({
             </Row>
           </Group>
           <Group label="Recent" add={false}>
-            {recent.map(title => (
+            {recent.map((title) => (
               <Row key={title} icon={<MessageSquare />} quiet>
                 {title}
               </Row>
@@ -262,8 +262,15 @@ function UsageRing({ agent, fiveHour, week }: { agent: 'claude' | 'codex'; fiveH
   ]
   return (
     <span className="relative flex size-7 shrink-0 items-center justify-center">
-      <svg viewBox="0 0 28 28" className="absolute inset-0 size-7" fill="none" strokeWidth={1.75} strokeLinecap="round" aria-hidden>
-        {arcs.map(arc => (
+      <svg
+        viewBox="0 0 28 28"
+        className="absolute inset-0 size-7"
+        fill="none"
+        strokeWidth={1.75}
+        strokeLinecap="round"
+        aria-hidden
+      >
+        {arcs.map((arc) => (
           <g key={arc.d}>
             <path d={arc.d} className="stroke-foreground/15" />
             <path d={arc.d} pathLength={100} strokeDasharray={`${arc.left} 200`} className="stroke-foreground/80" />

@@ -1,5 +1,5 @@
-import { create } from "zustand"
-import type { CoordinatorTab, PanelId, Tab } from "@/components/app-shell/tabs/types"
+import { create } from 'zustand'
+import type { CoordinatorTab, PanelId, Tab } from '@/components/app-shell/tabs/types'
 
 interface PanelState {
   tabs: Tab[]
@@ -22,10 +22,10 @@ export interface CoordinatorPanels {
 function initialRight(scope?: CoordinatorPanels): PanelState {
   if (!scope) return emptyPanel()
   const tabs = scope.sections.map((section): Tab => ({
-    tabId: scope.key + "/" + section,
+    tabId: scope.key + '/' + section,
     title: section,
     isClosable: false,
-    payload: { type: "coordinator", section },
+    payload: { type: 'coordinator', section },
   }))
   return { tabs, activeTabId: tabs[0]?.tabId ?? null }
 }
@@ -65,7 +65,7 @@ interface TabsActions {
   updateTab: (
     panel: PanelId,
     tabId: string,
-    patch: Partial<Pick<Tab, "title" | "icon" | "iconUrl" | "payload">>
+    patch: Partial<Pick<Tab, 'title' | 'icon' | 'iconUrl' | 'payload'>>,
   ) => void
   /**
    * Move a tab from one panel to another. `targetIndex === null` appends.
@@ -76,7 +76,7 @@ interface TabsActions {
     to: PanelId,
     tabId: string,
     targetIndex: number | null,
-    opts?: { activate?: boolean }
+    opts?: { activate?: boolean },
   ) => void
   /**
    * Switch the live panels to `workspaceId`'s bucket: park the current
@@ -128,8 +128,7 @@ export const useTabsStore = create<TabsState & TabsActions>()((set) => ({
       } as Partial<TabsState>
     }),
 
-  closeTab: (panel, tabId) =>
-    set((state) => ({ [panel]: withClosed(state[panel], tabId) }) as Partial<TabsState>),
+  closeTab: (panel, tabId) => set((state) => ({ [panel]: withClosed(state[panel], tabId) }) as Partial<TabsState>),
 
   replaceTab: (panel, tabId, tab) =>
     set((state) => {
@@ -183,7 +182,7 @@ export const useTabsStore = create<TabsState & TabsActions>()((set) => ({
       const source = state[from]
       const target = state[to]
       const tab = source.tabs.find((t) => t.tabId === tabId)
-      if (tab == null || tab.payload.type === "coordinator") return {} as Partial<TabsState>
+      if (tab == null || tab.payload.type === 'coordinator') return {} as Partial<TabsState>
 
       // Remove from source.
       const nextSource = withClosed(source, tabId)
@@ -209,23 +208,26 @@ export const useTabsStore = create<TabsState & TabsActions>()((set) => ({
       const byWorkspace = { ...state.byWorkspace }
       // A workspace-less chat can have live tools too.
       if (state.currentWorkspaceId != null || state.right.tabs.length || state.bottom.tabs.length) {
-        byWorkspace[state.currentWorkspaceId ?? "global"] = { right: state.right, bottom: state.bottom }
+        byWorkspace[state.currentWorkspaceId ?? 'global'] = { right: state.right, bottom: state.bottom }
       }
       // Restore the target's parked panels, then drop its bucket so the live
       // copy in right/bottom is the single source of truth (no stale dupes for
       // the reapers to keep alive).
-      const restored = byWorkspace[workspaceId ?? "global"]
-      delete byWorkspace[workspaceId ?? "global"]
+      const restored = byWorkspace[workspaceId ?? 'global']
+      delete byWorkspace[workspaceId ?? 'global']
       const panels = restored ? { ...restored } : { right: initialRight(coordinator), bottom: emptyPanel() }
       // A background Worker can open pages while a repository is on screen.
       // Bring only its own local webviews along without recreating them.
       const chatId = coordinator?.chatId
       if (chatId != null && !coordinator?.nodeId) {
         for (const [key, parked] of Object.entries(byWorkspace)) {
-          for (const side of ["right", "bottom"] as const) {
-            const pages = parked[side].tabs.filter(t => t.payload.type === "browser" && t.payload.chatId === chatId)
+          for (const side of ['right', 'bottom'] as const) {
+            const pages = parked[side].tabs.filter((t) => t.payload.type === 'browser' && t.payload.chatId === chatId)
             if (!pages.length) continue
-            byWorkspace[key] = { ...byWorkspace[key], [side]: pages.reduce((panel, t) => withClosed(panel, t.tabId), parked[side]) }
+            byWorkspace[key] = {
+              ...byWorkspace[key],
+              [side]: pages.reduce((panel, t) => withClosed(panel, t.tabId), parked[side]),
+            }
             panels[side] = { ...panels[side], tabs: [...panels[side].tabs, ...pages] }
           }
         }

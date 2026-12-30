@@ -18,8 +18,7 @@ function resolveCwd(root: string, cwd: string | undefined): string {
  * downstream template never has to strip diagnostics out of real output.
  */
 export const shellNode: NodeExecutorDefinition = {
-  timeoutMs: (node: CanvasNode) =>
-    (node.data as CanvasShellNodeData).timeoutMs ?? DEFAULT_NODE_TIMEOUT_MS,
+  timeoutMs: (node: CanvasNode) => (node.data as CanvasShellNodeData).timeoutMs ?? DEFAULT_NODE_TIMEOUT_MS,
 
   execute: (ctx) => {
     const data = ctx.node.data as CanvasShellNodeData
@@ -31,21 +30,28 @@ export const shellNode: NodeExecutorDefinition = {
 
     return new Promise<string>((resolve, reject) => {
       const win = process.platform === 'win32'
-      const child = spawn(win ? 'powershell.exe' : '/bin/sh',
-        win ? ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', command] : ['-c', command], {
-        windowsHide: true,
-        cwd,
-        env: process.env,
-        signal: ctx.signal,
-        stdio: ['ignore', 'pipe', 'pipe'],
-      })
+      const child = spawn(
+        win ? 'powershell.exe' : '/bin/sh',
+        win ? ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', command] : ['-c', command],
+        {
+          windowsHide: true,
+          cwd,
+          env: process.env,
+          signal: ctx.signal,
+          stdio: ['ignore', 'pipe', 'pipe'],
+        },
+      )
 
       let stdout = ''
       let stderr = ''
       child.stdout.setEncoding('utf8')
       child.stderr.setEncoding('utf8')
-      child.stdout.on('data', (chunk: string) => { stdout += chunk })
-      child.stderr.on('data', (chunk: string) => { stderr += chunk })
+      child.stdout.on('data', (chunk: string) => {
+        stdout += chunk
+      })
+      child.stderr.on('data', (chunk: string) => {
+        stderr += chunk
+      })
 
       child.on('error', (error) => {
         reject(new Error(`shell failed: ${error.message}`))

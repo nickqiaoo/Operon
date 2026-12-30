@@ -1,9 +1,9 @@
-import type { Tab } from "@/components/app-shell/tabs/types"
-import { apiFor } from "@/lib/api"
-import { chatTabId, type ChatRef } from "@/lib/chat-ref"
-import { useAppShellStore } from "@/stores/app-shell-store"
-import { useEditorStore } from "@/stores/editor-store"
-import { useTabsStore } from "@/stores/tabs-store"
+import type { Tab } from '@/components/app-shell/tabs/types'
+import { apiFor } from '@/lib/api'
+import { chatTabId, type ChatRef } from '@/lib/chat-ref'
+import { useAppShellStore } from '@/stores/app-shell-store'
+import { useEditorStore } from '@/stores/editor-store'
+import { useTabsStore } from '@/stores/tabs-store'
 
 /**
  * Open a side chat: a temporary branch of `parentChatId`'s conversation, shown
@@ -17,10 +17,7 @@ import { useTabsStore } from "@/stores/tabs-store"
  * against straight away; the provider session is forked server-side on the first
  * turn, so a side chat the user opens and abandons never costs one.
  */
-export async function openSideChat(
-  parent: ChatRef,
-  options: { providerId?: string } = {}
-): Promise<number | null> {
+export async function openSideChat(parent: ChatRef, options: { providerId?: string } = {}): Promise<number | null> {
   // The fork is made on the machine the parent lives on, and lives there.
   const { nodeId, chatId: parentChatId } = parent
   const api = apiFor(nodeId)
@@ -29,7 +26,7 @@ export async function openSideChat(
 
   const created = await api.chatHistorySideCreate(parentChatId, title)
   if (!created.success || created.chatId == null) {
-    throw new Error(created.error ?? "Failed to open side chat")
+    throw new Error(created.error ?? 'Failed to open side chat')
   }
   const chatId = created.chatId
 
@@ -42,9 +39,9 @@ export async function openSideChat(
     tabId: sideChatTabId(ref),
     title,
     isClosable: true,
-    payload: { type: "side-chat", chatId, parentChatId, ...(nodeId ? { nodeId } : {}) },
+    payload: { type: 'side-chat', chatId, parentChatId, ...(nodeId ? { nodeId } : {}) },
   }
-  panelTabs.openTab("right", tab)
+  panelTabs.openTab('right', tab)
   useAppShellStore.getState().setRightPanelOpen(true)
   return chatId
 }
@@ -68,7 +65,7 @@ export function discardSideChat(chat: ChatRef): void {
     .catch(() => {})
     .finally(() => {
       void api.chatHistoryClear(chatId).catch((error) => {
-        console.error("Failed to discard side chat", chatId, error)
+        console.error('Failed to discard side chat', chatId, error)
       })
     })
 }
@@ -84,18 +81,18 @@ export async function sideChatHasMessages(chat: ChatRef): Promise<boolean> {
     return (page.total ?? page.messages.length) > 0
   } catch (error) {
     // Can't tell — confirm rather than silently discard.
-    console.error("Failed to read side chat history", chatId, error)
+    console.error('Failed to read side chat history', chatId, error)
     return true
   }
 }
 
-export const SIDE_CHAT_TAB_PREFIX = "sidechat:"
+export const SIDE_CHAT_TAB_PREFIX = 'sidechat:'
 
 export const sideChatTabId = (chat: ChatRef): string =>
-  `${SIDE_CHAT_TAB_PREFIX}${chat.nodeId ? `${chat.nodeId}:` : ""}${chat.chatId}`
+  `${SIDE_CHAT_TAB_PREFIX}${chat.nodeId ? `${chat.nodeId}:` : ''}${chat.chatId}`
 
 /** "Side chat", then "Side chat 2" — counted over the tabs already in the panel. */
 function nextSideChatTitle(tabs: Tab[]): string {
-  const count = tabs.filter((tab) => tab.payload.type === "side-chat").length
-  return count === 0 ? "Side chat" : `Side chat ${count + 1}`
+  const count = tabs.filter((tab) => tab.payload.type === 'side-chat').length
+  return count === 0 ? 'Side chat' : `Side chat ${count + 1}`
 }

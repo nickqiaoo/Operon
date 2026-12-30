@@ -14,7 +14,13 @@ import type { SshEnvironmentRef } from '../../../../shared/ssh-environment.js'
 import { connectSshEnvironment, sshProfile } from '../ssh-environments.js'
 import os from 'node:os'
 import { LocalEnvironment } from 'operon-agents'
-import { createWorktree, newAgentId, validateValue, type WorkflowHostHooks, type WorkflowProgressEvent as FwProgressEvent } from 'operon-agents/advanced'
+import {
+  createWorktree,
+  newAgentId,
+  validateValue,
+  type WorkflowHostHooks,
+  type WorkflowProgressEvent as FwProgressEvent,
+} from 'operon-agents/advanced'
 import { runProviderAgent } from './dispatch.js'
 import { getChatStorage } from '../ai/state.js'
 import { parseJsonReply } from './json-reply.js'
@@ -103,11 +109,7 @@ function requireOutput(text: string, providerId: string, modelId: string | undef
  */
 export const PROVIDER_DEFAULT_MODEL = 'default'
 
-function resolveModel(
-  model: string | undefined,
-  providerId: string,
-  ctx: WorkflowRunContext,
-): string | undefined {
+function resolveModel(model: string | undefined, providerId: string, ctx: WorkflowRunContext): string | undefined {
   const named = model === PROVIDER_DEFAULT_MODEL ? undefined : model
   if (named) return named
   return providerId === IN_APP_PROVIDER_ID ? ctx.sessionModelId : undefined
@@ -119,7 +121,6 @@ function jsonInstruction(schema: unknown): string {
     `No prose, no explanation, no markdown fences:\n${JSON.stringify(schema)}`
   )
 }
-
 
 export function buildHooks(
   ctx: WorkflowRunContext,
@@ -183,14 +184,19 @@ export function buildHooks(
     let runCwd = cwd
     let cleanupWorktree: (() => Promise<void>) | undefined
     const chatIds: number[] = []
-    const ssh = isolation === 'worktree' && sshTarget
-      ? (await connectSshEnvironment(sshProfile(sshTarget))).environment : undefined
+    const ssh =
+      isolation === 'worktree' && sshTarget
+        ? (await connectSshEnvironment(sshProfile(sshTarget))).environment
+        : undefined
     try {
       if (isolation === 'worktree') {
         const options = { label: agentId, required: true }
         const worktree = await createWorktree(ssh ?? new LocalEnvironment(cwd), options)
         // Older framework builds return null when Git or the worktree is unavailable.
-        if (!worktree) throw new Error(`Cannot create an isolated worktree in "${cwd}". Check that Git is installed and the repository has a commit.`)
+        if (!worktree)
+          throw new Error(
+            `Cannot create an isolated worktree in "${cwd}". Check that Git is installed and the repository has a commit.`,
+          )
         runCwd = worktree.cwd
         cleanupWorktree = worktree.cleanup
         writer.emit({ kind: 'log', message: `🌳 ${agentId}: isolated worktree at ${worktree.cwd}` })
@@ -250,13 +256,16 @@ export function buildHooks(
         await cleanupWorktree?.()
         if (ssh && sshTarget && cleanupWorktree) {
           // A dirty worktree stays available to its chat. A clean one was removed.
-          const missing = await ssh.files.getInfo(runCwd).then(() => false, error =>
-            error instanceof Error && 'code' in error && error.code === 'ENOENT')
+          const missing = await ssh.files.getInfo(runCwd).then(
+            () => false,
+            (error) => error instanceof Error && 'code' in error && error.code === 'ENOENT',
+          )
           if (missing) {
             const storage = getChatStorage()
             for (const chatId of chatIds) {
               const metadata = storage?.getChatMeta(chatId)?.metadata
-              if (metadata?.sshEnvironment?.cwd === runCwd) storage?.updateChatMetadata(chatId, { ...metadata, sshEnvironment: sshTarget })
+              if (metadata?.sshEnvironment?.cwd === runCwd)
+                storage?.updateChatMetadata(chatId, { ...metadata, sshEnvironment: sshTarget })
             }
           }
         }

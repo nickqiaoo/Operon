@@ -1,21 +1,21 @@
-import { useEffect, useRef, useState, type ReactNode } from "react"
-import { FormattedMessage, useIntl } from "react-intl"
-import { Check, CircleUser, Folder, FolderGit2, GitBranchPlus, Loader2 } from "lucide-react"
-import { cn } from "@/lib/utils"
-import { projectsOn, useProjectStore } from "@/stores/project-store"
-import { useTaskStore } from "@/stores/task-store"
-import { AgentAvatar } from "@/components/icons/AgentAvatar"
-import { PriorityIcon } from "@/components/task/task-meta"
-import { priorityMessage } from "@/components/task/task-i18n"
-import { toastTaskError } from "@/components/task/task-error-toast"
-import { TaskBodyField, TaskTitleField } from "@/components/task/writing-fields"
-import { FIELD_SURFACE } from "@/components/ui/form-styles"
-import { TASK_PRIORITIES, type TaskPriority, type TaskWorkspaceMode } from "@/types/task"
-import type { Agent } from "@/types/channel"
-import { MobileSheet } from "./MobileSheet"
-import { useMobileTopInset } from "./MobileHeader"
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { FormattedMessage, useIntl } from 'react-intl'
+import { Check, CircleUser, Folder, FolderGit2, GitBranchPlus, Loader2 } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { projectsOn, useProjectStore } from '@/stores/project-store'
+import { useTaskStore } from '@/stores/task-store'
+import { AgentAvatar } from '@/components/icons/AgentAvatar'
+import { PriorityIcon } from '@/components/task/task-meta'
+import { priorityMessage } from '@/components/task/task-i18n'
+import { toastTaskError } from '@/components/task/task-error-toast'
+import { TaskBodyField, TaskTitleField } from '@/components/task/writing-fields'
+import { FIELD_SURFACE } from '@/components/ui/form-styles'
+import { TASK_PRIORITIES, type TaskPriority, type TaskWorkspaceMode } from '@/types/task'
+import type { Agent } from '@/types/channel'
+import { MobileSheet } from './MobileSheet'
+import { useMobileTopInset } from './MobileHeader'
 
-type Picker = "repository" | "priority" | "assignee" | "workspace" | null
+type Picker = 'repository' | 'priority' | 'assignee' | 'workspace' | null
 
 /**
  * New task on a phone: a full-screen compose page rather than the desktop dialog.
@@ -47,11 +47,11 @@ export function MobileNewTaskPage({
   const projects = useProjectStore((s) => projectsOn(s, nodeId))
   const create = taskStore.getState().create
   const [projectId, setProjectId] = useState<number | null>(defaultProjectId)
-  const [title, setTitle] = useState("")
-  const [description, setDescription] = useState("")
+  const [title, setTitle] = useState('')
+  const [description, setDescription] = useState('')
   const [priority, setPriority] = useState<TaskPriority>(0)
   const [assigneeId, setAssigneeId] = useState<number | null>(null)
-  const [workspaceMode, setWorkspaceMode] = useState<TaskWorkspaceMode>("new")
+  const [workspaceMode, setWorkspaceMode] = useState<TaskWorkspaceMode>('new')
   const [picker, setPicker] = useState<Picker>(null)
   const [saving, setSaving] = useState(false)
   const descriptionRef = useRef<HTMLTextAreaElement>(null)
@@ -59,18 +59,26 @@ export function MobileNewTaskPage({
 
   // Fallback for WebViews without field-sizing.
   useEffect(() => {
-    if (CSS.supports("field-sizing", "content")) return
+    if (CSS.supports('field-sizing', 'content')) return
     const el = descriptionRef.current
     if (!el) return
-    el.style.height = "auto"
+    el.style.height = 'auto'
     el.style.height = `${el.scrollHeight}px`
   }, [description])
 
   const project = projects.find((p) => p.id === projectId) ?? null
   const assignee = agents.find((a) => a.id === assigneeId) ?? null
   const workspaces = [
-    { mode: "new", Icon: GitBranchPlus, label: intl.formatMessage({ id: "task.workspace.new", defaultMessage: "New worktree" }) },
-    { mode: "shared", Icon: FolderGit2, label: intl.formatMessage({ id: "task.workspace.shared", defaultMessage: "Shared workspace" }) },
+    {
+      mode: 'new',
+      Icon: GitBranchPlus,
+      label: intl.formatMessage({ id: 'task.workspace.new', defaultMessage: 'New worktree' }),
+    },
+    {
+      mode: 'shared',
+      Icon: FolderGit2,
+      label: intl.formatMessage({ id: 'task.workspace.shared', defaultMessage: 'Shared workspace' }),
+    },
   ] as const
   const workspace = workspaces.find((w) => w.mode === workspaceMode) ?? workspaces[0]
   // A blank title is generated from the description by the server.
@@ -90,7 +98,7 @@ export function MobileNewTaskPage({
       })
       onCreated(task.id)
     } catch (error) {
-      toastTaskError(error, "Task create failed")
+      toastTaskError(error, 'Task create failed')
     } finally {
       setSaving(false)
     }
@@ -102,7 +110,7 @@ export function MobileNewTaskPage({
       style={{
         paddingTop: topInset,
         // The pills ride on the keyboard; without it they keep clear of the home indicator.
-        paddingBottom: keyboardOpen ? "var(--keyboard-height)" : "env(safe-area-inset-bottom)",
+        paddingBottom: keyboardOpen ? 'var(--keyboard-height)' : 'env(safe-area-inset-bottom)',
       }}
     >
       <div className="grid h-11 shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b border-border/40 px-2">
@@ -134,12 +142,15 @@ export function MobileNewTaskPage({
           onChange={(e) => setTitle(e.target.value)}
           enterKeyHint="next"
           onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
               e.preventDefault()
               descriptionRef.current?.focus()
             }
           }}
-          placeholder={intl.formatMessage({ id: "task.new.titlePlaceholder", defaultMessage: "Title (optional — generated from description)" })}
+          placeholder={intl.formatMessage({
+            id: 'task.new.titlePlaceholder',
+            defaultMessage: 'Title (optional — generated from description)',
+          })}
           className="text-lg"
         />
         <TaskBodyField
@@ -147,7 +158,10 @@ export function MobileNewTaskPage({
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           rows={3}
-          placeholder={intl.formatMessage({ id: "task.descriptionPlaceholder", defaultMessage: "Add a description… (markdown supported)" })}
+          placeholder={intl.formatMessage({
+            id: 'task.descriptionPlaceholder',
+            defaultMessage: 'Add a description… (markdown supported)',
+          })}
           // The page scrolls, not the field. Under 16px iOS zooms in on focus.
           className="mt-2 max-h-none text-base"
         />
@@ -155,28 +169,32 @@ export function MobileNewTaskPage({
 
       <div className="flex shrink-0 flex-wrap gap-2 px-4 py-3">
         <Pill
-          onClick={() => setPicker("repository")}
+          onClick={() => setPicker('repository')}
           icon={<Folder className="size-4" />}
-          label={project?.name ?? intl.formatMessage({ id: "task.new.repository", defaultMessage: "Repository" })}
+          label={project?.name ?? intl.formatMessage({ id: 'task.new.repository', defaultMessage: 'Repository' })}
           missing={project == null}
         />
         <Pill
-          onClick={() => setPicker("priority")}
+          onClick={() => setPicker('priority')}
           icon={<PriorityIcon priority={priority} className="size-4" />}
           label={intl.formatMessage(priorityMessage(priority))}
         />
         <Pill
-          onClick={() => setPicker("assignee")}
+          onClick={() => setPicker('assignee')}
           icon={assignee ? <AgentAvatar provider={assignee.provider} size="sm" /> : <CircleUser className="size-4" />}
-          label={assignee?.name ?? intl.formatMessage({ id: "task.unassigned", defaultMessage: "Unassigned" })}
+          label={assignee?.name ?? intl.formatMessage({ id: 'task.unassigned', defaultMessage: 'Unassigned' })}
         />
-        <Pill onClick={() => setPicker("workspace")} icon={<workspace.Icon className="size-4" />} label={workspace.label} />
+        <Pill
+          onClick={() => setPicker('workspace')}
+          icon={<workspace.Icon className="size-4" />}
+          label={workspace.label}
+        />
       </div>
 
       <MobileSheet
-        open={picker === "repository"}
+        open={picker === 'repository'}
         onClose={() => setPicker(null)}
-        title={intl.formatMessage({ id: "task.new.repository", defaultMessage: "Repository" })}
+        title={intl.formatMessage({ id: 'task.new.repository', defaultMessage: 'Repository' })}
       >
         {projects.map((p) => (
           <OptionRow
@@ -193,9 +211,9 @@ export function MobileNewTaskPage({
       </MobileSheet>
 
       <MobileSheet
-        open={picker === "priority"}
+        open={picker === 'priority'}
         onClose={() => setPicker(null)}
-        title={intl.formatMessage({ id: "task.groupBy.priority", defaultMessage: "Priority" })}
+        title={intl.formatMessage({ id: 'task.groupBy.priority', defaultMessage: 'Priority' })}
       >
         {[...TASK_PRIORITIES].reverse().map((p) => (
           <OptionRow
@@ -212,14 +230,14 @@ export function MobileNewTaskPage({
       </MobileSheet>
 
       <MobileSheet
-        open={picker === "assignee"}
+        open={picker === 'assignee'}
         onClose={() => setPicker(null)}
-        title={intl.formatMessage({ id: "task.assignee", defaultMessage: "Assignee" })}
+        title={intl.formatMessage({ id: 'task.assignee', defaultMessage: 'Assignee' })}
       >
         <OptionRow
           selected={assigneeId == null}
           icon={<CircleUser className="size-4 text-muted-foreground" />}
-          label={intl.formatMessage({ id: "task.unassigned", defaultMessage: "Unassigned" })}
+          label={intl.formatMessage({ id: 'task.unassigned', defaultMessage: 'Unassigned' })}
           onClick={() => {
             setAssigneeId(null)
             setPicker(null)
@@ -240,9 +258,9 @@ export function MobileNewTaskPage({
       </MobileSheet>
 
       <MobileSheet
-        open={picker === "workspace"}
+        open={picker === 'workspace'}
         onClose={() => setPicker(null)}
-        title={intl.formatMessage({ id: "thread.new.where", defaultMessage: "Works in" })}
+        title={intl.formatMessage({ id: 'thread.new.where', defaultMessage: 'Works in' })}
       >
         {workspaces.map(({ mode, Icon, label }) => (
           <OptionRow
@@ -261,7 +279,17 @@ export function MobileNewTaskPage({
   )
 }
 
-function Pill({ icon, label, onClick, missing = false }: { icon: ReactNode; label: string; onClick: () => void; missing?: boolean }) {
+function Pill({
+  icon,
+  label,
+  onClick,
+  missing = false,
+}: {
+  icon: ReactNode
+  label: string
+  onClick: () => void
+  missing?: boolean
+}) {
   return (
     <button
       type="button"
@@ -270,8 +298,8 @@ function Pill({ icon, label, onClick, missing = false }: { icon: ReactNode; labe
       onClick={onClick}
       className={cn(
         FIELD_SURFACE,
-        "flex h-9 min-w-0 max-w-full items-center gap-1.5 px-3 text-sm active:bg-row-hover",
-        missing && "text-muted-foreground",
+        'flex h-9 min-w-0 max-w-full items-center gap-1.5 px-3 text-sm active:bg-row-hover',
+        missing && 'text-muted-foreground',
       )}
     >
       <span className="flex shrink-0 items-center text-muted-foreground">{icon}</span>
@@ -280,14 +308,24 @@ function Pill({ icon, label, onClick, missing = false }: { icon: ReactNode; labe
   )
 }
 
-function OptionRow({ icon, label, selected, onClick }: { icon: ReactNode; label: string; selected: boolean; onClick: () => void }) {
+function OptionRow({
+  icon,
+  label,
+  selected,
+  onClick,
+}: {
+  icon: ReactNode
+  label: string
+  selected: boolean
+  onClick: () => void
+}) {
   return (
     <button
       type="button"
       onClick={onClick}
       className={cn(
-        "flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left text-base",
-        selected ? "bg-row-selected text-foreground" : "text-foreground/85 active:bg-row-hover",
+        'flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left text-base',
+        selected ? 'bg-row-selected text-foreground' : 'text-foreground/85 active:bg-row-hover',
       )}
     >
       <span className="flex size-5 shrink-0 items-center justify-center">{icon}</span>

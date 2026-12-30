@@ -1,23 +1,23 @@
-import { useId, type SVGProps } from "react"
-import { cn } from "@/lib/utils"
+import { useId, type SVGProps } from 'react'
+import { cn } from '@/lib/utils'
 
 interface SkillIconProps extends SVGProps<SVGSVGElement> {
   /** `mono` for chips, menus, and sidebar; `color` for rich skill cards. */
-  variant?: "mono" | "color"
+  variant?: 'mono' | 'color'
 }
 
 const HEX_PATH =
-  "M10.79 3.2 Q12 2.5 13.21 3.2 L18.99 6.55 Q20.2 7.25 20.2 8.65 L20.2 15.35 Q20.2 16.75 18.99 17.45 L13.21 20.8 Q12 21.5 10.79 20.8 L5.01 17.45 Q3.8 16.75 3.8 15.35 L3.8 8.65 Q3.8 7.25 5.01 6.55 Z"
+  'M10.79 3.2 Q12 2.5 13.21 3.2 L18.99 6.55 Q20.2 7.25 20.2 8.65 L20.2 15.35 Q20.2 16.75 18.99 17.45 L13.21 20.8 Q12 21.5 10.79 20.8 L5.01 17.45 Q3.8 16.75 3.8 15.35 L3.8 8.65 Q3.8 7.25 5.01 6.55 Z'
 
 /**
  * Isometric skill cube: layered right face in monochrome (`currentColor`) for
  * chips, mention lists, panels, and sidebar; vivid 3-face cube in `color` mode
  * for skill gallery cards.
  */
-export function SkillIcon({ className, strokeWidth = 1.75, variant = "mono", ...props }: SkillIconProps) {
+export function SkillIcon({ className, strokeWidth = 1.75, variant = 'mono', ...props }: SkillIconProps) {
   const uid = useId()
 
-  if (variant === "color") {
+  if (variant === 'color') {
     const clipId = `${uid}-clip`
     const topGrad = `${uid}-top`
     const leftGrad = `${uid}-left`
@@ -26,7 +26,7 @@ export function SkillIcon({ className, strokeWidth = 1.75, variant = "mono", ...
       <svg
         viewBox="0 0 24 24"
         xmlns="http://www.w3.org/2000/svg"
-        className={cn("size-6", className)}
+        className={cn('size-6', className)}
         aria-hidden="true"
         {...props}
       >
@@ -65,7 +65,7 @@ export function SkillIcon({ className, strokeWidth = 1.75, variant = "mono", ...
       strokeWidth={strokeWidth}
       strokeLinecap="round"
       strokeLinejoin="round"
-      className={cn("size-6", className)}
+      className={cn('size-6', className)}
       aria-hidden="true"
       {...props}
     >

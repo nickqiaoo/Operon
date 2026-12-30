@@ -3,8 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { toSlashCommands } from '../acp/commands.js'
 import { CURSOR_CONFIG } from './config.js'
 
-const cmd = (name: string, description: string): acp.AvailableCommand =>
-  ({ name, description }) as acp.AvailableCommand
+const cmd = (name: string, description: string): acp.AvailableCommand => ({ name, description }) as acp.AvailableCommand
 
 describe('CURSOR_CONFIG.classifyCommand', () => {
   // Real samples from cursor-agent's available_commands_update (probe dump).

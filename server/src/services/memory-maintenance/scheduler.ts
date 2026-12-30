@@ -40,7 +40,7 @@ function nextFireAt(now: Date, h: number, m: number): number {
  */
 export function startMemoryMaintenanceScheduler(
   storage: MemoryMaintenanceStorageAdapter,
-  options: SchedulerOptions = {}
+  options: SchedulerOptions = {},
 ): () => void {
   const intervalMs = options.intervalMs ?? TICK_INTERVAL_MS
 
@@ -88,7 +88,7 @@ export function startMemoryMaintenanceScheduler(
       lastFiredDay = todayKey
       const nextTarget = nextFireAt(now, parsed.h, parsed.m)
       logger.info(
-        `skipping today's run — ${Math.round(overdueMs / 60_000)}min past target ${config.scheduleTime}; next at ${new Date(nextTarget).toISOString()}`
+        `skipping today's run — ${Math.round(overdueMs / 60_000)}min past target ${config.scheduleTime}; next at ${new Date(nextTarget).toISOString()}`,
       )
       return
     }
@@ -101,7 +101,7 @@ export function startMemoryMaintenanceScheduler(
     running = true
     const nextTarget = nextFireAt(now, parsed.h, parsed.m)
     logger.info(
-      `firing scheduled run at ${now.toISOString()} (target ${config.scheduleTime}; next at ${new Date(nextTarget).toISOString()})`
+      `firing scheduled run at ${now.toISOString()} (target ${config.scheduleTime}; next at ${new Date(nextTarget).toISOString()})`,
     )
 
     try {

@@ -29,13 +29,22 @@ describe('visual MCP', () => {
   })
 
   it('returns the screenshot as an image unless asked not to', async () => {
-    setHtmlSnapshotter(async () => ({ jpeg: Buffer.from('jpg'), contentHeight: 120, capturedHeight: 120, console: [{ level: 'error', text: 'boom' }] }))
+    setHtmlSnapshotter(async () => ({
+      jpeg: Buffer.from('jpg'),
+      contentHeight: 120,
+      capturedHeight: 120,
+      console: [{ level: 'error', text: 'boom' }],
+    }))
     const client = await connect()
     const withShot = await client.callTool({ name: 'html_preview', arguments: { html: '<p>x</p>' } })
     const content = withShot.content as Array<{ type: string; mimeType?: string; text?: string }>
     expect(content.map((c) => c.type)).toEqual(['image', 'text'])
     expect(content[0].mimeType).toBe('image/jpeg')
-    expect(JSON.parse(content[1].text ?? '')).toMatchObject({ width: 720, contentHeight: 120, console: [{ level: 'error', text: 'boom' }] })
+    expect(JSON.parse(content[1].text ?? '')).toMatchObject({
+      width: 720,
+      contentHeight: 120,
+      console: [{ level: 'error', text: 'boom' }],
+    })
 
     const textOnly = await client.callTool({ name: 'html_preview', arguments: { html: '<p>x</p>', screenshot: false } })
     expect((textOnly.content as Array<{ type: string }>).map((c) => c.type)).toEqual(['text'])

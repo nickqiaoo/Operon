@@ -25,21 +25,22 @@ interface ChannelsViewProps {
 
 export function ChannelsView({ projectFilter, onOpenTask, newChannelOpen, onNewChannelOpenChange }: ChannelsViewProps) {
   const nodeId = useChatNodeId()
-  const route = useNavigationStore(s => s.main.kind === 'board' && s.main.view === 'channels' ? s.main : null)
-  const channels = useScopedChannelStore(s => s.channels)
-  const loadChannels = useScopedChannelStore(s => s.loadChannels)
-  const activeId = useScopedChannelStore(s => s.activeChannelId)
-  const setActiveChannel = useScopedChannelStore(s => s.setActiveChannel)
+  const route = useNavigationStore((s) => (s.main.kind === 'board' && s.main.view === 'channels' ? s.main : null))
+  const channels = useScopedChannelStore((s) => s.channels)
+  const loadChannels = useScopedChannelStore((s) => s.loadChannels)
+  const activeId = useScopedChannelStore((s) => s.activeChannelId)
+  const setActiveChannel = useScopedChannelStore((s) => s.setActiveChannel)
   const [focusMessageId, setFocusMessageId] = useState<number | null>(null)
   const visible = usePageVisible()
-  const active = channels.find(c => c.id === activeId)
-  const open = (channelId?: number) => useNavigationStore.getState().showMain({ kind: 'board', view: 'channels', nodeId, channelId })
+  const active = channels.find((c) => c.id === activeId)
+  const open = (channelId?: number) =>
+    useNavigationStore.getState().showMain({ kind: 'board', view: 'channels', nodeId, channelId })
 
   // The sidebar can create a remote channel while this machine's page stays mounted.
-  const missing = route?.channelId != null && !channels.some(c => c.id === route.channelId)
+  const missing = route?.channelId != null && !channels.some((c) => c.id === route.channelId)
   useEffect(() => {
     if (nodeId && missing) {
-      void loadChannels(null).catch(e => toast.error(e.message))
+      void loadChannels(null).catch((e) => toast.error(e.message))
     }
   }, [missing, route, nodeId, loadChannels])
 
@@ -54,16 +55,28 @@ export function ChannelsView({ projectFilter, onOpenTask, newChannelOpen, onNewC
   return (
     <div className="flex h-full min-h-0 flex-col">
       {active ? (
-        <ChannelChat key={active.id} channelId={active.id} onOpenTask={onOpenTask}
-          onBack={() => open()} focusMessageId={focusMessageId} onFocusConsumed={() => setFocusMessageId(null)} />
+        <ChannelChat
+          key={active.id}
+          channelId={active.id}
+          onOpenTask={onOpenTask}
+          onBack={() => open()}
+          focusMessageId={focusMessageId}
+          onFocusConsumed={() => setFocusMessageId(null)}
+        />
       ) : (
         <div data-testid="channel-list" className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col px-4 pt-3">
           <ChannelList shown={visible} />
         </div>
       )}
       {newChannelOpen && (
-        <NewChannelDialog defaultProjectId={projectFilter} onClose={() => onNewChannelOpenChange(false)}
-          onCreated={channelId => { onNewChannelOpenChange(false); open(channelId) }} />
+        <NewChannelDialog
+          defaultProjectId={projectFilter}
+          onClose={() => onNewChannelOpenChange(false)}
+          onCreated={(channelId) => {
+            onNewChannelOpenChange(false)
+            open(channelId)
+          }}
+        />
       )}
     </div>
   )
@@ -106,7 +119,12 @@ export function NewChannelDialog({
   }
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose()
+      }}
+    >
       <DialogContent aria-describedby={undefined} className="max-w-md">
         <DialogHeader>
           <DialogTitle>
@@ -118,10 +136,16 @@ export function NewChannelDialog({
           <Select value={projectId} onValueChange={setProjectId}>
             <SelectTrigger className="w-full">
               <Folder className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-              <span className="mr-auto min-w-0 truncate"><SelectValue placeholder={intl.formatMessage({ id: 'task.new.project', defaultMessage: 'Repository' })} /></span>
+              <span className="mr-auto min-w-0 truncate">
+                <SelectValue
+                  placeholder={intl.formatMessage({ id: 'task.new.project', defaultMessage: 'Repository' })}
+                />
+              </span>
             </SelectTrigger>
             <SelectContent position="popper" align="start" sideOffset={6}>
-              <SelectItem value="none"><FormattedMessage id="channel.noRepository" defaultMessage="No repository" /></SelectItem>
+              <SelectItem value="none">
+                <FormattedMessage id="channel.noRepository" defaultMessage="No repository" />
+              </SelectItem>
               {projects.map((p) => (
                 <SelectItem key={p.id} value={String(p.id)}>
                   {p.name}

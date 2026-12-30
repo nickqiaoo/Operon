@@ -1,7 +1,7 @@
-const { contextBridge, ipcRenderer } = require("electron");
+const { contextBridge, ipcRenderer } = require('electron')
 
-contextBridge.exposeInMainWorld("fixtureBridge", {
+contextBridge.exposeInMainWorld('fixtureBridge', {
   report(state) {
-    ipcRenderer.send("fixture-state", state);
+    ipcRenderer.send('fixture-state', state)
   },
-});
+})

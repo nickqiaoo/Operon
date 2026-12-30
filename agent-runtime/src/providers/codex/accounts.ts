@@ -10,26 +10,59 @@ import { acquireAppServerClient, retireAppServerClient, type AppServerLease } fr
 import type { CodexAppServerSettings } from './sdk/types/index.js'
 import type { AccountRateLimitSnapshot, AccountRateLimitsReadResult, CodexResetOutcome } from './sdk/protocol/index.js'
 
-export type CodexIdentity = { account: { type: string; email?: string; planType?: string } | null; userId?: string; workspaceRouting?: { chatgptAccountId?: string } | null }
+export type CodexIdentity = {
+  account: { type: string; email?: string; planType?: string } | null
+  userId?: string
+  workspaceRouting?: { chatgptAccountId?: string } | null
+}
 const accountId = z.union([z.literal('default'), z.string().uuid()])
 // ids is the switching order. excluded holds account:workspace slots that
 // automatic switching never moves to; they stay available for manual selection.
 // plans remembers each account:workspace plan, which Codex only reports for the
 // workspace in use, so a space has to be visited once to learn it.
-const configuration = z.object({
-  ids: z.array(accountId), current: accountId, automatic: z.boolean(), excluded: z.array(z.string()).default([]),
-  plans: z.record(z.string(), z.object({ plan: z.string(), at: z.number() })).default({}),
-})
-  .refine(c => c.ids.includes('default') && c.ids.includes(c.current))
+const configuration = z
+  .object({
+    ids: z.array(accountId),
+    current: accountId,
+    automatic: z.boolean(),
+    excluded: z.array(z.string()).default([]),
+    plans: z.record(z.string(), z.object({ plan: z.string(), at: z.number() })).default({}),
+  })
+  .refine((c) => c.ids.includes('default') && c.ids.includes(c.current))
 type Configuration = z.infer<typeof configuration>
 type AutomaticSwitch = { from: number; kind: 'account' | 'workspace' }
-interface Workspace { accountId: string; name: string | null; kind: 'personal' | 'workspace' | null }
-interface Memberships { activeSessionId: string | null; sessions: { sessionId: string; selectedWorkspaceAccountId: string | null; workspaces: Workspace[] }[] }
+interface Workspace {
+  accountId: string
+  name: string | null
+  kind: 'personal' | 'workspace' | null
+}
+interface Memberships {
+  activeSessionId: string | null
+  sessions: { sessionId: string; selectedWorkspaceAccountId: string | null; workspaces: Workspace[] }[]
+}
 /** eligible: automatic switching may use it; spaces without a confirmed paid plan are skipped. */
-interface WorkspaceView extends Workspace { plan: string | null; eligible: boolean }
-interface AccountInfo { resetCredits?: AccountRateLimitsReadResult['rateLimitResetCredits']; workspaceId?: string; workspaces?: WorkspaceView[]; id: string; email: string | null; plan: string | null; signedIn: boolean; quota: AccountRateLimitSnapshot | null }
-interface Login { url: string; code?: string }
-export interface CodexRotationSlot { accountId: string; workspaceId: string | null }
+interface WorkspaceView extends Workspace {
+  plan: string | null
+  eligible: boolean
+}
+interface AccountInfo {
+  resetCredits?: AccountRateLimitsReadResult['rateLimitResetCredits']
+  workspaceId?: string
+  workspaces?: WorkspaceView[]
+  id: string
+  email: string | null
+  plan: string | null
+  signedIn: boolean
+  quota: AccountRateLimitSnapshot | null
+}
+interface Login {
+  url: string
+  code?: string
+}
+export interface CodexRotationSlot {
+  accountId: string
+  workspaceId: string | null
+}
 export interface CodexAccountsView {
   accounts: AccountInfo[]
   current: string
@@ -40,14 +73,18 @@ export interface CodexAccountsView {
   probing: boolean
   login: Login | null
   message: string | null
-  notice?: { type: 'switched'; email: string | null; minutes: number | null } | { type: 'unavailable'; resetAt: number | null; excluded: boolean }
+  notice?:
+    | { type: 'switched'; email: string | null; minutes: number | null }
+    | { type: 'unavailable'; resetAt: number | null; excluded: boolean }
 }
 const DEFAULT = 'default'
 const initial = (): Configuration => ({ ids: [DEFAULT], current: DEFAULT, automatic: true, excluded: [], plans: {} })
 const DAY = 24 * 60 * 60_000
 
 export function exhausted(quota: AccountRateLimitSnapshot | null, now = Date.now()) {
-  return [quota?.primary, quota?.secondary].some(w => w && w.usedPercent >= 100 && (!w.resetsAt || w.resetsAt * 1000 > now))
+  return [quota?.primary, quota?.secondary].some(
+    (w) => w && w.usedPercent >= 100 && (!w.resetsAt || w.resetsAt * 1000 > now),
+  )
 }
 
 export class CodexAccounts {
@@ -56,7 +93,13 @@ export class CodexAccounts {
   private readonly directory: string
   private config: Configuration
   private cache = new Map<string, { at: number; info: AccountInfo; identity: CodexIdentity }>()
-  private pending?: { id: string; lease: AppServerLease; login?: Login; unsubscribe?: () => void; timer: ReturnType<typeof setTimeout> }
+  private pending?: {
+    id: string
+    lease: AppServerLease
+    login?: Login
+    unsubscribe?: () => void
+    timer: ReturnType<typeof setTimeout>
+  }
   private notice: CodexAccountsView['notice']
   private message: string | null = null
   private queue = Promise.resolve()
@@ -80,9 +123,13 @@ export class CodexAccounts {
     for (const listener of this.listeners) listener(this.revision)
   }
 
-  private slot(id: string, workspace?: string) { return id + ':' + (workspace ?? '') }
+  private slot(id: string, workspace?: string) {
+    return id + ':' + (workspace ?? '')
+  }
 
-  private planOf(id: string, workspace: string) { return this.config.plans[this.slot(id, workspace)]?.plan }
+  private planOf(id: string, workspace: string) {
+    return this.config.plans[this.slot(id, workspace)]?.plan
+  }
   private rememberPlan(id: string, workspace: string, plan: string) {
     const key = this.slot(id, workspace)
     const known = this.config.plans[key]
@@ -98,8 +145,10 @@ export class CodexAccounts {
       // Codex can acknowledge a metadata refresh with just the current ID.
       // A single named or typed workspace, on the other hand, is a valid list.
       for (let attempt = 0; attempt < 2; attempt++) {
-        const result = await lease.client.request<Memberships>('accountSession/list', { refreshWorkspaceMetadata: true })
-        const session = result.sessions.find(s => s.sessionId === result.activeSessionId)
+        const result = await lease.client.request<Memberships>('accountSession/list', {
+          refreshWorkspaceMetadata: true,
+        })
+        const session = result.sessions.find((s) => s.sessionId === result.activeSessionId)
         if (!session) return undefined
         const [only] = session.workspaces
         const partial = !only || (session.workspaces.length === 1 && !only.kind && !only.name)
@@ -107,21 +156,28 @@ export class CodexAccounts {
           this.memberships.set(id, { at: Date.now(), session })
           return session
         }
-        if (cached?.session.sessionId === session.sessionId &&
-            cached.session.workspaces.some(w => w.accountId === session.selectedWorkspaceAccountId)) {
+        if (
+          cached?.session.sessionId === session.sessionId &&
+          cached.session.workspaces.some((w) => w.accountId === session.selectedWorkspaceAccountId)
+        ) {
           return { ...session, workspaces: cached.session.workspaces }
         }
       }
-    } finally { lease.release() }
+    } finally {
+      lease.release()
+    }
   }
-
 
   constructor(private ctx: RuntimeContext) {
     this.wsl = !!parseWslPath(ctx.resolveBinary('codex'))
     this.base = resolve(ctx.env().CODEX_HOME || join(homedir(), '.codex'))
     this.directory = join(this.base, 'operon-accounts')
     const path = join(this.directory, 'accounts.json')
-    this.config = this.wsl ? { ...initial(), automatic: false } : existsSync(path) ? configuration.parse(JSON.parse(readFileSync(path, 'utf8'))) : initial()
+    this.config = this.wsl
+      ? { ...initial(), automatic: false }
+      : existsSync(path)
+        ? configuration.parse(JSON.parse(readFileSync(path, 'utf8')))
+        : initial()
   }
 
   private save(config: Configuration) {
@@ -136,26 +192,36 @@ export class CodexAccounts {
 
   private serial<T>(action: () => Promise<T>): Promise<T> {
     const result = this.queue.then(action)
-    this.queue = result.then(() => {}, () => {})
+    this.queue = result.then(
+      () => {},
+      () => {},
+    )
     return result
   }
 
-  private key(id: string) { return id === DEFAULT ? 'local' : join(this.directory, id) }
+  private key(id: string) {
+    return id === DEFAULT ? 'local' : join(this.directory, id)
+  }
 
   acquire(settings: CodexAppServerSettings = {}, id = this.config.current) {
     const managed = id !== DEFAULT
-    return acquireAppServerClient({
-      ...settings, codexPath: settings.codexPath ?? this.ctx.resolveBinary('codex'),
-      env: { ...(settings.env ?? this.ctx.env()), ...(managed ? { CODEX_HOME: this.key(id) } : {}) },
-      fileCredentials: managed,
-    }, this.key(id))
+    return acquireAppServerClient(
+      {
+        ...settings,
+        codexPath: settings.codexPath ?? this.ctx.resolveBinary('codex'),
+        env: { ...(settings.env ?? this.ctx.env()), ...(managed ? { CODEX_HOME: this.key(id) } : {}) },
+        fileCredentials: managed,
+      },
+      this.key(id),
+    )
   }
 
   private async inspect(id: string, force = false): Promise<AccountInfo> {
     const cached = this.cache.get(id)
     if (!force && cached && Date.now() - cached.at < 60_000) {
-      const resetSinceRead = [cached.info.quota?.primary, cached.info.quota?.secondary].some(w =>
-        w?.resetsAt && w.resetsAt * 1000 > cached.at && w.resetsAt * 1000 <= Date.now())
+      const resetSinceRead = [cached.info.quota?.primary, cached.info.quota?.secondary].some(
+        (w) => w?.resetsAt && w.resetsAt * 1000 > cached.at && w.resetsAt * 1000 <= Date.now(),
+      )
       if (!resetSinceRead) return cached.info
     }
     const existing = this.reads.get(id)
@@ -165,8 +231,17 @@ export class CodexAccounts {
       const identity = await lease.client.request<CodexIdentity>('account/read', {})
       const limits = identity.account ? await lease.client.readRateLimits(0) : null
       const bucket = limits?.rateLimits
-      const quota = limits?.rateLimitsByLimitId?.codex ?? (!bucket?.limitId || bucket.limitId === 'codex' ? bucket : null) ?? null
-      const info = { id, resetCredits: limits?.rateLimitResetCredits, workspaceId: identity.workspaceRouting?.chatgptAccountId, signedIn: !!identity.account, email: identity.account?.email ?? null, plan: quota?.planType ?? identity.account?.planType ?? null, quota }
+      const quota =
+        limits?.rateLimitsByLimitId?.codex ?? (!bucket?.limitId || bucket.limitId === 'codex' ? bucket : null) ?? null
+      const info = {
+        id,
+        resetCredits: limits?.rateLimitResetCredits,
+        workspaceId: identity.workspaceRouting?.chatgptAccountId,
+        signedIn: !!identity.account,
+        email: identity.account?.email ?? null,
+        plan: quota?.planType ?? identity.account?.planType ?? null,
+        quota,
+      }
       // The first account/read can omit workspace routing. Scope a pending limit
       // as soon as the workspace is known, before trying its siblings.
       const unscoped = this.errors.get(this.slot(id))
@@ -178,7 +253,10 @@ export class CodexAccounts {
       if (info.workspaceId && info.plan) this.rememberPlan(id, info.workspaceId, info.plan)
       this.cache.set(id, { at: Date.now(), info, identity })
       return info
-    })().finally(() => { this.reads.delete(id); lease.release() })
+    })().finally(() => {
+      this.reads.delete(id)
+      lease.release()
+    })
     this.reads.set(id, read)
     return read
   }
@@ -188,14 +266,30 @@ export class CodexAccounts {
     for (const id of this.config.ids) {
       const info = await this.inspect(id, force)
       const session = info.workspaceId ? await this.listWorkspaces(id, force).catch(() => undefined) : undefined
-      accounts.push({ ...info, workspaces: session?.workspaces.map(w => ({ ...w, plan: this.planOf(id, w.accountId) ?? null, eligible: this.eligible(id, w) })) })
+      accounts.push({
+        ...info,
+        workspaces: session?.workspaces.map((w) => ({
+          ...w,
+          plan: this.planOf(id, w.accountId) ?? null,
+          eligible: this.eligible(id, w),
+        })),
+      })
     }
-    const excluded = this.config.excluded.map(slot => {
+    const excluded = this.config.excluded.map((slot) => {
       const at = slot.indexOf(':')
       return { accountId: slot.slice(0, at), workspaceId: slot.slice(at + 1) || null }
     })
     if (force) void this.probeWorkspaces()
-    return { accounts, current: this.config.current, automatic: this.config.automatic, excluded, probing: this.probing, login: this.pending?.login ?? null, message: this.message, notice: this.notice }
+    return {
+      accounts,
+      current: this.config.current,
+      automatic: this.config.automatic,
+      excluded,
+      probing: this.probing,
+      login: this.pending?.login ?? null,
+      message: this.message,
+      notice: this.notice,
+    }
   }
 
   // Memberships do not include plans. Only try a personal space after its own
@@ -220,10 +314,12 @@ export class CodexAccounts {
           const known = this.config.plans[slot]
           if (ws.accountId === session!.selectedWorkspaceAccountId || this.probed.has(slot)) continue
           // Team workspaces are already eligible; a personal space needs a confirmed paid plan.
-          const stale = known ? (known.plan === 'free' || known.plan === 'unknown') && Date.now() - known.at >= 7 * DAY : ws.kind !== 'workspace'
+          const stale = known
+            ? (known.plan === 'free' || known.plan === 'unknown') && Date.now() - known.at >= 7 * DAY
+            : ws.kind !== 'workspace'
           if (!stale) continue
           this.probed.add(slot)
-          const visited = await this.serial(() => this.probe(id, ws.accountId)).catch(error => {
+          const visited = await this.serial(() => this.probe(id, ws.accountId)).catch((error) => {
             this.message = error instanceof Error ? error.message : 'Could not switch accounts.'
             return true
           })
@@ -231,7 +327,9 @@ export class CodexAccounts {
           if (!visited) this.probed.delete(slot)
         }
       }
-    } finally { this.probing = false }
+    } finally {
+      this.probing = false
+    }
   }
 
   private async probe(id: string, workspaceId: string) {
@@ -240,10 +338,18 @@ export class CodexAccounts {
     if (id === this.config.current && (this.turns || this.lastSwitch)) return false
     const session = await this.listWorkspaces(id, true)
     const original = session?.selectedWorkspaceAccountId
-    if (!session || !original || original === workspaceId || !session.workspaces.some(w => w.accountId === workspaceId)) return true
+    if (
+      !session ||
+      !original ||
+      original === workspaceId ||
+      !session.workspaces.some((w) => w.accountId === workspaceId)
+    )
+      return true
     try {
       await this.switchWorkspace(id, session, workspaceId, false)
-    } catch { /* The plan stays unknown. */ } finally {
+    } catch {
+      /* The plan stays unknown. */
+    } finally {
       const now = this.memberships.get(id)?.session ?? session
       if (now.selectedWorkspaceAccountId !== original) await this.switchWorkspace(id, now, original, false)
     }
@@ -254,7 +360,10 @@ export class CodexAccounts {
     if (!this.config.ids.includes(id)) throw new Error('Unknown Codex account')
     const old = this.config.current
     if (id === old) return
-    if (this.turns) await new Promise<void>(resolve => { this.drained = resolve })
+    if (this.turns)
+      await new Promise<void>((resolve) => {
+        this.drained = resolve
+      })
     const lease = this.acquire({}, old)
     try {
       await lease.client.waitForIdle()
@@ -264,22 +373,35 @@ export class CodexAccounts {
       this.selectionChanged()
       await retired
       return true
-    } finally { lease.release() }
+    } finally {
+      lease.release()
+    }
   }
 
-  private async switchWorkspace(id: string, session: Memberships['sessions'][number], workspaceId: string, automatic: boolean) {
-    if (!session.workspaces.some(w => w.accountId === workspaceId)) throw new Error('Unknown Codex workspace')
+  private async switchWorkspace(
+    id: string,
+    session: Memberships['sessions'][number],
+    workspaceId: string,
+    automatic: boolean,
+  ) {
+    if (!session.workspaces.some((w) => w.accountId === workspaceId)) throw new Error('Unknown Codex workspace')
     const lease = this.acquire({}, id)
     try {
-      if (id === this.config.current && this.turns) await new Promise<void>(resolve => { this.drained = resolve })
+      if (id === this.config.current && this.turns)
+        await new Promise<void>((resolve) => {
+          this.drained = resolve
+        })
       await lease.client.waitForIdle()
       if (automatic && !this.config.automatic) return null
       await this.reads.get(id)
       const changed = await lease.client.request<Memberships>('accountSession/switch', {
-        sessionId: session.sessionId, accountId: workspaceId, allowBrowserLogin: false,
+        sessionId: session.sessionId,
+        accountId: workspaceId,
+        allowBrowserLogin: false,
       })
-      const selected = changed.sessions?.find(s => s.sessionId === changed.activeSessionId)
-      if (selected?.selectedWorkspaceAccountId !== workspaceId) throw new Error('Codex did not confirm the workspace switch.')
+      const selected = changed.sessions?.find((s) => s.sessionId === changed.activeSessionId)
+      if (selected?.selectedWorkspaceAccountId !== workspaceId)
+        throw new Error('Codex did not confirm the workspace switch.')
       // The switch reply confirms the selection but may only describe that workspace.
       // Keep the choices from the metadata refresh for this session.
       this.memberships.set(id, { at: Date.now(), session: { ...session, selectedWorkspaceAccountId: workspaceId } })
@@ -291,12 +413,15 @@ export class CodexAccounts {
       const info = await this.inspect(id, true)
       if (info.workspaceId !== workspaceId) throw new Error('Codex did not confirm the workspace switch.')
       return info
-    } finally { lease.release() }
+    } finally {
+      lease.release()
+    }
   }
 
   select(id: string, workspaceId?: string) {
     return this.serial(async () => {
-      if (!this.config.ids.includes(id) || !(await this.inspect(id)).signedIn) throw new Error('Sign in to this account first.')
+      if (!this.config.ids.includes(id) || !(await this.inspect(id)).signedIn)
+        throw new Error('Sign in to this account first.')
       if (workspaceId && (await this.inspect(id)).workspaceId !== workspaceId) {
         const session = await this.listWorkspaces(id, true)
         if (!session) throw new Error('Unknown Codex workspace')
@@ -308,7 +433,12 @@ export class CodexAccounts {
     })
   }
 
-  redeemReset({ accountId: id, expectedIdentity: target, idempotencyKey, creditId }: {
+  redeemReset({
+    accountId: id,
+    expectedIdentity: target,
+    idempotencyKey,
+    creditId,
+  }: {
     accountId: string
     expectedIdentity: { email: string | null; workspaceId: string | null }
     idempotencyKey: string
@@ -319,13 +449,20 @@ export class CodexAccounts {
       const lease = this.acquire({}, id)
       try {
         const identity = await lease.client.request<CodexIdentity>('account/read', {})
-        if (!identity.account || (identity.account.email ?? null) !== target.email ||
-            (identity.workspaceRouting?.chatgptAccountId ?? null) !== target.workspaceId) {
+        if (
+          !identity.account ||
+          (identity.account.email ?? null) !== target.email ||
+          (identity.workspaceRouting?.chatgptAccountId ?? null) !== target.workspaceId
+        ) {
           throw new Error('Account or workspace changed. Refresh and try again.')
         }
-        const result = await lease.client.request<{ outcome: CodexResetOutcome }>('account/rateLimitResetCredit/consume', {
-          idempotencyKey, creditId,
-        })
+        const result = await lease.client.request<{ outcome: CodexResetOutcome }>(
+          'account/rateLimitResetCredit/consume',
+          {
+            idempotencyKey,
+            creditId,
+          },
+        )
         await this.reads.get(id)?.catch(() => {})
         this.cache.delete(id)
         if (result.outcome === 'reset' || result.outcome === 'alreadyRedeemed') {
@@ -336,7 +473,9 @@ export class CodexAccounts {
           }
         }
         return result
-      } finally { lease.release() }
+      } finally {
+        lease.release()
+      }
     })
   }
 
@@ -349,16 +488,18 @@ export class CodexAccounts {
   setRotation(id: string, workspaceId: string | null, included: boolean) {
     if (!this.config.ids.includes(id)) throw new Error('Unknown Codex account')
     const slot = this.slot(id, workspaceId ?? undefined)
-    const excluded = this.config.excluded.filter(s => s !== slot)
+    const excluded = this.config.excluded.filter((s) => s !== slot)
     this.save({ ...this.config, excluded: included ? excluded : [...excluded, slot] })
     // Leaving the account in use keeps its quota in reserve, as excluding it intends.
     if (!included && id === this.config.current && this.config.automatic)
-      void this.serial(() => this.rotate(true)).catch(error => { this.message = error instanceof Error ? error.message : 'Could not switch accounts.' })
+      void this.serial(() => this.rotate(true)).catch((error) => {
+        this.message = error instanceof Error ? error.message : 'Could not switch accounts.'
+      })
   }
 
   reorder(ids: string[]) {
     const current = this.config.ids
-    if (ids.length !== current.length || new Set(ids).size !== ids.length || !ids.every(id => current.includes(id)))
+    if (ids.length !== current.length || new Set(ids).size !== ids.length || !ids.every((id) => current.includes(id)))
       throw new Error('Account list changed. Refresh and try again.')
     this.save({ ...this.config, ids })
   }
@@ -396,22 +537,25 @@ export class CodexAccounts {
           const next = await this.switchWorkspace(id, session, ws.accountId, true).catch(() => null)
           if (!this.config.automatic) return
           if (!next) continue
-          if (next.plan !== 'free' && next.quota && !exhausted(next.quota)) { candidate = next; break }
+          if (next.plan !== 'free' && next.quota && !exhausted(next.quota)) {
+            candidate = next
+            break
+          }
           unavailable.push(next)
           this.rememberExhaustion(next)
         }
       }
       if (!candidate) continue
-      if (id !== current && !await this.switchTo(id, true)) return
+      if (id !== current && !(await this.switchTo(id, true))) return
       // A voluntary move interrupts nothing, so there is no limit to report or chat to resume.
       if (leaving) {
         this.notice = undefined
         this.message = null
         return
       }
-      const ws = this.memberships.get(id)?.session.workspaces.find(w => w.accountId === candidate.workspaceId)
+      const ws = this.memberships.get(id)?.session.workspaces.find((w) => w.accountId === candidate.workspaceId)
       const label = [candidate.email, ws?.name ?? candidate.plan].filter(Boolean).join(' · ')
-      const spent = [active?.quota?.primary, active?.quota?.secondary].find(w => w && w.usedPercent >= 100)
+      const spent = [active?.quota?.primary, active?.quota?.secondary].find((w) => w && w.usedPercent >= 100)
       this.notice = { type: 'switched', email: label || null, minutes: spent?.windowDurationMins ?? null }
       this.message = 'Switched to ' + label + '.'
       // A workspace probe can change the selection even when it, too, is spent.
@@ -422,33 +566,42 @@ export class CodexAccounts {
       return
     }
     if (leaving) return
-    const resets = unavailable.flatMap(a => {
-      if (!a.signedIn) return []
-      const spent = [a.quota?.primary, a.quota?.secondary].filter(w => w && w.usedPercent >= 100)
-      if (!spent.length || spent.some(w => !w?.resetsAt)) return []
-      return [Math.max(...spent.map(w => w!.resetsAt!)) * 1000]
-    }).filter(t => t > Date.now())
+    const resets = unavailable
+      .flatMap((a) => {
+        if (!a.signedIn) return []
+        const spent = [a.quota?.primary, a.quota?.secondary].filter((w) => w && w.usedPercent >= 100)
+        if (!spent.length || spent.some((w) => !w?.resetsAt)) return []
+        return [Math.max(...spent.map((w) => w!.resetsAt!)) * 1000]
+      })
+      .filter((t) => t > Date.now())
     const reserved = this.config.excluded.length > 0
     this.notice = { type: 'unavailable', resetAt: resets.length ? Math.min(...resets) : null, excluded: reserved }
     const reset = this.notice.resetAt
-    this.message = 'The current Codex account has reached its usage limit. No other account is available. '
-      + (reset ? 'Next reset: ' + new Date(reset).toISOString() + '. ' : '')
-      + (reserved ? 'Accounts excluded from automatic switching are not used; select one in Settings to use it. ' : '')
-      + 'Wait for the limit to reset or add an account with available quota in Settings.'
+    this.message =
+      'The current Codex account has reached its usage limit. No other account is available. ' +
+      (reset ? 'Next reset: ' + new Date(reset).toISOString() + '. ' : '') +
+      (reserved ? 'Accounts excluded from automatic switching are not used; select one in Settings to use it. ' : '') +
+      'Wait for the limit to reset or add an account with available quota in Settings.'
     throw new UserFacingRuntimeError(this.message)
   }
 
   private rememberExhaustion(info: AccountInfo) {
-    const spent = [info.quota?.primary, info.quota?.secondary].filter(w => w && w.usedPercent >= 100)
-    if (spent.length) this.errors.set(this.slot(info.id, info.workspaceId),
-      Math.max(...spent.map(w => w?.resetsAt ? w.resetsAt * 1000 : Date.now() + 60_000)))
+    const spent = [info.quota?.primary, info.quota?.secondary].filter((w) => w && w.usedPercent >= 100)
+    if (spent.length)
+      this.errors.set(
+        this.slot(info.id, info.workspaceId),
+        Math.max(...spent.map((w) => (w?.resetsAt ? w.resetsAt * 1000 : Date.now() + 60_000))),
+      )
   }
 
   // Queue admissions with switches; existing turns release without entering the queue.
   private admitTurn() {
     this.turns++
     return () => {
-      if (--this.turns === 0) { this.drained?.(); this.drained = undefined }
+      if (--this.turns === 0) {
+        this.drained?.()
+        this.drained = undefined
+      }
     }
   }
 
@@ -463,7 +616,7 @@ export class CodexAccounts {
   // turn, without starting a second rotation or waiting on other chats after Stop.
   enterContinuation(generation: number, signal: AbortSignal) {
     type Admission = { release: () => void; kind: AutomaticSwitch['kind']; isCurrent: () => boolean }
-    return new Promise<Admission | undefined>(resolve => {
+    return new Promise<Admission | undefined>((resolve) => {
       const cancel = () => resolve(undefined)
       if (signal.aborted || !this.config.automatic) return cancel()
       signal.addEventListener('abort', cancel, { once: true })
@@ -471,14 +624,20 @@ export class CodexAccounts {
         signal.removeEventListener('abort', cancel)
         const switched = this.lastSwitch
         if (signal.aborted || !this.config.automatic || switched?.from !== generation) return cancel()
-        resolve({ release: this.admitTurn(), kind: switched.kind, isCurrent: () => this.lastSwitch === switched && !signal.aborted })
+        resolve({
+          release: this.admitTurn(),
+          kind: switched.kind,
+          isCurrent: () => this.lastSwitch === switched && !signal.aborted,
+        })
       })
     })
   }
 
   private scheduleRotation() {
     if (this.config.automatic)
-      void this.serial(() => this.rotate()).catch(error => { this.message = error instanceof Error ? error.message : 'Could not switch accounts.' })
+      void this.serial(() => this.rotate()).catch((error) => {
+        this.message = error instanceof Error ? error.message : 'Could not switch accounts.'
+      })
   }
 
   reportUsageLimit() {
@@ -498,14 +657,20 @@ export class CodexAccounts {
     this.observed.add(lease.client)
     const id = this.config.current
     const generation = this.generation
-    lease.client.onNotification('account/rateLimits/updated', raw => {
+    lease.client.onNotification('account/rateLimits/updated', (raw) => {
       const { rateLimits } = raw as { rateLimits?: AccountRateLimitSnapshot }
-      if (!rateLimits || (rateLimits.limitId && rateLimits.limitId !== 'codex') || generation !== this.generation) return
+      if (!rateLimits || (rateLimits.limitId && rateLimits.limitId !== 'codex') || generation !== this.generation)
+        return
       const cached = this.cache.get(id)
-      if (cached) cached.info.quota = { ...rateLimits, primary: rateLimits.primary ?? cached.info.quota?.primary ?? null, secondary: rateLimits.secondary ?? cached.info.quota?.secondary ?? null }
+      if (cached)
+        cached.info.quota = {
+          ...rateLimits,
+          primary: rateLimits.primary ?? cached.info.quota?.primary ?? null,
+          secondary: rateLimits.secondary ?? cached.info.quota?.secondary ?? null,
+        }
       if (exhausted(rateLimits)) this.scheduleRotation()
     })
-    lease.client.onNotification('turn/completed', raw => {
+    lease.client.onNotification('turn/completed', (raw) => {
       const event = raw as { turn?: { error?: { codexErrorInfo?: unknown } } }
       if (event.turn?.error?.codexErrorInfo === 'usageLimitExceeded' && generation === this.generation)
         this.reportUsageLimit()
@@ -529,13 +694,22 @@ export class CodexAccounts {
             if (dir) mkdirSync(join(this.base, name), { recursive: true })
             symlinkSync(join(this.base, name), join(home, name), dir ? 'junction' : 'file')
           }
-        } catch (err) { rmSync(home, { recursive: true, force: true }); throw err }
+        } catch (err) {
+          rmSync(home, { recursive: true, force: true })
+          throw err
+        }
       }
       const lease = this.acquire({}, id)
       this.notice = undefined
       this.message = null
-      this.pending = { id, lease, timer: setTimeout(() => { void this.cancelLogin().catch(() => {}) }, 12 * 60_000) }
-      this.pending.unsubscribe = lease.client.onNotification('account/login/completed', raw => {
+      this.pending = {
+        id,
+        lease,
+        timer: setTimeout(() => {
+          void this.cancelLogin().catch(() => {})
+        }, 12 * 60_000),
+      }
+      this.pending.unsubscribe = lease.client.onNotification('account/login/completed', (raw) => {
         const result = raw as { loginId: string; success: boolean; error?: string }
         void this.serial(async () => {
           if (this.pending?.lease !== lease || this.loginId !== result.loginId) return
@@ -544,24 +718,35 @@ export class CodexAccounts {
             const info = await this.inspect(id, true)
             if (!info.signedIn) throw new Error('Sign-in was not completed.')
             const identity = this.cache.get(id)!.identity
-            for (const other of this.config.ids.filter(x => x !== id)) {
+            for (const other of this.config.ids.filter((x) => x !== id)) {
               await this.inspect(other, true)
               const known = this.cache.get(other)?.identity
               if (identity.userId && identity.userId === known?.userId)
                 throw new Error('This account is already added.')
             }
             if (!this.config.ids.includes(id)) this.save({ ...this.config, ids: [...this.config.ids, id] })
-          } catch (error) { this.message = error instanceof Error ? error.message : 'Sign-in failed.' }
-          finally { this.finishLogin() }
+          } catch (error) {
+            this.message = error instanceof Error ? error.message : 'Sign-in failed.'
+          } finally {
+            this.finishLogin()
+          }
         })
       })
       try {
-        const result = await lease.client.request<{ authUrl?: string; verificationUrl?: string; userCode?: string; loginId: string }>('account/login/start', { type: device ? 'chatgptDeviceCode' : 'chatgpt' })
+        const result = await lease.client.request<{
+          authUrl?: string
+          verificationUrl?: string
+          userCode?: string
+          loginId: string
+        }>('account/login/start', { type: device ? 'chatgptDeviceCode' : 'chatgpt' })
         const url = result.authUrl ?? result.verificationUrl
         if (!url) throw new Error('Codex did not return a sign-in URL.')
         this.loginId = result.loginId
-        return this.pending.login = { url, code: result.userCode }
-      } catch (err) { this.finishLogin(); throw err }
+        return (this.pending.login = { url, code: result.userCode })
+      } catch (err) {
+        this.finishLogin()
+        throw err
+      }
     })
   }
 
@@ -582,20 +767,31 @@ export class CodexAccounts {
   cancelLogin() {
     return this.serial(async () => {
       try {
-        if (this.pending && this.loginId) await this.pending.lease.client.request('account/login/cancel', { loginId: this.loginId })
-      } finally { this.finishLogin() }
+        if (this.pending && this.loginId)
+          await this.pending.lease.client.request('account/login/cancel', { loginId: this.loginId })
+      } finally {
+        this.finishLogin()
+      }
     })
   }
   remove(id: string) {
     return this.serial(async () => {
-      if (id === DEFAULT || id === this.config.current || !this.config.ids.includes(id)) throw new Error('Select another account before removing this account.')
+      if (id === DEFAULT || id === this.config.current || !this.config.ids.includes(id))
+        throw new Error('Select another account before removing this account.')
       const plans = Object.fromEntries(Object.entries(this.config.plans).filter(([slot]) => !slot.startsWith(id + ':')))
-      this.save({ ...this.config, ids: this.config.ids.filter(x => x !== id), excluded: this.config.excluded.filter(s => !s.startsWith(id + ':')), plans })
+      this.save({
+        ...this.config,
+        ids: this.config.ids.filter((x) => x !== id),
+        excluded: this.config.excluded.filter((s) => !s.startsWith(id + ':')),
+        plans,
+      })
       this.cache.delete(id)
       // Keep the inactive Home on disk. Removing a list entry must never delete local user data.
     })
   }
-  dispose() { this.finishLogin() }
+  dispose() {
+    this.finishLogin()
+  }
 }
 
 export function codexAccounts(ctx: RuntimeContext) {

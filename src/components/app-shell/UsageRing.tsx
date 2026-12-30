@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
-import { ProviderIcon } from '@/components/icons/ProviderLabel';
-import { usageLevel } from '@/components/editor/components/rate-limit-tone';
-import { cn } from '@/lib/utils';
-import { BOTTOM_ARC, percentLeft, TOP_ARC } from './usage-rings';
-import type { UsageGroup } from './useAccountUsage';
+import { useEffect, useState } from 'react'
+import { ProviderIcon } from '@/components/icons/ProviderLabel'
+import { usageLevel } from '@/components/editor/components/rate-limit-tone'
+import { cn } from '@/lib/utils'
+import { BOTTOM_ARC, percentLeft, TOP_ARC } from './usage-rings'
+import type { UsageGroup } from './useAccountUsage'
 
 /**
  * One ring, cut in two like a dual-SIM status bar: the short top arc is the
@@ -14,16 +14,16 @@ import type { UsageGroup } from './useAccountUsage';
  * Angles are degrees clockwise from 12 o'clock. The gaps are wide enough to
  * survive the round caps (each cap eats ~3.9° at this radius).
  */
-const SIZE = 28;
-const R = 12.75;
+const SIZE = 28
+const R = 12.75
 // Thin on purpose: a heavy stroke's round caps eat the gaps and the spent
 // stretch, and the ring stops reading as a gauge.
-const STROKE = 1.75;
+const STROKE = 1.75
 
 const point = (deg: number) => {
-  const rad = (deg * Math.PI) / 180;
-  return `${(SIZE / 2 + R * Math.sin(rad)).toFixed(3)} ${(SIZE / 2 - R * Math.cos(rad)).toFixed(3)}`;
-};
+  const rad = (deg * Math.PI) / 180
+  return `${(SIZE / 2 + R * Math.sin(rad)).toFixed(3)} ${(SIZE / 2 - R * Math.cos(rad)).toFixed(3)}`
+}
 
 /**
  * Both arcs are drawn starting from their left-hand end, so the filled part
@@ -32,15 +32,15 @@ const point = (deg: number) => {
  * the bottom one counter-clockwise (left → right under the bottom).
  */
 const arcPath = ({ from, to }: { from: number; to: number }, clockwise: boolean) => {
-  const [start, end] = clockwise ? [from, to] : [to, from];
-  return `M ${point(start)} A ${R} ${R} 0 ${to - from > 180 ? 1 : 0} ${clockwise ? 1 : 0} ${point(end)}`;
-};
+  const [start, end] = clockwise ? [from, to] : [to, from]
+  return `M ${point(start)} A ${R} ${R} 0 ${to - from > 180 ? 1 : 0} ${clockwise ? 1 : 0} ${point(end)}`
+}
 
 /**
  * A single budget fills counter-clockwise from 12 o'clock so the spent
  * stretch opens on the right, just like the split arcs.
  */
-const FULL_RING = `M ${point(0)} A ${R} ${R} 0 1 0 ${point(180)} A ${R} ${R} 0 1 0 ${point(360)}`;
+const FULL_RING = `M ${point(0)} A ${R} ${R} 0 1 0 ${point(180)} A ${R} ${R} 0 1 0 ${point(360)}`
 
 /**
  * Quiet while there is headroom, then the accent ramp — same thresholds as
@@ -50,28 +50,28 @@ const FULL_RING = `M ${point(0)} A ${R} ${R} 0 1 0 ${point(180)} A ${R} ${R} 0 1
 const arcTone = (used: number, active: boolean): string => {
   switch (usageLevel(used)) {
     case 'critical':
-      return 'text-accent-red';
+      return 'text-accent-red'
     case 'warn':
-      return 'text-accent-warm';
+      return 'text-accent-warm'
     default:
       // The arc under the pointer comes up to full foreground.
-      return active ? 'text-foreground' : 'text-foreground/80';
+      return active ? 'text-foreground' : 'text-foreground/80'
   }
-};
+}
 
-export type ArcState = 'rest' | 'active' | 'dimmed';
+export type ArcState = 'rest' | 'active' | 'dimmed'
 
 /**
  * The arc under the pointer grows outward a little, about the ring's centre
  * (so it lifts off the circle instead of drifting), while the other one stays
  * put and steps back — the reading points at one arc, not at the whole icon.
  */
-const ARC_ACTIVE_SCALE = 1.12;
+const ARC_ACTIVE_SCALE = 1.12
 
 function Arc({ d, used, drawn, state }: { d: string; used: number | undefined; drawn: boolean; state: ArcState }) {
   // Rounded like the tooltip: a budget that reads "0% left" draws no fill, rather
   // than a round-capped sliver that shows up as a stray dot.
-  const remaining = used === undefined ? 0 : percentLeft(used);
+  const remaining = used === undefined ? 0 : percentLeft(used)
   return (
     <g
       className={cn(
@@ -106,28 +106,32 @@ function Arc({ d, used, drawn, state }: { d: string; used: number | undefined; d
         />
       )}
     </g>
-  );
+  )
 }
 
 /**
  * The gauge itself, without any interaction: the desktop rail puts a hover
  * reading and a popover on it, the phone prints the number beside it.
  */
-export function UsageRing({ groups, shortState = 'rest', longState = 'rest' }: {
+export function UsageRing({
+  groups,
+  shortState = 'rest',
+  longState = 'rest',
+}: {
   /** The provider's accounts. The first one drives the ring, more add a count. */
-  groups: UsageGroup[];
-  shortState?: ArcState;
-  longState?: ArcState;
+  groups: UsageGroup[]
+  shortState?: ArcState
+  longState?: ArcState
 }) {
-  const usage = groups[0];
-  const split = usage.shortPercent !== undefined && usage.longPercent !== undefined;
-  const [drawn, setDrawn] = useState(false);
+  const usage = groups[0]
+  const split = usage.shortPercent !== undefined && usage.longPercent !== undefined
+  const [drawn, setDrawn] = useState(false)
 
   // One frame at 0 first, so the transition has somewhere to start from.
   useEffect(() => {
-    const frame = requestAnimationFrame(() => setDrawn(true));
-    return () => cancelAnimationFrame(frame);
-  }, []);
+    const frame = requestAnimationFrame(() => setDrawn(true))
+    return () => cancelAnimationFrame(frame)
+  }, [])
 
   return (
     <span className="relative flex size-7 shrink-0 items-center justify-center">
@@ -155,5 +159,5 @@ export function UsageRing({ groups, shortState = 'rest', longState = 'rest' }: {
         </span>
       )}
     </span>
-  );
+  )
 }

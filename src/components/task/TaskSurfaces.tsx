@@ -1,9 +1,5 @@
 import { useState } from 'react'
-import {
-  ExternalLink,
-  Check,
-  Loader2,
-} from 'lucide-react'
+import { ExternalLink, Check, Loader2 } from 'lucide-react'
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import { GithubIcon } from '@/components/icons/GithubIcon'
 import { toast } from 'sonner'
@@ -81,7 +77,8 @@ export function SurfacesBlock({ detail }: { detail: TaskDetail }) {
           intl.formatMessage(
             {
               id: 'task.surfaces.subtasksFailed',
-              defaultMessage: '{count, plural, one {# subtask} other {# subtasks}} could not be published; they will be retried later.',
+              defaultMessage:
+                '{count, plural, one {# subtask} other {# subtasks}} could not be published; they will be retried later.',
             },
             { count: subtasks.failed },
           ),
@@ -118,11 +115,7 @@ export function SurfacesBlock({ detail }: { detail: TaskDetail }) {
               <FormattedMessage id="task.surfaces.publish" defaultMessage="Publish to Linear" />
             </button>
           </PopoverTrigger>
-          <PopoverContent
-            align="start"
-            sideOffset={6}
-            className="w-60 overflow-hidden p-0"
-          >
+          <PopoverContent align="start" sideOffset={6} className="w-60 overflow-hidden p-0">
             <div className="px-2 pt-2 pb-1 text-[11px] text-muted-foreground">
               <FormattedMessage id="task.surfaces.pickTeam" defaultMessage="Publish to which Linear team?" />
             </div>
@@ -193,7 +186,9 @@ export function SurfaceRow({ surface: s }: { surface: TaskSurface }) {
   let label: string
   let state: string | null = null
   if (s.kind === 'linear_issue') {
-    label = String(meta.identifier ?? intl.formatMessage({ id: 'task.surfaces.linearIssue', defaultMessage: 'Linear issue' }))
+    label = String(
+      meta.identifier ?? intl.formatMessage({ id: 'task.surfaces.linearIssue', defaultMessage: 'Linear issue' }),
+    )
   } else if (s.kind === 'linear_session') {
     return null
   } else {

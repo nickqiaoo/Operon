@@ -1,5 +1,12 @@
 import type * as acp from '@agentclientprotocol/sdk/unstable'
-import type { DetailedContextUsage, Model, Mode, ProviderFeatures, RuntimeTextStreamPart, ThinkingLevel } from '../../types.js'
+import type {
+  DetailedContextUsage,
+  Model,
+  Mode,
+  ProviderFeatures,
+  RuntimeTextStreamPart,
+  ThinkingLevel,
+} from '../../types.js'
 
 /** The AI-SDK `finish-step` usage shape the mapper reports for a turn. */
 export type AcpUsage = Extract<RuntimeTextStreamPart, { type: 'finish-step' }>['usage']
@@ -17,7 +24,12 @@ export interface AcpModelDiscovery {
  * send it. Keep that extension when reading responses through `ClientContext.request`.
  */
 export interface AcpSessionModelState {
-  availableModels: Array<{ modelId: string; name: string; description?: string | null; _meta?: Record<string, unknown> }>
+  availableModels: Array<{
+    modelId: string
+    name: string
+    description?: string | null
+    _meta?: Record<string, unknown>
+  }>
   currentModelId: string
 }
 

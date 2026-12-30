@@ -25,7 +25,9 @@ async function readFrames(response: Response, until: (frames: Frame[]) => boolea
 
 describe('GET /api/events', () => {
   let ctx: TestApp
-  beforeEach(async () => { ctx = await makeTestApp() })
+  beforeEach(async () => {
+    ctx = await makeTestApp()
+  })
   afterEach(() => ctx.cleanup())
 
   it('carries every requested channel on one stream, each tagged with its name', async () => {

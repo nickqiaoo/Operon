@@ -3,7 +3,11 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import type { PeerTeamDTO } from '@/types/peers'
 
 /** Disbanding stops running teammates. Teams bundles with per-team stats retain accepted mail. */
-export function DisbandConfirmDialog({ team, onCancel, onConfirm }: {
+export function DisbandConfirmDialog({
+  team,
+  onCancel,
+  onConfirm,
+}: {
   team: PeerTeamDTO | null
   onCancel: () => void
   onConfirm: () => void

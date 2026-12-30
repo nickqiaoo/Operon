@@ -3,18 +3,23 @@ import { externalAgentIdOf, isRepeatExternalAgentLine } from './ExternalAgentRen
 
 // Codex wraps MCP results as { server, tool, status, result: { content: [{ text }] } }.
 const wrapped = (body: Record<string, unknown>) => ({
-  server: 'external_agent', status: 'completed',
+  server: 'external_agent',
+  status: 'completed',
   result: { content: [{ type: 'text', text: JSON.stringify(body) }] },
 })
 
 const run = (agentId: string) => ({
-  type: 'dynamic-tool', toolName: 'mcp__external_agent__external_agent_run', state: 'output-available',
+  type: 'dynamic-tool',
+  toolName: 'mcp__external_agent__external_agent_run',
+  state: 'output-available',
   input: { arguments: { agent_type: 'claude-code', description: 'Fix it' } },
   output: wrapped({ task_id: 't1', agent_id: agentId, agent_type: 'claude-code', status: 'running' }),
 })
 
 const send = (agentId: string, output?: unknown) => ({
-  type: 'dynamic-tool', toolName: 'mcp__external_agent__external_agent_send', state: 'output-available',
+  type: 'dynamic-tool',
+  toolName: 'mcp__external_agent__external_agent_send',
+  state: 'output-available',
   input: { arguments: { agent_id: agentId, prompt: 'More' } },
   output: output ?? wrapped({ task_id: 't2', agent_id: agentId, agent_type: 'claude-code', status: 'running' }),
 })

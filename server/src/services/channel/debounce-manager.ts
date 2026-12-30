@@ -19,11 +19,7 @@ const debouncers = new Map<string, DebounceEntry>()
  * @param delayMs  Quiet-period length in milliseconds
  * @param callback Called once with the total accumulated count
  */
-export function debounceNotify(
-  key: string,
-  delayMs: number,
-  callback: (count: number) => void
-): void {
+export function debounceNotify(key: string, delayMs: number, callback: (count: number) => void): void {
   const existing = debouncers.get(key)
 
   if (existing) {

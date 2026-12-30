@@ -47,7 +47,9 @@ export class CoordinatorWakes {
   // Use only visible notices still in this chat. Session rotation and long
   // conversations must not make a recurring issue sound new again.
   recentHeartbeatNotices(parent: number) {
-    return this.db.prepare(`WITH notices AS (
+    return this.db
+      .prepare(
+        `WITH notices AS (
       SELECT id, message_index, json_extract(head, '$.metadata.turnEndedAt') AS sent
       FROM chat_messages WHERE chat_id=? AND json_extract(head, '$.role')='assistant'
         AND json_extract(head, '$.metadata.heartbeatNotice')=1
@@ -57,28 +59,45 @@ export class CoordinatorWakes {
     FROM notices JOIN chat_message_parts ON message_id=notices.id
     WHERE json_extract(payload, '$.type')='text'
       AND json_extract(payload, '$.providerMetadata.runtime.superseded') IS NOT 1
-    GROUP BY notices.id ORDER BY message_index DESC`).all(parent) as { sent: number | null; text: string }[]
+    GROUP BY notices.id ORDER BY message_index DESC`,
+      )
+      .all(parent) as { sent: number | null; text: string }[]
   }
 
   thread(node: string, chatId: number) {
-    return this.db.prepare(`SELECT project_node_id nodeId, coordinator_chat_id parent, link_id linkId,
+    return this.db
+      .prepare(
+        `SELECT project_node_id nodeId, coordinator_chat_id parent, link_id linkId,
       chat_origin origin, logical_project_id projectId FROM logical_project_links
-      WHERE target_kind='chat' AND target_node_id=? AND target_id=?`).get(node, chatId) as
-      { nodeId: string; parent: number; linkId: string; origin: CoordinatorAgentEvent['origin']; projectId: string } | undefined
+      WHERE target_kind='chat' AND target_node_id=? AND target_id=?`,
+      )
+      .get(node, chatId) as
+      | { nodeId: string; parent: number; linkId: string; origin: CoordinatorAgentEvent['origin']; projectId: string }
+      | undefined
   }
 
   awaitingLink(node: string, target: string, event: CoordinatorAgentEvent) {
     const { linkId, parentChatId, childChatId } = event
-    if (this.db.prepare("SELECT 1 FROM coordinator_operations WHERE source_node_id=? AND invocation_key=? AND kind='revoke'")
-      .get(node, 'revoke/' + linkId)) return false
+    if (
+      this.db
+        .prepare("SELECT 1 FROM coordinator_operations WHERE source_node_id=? AND invocation_key=? AND kind='revoke'")
+        .get(node, 'revoke/' + linkId)
+    )
+      return false
     if (event.origin === 'manual') {
-      return !!this.db.prepare(`SELECT 1 FROM coordinator_link_ops WHERE source_node_id=? AND link_id=? AND state='pending'
-        AND coordinator_chat_id=? AND target_node_id=? AND target_chat_id=?`)
+      return !!this.db
+        .prepare(
+          `SELECT 1 FROM coordinator_link_ops WHERE source_node_id=? AND link_id=? AND state='pending'
+        AND coordinator_chat_id=? AND target_node_id=? AND target_chat_id=?`,
+        )
         .get(node, linkId, parentChatId, target, childChatId)
     }
-    return !!this.db.prepare(`SELECT 1 FROM coordinator_operations WHERE source_node_id=? AND operation_id=?
+    return !!this.db
+      .prepare(
+        `SELECT 1 FROM coordinator_operations WHERE source_node_id=? AND operation_id=?
       AND kind='dispatch' AND state IN ('pending','claimed','uncertain')
-      AND coordinator_chat_id=? AND target_node_id=? AND target_chat_id IS NULL`)
+      AND coordinator_chat_id=? AND target_node_id=? AND target_chat_id IS NULL`,
+      )
       .get(node, linkId, parentChatId, target)
   }
 
@@ -93,7 +112,10 @@ export class CoordinatorWakes {
   }
 
   recorded(node: string, report: Report) {
-    return !!this.db.prepare("SELECT 1 FROM agent_inbox WHERE policy='background' AND recipient_node=? AND recipient_chat_id=? AND event_key=?")
+    return !!this.db
+      .prepare(
+        "SELECT 1 FROM agent_inbox WHERE policy='background' AND recipient_node=? AND recipient_chat_id=? AND event_key=?",
+      )
       .get(node, report.parent, this.key(node, report))
   }
 
@@ -103,16 +125,22 @@ export class CoordinatorWakes {
 
   /** With `deferred`, also count reports only a user turn may take. */
   pending(node: string, parent: number, deferred = false) {
-    return !!this.db.prepare(`SELECT 1 FROM agent_inbox WHERE policy='background' AND state='pending'
-      AND recipient_node=? AND recipient_chat_id=? AND (? OR reason IS NOT ?) LIMIT 1`)
+    return !!this.db
+      .prepare(
+        `SELECT 1 FROM agent_inbox WHERE policy='background' AND state='pending'
+      AND recipient_node=? AND recipient_chat_id=? AND (? OR reason IS NOT ?) LIMIT 1`,
+      )
       .get(node, parent, Number(deferred), DEFERRED)
   }
 
   /** A background turn never takes deferred reports. A user turn takes them with the rest. */
   claim(node: string, parent: number, request: string, options: { quiet?: boolean; background: boolean }): Wake[] {
     return new AgentInbox(this.db, node)
-      .claim('background', parent, request, 20, { quiet: options.quiet, ...(options.background && { skipReason: DEFERRED }) })
-      .map(row => ({ operationId: row.key, createdAt: row.createdAt, report: JSON.parse(row.payload) as Report }))
+      .claim('background', parent, request, 20, {
+        quiet: options.quiet,
+        ...(options.background && { skipReason: DEFERRED }),
+      })
+      .map((row) => ({ operationId: row.key, createdAt: row.createdAt, report: JSON.parse(row.payload) as Report }))
   }
 
   /** Return a person's undelivered claim to pending for their next input only. */
@@ -129,21 +157,27 @@ export class CoordinatorWakes {
   }
 
   interruptedWorkers() {
-    return this.db.prepare(`SELECT id, json_extract(metadata,'$.externalAgent.lastTurn.turnId') AS turnId
+    return this.db
+      .prepare(
+        `SELECT id, json_extract(metadata,'$.externalAgent.lastTurn.turnId') AS turnId
       FROM chats WHERE tp='subagent' AND json_extract(metadata,'$.externalAgent.worker') = 'private'
-      AND json_extract(metadata,'$.externalAgent.lastTurn.status') IN ('running','queued')`)
+      AND json_extract(metadata,'$.externalAgent.lastTurn.status') IN ('running','queued')`,
+      )
       .all() as { id: number; turnId: string }[]
   }
 
   recover(node: string, active: (parent: number, request: string) => boolean) {
-      // Only a final reply carries the receipt. Never infer success from a checkpoint.
-      const receipt = this.db.prepare(`SELECT 1 FROM chat_messages m, json_each(m.head,'$.metadata.coordinatorOperationIds') op
+    // Only a final reply carries the receipt. Never infer success from a checkpoint.
+    const receipt = this.db
+      .prepare(`SELECT 1 FROM chat_messages m, json_each(m.head,'$.metadata.coordinatorOperationIds') op
         WHERE m.chat_id=? AND json_extract(m.head,'$.role')='assistant'
         AND json_extract(m.head,'$.metadata.coordinatorRequestId')=? AND op.value=? LIMIT 1`)
-      const parents = new AgentInbox(this.db, node).recover('background', (parent, request, key) =>
-        active(parent, request) ? 'active' : !!receipt.get(parent, request, key),
-        request => request.startsWith(REPORT_REQUEST_PREFIX) ? undefined : DEFERRED)
-      // Deferred reports wait for user input, so they schedule nothing.
-      return parents.filter(parent => this.pending(node, parent))
+    const parents = new AgentInbox(this.db, node).recover(
+      'background',
+      (parent, request, key) => (active(parent, request) ? 'active' : !!receipt.get(parent, request, key)),
+      (request) => (request.startsWith(REPORT_REQUEST_PREFIX) ? undefined : DEFERRED),
+    )
+    // Deferred reports wait for user input, so they schedule nothing.
+    return parents.filter((parent) => this.pending(node, parent))
   }
 }

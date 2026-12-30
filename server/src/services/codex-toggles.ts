@@ -14,7 +14,8 @@ export function initCodexTogglesService(adapter: StorageAdapter): void {
 export function getCodexToggles(): CodexToggles {
   const saved = storage?.get<Partial<CodexToggles>>(KV_KEY) ?? {}
   return {
-    promptSuggestions: typeof saved.promptSuggestions === 'boolean' ? saved.promptSuggestions : DEFAULT_CODEX_TOGGLES.promptSuggestions,
+    promptSuggestions:
+      typeof saved.promptSuggestions === 'boolean' ? saved.promptSuggestions : DEFAULT_CODEX_TOGGLES.promptSuggestions,
   }
 }
 

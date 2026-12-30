@@ -98,18 +98,26 @@ export async function restoredMcpServers(
 ): Promise<RuntimeMcpServers | undefined> {
   const record = getSessionManager().findBySessionId(session.id)
   const storage = getChatStorage()
-  const chat = storage?.findChatBySessionId(session.id)
-    ?? (record ? withId(storage?.getChatMeta(record.chatId), record.chatId) : undefined)
+  const chat =
+    storage?.findChatBySessionId(session.id) ??
+    (record ? withId(storage?.getChatMeta(record.chatId), record.chatId) : undefined)
   if (chat?.metadata?.workflowAgent) return undefined
   await ensurePluginsLoaded()
   if (host && chat?.metadata?.peer) return userMcpServersForCli('operon')
   if (record?.params.mcpServers || !chat) return record?.params.mcpServers
   const workspace = chat.tp === 'chat' ? getProjectStorage() : undefined
-  const actor = workspace && workspaceChatAgentContext(workspace, {
-    chatId: chat.id, workspaceId: chat.workspaceId, providerId: chat.providerId, modelId: chat.model,
-  })
+  const actor =
+    workspace &&
+    workspaceChatAgentContext(workspace, {
+      chatId: chat.id,
+      workspaceId: chat.workspaceId,
+      providerId: chat.providerId,
+      modelId: chat.model,
+    })
   return resolveMcpServersForSession('custom', {
-    ...(actor && { ...actor, sourceChatId: chat.id }), chatId: chat.id, cwd: host ? host.cwd : session.workDir,
+    ...(actor && { ...actor, sourceChatId: chat.id }),
+    chatId: chat.id,
+    cwd: host ? host.cwd : session.workDir,
   })
 }
 
@@ -134,8 +142,8 @@ export async function createTeammateChat(
   // The session manager still knows which chat is driving that session.
   const leadRecord = leadSessionId ? getSessionManager().findBySessionId(leadSessionId) : undefined
   const leadChat = leadSessionId
-    ? (storage.findChatBySessionId(leadSessionId)
-        ?? (leadRecord ? withId(storage.getChatMeta(leadRecord.chatId), leadRecord.chatId) : undefined))
+    ? (storage.findChatBySessionId(leadSessionId) ??
+      (leadRecord ? withId(storage.getChatMeta(leadRecord.chatId), leadRecord.chatId) : undefined))
     : undefined
   const typeTitle = (await peersSettings()).types?.[member.type]?.title ?? member.type
   // The model was settled by Teams (the type's, or the lead's); the row shows what it runs on.
@@ -206,7 +214,8 @@ async function backupLegacyMail(): Promise<void> {
   if (!raw) return
   const queues: Record<string, Array<{ sessionId?: string; address?: string; mode?: string }>> = JSON.parse(raw)
   const legacy = Object.entries(queues).some(([id, queue]) =>
-    queue.some(m => m.sessionId !== id || !m.address || !m.mode))
+    queue.some((m) => m.sessionId !== id || !m.address || !m.mode),
+  )
   if (!legacy) return
   const backup = join(directory, `mailbox.legacy-${Date.now()}.json`)
   await writeFile(backup, raw, { flag: 'wx', mode: 0o600 })
@@ -292,11 +301,12 @@ async function toMemberDTO(ref: AgentRef, settings: PeersSettings): Promise<Peer
 function statsDTO(stats: PeerFleetStats, settings: PeersSettings, teams: PeerTeamDTO[]): PeersStatsDTO {
   const budget = settings.budget ?? {}
   const { totals } = stats
-  const exceeded = budget.maxTotalCost !== undefined && totals.cost >= budget.maxTotalCost
-    ? `cost limit reached ($${totals.cost.toFixed(4)} / $${budget.maxTotalCost})`
-    : budget.maxWakes !== undefined && totals.wakes >= budget.maxWakes
-      ? `wake limit reached (${totals.wakes} / ${budget.maxWakes})`
-      : undefined
+  const exceeded =
+    budget.maxTotalCost !== undefined && totals.cost >= budget.maxTotalCost
+      ? `cost limit reached ($${totals.cost.toFixed(4)} / $${budget.maxTotalCost})`
+      : budget.maxWakes !== undefined && totals.wakes >= budget.maxWakes
+        ? `wake limit reached (${totals.wakes} / ${budget.maxWakes})`
+        : undefined
   const agents = stats.agents
     .filter((a) => a.totalTokens > 0)
     .map((a) => ({ ...a, ...labelAgent(a.agentId, teams) }))
@@ -318,7 +328,11 @@ function chatTitle(sessionId: string): string | undefined {
 }
 
 function typesDTO(settings: PeersSettings): PeersRosterDTO['types'] {
-  return Object.entries(settings.types ?? {}).map(([id, t]) => ({ id, title: t.title, ...(t.description ? { description: t.description } : {}) }))
+  return Object.entries(settings.types ?? {}).map(([id, t]) => ({
+    id,
+    title: t.title,
+    ...(t.description ? { description: t.description } : {}),
+  }))
 }
 
 /** A single roster snapshot covers both empty teams and leads with several teams. */
@@ -329,7 +343,7 @@ async function roster(sessionId?: string): Promise<PeersRosterDTO> {
   if (!net) return { available: false, teams: [], stats: null, types }
 
   const refs = await net.list()
-  const byId = new Map(refs.map(ref => [ref.agentId, ref]))
+  const byId = new Map(refs.map((ref) => [ref.agentId, ref]))
   const byLabel = new Map<string, PeerTeamDTO>()
   for (const ref of refs) {
     for (const label of ref.labels ?? []) {
@@ -341,7 +355,14 @@ async function roster(sessionId?: string): Promise<PeersRosterDTO> {
       let team = byLabel.get(label)
       if (!team) {
         const leadChat = getChatStorage()?.findChatBySessionId(creatorSessionId)
-        team = { label, name: parsed.name, creatorSessionId, leadChatId: leadChat?.id, leadStatus: lead?.status, members: [] }
+        team = {
+          label,
+          name: parsed.name,
+          creatorSessionId,
+          leadChatId: leadChat?.id,
+          leadStatus: lead?.status,
+          members: [],
+        }
         byLabel.set(label, team)
       }
       if (ref.agentId !== parsed.creatorId) team.members.push(await toMemberDTO(ref, settings))
@@ -355,9 +376,11 @@ async function roster(sessionId?: string): Promise<PeersRosterDTO> {
     const stats = await net.stats()
     return { available: true, teams, stats: statsDTO(stats, settings, teams), types }
   }
-  await Promise.all(teams.map(async team => {
-    team.stats = statsDTO(await net.stats(team.label), settings, [team])
-  }))
+  await Promise.all(
+    teams.map(async (team) => {
+      team.stats = statsDTO(await net.stats(team.label), settings, [team])
+    }),
+  )
   return { available: true, teams, stats: null, types }
 }
 

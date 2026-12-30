@@ -3,8 +3,13 @@ import { computeAvailableVariables, rootNames } from './useAvailableVariables'
 import type { CanvasNode } from '@/components/canvas-workflow/utils/canvasConversions'
 import type { CanvasWorkflowRun } from '@/types/canvas-workflow'
 
-const node = (id: string, name: string, type = 'templateNode', parentId?: string): CanvasNode =>
-  ({ id, type, position: { x: 0, y: 0 }, data: { name, nodeData: {} }, ...(parentId ? { parentId } : {}) })
+const node = (id: string, name: string, type = 'templateNode', parentId?: string): CanvasNode => ({
+  id,
+  type,
+  position: { x: 0, y: 0 },
+  data: { name, nodeData: {} },
+  ...(parentId ? { parentId } : {}),
+})
 const edge = (source: string, target: string) => ({ id: `${source}-${target}`, source, target })
 
 describe('computeAvailableVariables', () => {
@@ -24,13 +29,15 @@ describe('computeAvailableVariables', () => {
   })
 
   it('expands JSON fields from the last run', () => {
-    const run = { nodeResults: [{ nodeId: 'b', status: 'success', output: '{"passed": true, "issues": ["x"]}' }] } as unknown as CanvasWorkflowRun
+    const run = {
+      nodeResults: [{ nodeId: 'b', status: 'success', output: '{"passed": true, "issues": ["x"]}' }],
+    } as unknown as CanvasWorkflowRun
     const review = computeAvailableVariables('d', nodes, edges, run).find((v) => v.path === 'review')!
     expect(review.children?.map((c) => c.path)).toEqual(['review.passed', 'review.issues'])
     expect(review.children?.[1].children?.[0].path).toBe('review.issues[0]')
   })
 
-  it('inside a group sees item/index and the group\'s upstream, not the group itself', () => {
+  it("inside a group sees item/index and the group's upstream, not the group itself", () => {
     const vars = computeAvailableVariables('inner', nodes, edges, null)
     const paths = vars.map((v) => v.path)
     expect(paths).toContain('item')

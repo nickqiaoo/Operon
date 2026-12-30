@@ -83,7 +83,13 @@ export async function mergeChildIntoParent(
     actorId: actor.id,
     actorName: actor.name,
     body: `Merged subtask #${child.number} into \`${parent.branchName}\``,
-    meta: { event: 'subtask.merged', number: child.number, branch: parent.branchName, mergedBranch: child.branchName, sha },
+    meta: {
+      event: 'subtask.merged',
+      number: child.number,
+      branch: parent.branchName,
+      mergedBranch: child.branchName,
+      sha,
+    },
   })
   storage.taskAppendActivity(child.id, {
     kind: 'system',

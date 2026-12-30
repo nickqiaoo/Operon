@@ -220,34 +220,40 @@ describe('account queries and discovery share the conversation connection', () =
     }
   })
 
-  it.each(['usage first', 'conversation first'])('%s retains one client until runtime and chats release it', async (order) => {
-    const ctx = createRuntimeContext({
-      resolveBinary: () => '/usr/local/bin/codex',
-      env: () => ({ OPERON_TEST: 'usage' }),
-    })
-    const readUsage = vi.spyOn(AppServerClient.prototype, 'readRateLimits').mockResolvedValue(null)
-    if (order === 'usage first') await getCodexAccountUsage(ctx)
-    const chat = acquireAppServerClient(settings({ cwd: '/repo/one', env: { OPERON_TEST: 'chat' } }))
-    const otherChat = acquireAppServerClient(settings({ cwd: '/repo/two' }))
-    if (order === 'conversation first') await getCodexAccountUsage(ctx)
-    expect(readUsage.mock.instances[0]).toBe(chat.client)
-    expect(otherChat.client).toBe(chat.client)
-    const dispose = vi.spyOn(chat.client, 'dispose')
-    chat.release()
-    otherChat.release()
-    expect(dispose).not.toHaveBeenCalled()
-    await getCodexAccountUsage(ctx)
-    expect(readUsage.mock.instances[1]).toBe(chat.client)
-    await ctx.disposeShared()
-    expect(dispose).toHaveBeenCalledOnce()
-  })
+  it.each(['usage first', 'conversation first'])(
+    '%s retains one client until runtime and chats release it',
+    async (order) => {
+      const ctx = createRuntimeContext({
+        resolveBinary: () => '/usr/local/bin/codex',
+        env: () => ({ OPERON_TEST: 'usage' }),
+      })
+      const readUsage = vi.spyOn(AppServerClient.prototype, 'readRateLimits').mockResolvedValue(null)
+      if (order === 'usage first') await getCodexAccountUsage(ctx)
+      const chat = acquireAppServerClient(settings({ cwd: '/repo/one', env: { OPERON_TEST: 'chat' } }))
+      const otherChat = acquireAppServerClient(settings({ cwd: '/repo/two' }))
+      if (order === 'conversation first') await getCodexAccountUsage(ctx)
+      expect(readUsage.mock.instances[0]).toBe(chat.client)
+      expect(otherChat.client).toBe(chat.client)
+      const dispose = vi.spyOn(chat.client, 'dispose')
+      chat.release()
+      otherChat.release()
+      expect(dispose).not.toHaveBeenCalled()
+      await getCodexAccountUsage(ctx)
+      expect(readUsage.mock.instances[1]).toBe(chat.client)
+      await ctx.disposeShared()
+      expect(dispose).toHaveBeenCalledOnce()
+    },
+  )
 
   it('borrows the conversation client for model and skill discovery without disposing it', async () => {
     const chat = acquireAppServerClient(settings())
     const models = vi.spyOn(chat.client, 'listModels').mockResolvedValue({ data: [], nextCursor: null })
     const skills = vi.spyOn(chat.client, 'listSkills').mockResolvedValue({ data: [] })
     const dispose = vi.spyOn(chat.client, 'dispose')
-    await expect(listModels({ env: { OPERON_TEST: 'models' } })).resolves.toEqual({ models: [], defaultModel: undefined })
+    await expect(listModels({ env: { OPERON_TEST: 'models' } })).resolves.toEqual({
+      models: [],
+      defaultModel: undefined,
+    })
     await expect(listSkills({ cwds: ['/repo/two'] })).resolves.toEqual([])
     expect(models).toHaveBeenCalledOnce()
     expect(skills).toHaveBeenCalledWith({ cwds: ['/repo/two'] })

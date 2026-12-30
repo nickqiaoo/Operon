@@ -35,7 +35,7 @@ function record(value: unknown): Record<string, unknown> | undefined {
       return undefined
     }
   }
-  return value && typeof value === 'object' ? value as Record<string, unknown> : undefined
+  return value && typeof value === 'object' ? (value as Record<string, unknown>) : undefined
 }
 
 export function handoffStep(toolPart: ToolPartLike): HandoffStep | null {
@@ -70,12 +70,19 @@ export function HandoffRenderer({ step }: { step: HandoffStep }) {
       <Trace>
         <div>
           <TraceLine status={step.running ? 'running' : undefined}>
-            <TraceIcon><ArrowLeftRight /></TraceIcon>
+            <TraceIcon>
+              <ArrowLeftRight />
+            </TraceIcon>
             {title}
             <TraceDescription className="min-w-0 shrink truncate">
-              {step.running
-                ? <FormattedMessage id="editor.handoff.writing" defaultMessage="Writing a handoff note" />
-                : <FormattedMessage id="editor.handoff.fallback" defaultMessage="No note, continued from recent messages" />}
+              {step.running ? (
+                <FormattedMessage id="editor.handoff.writing" defaultMessage="Writing a handoff note" />
+              ) : (
+                <FormattedMessage
+                  id="editor.handoff.fallback"
+                  defaultMessage="No note, continued from recent messages"
+                />
+              )}
             </TraceDescription>
           </TraceLine>
         </div>
@@ -88,13 +95,13 @@ export function HandoffRenderer({ step }: { step: HandoffStep }) {
       <TraceCollapsible open={open} onOpenChange={setOpen}>
         <TraceCollapsibleTrigger>
           <TraceLine>
-            <TraceIcon><ArrowLeftRight /></TraceIcon>
+            <TraceIcon>
+              <ArrowLeftRight />
+            </TraceIcon>
             {title}
           </TraceLine>
         </TraceCollapsibleTrigger>
-        <TraceCollapsibleContent className="whitespace-pre-wrap text-sm">
-          {step.note}
-        </TraceCollapsibleContent>
+        <TraceCollapsibleContent className="whitespace-pre-wrap text-sm">{step.note}</TraceCollapsibleContent>
       </TraceCollapsible>
     </Trace>
   )

@@ -117,10 +117,17 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
     const onNodeOffline = () => {
       toast.error(intl.formatMessage({ id: 'web.auth.nodeOffline.title', defaultMessage: 'Machine offline' }), {
         id: 'operon-node-offline',
-        description: intl.formatMessage({
-          id: 'web.auth.nodeOffline.reconnect',
-          defaultMessage: 'Open operon on {name}, or reconnect to continue on another machine.',
-        }, { name: getSelectedNodeLabel() ?? intl.formatMessage({ id: 'web.auth.machineFallback', defaultMessage: 'machine' }) }),
+        description: intl.formatMessage(
+          {
+            id: 'web.auth.nodeOffline.reconnect',
+            defaultMessage: 'Open operon on {name}, or reconnect to continue on another machine.',
+          },
+          {
+            name:
+              getSelectedNodeLabel() ??
+              intl.formatMessage({ id: 'web.auth.machineFallback', defaultMessage: 'machine' }),
+          },
+        ),
         action: {
           label: intl.formatMessage({ id: 'web.auth.nodeOffline.reconnectAction', defaultMessage: 'Reconnect' }),
           onClick: () => window.location.reload(),
@@ -184,10 +191,10 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
   // navigate.
   const advanceAfterSignIn = async (result: CallbackResult) => {
     if (!result.ok) {
-      toast.error(
-        intl.formatMessage({ id: 'web.auth.signInFailed', defaultMessage: "Couldn't complete sign-in" }),
-        { id: 'operon-signin-failed', description: result.reason }
-      )
+      toast.error(intl.formatMessage({ id: 'web.auth.signInFailed', defaultMessage: "Couldn't complete sign-in" }), {
+        id: 'operon-signin-failed',
+        description: result.reason,
+      })
       return setPhase('login')
     }
     await enterApp()
@@ -200,18 +207,15 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
         // Previously this bounced to the login page with no explanation, which
         // read as "GitHub login just doesn't work" — most often it's a PKCE
         // verifier lost when an installed PWA handed the sign-in to Safari.
-        toast.error(
-          intl.formatMessage({ id: 'web.auth.signInFailed', defaultMessage: "Couldn't complete sign-in" }),
-          {
-            id: 'operon-signin-failed',
-            description:
-              result.reason ??
-              intl.formatMessage({
-                id: 'web.auth.signInFailed.desc',
-                defaultMessage: 'Try signing in again.',
-              }),
-          }
-        )
+        toast.error(intl.formatMessage({ id: 'web.auth.signInFailed', defaultMessage: "Couldn't complete sign-in" }), {
+          id: 'operon-signin-failed',
+          description:
+            result.reason ??
+            intl.formatMessage({
+              id: 'web.auth.signInFailed.desc',
+              defaultMessage: 'Try signing in again.',
+            }),
+        })
         return setPhase('login')
       }
     }
@@ -222,7 +226,7 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
         attachTransport(local)
         return setPhase('ready')
       }
-      if (!await ensureAccessToken()) {
+      if (!(await ensureAccessToken())) {
         const offline = await preferredLanMachine(true)
         if (!offline) return setPhase('login')
         attachTransport(offline)
@@ -248,7 +252,7 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     return installNativeAuthListener(
       (result) => onNativeSignIn(result),
-      () => setPhase('loading')
+      () => setPhase('loading'),
     )
   }, [])
 
@@ -308,7 +312,7 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
       intl.formatMessage({
         id: 'web.auth.deleteAccount.failed',
         defaultMessage: "Couldn't delete your account. Try again.",
-      })
+      }),
     )
   }
 
@@ -324,11 +328,14 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
 
   if (phase === 'ready') {
     return (
-      <MachineActionsContext.Provider value={{
-        label: getSelectedNodeLabel() ?? intl.formatMessage({ id: 'web.auth.machineFallback', defaultMessage: 'machine' }),
-        onSignOut: logout,
-        onPairMachine: setPairingOther,
-      }}>
+      <MachineActionsContext.Provider
+        value={{
+          label:
+            getSelectedNodeLabel() ?? intl.formatMessage({ id: 'web.auth.machineFallback', defaultMessage: 'machine' }),
+          onSignOut: logout,
+          onPairMachine: setPairingOther,
+        }}
+      >
         <MachineSync />
         {children}
         {pairingOther && (
@@ -405,7 +412,12 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
   // Let the phone navigate while we establish routing. Keep machine-scoped
   // stores, streams and conversation data unmounted until the transport is ready.
   if (mobile && phase === 'loading') {
-    return <>{gateToaster}<MobileStartup /></>
+    return (
+      <>
+        {gateToaster}
+        <MobileStartup />
+      </>
+    )
   }
 
   return (
@@ -443,21 +455,29 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
                   {intl.formatMessage({ id: 'web.auth.loadingMachines', defaultMessage: 'Loading machines…' })}
                 </div>
               ) : nodesError ? (
-                <div role="alert" className="space-y-2 rounded-lg border border-border/50 p-4 text-xs text-muted-foreground">
-                  <p className="font-medium text-foreground"><FormattedMessage id="web.machines.loadFailed" defaultMessage="Couldn't load machines" /></p>
+                <div
+                  role="alert"
+                  className="space-y-2 rounded-lg border border-border/50 p-4 text-xs text-muted-foreground"
+                >
+                  <p className="font-medium text-foreground">
+                    <FormattedMessage id="web.machines.loadFailed" defaultMessage="Couldn't load machines" />
+                  </p>
                   <p>{nodesError}</p>
                 </div>
               ) : nodes.length === 0 && isAccountless() ? (
                 <div className="space-y-2 rounded-lg border border-dashed border-border/50 p-4 text-xs text-muted-foreground">
                   <p>
-                    {isNativeApp() ? intl.formatMessage({
-                      id: 'web.auth.accountless.localSetup',
-                      defaultMessage: 'On your computer, open Settings → Remote. Turn on Local Network or Tailscale, then select Pair device. Scan the code here.',
-                    }) : intl.formatMessage({
-                      id: 'web.auth.accountless.empty',
-                      defaultMessage:
-                        'No machines yet. Turn on Tailscale on this device and on your computer. On the computer, open Settings → Remote, enable Direct connections (Tailscale), then show a pairing code and scan it here.',
-                    })}
+                    {isNativeApp()
+                      ? intl.formatMessage({
+                          id: 'web.auth.accountless.localSetup',
+                          defaultMessage:
+                            'On your computer, open Settings → Remote. Turn on Local Network or Tailscale, then select Pair device. Scan the code here.',
+                        })
+                      : intl.formatMessage({
+                          id: 'web.auth.accountless.empty',
+                          defaultMessage:
+                            'No machines yet. Turn on Tailscale on this device and on your computer. On the computer, open Settings → Remote, enable Direct connections (Tailscale), then show a pairing code and scan it here.',
+                        })}
                   </p>
                 </div>
               ) : nodes.length === 0 ? (
@@ -507,8 +527,8 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
                         {isAccountless()
                           ? intl.formatMessage({ id: 'web.auth.accountless.direct', defaultMessage: 'Direct' })
                           : n.online
-                          ? intl.formatMessage({ id: 'web.auth.status.online', defaultMessage: 'online' })
-                          : intl.formatMessage({ id: 'web.auth.status.offline', defaultMessage: 'offline' })}
+                            ? intl.formatMessage({ id: 'web.auth.status.online', defaultMessage: 'online' })
+                            : intl.formatMessage({ id: 'web.auth.status.offline', defaultMessage: 'offline' })}
                       </span>
                     </button>
                   ))}
@@ -521,9 +541,17 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
                 </Button>
               )}
               <div className="flex items-center justify-between pt-1">
-                <Button size="sm" variant="ghost" className="h-7 gap-1.5 text-xs" disabled={loadingNodes} onClick={() => void loadNodes()}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 gap-1.5 text-xs"
+                  disabled={loadingNodes}
+                  onClick={() => void loadNodes()}
+                >
                   <RefreshCw className="h-3.5 w-3.5" />
-                  {nodesError ? intl.formatMessage({ id: 'common.retry', defaultMessage: 'Retry' }) : intl.formatMessage({ id: 'web.auth.refresh', defaultMessage: 'Refresh' })}
+                  {nodesError
+                    ? intl.formatMessage({ id: 'common.retry', defaultMessage: 'Retry' })
+                    : intl.formatMessage({ id: 'web.auth.refresh', defaultMessage: 'Refresh' })}
                 </Button>
                 <Button size="sm" variant="ghost" className="h-7 gap-1.5 text-xs" onClick={() => logout()}>
                   <LogOut className="h-3.5 w-3.5" />
@@ -833,16 +861,21 @@ function AccountlessLink({ onClick }: { onClick: () => void }) {
       >
         {isNativeApp()
           ? intl.formatMessage({ id: 'web.auth.accountless.startLocal', defaultMessage: 'Use without an account' })
-          : intl.formatMessage({ id: 'web.auth.accountless.start', defaultMessage: 'Use without an account (Tailscale)' })}
+          : intl.formatMessage({
+              id: 'web.auth.accountless.start',
+              defaultMessage: 'Use without an account (Tailscale)',
+            })}
       </button>
       <p className="text-[11px] leading-relaxed text-muted-foreground">
-        {isNativeApp() ? intl.formatMessage({
-          id: 'web.auth.accountless.localHint',
-          defaultMessage: 'Connect directly over Wi-Fi or Tailscale. No push notifications.',
-        }) : intl.formatMessage({
-          id: 'web.auth.accountless.hint',
-          defaultMessage: 'Connect to your machines over your own Tailscale network. No notifications.',
-        })}
+        {isNativeApp()
+          ? intl.formatMessage({
+              id: 'web.auth.accountless.localHint',
+              defaultMessage: 'Connect directly over Wi-Fi or Tailscale. No push notifications.',
+            })
+          : intl.formatMessage({
+              id: 'web.auth.accountless.hint',
+              defaultMessage: 'Connect to your machines over your own Tailscale network. No notifications.',
+            })}
       </p>
     </div>
   )
@@ -926,7 +959,13 @@ function ReviewerSignIn({
         autoComplete="current-password"
       />
       <div className="flex items-center gap-2">
-        <Button type="submit" size="sm" variant="secondary" className="h-8 gap-1.5" disabled={busy || !username || !password}>
+        <Button
+          type="submit"
+          size="sm"
+          variant="secondary"
+          className="h-8 gap-1.5"
+          disabled={busy || !username || !password}
+        >
           {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
           {intl.formatMessage({ id: 'web.auth.login.signIn', defaultMessage: 'Sign in' })}
         </Button>
@@ -952,10 +991,10 @@ function MachineSync() {
   const client = useQueryClient()
   const { data } = useQuery({ ...delegationMachinesQuery(), refetchInterval: 30_000 })
   const machines = data?.machines ?? []
-  const online = machines.filter(machine => machine.online)
+  const online = machines.filter((machine) => machine.online)
   useQuery({
-    queryKey: ['device-introductions', getSelectedNodeId(), online.map(m => [m.nodeId, m.paired])],
-    enabled: online.length > 0 && (isAccountless() || online.some(m => m.paired === false)),
+    queryKey: ['device-introductions', getSelectedNodeId(), online.map((m) => [m.nodeId, m.paired])],
+    enabled: online.length > 0 && (isAccountless() || online.some((m) => m.paired === false)),
     queryFn: async ({ signal }) => {
       const changed = await syncDevicePairings(online, signal)
       if (changed) void client.invalidateQueries({ queryKey: delegationKeys.machines() })

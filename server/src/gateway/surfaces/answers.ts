@@ -24,9 +24,7 @@ export function isAskUserTool(toolName: string): boolean {
 function questionsOf(pending: SurfacePending): QuestionItem[] {
   if (!isAskUserTool(pending.toolName)) return []
   const questions = pending.input.questions
-  return Array.isArray(questions)
-    ? (questions as QuestionItem[]).filter((q) => typeof q?.question === 'string')
-    : []
+  return Array.isArray(questions) ? (questions as QuestionItem[]).filter((q) => typeof q?.question === 'string') : []
 }
 
 function summarizeInput(input: Record<string, unknown>): string {

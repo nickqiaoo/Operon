@@ -17,14 +17,15 @@ export const fsKeys = {
   fileUrl: (path: string) => ['fs', 'file-url', path] as const,
 }
 
-const fileStatQuery = (path: string | null, nodeId: string | undefined) => queryOptions({
-  queryKey: onNode(fsKeys.stat(path ?? ''), nodeId),
-  queryFn: () => apiOn(nodeId).stat(path!),
-  enabled: !!path,
-  staleTime: 30_000,
-  // A missing file is an answer, not a failure worth retrying three times.
-  retry: false,
-})
+const fileStatQuery = (path: string | null, nodeId: string | undefined) =>
+  queryOptions({
+    queryKey: onNode(fsKeys.stat(path ?? ''), nodeId),
+    queryFn: () => apiOn(nodeId).stat(path!),
+    enabled: !!path,
+    staleTime: 30_000,
+    // A missing file is an answer, not a failure worth retrying three times.
+    retry: false,
+  })
 
 /** Whether a cited file still exists. Rechecked after 30s; a click rechecks anyway. */
 export function useFileStat(path: string | null) {

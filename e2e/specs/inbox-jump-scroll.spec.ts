@@ -28,5 +28,7 @@ test('opening a waiting chat from the inbox lands on its newest message', async 
     .toBeLessThanOrEqual(2)
   // Held there once the transcript has settled.
   await page.waitForTimeout(500)
-  expect(await scroller.evaluate((el) => Math.round(el.scrollHeight - el.clientHeight - el.scrollTop))).toBeLessThanOrEqual(2)
+  expect(
+    await scroller.evaluate((el) => Math.round(el.scrollHeight - el.clientHeight - el.scrollTop)),
+  ).toBeLessThanOrEqual(2)
 })

@@ -130,7 +130,10 @@ export class QoderRuntimeSession implements AgentSession<QoderSessionNative> {
   /** True only until a side chat's first user message carries the boundary marker. */
   private boundaryPending: boolean
 
-  constructor(params: SessionOptions, private readonly ctx: RuntimeContext) {
+  constructor(
+    params: SessionOptions,
+    private readonly ctx: RuntimeContext,
+  ) {
     this.settings = buildQoderRuntimeSettings(params, ctx)
     // No choice means the account's default; name it, so the session reports the
     // same model the descriptor shows instead of an empty id.
@@ -156,7 +159,11 @@ export class QoderRuntimeSession implements AgentSession<QoderSessionNative> {
     return { 'reasoning-effort': this.currentEffort }
   }
 
-  private buildQueryOptions(abortController: AbortController, resume: string | undefined, forkSession: boolean): Options {
+  private buildQueryOptions(
+    abortController: AbortController,
+    resume: string | undefined,
+    forkSession: boolean,
+  ): Options {
     const planMode = this.currentMode === 'plan'
     return {
       auth: qodercliAuth(),
@@ -180,7 +187,9 @@ export class QoderRuntimeSession implements AgentSession<QoderSessionNative> {
       // it into `--dangerously-skip-permissions` and every tool runs unasked, in
       // every mode. Bypass is a plain `permissionMode` here.
       allowedTools: this.settings.allowedTools,
-      ...(this.settings.coordinationOnly ? { tools: coordinationTools(this.settings.allowFileTools), strictMcpConfig: true } : {}),
+      ...(this.settings.coordinationOnly
+        ? { tools: coordinationTools(this.settings.allowFileTools), strictMcpConfig: true }
+        : {}),
       mcpServers: this.settings.mcpServers,
       // MCP tools behind mcp_list / mcp_get / mcp_call instead of one schema
       // each — see mcp-call.ts for why this is not optional.
@@ -203,7 +212,9 @@ export class QoderRuntimeSession implements AgentSession<QoderSessionNative> {
             input,
             suggestions: context.suggestions,
             options,
-            ...(call ? { wrapInput: (args: Record<string, unknown>) => ({ ...wrapMcpCall(call.toolName, args) }) } : {}),
+            ...(call
+              ? { wrapInput: (args: Record<string, unknown>) => ({ ...wrapMcpCall(call.toolName, args) }) }
+              : {}),
             resolve,
           })
           this.turn?.builder.queueApprovalRequest(
@@ -273,7 +284,9 @@ export class QoderRuntimeSession implements AgentSession<QoderSessionNative> {
         lastStatuses = statuses
         if (!statuses.some((server) => server.status === 'pending')) {
           const summary =
-            statuses.length > 0 ? statuses.map((server) => `${server.name}=${server.status}`).join(', ') : 'none configured'
+            statuses.length > 0
+              ? statuses.map((server) => `${server.name}=${server.status}`).join(', ')
+              : 'none configured'
           this.logger.info(`MCP ready: ${summary}`)
           return
         }
@@ -290,11 +303,15 @@ export class QoderRuntimeSession implements AgentSession<QoderSessionNative> {
       if (outcome === 'timeout') {
         cancelled = true
         const pending = lastStatuses.filter((server) => server.status === 'pending').map((server) => server.name)
-        this.logger.warn(`MCP still pending after ${timeoutMs}ms${pending.length ? ` (${pending.join(', ')})` : ''}; proceeding`)
+        this.logger.warn(
+          `MCP still pending after ${timeoutMs}ms${pending.length ? ` (${pending.join(', ')})` : ''}; proceeding`,
+        )
       }
     } catch (error) {
       cancelled = true
-      this.logger.warn(`MCP readiness probe failed: ${error instanceof Error ? error.message : String(error)}; proceeding`)
+      this.logger.warn(
+        `MCP readiness probe failed: ${error instanceof Error ? error.message : String(error)}; proceeding`,
+      )
     } finally {
       if (timeoutHandle) clearTimeout(timeoutHandle)
     }
@@ -429,7 +446,11 @@ export class QoderRuntimeSession implements AgentSession<QoderSessionNative> {
     }
   }
 
-  private newBuilder(controller: ReadableStreamDefaultController<RuntimeStreamPart>, prompt: string, warnings: { type: 'other'; message: string }[]) {
+  private newBuilder(
+    controller: ReadableStreamDefaultController<RuntimeStreamPart>,
+    prompt: string,
+    warnings: { type: 'other'; message: string }[],
+  ) {
     return new ClaudeTextStreamBuilder({
       controller,
       modelId: this.currentModelId,
@@ -474,7 +495,11 @@ export class QoderRuntimeSession implements AgentSession<QoderSessionNative> {
     // A stopped turn still owns `this.turn` until its final result arrives; taking
     // the slot sooner would let that result close the new turn.
     const stopping = this.turn
-    if (stopping?.aborted && !(await settledWithin(stopping.finished, STOPPED_EXECUTION_WAIT_MS)) && this.turn === stopping) {
+    if (
+      stopping?.aborted &&
+      !(await settledWithin(stopping.finished, STOPPED_EXECUTION_WAIT_MS)) &&
+      this.turn === stopping
+    ) {
       this.logger.warn('Stopped turn did not finish in time; closing it')
       stopping.controller.close()
       stopping.done()
@@ -649,7 +674,11 @@ export class QoderRuntimeSession implements AgentSession<QoderSessionNative> {
     await this.steer(content, options)
   }
 
-  private async deliverInput(content: AgentInput, options: InjectOptions | undefined, priority: 'next' | 'later'): Promise<void> {
+  private async deliverInput(
+    content: AgentInput,
+    options: InjectOptions | undefined,
+    priority: 'next' | 'later',
+  ): Promise<void> {
     const activeQuery = this.activeQuery
     const inputQueue = this.inputQueue
     await this.mcpReadyPromise
@@ -673,7 +702,14 @@ export class QoderRuntimeSession implements AgentSession<QoderSessionNative> {
       // Taken in at the next safe point (a tool result), never cutting off the
       // reply being written ('now' would).
       priority,
-      message: { role: 'user', content: asQoderContent(typeof content === 'string' ? [{ type: 'text' as const, text: content }] : convertToClaudeMessages(toUserMessages(content)).streamingContentParts) },
+      message: {
+        role: 'user',
+        content: asQoderContent(
+          typeof content === 'string'
+            ? [{ type: 'text' as const, text: content }]
+            : convertToClaudeMessages(toUserMessages(content)).streamingContentParts,
+        ),
+      },
       parent_tool_use_id: null,
       session_id: this.sessionId ?? '',
     })

@@ -3,11 +3,7 @@ import {
   createAgentActivity,
   type LinearActivityContent,
 } from '../../services/integrations/linear-app.js'
-import {
-  createIssueComment,
-  replyToReviewComment,
-  type RepoRef,
-} from '../../services/integrations/github-app.js'
+import { createIssueComment, replyToReviewComment, type RepoRef } from '../../services/integrations/github-app.js'
 
 // The two surfaces: what the bridge's calls become on each platform
 // (docs/linear-github/design.md §9, after operon-agents/examples/linear-github).
@@ -203,7 +199,18 @@ export function truncate(text: string, max: number): string {
 // pull the first human-meaningful field.
 export function hintOf(input: unknown): string {
   const args = input as Record<string, unknown> | null | undefined
-  for (const key of ['command', 'file_path', 'path', 'pattern', 'query', 'url', 'branch', 'title', 'task', 'questions']) {
+  for (const key of [
+    'command',
+    'file_path',
+    'path',
+    'pattern',
+    'query',
+    'url',
+    'branch',
+    'title',
+    'task',
+    'questions',
+  ]) {
     const value = args?.[key]
     if (typeof value === 'string' && value) return truncate(value.replace(/\s+/g, ' '), 120)
     if (typeof value === 'number') return String(value)
@@ -221,7 +228,10 @@ export function resultTextOf(output: unknown): string {
     const content = (output as { content?: unknown }).content
     if (Array.isArray(content)) {
       return content
-        .filter((p): p is { type: 'text'; text: string } => (p as { type?: string })?.type === 'text' && typeof (p as { text?: unknown }).text === 'string')
+        .filter(
+          (p): p is { type: 'text'; text: string } =>
+            (p as { type?: string })?.type === 'text' && typeof (p as { text?: unknown }).text === 'string',
+        )
         .map((p) => p.text)
         .join('')
         .trim()

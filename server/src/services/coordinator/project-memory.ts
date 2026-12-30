@@ -27,7 +27,11 @@ export function hasProjectMemory(store: CoordinatorStore, id: number): boolean {
  * was read at. Empty text removes the file. The index, memory.md, is saved as
  * any other profile file.
  */
-export function memoryFile(directory: string, name: string, change?: { text: string; revision: string }): CoordinatorMemory {
+export function memoryFile(
+  directory: string,
+  name: string,
+  change?: { text: string; revision: string },
+): CoordinatorMemory {
   if (!isMemoryFile(name)) throw new CoordinatorError('invalid_memory_file', 400)
   if (change) {
     if (!change.text.trim()) {

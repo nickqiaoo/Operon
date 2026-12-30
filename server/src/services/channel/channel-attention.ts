@@ -27,7 +27,9 @@ export function channelAttention(storage: ThreadStorage, channelId: number, unre
   const waiting = waitingSessions(sessions)
   count += waiting.length
   const blockedChats = new Set(waiting.map((w) => w.chatId))
-  const blockedRoots = new Set(sessions.filter((b) => b.firstStartedAt != null && blockedChats.has(b.id)).map((b) => b.scopeKey))
+  const blockedRoots = new Set(
+    sessions.filter((b) => b.firstStartedAt != null && blockedChats.has(b.id)).map((b) => b.scopeKey),
+  )
   for (const thread of threads) {
     // A thread already counted for a blocked session isn't counted twice.
     if (blockedRoots.has(String(thread.rootMessageId))) continue
@@ -61,7 +63,8 @@ export function listChannelUnreadWithAttention(storage: ThreadStorage): ChannelU
   }
   const result: ChannelUnread[] = []
   for (const channelId of candidates) {
-    const base = byChannel.get(channelId) ?? (storage.getChannel(channelId) ? { channelId, unread: 0, threads: {} } : null)
+    const base =
+      byChannel.get(channelId) ?? (storage.getChannel(channelId) ? { channelId, unread: 0, threads: {} } : null)
     if (!base) continue
     const attention = channelAttention(storage, channelId, base)
     if (attention > 0 || base.unread > 0 || Object.keys(base.threads).length > 0) result.push({ ...base, attention })

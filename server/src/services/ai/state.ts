@@ -102,10 +102,11 @@ export function getSessionManager(): SessionManager {
     // operon's own agent started by itself (woken by a finished background task or a
     // teammate's report — see passive-observer). Try each in turn; an id belonging to
     // none falls through to the normal chat lookup.
-    sessionManager.setExternalPermissionResolver((chatId, approvalId, decision) =>
-      resolveHostApproval(chatId, approvalId, decision) ||
-      resolveDetachedApproval(chatId, approvalId, decision) ||
-      resolvePassiveApproval(chatId, approvalId, decision),
+    sessionManager.setExternalPermissionResolver(
+      (chatId, approvalId, decision) =>
+        resolveHostApproval(chatId, approvalId, decision) ||
+        resolveDetachedApproval(chatId, approvalId, decision) ||
+        resolvePassiveApproval(chatId, approvalId, decision),
     )
     // Background sub-agents and replies the agent starts on its own, between turns.
     sessionManager.setBackgroundHandler(handleRuntimeBackgroundEvent)
@@ -163,9 +164,7 @@ export function registerAgentFinishCallback(cb: (chatId: number) => void): void 
 
 // ---- Init & Shutdown ----
 
-const hasNotifications = (
-  storage: Partial<NotificationStorageAdapter>
-): storage is NotificationStorageAdapter =>
+const hasNotifications = (storage: Partial<NotificationStorageAdapter>): storage is NotificationStorageAdapter =>
   typeof storage.notificationUpsert === 'function'
 
 let stopNotificationPruning: (() => void) | undefined
@@ -185,7 +184,8 @@ export function initAiService(
     // asking from before the restart are waiting on nothing.
     try {
       const settled = storage.notificationSettleNeedsInput(null, { markRead: false })
-      if (settled.length > 0) console.log(`[Inbox] settled ${settled.length} needs-input rows left from before the restart`)
+      if (settled.length > 0)
+        console.log(`[Inbox] settled ${settled.length} needs-input rows left from before the restart`)
     } catch (err) {
       console.error('[Inbox] settling stale needs-input rows failed:', err)
     }

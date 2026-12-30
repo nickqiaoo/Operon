@@ -35,11 +35,14 @@ export const rememberChatTurnSettings = (
   persistModeId(chatId, settings.modeId, meta.metadata)
   const patch = {
     ...(settings.modelId && settings.modelId !== meta.model ? { model: settings.modelId } : {}),
-    ...(settings.thinkingLevel && settings.thinkingLevel !== meta.thinkingLevel ? { thinkingLevel: settings.thinkingLevel } : {}),
+    ...(settings.thinkingLevel && settings.thinkingLevel !== meta.thinkingLevel
+      ? { thinkingLevel: settings.thinkingLevel }
+      : {}),
   }
   if (Object.keys(patch).length === 0) return
   storage?.updateChatConfig(chatId, patch)
-  if (meta.metadata?.externalAgent) return { ...meta, ...patch, metadata: { ...meta.metadata, modeId: settings.modeId ?? meta.metadata.modeId } }
+  if (meta.metadata?.externalAgent)
+    return { ...meta, ...patch, metadata: { ...meta.metadata, modeId: settings.modeId ?? meta.metadata.modeId } }
 }
 
 export const prepareChatRecord = (
@@ -94,13 +97,26 @@ export const prepareChatRecord = (
     providerId: payload.providerId,
     thinkingLevel: payload.thinkingLevel,
     messages: [lastUserMessage],
-    ...(sshEnvironment || additional.length || payload.modeId ? { metadata: { sshEnvironment, ...(additional.length > 0 && { additionalSshEnvironments: additional }), modeId: payload.modeId } } : {}),
+    ...(sshEnvironment || additional.length || payload.modeId
+      ? {
+          metadata: {
+            sshEnvironment,
+            ...(additional.length > 0 && { additionalSshEnvironments: additional }),
+            modeId: payload.modeId,
+          },
+        }
+      : {}),
   })
   return { chatId: createdId }
 }
 
 /** The chat owns its native ID independently of any (possibly late) reply. */
-export function createSessionIdSaver(chatId: number, savedId: string | undefined, isCurrent: () => boolean, onSave?: (id: string) => void) {
+export function createSessionIdSaver(
+  chatId: number,
+  savedId: string | undefined,
+  isCurrent: () => boolean,
+  onSave?: (id: string) => void,
+) {
   return (id: string | undefined) => {
     if (!id || id === savedId || chatId <= 0 || !isCurrent()) return
     const storage = getChatStorage()
@@ -149,7 +165,7 @@ export const isAssistantMessageRunning = (chatId: number): boolean => runningAss
  */
 export const persistInjectedUserMessage = (
   chatId: number,
-  userMessage: UIMessage
+  userMessage: UIMessage,
 ): { success: boolean; error?: string } => {
   const chatHistoryService = getChatHistoryService()
   if (!chatHistoryService || chatId <= 0) {
@@ -191,9 +207,11 @@ export const isSettledPart = (part: UIMessage['parts'][number]): boolean => {
       if (!part.type.startsWith('tool-')) return false
   }
   const tool = part as { state?: string; preliminary?: boolean }
-  return (tool.state === 'output-available' && tool.preliminary !== true)
-    || tool.state === 'output-error'
-    || tool.state === 'output-denied'
+  return (
+    (tool.state === 'output-available' && tool.preliminary !== true) ||
+    tool.state === 'output-error' ||
+    tool.state === 'output-denied'
+  )
 }
 
 export interface ReplyWriter {
@@ -255,10 +273,7 @@ export const hasPersistableAssistantMessage = (message: UIMessage): boolean =>
 export const hasCheckpointContent = (message: UIMessage): boolean =>
   message.parts.some((part) => part.type !== 'step-start')
 
-export const mergeAssistantMetadata = (
-  message: UIMessage,
-  metadata?: Record<string, unknown>,
-): UIMessage => {
+export const mergeAssistantMetadata = (message: UIMessage, metadata?: Record<string, unknown>): UIMessage => {
   if (!metadata) return message
   return {
     ...message,

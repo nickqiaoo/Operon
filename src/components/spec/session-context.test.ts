@@ -4,7 +4,11 @@ import type { SpecChatRef } from '@shared/spec'
 import { specSessionWorkspace } from './session-context'
 
 const project: Project = {
-  id: 1, name: 'Blog', rootPath: '/blog', createdAt: 0, updatedAt: 0,
+  id: 1,
+  name: 'Blog',
+  rootPath: '/blog',
+  createdAt: 0,
+  updatedAt: 0,
   workspaces: [
     { id: 1, name: 'main', branchName: 'main', worktreePath: '/blog' },
     { id: 2, name: 'source', branchName: 'source', worktreePath: '/source' },
@@ -12,7 +16,13 @@ const project: Project = {
   ],
 }
 const chat = (workspaceId: number | null, cwd: string | null = null): SpecChatRef => ({
-  chatId: 10, title: 'Session', providerId: 'codex', subAgent: true, updatedAt: 0, workspaceId, cwd,
+  chatId: 10,
+  title: 'Session',
+  providerId: 'codex',
+  subAgent: true,
+  updatedAt: 0,
+  workspaceId,
+  cwd,
 })
 
 describe('Spec session workspaces', () => {

@@ -13,7 +13,7 @@ import type {
 } from './sdk/protocol/index.js'
 
 export const CODEX_MODE_IDS = ['requestApproval', 'approveForMe', 'fullAccess', 'plan'] as const
-export type CodexModeId = typeof CODEX_MODE_IDS[number]
+export type CodexModeId = (typeof CODEX_MODE_IDS)[number]
 
 export const CODEX_DEFAULT_MODE_ID: CodexModeId = 'requestApproval'
 export const CODEX_PLAN_MODE_ID: CodexModeId = 'plan'
@@ -87,9 +87,7 @@ export interface CodexSessionOptions {
 export const DEFAULT_THREAD_MODE = 'persistent' as const
 
 export function resolveCodexModeId(modeId?: string): CodexModeId {
-  return CODEX_MODE_IDS.includes(modeId as CodexModeId)
-    ? (modeId as CodexModeId)
-    : CODEX_DEFAULT_MODE_ID
+  return CODEX_MODE_IDS.includes(modeId as CodexModeId) ? (modeId as CodexModeId) : CODEX_DEFAULT_MODE_ID
 }
 
 export function resolveCodexModeConfig(modeId?: string): CodexModeConfig {
@@ -113,12 +111,17 @@ export function mapSandboxMode(mode?: SandboxMode): ProtocolSandboxMode {
     : 'workspace-write'
 }
 
-export function toSandboxPolicy(mode: ProtocolSandboxMode, writableRoots: readonly string[] = []): ProtocolSandboxPolicy {
+export function toSandboxPolicy(
+  mode: ProtocolSandboxMode,
+  writableRoots: readonly string[] = [],
+): ProtocolSandboxPolicy {
   switch (mode) {
     case 'read-only':
       return { type: 'readOnly' }
     case 'workspace-write':
-      return writableRoots.length ? { type: 'workspaceWrite', writableRoots: [...writableRoots] } : { type: 'workspaceWrite' }
+      return writableRoots.length
+        ? { type: 'workspaceWrite', writableRoots: [...writableRoots] }
+        : { type: 'workspaceWrite' }
     case 'danger-full-access':
       return { type: 'dangerFullAccess' }
   }
@@ -132,9 +135,7 @@ export function buildDeveloperInstructions(
   return parts.length ? parts.join('\n\n') : undefined
 }
 
-export function sanitizeCollaborationMode(
-  mode?: CollaborationMode,
-): CollaborationMode | undefined {
+export function sanitizeCollaborationMode(mode?: CollaborationMode): CollaborationMode | undefined {
   if (!mode) return undefined
   const settings = Object.fromEntries(
     Object.entries(mode.settings ?? {}).filter(([, value]) => value !== undefined),

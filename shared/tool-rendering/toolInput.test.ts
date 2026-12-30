@@ -65,9 +65,9 @@ describe('getToolDescription', () => {
   })
 
   it('summarizes scalar args when no well-known field matches', () => {
-    expect(
-      getToolDescription('mcp__github__create_issue', { owner: 'a', repo: 'b', issue_number: 12 }),
-    ).toBe('owner=a · repo=b')
+    expect(getToolDescription('mcp__github__create_issue', { owner: 'a', repo: 'b', issue_number: 12 })).toBe(
+      'owner=a · repo=b',
+    )
   })
 
   it('summarizes non-string scalars, which readString skips', () => {
@@ -146,7 +146,9 @@ describe('parseAccessibilitySnapshot', () => {
     expect(parseAccessibilitySnapshot('just one line')).toBeUndefined()
     expect(parseAccessibilitySnapshot('- one\n- two\n- three')).toBeUndefined()
     expect(parseAccessibilitySnapshot('- [0] AXWindow\n  - [1] AXButton')).toBeUndefined()
-    expect(parseAccessibilitySnapshot('- [0] AXWindow\n  - [1] AXButton\n  - [2] AXButton\nand then some')).toBeUndefined()
+    expect(
+      parseAccessibilitySnapshot('- [0] AXWindow\n  - [1] AXButton\n  - [2] AXButton\nand then some'),
+    ).toBeUndefined()
     // The documentation shown with a first reading.
     expect(parseAccessibilitySnapshot(`${'# cua\ntext\n'.repeat(10)}${snapshot}`)).toBeUndefined()
   })
@@ -161,21 +163,31 @@ describe('parseAccessibilitySnapshot', () => {
     ].join('\n')
     const parsed = parseAccessibilitySnapshot(page)!
     expect(parsed.header).toEqual(['Browser tab: 1, Title: "Demo", URL: "https://example.com/".'])
-    expect(parsed.roots).toEqual([{
-      index: 0, label: 'web area Demo, URL: https://example.com/', children: [
-        { index: 1, label: 'container', children: [{ index: 2, label: 'link Home, URL: /next', children: [] }] },
-        { index: 12, label: 'text field (settable) Email, Value: say "hi', children: [] },
-      ],
-    }])
-    expect(parseAccessibilitySnapshot(`${page}\nThe focused element is 2 link Home`)!.header)
-      .toEqual(['Browser tab: 1, Title: "Demo", URL: "https://example.com/".', 'The focused element is 2 link Home'])
+    expect(parsed.roots).toEqual([
+      {
+        index: 0,
+        label: 'web area Demo, URL: https://example.com/',
+        children: [
+          { index: 1, label: 'container', children: [{ index: 2, label: 'link Home, URL: /next', children: [] }] },
+          { index: 12, label: 'text field (settable) Email, Value: say "hi', children: [] },
+        ],
+      },
+    ])
+    expect(parseAccessibilitySnapshot(`${page}\nThe focused element is 2 link Home`)!.header).toEqual([
+      'Browser tab: 1, Title: "Demo", URL: "https://example.com/".',
+      'The focused element is 2 link Home',
+    ])
     // Other output after it, and a reading of what changed.
     expect(parseAccessibilitySnapshot(`${page}\nand then some`)).toBeUndefined()
-    expect(parseAccessibilitySnapshot('Browser tab: 1.\nChanges since the previous state: …\n~\t3 text 5\n+\t4 text 6')).toBeUndefined()
+    expect(
+      parseAccessibilitySnapshot('Browser tab: 1.\nChanges since the previous state: …\n~\t3 text 5\n+\t4 text 6'),
+    ).toBeUndefined()
   })
 
   it('shows a reading of what changed as the text it is', () => {
-    expect(parseAccessibilitySnapshot('Changes since the previous state: …\n~ AXStaticText = "5"\n+ [2] AXButton')).toBeUndefined()
+    expect(
+      parseAccessibilitySnapshot('Changes since the previous state: …\n~ AXStaticText = "5"\n+ [2] AXButton'),
+    ).toBeUndefined()
   })
 })
 
@@ -205,7 +217,12 @@ describe('formatToolDisplayName', () => {
 // rendered as raw JSON — the exact payloads below are from a real session.
 describe('codex MCP call envelope', () => {
   // The exact shape Codex's tool tracker reports for `mcptoolcall` items.
-  const envelope = { server: 'external_agent', tool: 'external_agent_list', arguments: { status: 'running' }, status: 'completed' }
+  const envelope = {
+    server: 'external_agent',
+    tool: 'external_agent_list',
+    arguments: { status: 'running' },
+    status: 'completed',
+  }
 
   it('describes the call by its arguments, not by repeating server and tool', () => {
     const { toolName, input } = unwrapToolEnvelope('mcp__external_agent__external_agent_list', envelope)

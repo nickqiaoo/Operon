@@ -1,4 +1,4 @@
-import type { Locale } from "@/stores/locale-store"
+import type { Locale } from '@/stores/locale-store'
 
 /**
  * Load the message catalog for a locale. English is the source language —
@@ -9,10 +9,10 @@ import type { Locale } from "@/stores/locale-store"
  * code-split chunk and never bloats the main bundle.
  */
 export async function loadMessages(locale: Locale): Promise<Record<string, string>> {
-  if (locale === "en") return {}
+  if (locale === 'en') return {}
   switch (locale) {
-    case "zh-CN":
-      return (await import("./locales/zh-CN.json")).default
+    case 'zh-CN':
+      return (await import('./locales/zh-CN.json')).default
     default:
       return {}
   }

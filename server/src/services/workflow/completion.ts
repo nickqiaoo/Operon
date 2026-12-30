@@ -49,7 +49,8 @@ function formatResult(result: unknown): string {
  * failed one without parsing English.
  */
 function buildText(run: WorkflowRunView, resultText: string | null): string {
-  const head = `A background workflow ${run.status === 'completed' ? 'finished' : 'ended'}:\n` +
+  const head =
+    `A background workflow ${run.status === 'completed' ? 'finished' : 'ended'}:\n` +
     `<workflow-result>\n<name>${run.name}</name>\n<status>${run.status}</status>\n`
   if (run.status === 'completed') {
     const body = resultText != null ? `<result>\n${resultText}\n</result>` : '<result>(no result captured)</result>'
@@ -117,19 +118,24 @@ export async function deliverChatNotice(
     }
     const message: UIMessage = { id: randomUUID(), role: 'user', parts: [{ type: 'text', text }], metadata }
     if (!(await waitForIdle(chatId, signal))) return false
-    await runChatTurn({
-      requestId,
-      chatId,
-      messages: [message],
-      providerId: meta.providerId,
-      modelId: meta.model,
-      modeId: meta.metadata?.modeId,
-      thinkingLevel: meta.thinkingLevel,
-      workspaceId: meta.workspaceId,
-    }, { userFacing: true, notifyInbox: true, admission: 'reject' })
+    await runChatTurn(
+      {
+        requestId,
+        chatId,
+        messages: [message],
+        providerId: meta.providerId,
+        modelId: meta.model,
+        modeId: meta.metadata?.modeId,
+        thinkingLevel: meta.thinkingLevel,
+        workspaceId: meta.workspaceId,
+      },
+      { userFacing: true, notifyInbox: true, admission: 'reject' },
+    )
     return true
   } catch (error) {
-    console.warn(`[chat-notice] could not deliver ${requestId} to chat ${chatId}: ${error instanceof Error ? error.message : String(error)}`)
+    console.warn(
+      `[chat-notice] could not deliver ${requestId} to chat ${chatId}: ${error instanceof Error ? error.message : String(error)}`,
+    )
     return false
   }
 }

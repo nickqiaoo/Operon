@@ -28,7 +28,7 @@ export function boardTaskKey(task: BoardTask) {
 }
 
 export function otherBoardMachines(machines: DelegationMachine[]) {
-  return machines.filter(m => !m.current && m.paired !== false && !!m.nodeId)
+  return machines.filter((m) => !m.current && m.paired !== false && !!m.nodeId)
 }
 
 // The board owns the remote stores. Closing the board or unpairing a machine
@@ -48,21 +48,25 @@ export function watchBoard(nodeId: string, store: typeof useTaskStore) {
       if (state.detail && !state.detailPending) void state.openDetail(state.detail.id)
     }, 200)
   }
-  const subscription = subscribeEvents<{ type: 'task_upsert'; task: TaskListItem }>('tasks', {
-    onOpen: () => {
-      if (!initial || store.getState().loadFailed) refresh()
-      initial = false
-      connected = true
+  const subscription = subscribeEvents<{ type: 'task_upsert'; task: TaskListItem }>(
+    'tasks',
+    {
+      onOpen: () => {
+        if (!initial || store.getState().loadFailed) refresh()
+        initial = false
+        connected = true
+      },
+      onError: () => {
+        if (connected) refresh()
+        connected = false
+      },
+      onEvent: (event) => {
+        if (closed || event.type !== 'task_upsert') return
+        store.getState().applyUpsert(event.task)
+      },
     },
-    onError: () => {
-      if (connected) refresh()
-      connected = false
-    },
-    onEvent: event => {
-      if (closed || event.type !== 'task_upsert') return
-      store.getState().applyUpsert(event.task)
-    },
-  }, nodeId)
+    nodeId,
+  )
   void store.getState().load(null)
   const interval = setInterval(refresh, 60_000)
   return () => {
@@ -76,29 +80,49 @@ export function watchBoard(nodeId: string, store: typeof useTaskStore) {
 
 export function useMachineBoards(enabled: boolean) {
   const { data, isPending } = useQuery({ ...delegationMachinesQuery(), enabled, refetchInterval: 30_000 })
-  const machines = useMemo(() => enabled ? otherBoardMachines(data?.machines ?? []) : [], [data, enabled])
-  const [connections] = useState(() => new Map<string, {
-    store: typeof useTaskStore
-    agents: Agent[]
-    close?: () => void
-  }>())
+  const machines = useMemo(() => (enabled ? otherBoardMachines(data?.machines ?? []) : []), [data, enabled])
+  const [connections] = useState(
+    () =>
+      new Map<
+        string,
+        {
+          store: typeof useTaskStore
+          agents: Agent[]
+          close?: () => void
+        }
+      >(),
+  )
   const [boards, setBoards] = useState<BoardSource[]>([])
 
   useEffect(() => {
-    const publish = () => setBoards(machines.map(machine => {
-      const { store, agents } = connections.get(machine.nodeId)!
-      const { syncedAt, loadFailed } = store.getState()
-      return { nodeId: machine.nodeId, label: machine.label, store, agents, syncedAt,
-        online: machine.online && !loadFailed, loading: machine.online && !syncedAt && !loadFailed }
-    }))
+    const publish = () =>
+      setBoards(
+        machines.map((machine) => {
+          const { store, agents } = connections.get(machine.nodeId)!
+          const { syncedAt, loadFailed } = store.getState()
+          return {
+            nodeId: machine.nodeId,
+            label: machine.label,
+            store,
+            agents,
+            syncedAt,
+            online: machine.online && !loadFailed,
+            loading: machine.online && !syncedAt && !loadFailed,
+          }
+        }),
+      )
     for (const [id, entry] of connections) {
-      if (!machines.some(m => m.nodeId === id)) {
+      if (!machines.some((m) => m.nodeId === id)) {
         entry.close?.()
         connections.delete(id)
       }
     }
     const subscriptions = machines.map(({ nodeId, online }) => {
-      const entry = connections.get(nodeId) ?? { store: createTaskStore(nodeId), agents: [] as Agent[], close: undefined }
+      const entry = connections.get(nodeId) ?? {
+        store: createTaskStore(nodeId),
+        agents: [] as Agent[],
+        close: undefined,
+      }
       connections.set(nodeId, entry)
       if (online && !entry.close) {
         entry.close = watchBoard(nodeId, entry.store)
@@ -112,26 +136,34 @@ export function useMachineBoards(enabled: boolean) {
     let cancelled = false
     for (const { nodeId, online } of machines) {
       if (!online) continue
-      void apiFor(nodeId).agentList().then(({ agents }) => {
-        if (cancelled) return
-        connections.get(nodeId)!.agents = agents
-        publish()
-      }).catch(() => { /* Task rows also carry the assignee summary. */ })
+      void apiFor(nodeId)
+        .agentList()
+        .then(({ agents }) => {
+          if (cancelled) return
+          connections.get(nodeId)!.agents = agents
+          publish()
+        })
+        .catch(() => {
+          /* Task rows also carry the assignee summary. */
+        })
     }
     return () => {
       cancelled = true
-      subscriptions.forEach(unsubscribe => unsubscribe())
+      subscriptions.forEach((unsubscribe) => unsubscribe())
     }
   }, [connections, machines])
 
-  useEffect(() => () => {
-    for (const entry of connections.values()) entry.close?.()
-    connections.clear()
-  }, [connections])
+  useEffect(
+    () => () => {
+      for (const entry of connections.values()) entry.close?.()
+      connections.clear()
+    },
+    [connections],
+  )
 
   return {
-    discovering: enabled && (isPending || machines.some(m => m.online && !boards.some(b => b.nodeId === m.nodeId))),
-    currentLabel: data?.machines.find(m => m.current)?.label,
-    boards: boards.filter(b => machines.some(m => m.nodeId === b.nodeId)),
+    discovering: enabled && (isPending || machines.some((m) => m.online && !boards.some((b) => b.nodeId === m.nodeId))),
+    currentLabel: data?.machines.find((m) => m.current)?.label,
+    boards: boards.filter((b) => machines.some((m) => m.nodeId === b.nodeId)),
   }
 }

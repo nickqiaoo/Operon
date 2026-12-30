@@ -37,10 +37,7 @@ const DEFAULT_IGNORED_PATTERNS = [
 ]
 
 const WATCHER_LIMIT = parsePositiveInt(process.env.FS_WATCH_MAX_ACTIVE, 6)
-const ORPHAN_CLEANUP_DELAY_MS = parsePositiveInt(
-  process.env.FS_WATCH_ORPHAN_CLEANUP_DELAY_MS,
-  10000
-)
+const ORPHAN_CLEANUP_DELAY_MS = parsePositiveInt(process.env.FS_WATCH_ORPHAN_CLEANUP_DELAY_MS, 10000)
 
 const watchers = new Map<string, WatchEntry>()
 const watcherIdsByKey = new Map<string, string>()
@@ -65,10 +62,7 @@ function emit(event: WatchEvent) {
   }
 }
 
-export function createWatch(
-  targetPath: string,
-  options?: WatchOptions
-): string {
+export function createWatch(targetPath: string, options?: WatchOptions): string {
   cancelOrphanCleanup()
   const depth = normalizeDepth(options?.depth)
   const ignored = normalizeIgnored(options?.ignored)
@@ -180,11 +174,7 @@ function normalizeIgnored(ignored: string | string[] | undefined): string[] {
   return Array.from(deduped).sort()
 }
 
-function buildWatchKey(
-  targetPath: string,
-  depth: number | undefined,
-  ignored: string[]
-): string {
+function buildWatchKey(targetPath: string, depth: number | undefined, ignored: string[]): string {
   const depthValue = depth ?? -1
   return `${targetPath}::${depthValue}::${ignored.join('|')}`
 }

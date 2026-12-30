@@ -33,7 +33,9 @@ for (const { script, toolName, filePathFragment } of cases) {
       const tool = page.getByTestId('tool-invocation').filter({ has: toolButton })
       await expect(tool.locator('[data-line-type="change-addition"]').filter({ hasText: '- First item' })).toBeVisible()
       await expect(tool.getByText('+3', { exact: true })).toBeVisible()
-      await expect(tool.locator('[data-line-type="change-deletion"]').filter({ hasText: '- Removed item' })).toBeVisible()
+      await expect(
+        tool.locator('[data-line-type="change-deletion"]').filter({ hasText: '- Removed item' }),
+      ).toBeVisible()
       await expect(tool.getByText('"changes"', { exact: true })).toHaveCount(0)
     }
   })

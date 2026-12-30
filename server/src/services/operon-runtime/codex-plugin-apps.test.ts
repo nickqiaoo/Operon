@@ -40,17 +40,28 @@ describe('Codex plugin App adapter', () => {
       requiresAuth: true,
       mcpServer: { transport: 'http' as const, url: 'https://mcp.notion.test/mcp' },
     }))
-    const manager = new OperonPluginManager({ environment: new LocalEnvironment(home), homeDir: home, appResolver: resolver })
+    const manager = new OperonPluginManager({
+      environment: new LocalEnvironment(home),
+      homeDir: home,
+      appResolver: resolver,
+    })
 
     await manager.install(root)
     expect(manager.mcpServerConfigs()['plugin-notion-app:notion']?.url).toBe('https://mcp.notion.test/mcp')
-    expect(manager.mcpServerInfos('notion-app').find((s) => s.name === 'notion')).toMatchObject({ requiresAuth: true, enabled: true })
+    expect(manager.mcpServerInfos('notion-app').find((s) => s.name === 'notion')).toMatchObject({
+      requiresAuth: true,
+      enabled: true,
+    })
 
     await manager.setMcpServerEnabled('notion-app', 'notion', false)
     expect(manager.mcpServerConfigs()['plugin-notion-app:notion']).toBeUndefined()
     expect(manager.mcpServerConfigs()['plugin-notion-app:calendar']).toBeDefined()
 
-    const reloaded = new OperonPluginManager({ environment: new LocalEnvironment(home), homeDir: home, appResolver: resolver })
+    const reloaded = new OperonPluginManager({
+      environment: new LocalEnvironment(home),
+      homeDir: home,
+      appResolver: resolver,
+    })
     await reloaded.load()
     expect(reloaded.mcpServerInfos('notion-app').find((s) => s.name === 'notion')?.enabled).toBe(false)
     expect(reloaded.mcpServerConfigs()['plugin-notion-app:notion']).toBeUndefined()
@@ -63,9 +74,15 @@ describe('Codex plugin App adapter', () => {
     const manager = new OperonPluginManager({
       environment: new LocalEnvironment(home),
       homeDir: home,
-      appResolver: async () => ({ support: 'supported', mcpServer: { transport: 'http', url: 'https://mcp.notion.test/mcp' } }),
+      appResolver: async () => ({
+        support: 'supported',
+        mcpServer: { transport: 'http', url: 'https://mcp.notion.test/mcp' },
+      }),
     })
-    for (const [root, id, server] of [[declared, 'linear', 'linear'], [dynamic, 'notion-app', 'notion']] as const) {
+    for (const [root, id, server] of [
+      [declared, 'linear', 'linear'],
+      [dynamic, 'notion-app', 'notion'],
+    ] as const) {
       await manager.install(root)
       await manager.setMcpServerEnabled(id, server, false)
       expect(manager.mcpServerInfos(id)[0]?.enabled).toBe(true)
@@ -76,10 +93,14 @@ describe('Codex plugin App adapter', () => {
   })
 
   it('keeps separate switches when a plugin declares several servers', async () => {
-    const root = await makePlugin('suite', {}, {
-      mail: { type: 'http', url: 'https://mail.test/mcp' },
-      chat: { type: 'http', url: 'https://chat.test/mcp' },
-    })
+    const root = await makePlugin(
+      'suite',
+      {},
+      {
+        mail: { type: 'http', url: 'https://mail.test/mcp' },
+        chat: { type: 'http', url: 'https://chat.test/mcp' },
+      },
+    )
     const home = await tempDir('operon-plugin-suite-')
     const manager = new OperonPluginManager({ environment: new LocalEnvironment(home), homeDir: home })
     await manager.install(root)
@@ -104,12 +125,20 @@ describe('Codex plugin App adapter', () => {
   })
 
   it('uses a plugin-declared MCP server without consulting the connector registry', async () => {
-    const root = await makePlugin('linear', { linear: { id: 'app_linear', required: true } }, {
-      linear: { type: 'http', url: 'https://mcp.linear.test/mcp' },
-    })
+    const root = await makePlugin(
+      'linear',
+      { linear: { id: 'app_linear', required: true } },
+      {
+        linear: { type: 'http', url: 'https://mcp.linear.test/mcp' },
+      },
+    )
     const home = await tempDir('operon-plugin-mcp-')
     const resolver = vi.fn(async () => ({ support: 'unsupported' as const }))
-    const manager = new OperonPluginManager({ environment: new LocalEnvironment(home), homeDir: home, appResolver: resolver })
+    const manager = new OperonPluginManager({
+      environment: new LocalEnvironment(home),
+      homeDir: home,
+      appResolver: resolver,
+    })
 
     await manager.install(root)
     expect(resolver).not.toHaveBeenCalled()
@@ -157,12 +186,15 @@ async function makePlugin(
   const root = await tempDir(`operon-plugin-${name}-`)
   await mkdir(join(root, '.codex-plugin'), { recursive: true })
   await writeFile(join(root, '.app.json'), JSON.stringify({ apps }))
-  await writeFile(join(root, '.codex-plugin', 'plugin.json'), JSON.stringify({
-    name,
-    apps: './.app.json',
-    ...(withSkill ? { skills: './skills/' } : {}),
-    ...(mcpServers !== undefined ? { mcpServers: './.mcp.json' } : {}),
-  }))
+  await writeFile(
+    join(root, '.codex-plugin', 'plugin.json'),
+    JSON.stringify({
+      name,
+      apps: './.app.json',
+      ...(withSkill ? { skills: './skills/' } : {}),
+      ...(mcpServers !== undefined ? { mcpServers: './.mcp.json' } : {}),
+    }),
+  )
   if (withSkill) {
     await mkdir(join(root, 'skills', 'demo'), { recursive: true })
     await writeFile(join(root, 'skills', 'demo', 'SKILL.md'), '---\nname: demo\ndescription: demo\n---\nDemo.\n')

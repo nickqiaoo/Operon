@@ -41,7 +41,13 @@ export const COMPOSER_TEXTAREA_CLASS =
   'min-w-0 flex-1 field-sizing-content bg-transparent text-sm leading-6 resize-none outline-none text-foreground placeholder:text-muted-foreground/70 max-h-40 min-h-9 overflow-y-auto py-1.5'
 
 /** Pick images from disk; pasting or dropping them into the input works too. */
-export function ComposerAttachButton({ onFiles, disabled = false }: { onFiles: (files: FileList | null) => void; disabled?: boolean }) {
+export function ComposerAttachButton({
+  onFiles,
+  disabled = false,
+}: {
+  onFiles: (files: FileList | null) => void
+  disabled?: boolean
+}) {
   const intl = useIntl()
   const inputRef = useRef<HTMLInputElement>(null)
   const label = intl.formatMessage({ id: 'channel.composer.attachImage', defaultMessage: 'Attach image' })

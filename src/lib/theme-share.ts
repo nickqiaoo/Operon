@@ -1,19 +1,19 @@
-import { z } from "zod"
-import { normalizeHex, type ThemeMode, type ThemeSeed } from "./theme-derive"
-import { getThemeById } from "./ui-themes"
+import { z } from 'zod'
+import { normalizeHex, type ThemeMode, type ThemeSeed } from './theme-derive'
+import { getThemeById } from './ui-themes'
 
 /** A theme as one line of text, to paste into another Operon. */
-const PREFIX = "operon-theme-v1:"
+const PREFIX = 'operon-theme-v1:'
 
 const hexColor = z.string().transform((value, ctx) => {
   const hex = normalizeHex(value)
   if (hex) return hex
-  ctx.addIssue({ code: "custom", message: "Not a #rrggbb color" })
+  ctx.addIssue({ code: 'custom', message: 'Not a #rrggbb color' })
   return z.NEVER
 })
 
 const sharedTheme = z.object({
-  mode: z.enum(["light", "dark"]),
+  mode: z.enum(['light', 'dark']),
   preset: z.string(),
   background: hexColor,
   foreground: hexColor,

@@ -46,9 +46,7 @@ export const usageTextTone = (used: number, fallback = 'text-muted-foreground'):
  * Native detail labels stay neutral, like the web popover; only the bar
  * changes color with the usage level.
  */
-export const nativeUsageTones = (
-  used: number,
-): { tone: 'normal'; barTone: 'ok' | 'warn' | 'error' } => {
+export const nativeUsageTones = (used: number): { tone: 'normal'; barTone: 'ok' | 'warn' | 'error' } => {
   const level = usageLevel(used)
   return {
     tone: 'normal',

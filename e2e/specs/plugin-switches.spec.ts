@@ -26,7 +26,9 @@ async function openPlugin(page: Page, id: string, mcpServers: OperonPluginMcpSer
     source: 'local-path',
   }
   const info = (): OperonPluginInfoDTO => ({ ...plugin, mcpServers, apps: [], skills: [] })
-  await page.route('**/api/plugins/marketplace', (route) => route.fulfill({ json: { sources: [], entries: [], errors: [] } }))
+  await page.route('**/api/plugins/marketplace', (route) =>
+    route.fulfill({ json: { sources: [], entries: [], errors: [] } }),
+  )
   await page.route('**/api/plugins/list', (route) => route.fulfill({ json: { plugins: [plugin] } }))
   await page.route('**/api/plugins/info?*', (route) => route.fulfill({ json: { info: info() } }))
   await page.route('**/api/plugins/set-enabled', (route) => {

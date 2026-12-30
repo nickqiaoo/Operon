@@ -98,7 +98,9 @@ export function InstallPrompt() {
       <div className="flex items-center gap-3">
         <img src="/pwa-192x192.png" alt="" className="size-9 shrink-0 rounded-lg" />
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium text-foreground"><FormattedMessage id="web.install.title" defaultMessage="Install Operon" /></p>
+          <p className="text-sm font-medium text-foreground">
+            <FormattedMessage id="web.install.title" defaultMessage="Install Operon" />
+          </p>
           {iosHint ? (
             <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
               <FormattedMessage
@@ -109,7 +111,10 @@ export function InstallPrompt() {
             </p>
           ) : (
             <p className="mt-0.5 text-xs text-muted-foreground">
-              <FormattedMessage id="web.install.hint" defaultMessage="Add it to your home screen for a full-screen app." />
+              <FormattedMessage
+                id="web.install.hint"
+                defaultMessage="Add it to your home screen for a full-screen app."
+              />
             </p>
           )}
         </div>

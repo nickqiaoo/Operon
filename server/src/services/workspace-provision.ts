@@ -39,7 +39,9 @@ export async function provisionWorkspace(
   await mkdir(dirname(worktreePath), { recursive: true })
   await worktreeAdd(project.rootPath, worktreePath, branch, true, base)
   return storage.createWorkspace(input.projectId, {
-    name: input.name, branchName: branch, worktreePath,
+    name: input.name,
+    branchName: branch,
+    worktreePath,
     ...(input.originChatId != null ? { originChatId: input.originChatId } : {}),
     ...(input.nameSource ? { nameSource: input.nameSource } : {}),
   })

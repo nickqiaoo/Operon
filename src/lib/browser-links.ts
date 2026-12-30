@@ -25,7 +25,8 @@ export function shownBrowserUrls(parts: UIMessage['parts']) {
     if (!part.input || typeof part.input !== 'object') continue
     const { toolName, input } = unwrapToolEnvelope(part.toolName, part.input as Record<string, unknown>)
     if (!BROWSER_TOOLS.has(toolName) || typeof input.code !== 'string') continue
-    const calls = /cua\.createBrowserTab\(\s*["']iab["']\s*,\s*["']([^"'\s]+)["']\s*,\s*\{\s*visible:\s*true\s*,?\s*\}\s*\)/g
+    const calls =
+      /cua\.createBrowserTab\(\s*["']iab["']\s*,\s*["']([^"'\s]+)["']\s*,\s*\{\s*visible:\s*true\s*,?\s*\}\s*\)/g
     for (const match of input.code.matchAll(calls)) {
       const url = webUrl(match[1])
       if (url) (urls ??= new Set()).add(url)

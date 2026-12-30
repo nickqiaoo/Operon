@@ -1,7 +1,7 @@
-import { FormattedMessage } from "react-intl"
-import { Minus, Plus, Undo2 } from "lucide-react"
-import { ConfirmDialog } from "@/components/ui/confirm-dialog"
-import type { DiffScope } from "./types"
+import { FormattedMessage } from 'react-intl'
+import { Minus, Plus, Undo2 } from 'lucide-react'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import type { DiffScope } from './types'
 
 export function BulkActionPill({
   scope,
@@ -14,7 +14,7 @@ export function BulkActionPill({
   onUnstageAll: () => void
   onRevertAll: () => void
 }) {
-  const isStaged = scope === "staged"
+  const isStaged = scope === 'staged'
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-[max(0.75rem,var(--ios-shell-safe-bottom,0px))] z-10 flex justify-center">
       <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-border/50 bg-background/90 p-1 shadow-float backdrop-blur">
@@ -84,4 +84,3 @@ export function RevertAllConfirmDialog({
     />
   )
 }
-

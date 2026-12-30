@@ -28,12 +28,7 @@ export function save(chatId: number, messageUid: string, entry: CheckpointEntry)
  * `overlapped` marks that another chat wrote to the workspace meanwhile, so the
  * interval cannot be trusted to describe this chat's changes alone.
  */
-export function setEnd(
-  chatId: number,
-  messageUid: string,
-  endSnapshotId: string,
-  overlapped?: boolean,
-): void {
+export function setEnd(chatId: number, messageUid: string, endSnapshotId: string, overlapped?: boolean): void {
   getStorage().setCheckpointEnd(chatId, messageUid, endSnapshotId, overlapped)
 }
 

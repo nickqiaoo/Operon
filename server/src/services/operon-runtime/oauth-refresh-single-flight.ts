@@ -47,9 +47,7 @@ export function installRefreshSingleFlight(): void {
         if (flights.get(key) === flight) flights.delete(key)
       })
     }
-    return flight.then(
-      ({ status, statusText, headers, body }) => new Response(body, { status, statusText, headers }),
-    )
+    return flight.then(({ status, statusText, headers, body }) => new Response(body, { status, statusText, headers }))
   }
 }
 

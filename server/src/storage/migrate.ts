@@ -109,7 +109,7 @@ export function runMigrations(db: Database.Database, options: RunMigrationsOptio
   const appliedChecksums = new Map<string, string>(appliedRows.map((row) => [row.version, row.checksum]))
 
   const insertAppliedMigration = db.prepare(
-    'INSERT INTO schema_migrations (version, checksum, applied_at) VALUES (?, ?, ?)'
+    'INSERT INTO schema_migrations (version, checksum, applied_at) VALUES (?, ?, ?)',
   )
 
   const migrations = loadMigrationFiles(migrationsDir)
@@ -129,14 +129,14 @@ export function runMigrations(db: Database.Database, options: RunMigrationsOptio
       }
       if (missing.length < SQUASHED.replaces.length) {
         throw new Error(
-          `Database has unreleased development migrations applied partially (missing ${missing.join(', ')}). Use a fresh database.`
+          `Database has unreleased development migrations applied partially (missing ${missing.join(', ')}). Use a fresh database.`,
         )
       }
     }
     if (appliedChecksum) {
       if (appliedChecksum !== migration.checksum) {
         throw new Error(
-          `Migration checksum mismatch: ${migration.filename}. Create a new migration file instead of editing applied migrations.`
+          `Migration checksum mismatch: ${migration.filename}. Create a new migration file instead of editing applied migrations.`,
         )
       }
       continue

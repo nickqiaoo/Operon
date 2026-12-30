@@ -86,21 +86,31 @@ export class ChoicePaginator {
       }, timeoutMs)
 
       const pending: PendingChoice = {
-        channelKey, nonce, question, choices, page: 0,
-        resolve, reject, renderer, timer,
+        channelKey,
+        nonce,
+        question,
+        choices,
+        page: 0,
+        resolve,
+        reject,
+        renderer,
+        timer,
       }
       this.pendingByNonce.set(nonce, pending)
       this.pendingByChannel.set(channelKey, nonce)
 
       const view = this.buildView(pending)
-      renderer.send(view).then((messageId) => {
-        const live = this.pendingByNonce.get(nonce)
-        if (live) live.messageId = messageId
-      }).catch((err) => {
-        this.evict(nonce)
-        clearTimeout(timer)
-        reject(err instanceof Error ? err : new Error(String(err)))
-      })
+      renderer
+        .send(view)
+        .then((messageId) => {
+          const live = this.pendingByNonce.get(nonce)
+          if (live) live.messageId = messageId
+        })
+        .catch((err) => {
+          this.evict(nonce)
+          clearTimeout(timer)
+          reject(err instanceof Error ? err : new Error(String(err)))
+        })
     })
   }
 

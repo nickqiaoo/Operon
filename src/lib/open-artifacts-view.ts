@@ -16,9 +16,23 @@ interface SelectedItem {
 
 const LABEL_CHARS = 60
 /** Changes while nothing the person points at does, or only matters to the page itself. */
-const PAGE_ONLY = new Set(['dirty', 'edits', 'rev', 'viewer', 'viewport', 'claim', 'mode', 'codeFrames', 'embeds', 'readOnly', 'selected', 'selection'])
+const PAGE_ONLY = new Set([
+  'dirty',
+  'edits',
+  'rev',
+  'viewer',
+  'viewport',
+  'claim',
+  'mode',
+  'codeFrames',
+  'embeds',
+  'readOnly',
+  'selected',
+  'selection',
+])
 
-const string = (value: unknown): string | undefined => (typeof value === 'string' && value.trim() ? value.trim() : undefined)
+const string = (value: unknown): string | undefined =>
+  typeof value === 'string' && value.trim() ? value.trim() : undefined
 const strings = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string' && item.length > 0) : []
 const clip = (value: string, max = LABEL_CHARS) => {
@@ -40,7 +54,9 @@ function selectedItems(context: Record<string, unknown>): { items: SelectedItem[
     if (typeof entry === 'string') items.push(described.get(entry) ?? { id: entry })
     else if (item) items.push({ id: string(item.id), kind: string(item.kind), label: string(item.label) })
   }
-  const named = items.length ? items : [...strings(context.selectedSlides), ...strings(context.selectedArtboards)].map((id) => ({ id, label: id }))
+  const named = items.length
+    ? items
+    : [...strings(context.selectedSlides), ...strings(context.selectedArtboards)].map((id) => ({ id, label: id }))
   const count = typeof context.selectedCount === 'number' ? Math.max(context.selectedCount, named.length) : named.length
   return { items: named, count }
 }
@@ -57,7 +73,10 @@ export function describeArtifactView(view: OpenArtifactsView, intl: IntlShape): 
     ? intl.formatMessage({ id: 'openArtifacts.selected.text', defaultMessage: '“{text}”' }, { text: clip(quoted) })
     : count > 0
       ? intl.formatMessage(
-          { id: 'openArtifacts.selected.count', defaultMessage: '{count, plural, one {# item selected} other {# items selected}}' },
+          {
+            id: 'openArtifacts.selected.count',
+            defaultMessage: '{count, plural, one {# item selected} other {# items selected}}',
+          },
           { count },
         )
       : undefined
@@ -66,7 +85,10 @@ export function describeArtifactView(view: OpenArtifactsView, intl: IntlShape): 
       ? undefined
       : selection
         ? intl.formatMessage({ id: 'openArtifacts.slide', defaultMessage: 'Slide {index}' }, { index: slide })
-        : intl.formatMessage({ id: 'openArtifacts.slideOf', defaultMessage: 'Slide {index} of {count}' }, { index: slide, count: slides ?? slide })
+        : intl.formatMessage(
+            { id: 'openArtifacts.slideOf', defaultMessage: 'Slide {index} of {count}' },
+            { index: slide, count: slides ?? slide },
+          )
   const label = [selection && place ? undefined : clip(title), place, selection].filter(Boolean).join(' · ')
 
   const lines = [
@@ -77,16 +99,23 @@ export function describeArtifactView(view: OpenArtifactsView, intl: IntlShape): 
   if (slide !== undefined) {
     const name = string(context.slideTitle)
     const id = string(context.slideId)
-    lines.push(`Slide on screen: ${slide}${slides ? ` of ${slides}` : ''}${name ? `, "${name}"` : ''}${id ? ` (id ${id})` : ''}`)
+    lines.push(
+      `Slide on screen: ${slide}${slides ? ` of ${slides}` : ''}${name ? `, "${name}"` : ''}${id ? ` (id ${id})` : ''}`,
+    )
   }
   if (view.excerpt) {
-    lines.push(cursorOnly ? 'The cursor is in this text:' : 'Selected text:', ...view.excerpt.split('\n').map((line) => `> ${line}`))
+    lines.push(
+      cursorOnly ? 'The cursor is in this text:' : 'Selected text:',
+      ...view.excerpt.split('\n').map((line) => `> ${line}`),
+    )
     const blocks = strings(context.selected)
     if (blocks.length) lines.push(`(tab ${String(context.tab)}, block ${blocks.join(', ')})`)
   } else if (count > 0) {
     lines.push(count > items.length ? `Selected (${items.length} of ${count}):` : 'Selected:')
     for (const item of items) {
-      const words = [item.kind, item.label && item.label !== item.id ? `"${item.label}"` : undefined].filter(Boolean).join(' ')
+      const words = [item.kind, item.label && item.label !== item.id ? `"${item.label}"` : undefined]
+        .filter(Boolean)
+        .join(' ')
       lines.push(`- ${words ? `${words} (id ${item.id})` : item.id}`)
     }
   }

@@ -6,7 +6,9 @@ function init(saved: CliPathConfigs): CliPathConfigs {
   let value: unknown = saved
   initCliPathConfigService({
     get: () => value,
-    set: (_key: string, next: unknown) => { value = next },
+    set: (_key: string, next: unknown) => {
+      value = next
+    },
   } as unknown as StorageAdapter)
   return getCliPathConfigs()
 }

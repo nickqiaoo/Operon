@@ -1,13 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { UIMessage } from 'ai'
-import {
-  buildTodosState,
-  extractLatestTodosFromMessage,
-} from './chat-derived'
-import {
-  extractTodosFromPart,
-  isTodoWriteTool,
-} from '../components/TodoWriteRenderer'
+import { buildTodosState, extractLatestTodosFromMessage } from './chat-derived'
+import { extractTodosFromPart, isTodoWriteTool } from '../components/TodoWriteRenderer'
 import type { ToolPartLike } from '../components/toolName'
 
 type MessagePart = UIMessage['parts'][number]
@@ -22,13 +16,14 @@ const taskPart = ({
   name: string
   input: Record<string, unknown>
   output?: unknown
-}): MessagePart => ({
-  type: `tool-${name}`,
-  toolCallId: id,
-  state: output === undefined ? 'input-available' : 'output-available',
-  input,
-  output,
-} as unknown as MessagePart)
+}): MessagePart =>
+  ({
+    type: `tool-${name}`,
+    toolCallId: id,
+    state: output === undefined ? 'input-available' : 'output-available',
+    input,
+    output,
+  }) as unknown as MessagePart
 
 const assistantMessage = (id: string, parts: MessagePart[]): UIMessage => ({
   id,

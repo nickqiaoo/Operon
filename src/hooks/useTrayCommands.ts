@@ -1,12 +1,12 @@
-import { useEffect, useRef } from "react"
+import { useEffect, useRef } from 'react'
 
-import { reviewBotInput } from "@/lib/bot-input"
-import { startNewChat } from "@/lib/new-chat"
-import { useAppShellStore } from "@/stores/app-shell-store"
-import { useInboxStore } from "@/stores/inbox-store"
-import { useNavigationStore } from "@/stores/navigation-store"
-import type { Notification } from "@/types/notification"
-import type { TrayCommand } from "@/types/tray"
+import { reviewBotInput } from '@/lib/bot-input'
+import { startNewChat } from '@/lib/new-chat'
+import { useAppShellStore } from '@/stores/app-shell-store'
+import { useInboxStore } from '@/stores/inbox-store'
+import { useNavigationStore } from '@/stores/navigation-store'
+import type { Notification } from '@/types/notification'
+import type { TrayCommand } from '@/types/tray'
 
 interface TrayCommandHandlers {
   /** Land on a notification's source, the same as clicking its inbox row. */
@@ -24,19 +24,19 @@ export function useTrayCommands(handlers: TrayCommandHandlers): void {
 
     const run = (command: TrayCommand) => {
       switch (command.type) {
-        case "review-bot-input":
+        case 'review-bot-input':
           reviewBotInput(command.review)
           break
-        case "new-chat":
+        case 'new-chat':
           void startNewChat()
           break
-        case "open-notification": {
+        case 'open-notification': {
           const n = command.notification
           if (n.readAt == null) void useInboxStore.getState().markRead([n.id])
           handlersRef.current.openNotification(n)
           break
         }
-        case "open-inbox": {
+        case 'open-inbox': {
           // Unread notices live in the sidebar's Focus view now; bring it out.
           const shell = useAppShellStore.getState()
           shell.setSidebarFocus(true)

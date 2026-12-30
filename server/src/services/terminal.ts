@@ -33,8 +33,8 @@ function resolveShellCandidate(shell?: string): string | null {
 
 function getShellCandidates(): string[] {
   if (process.platform === 'win32') {
-    const candidates = ['pwsh.exe', 'powershell.exe', process.env.ComSpec, 'cmd.exe'].filter(
-      (item): item is string => Boolean(item)
+    const candidates = ['pwsh.exe', 'powershell.exe', process.env.ComSpec, 'cmd.exe'].filter((item): item is string =>
+      Boolean(item),
     )
     return [...new Set(candidates)]
   }
@@ -74,7 +74,7 @@ function getShellArgs(shell: string): string[] {
 export function createTerminal(
   options?: { cwd?: string; cols?: number; rows?: number; initialCli?: string },
   onData?: (id: string, data: string) => void,
-  onExit?: (id: string, exit: { exitCode: number; signal?: number }) => void
+  onExit?: (id: string, exit: { exitCode: number; signal?: number }) => void,
 ): string {
   const id = randomUUID()
   const cwd = resolveCwd(options?.cwd)
@@ -87,14 +87,14 @@ export function createTerminal(
   // ConPTY starts its own Worker, which needs a real path outside app.asar.
   const resources = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath
   const unpacked = resources && path.join(resources, 'app.asar.unpacked', 'node_modules', '@lydell', 'node-pty')
-  const terminal: typeof pty = process.platform === 'win32' && unpacked && fs.existsSync(unpacked)
-    ? createRequire(import.meta.url)(unpacked) : pty
+  const terminal: typeof pty =
+    process.platform === 'win32' && unpacked && fs.existsSync(unpacked) ? createRequire(import.meta.url)(unpacked) : pty
   const wsl = parseWslPath(cwd)
   const commands = options?.initialCli
     ? [cliInvocation(options.initialCli, [], env, cwd)]
     : wsl
       ? [{ command: wslExe(), args: ['--distribution', wsl.distro, '--cd', wsl.path], env, cwd: undefined }]
-      : getShellCandidates().map(command => ({ command, args: getShellArgs(command), env, cwd }))
+      : getShellCandidates().map((command) => ({ command, args: getShellArgs(command), env, cwd }))
   for (const launch of commands) {
     try {
       ptyProcess = terminal.spawn(launch.command, launch.args, {
@@ -174,7 +174,7 @@ export function cleanupAllTerminals(): void {
 export function setTerminalCallbacks(
   id: string,
   onData: (id: string, data: string) => void,
-  onExit: (id: string, exit: { exitCode: number; signal?: number }) => void
+  onExit: (id: string, exit: { exitCode: number; signal?: number }) => void,
 ): boolean {
   const entry = terminals.get(id)
   if (!entry) return false

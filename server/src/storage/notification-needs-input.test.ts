@@ -28,9 +28,14 @@ afterEach(() => {
   rmSync(directory, { recursive: true, force: true })
 })
 
-const needsInput = (chatId: number) => storage.notificationUpsert({
-  kind: 'chat_needs_input', severity: 'action', sourceKey: `chat:${chatId}`, chatId, title: `Chat ${chatId}`,
-})
+const needsInput = (chatId: number) =>
+  storage.notificationUpsert({
+    kind: 'chat_needs_input',
+    severity: 'action',
+    sourceKey: `chat:${chatId}`,
+    chatId,
+    title: `Chat ${chatId}`,
+  })
 
 const needsYou = () => storage.notificationList({ severity: 'action' }).map((n) => n.chatId)
 
@@ -71,7 +76,11 @@ describe.skipIf(!sqliteAvailable)('settling a chat that no longer needs input', 
 
   it('leaves a row chat_complete has already replaced', () => {
     const row = storage.notificationUpsert({
-      kind: 'chat_complete', severity: 'info', sourceKey: 'chat:1', chatId: 1, title: 'Chat 1',
+      kind: 'chat_complete',
+      severity: 'info',
+      sourceKey: 'chat:1',
+      chatId: 1,
+      title: 'Chat 1',
     })
     expect(storage.notificationSettleNeedsInput('chat:1', { markRead: true })).toEqual([])
     expect(storage.notificationGet(row.id)?.readAt).toBeNull()

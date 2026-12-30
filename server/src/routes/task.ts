@@ -5,7 +5,14 @@ import { withTaskExecution } from '../services/task-execution.js'
 import { subscribeWorkflowEvents } from '../services/workflow/hub.js'
 import { Hono } from 'hono'
 import { streamSSE } from 'hono/streaming'
-import type { ChatStorageAdapter, ScopedChatStorageAdapter, ChannelStorageAdapter, NotificationStorageAdapter, ProjectStorageAdapter, TaskStorageAdapter } from '../storage/interface.js'
+import type {
+  ChatStorageAdapter,
+  ScopedChatStorageAdapter,
+  ChannelStorageAdapter,
+  NotificationStorageAdapter,
+  ProjectStorageAdapter,
+  TaskStorageAdapter,
+} from '../storage/interface.js'
 import {
   dispatchProjectTask,
   wakeTaskChat,
@@ -45,7 +52,9 @@ function parseConfirmedItems(raw: unknown): ConfirmedItemInput[] {
     if (typeof title !== 'string' || typeof assignedAgentId !== 'number' || !mode) {
       throw new SubtaskProposalError('Every sub-task needs a title, an agent and a workspace.')
     }
-    return [{ title, description: typeof description === 'string' ? description : '', assignedAgentId, workspaceMode: mode }]
+    return [
+      { title, description: typeof description === 'string' ? description : '', assignedAgentId, workspaceMode: mode },
+    ]
   })
 }
 
@@ -72,16 +81,25 @@ export function taskRoutes(
     NotificationStorageAdapter &
     ChannelStorageAdapter &
     Pick<ScopedChatStorageAdapter, 'getChatScope'> &
-    Pick<ProjectStorageAdapter, 'getProject'> & Partial<SpecChatStorage> & Partial<Pick<ChatStorageAdapter, 'coordinators'>>,
+    Pick<ProjectStorageAdapter, 'getProject'> &
+    Partial<SpecChatStorage> &
+    Partial<Pick<ChatStorageAdapter, 'coordinators'>>,
 ) {
   function detailForBoard(id: number) {
     const detail = storage.taskDetail(id)
-    const task = withTaskExecution(storage, detail && { ...detail, children: detail.children.map(child => withTaskExecution(storage, child)) })
+    const task = withTaskExecution(
+      storage,
+      detail && { ...detail, children: detail.children.map((child) => withTaskExecution(storage, child)) },
+    )
     if (task?.sourceChatId == null || task.specStage != null || !storage.getWorkspace) return task
-    const sourceChat = specChatRef({
-      getWorkspace: workspaceId => storage.getWorkspace!(workspaceId),
-      getChatMeta: chatId => storage.getChatMeta?.(chatId),
-    }, task.sourceChatId, null)
+    const sourceChat = specChatRef(
+      {
+        getWorkspace: (workspaceId) => storage.getWorkspace!(workspaceId),
+        getChatMeta: (chatId) => storage.getChatMeta?.(chatId),
+      },
+      task.sourceChatId,
+      null,
+    )
     return { ...task, sourceChat }
   }
   const router = new Hono()
@@ -111,7 +129,9 @@ export function taskRoutes(
       })
       const unsub = onTaskEvent(projectId, (event) => {
         if (closed) return
-        stream.writeSSE({ data: JSON.stringify({ ...event, task: withTaskExecution(storage, event.task) }) }).catch(() => {})
+        stream
+          .writeSSE({ data: JSON.stringify({ ...event, task: withTaskExecution(storage, event.task) }) })
+          .catch(() => {})
       })
       const unsubWorkflow = subscribeWorkflowEvents(null, (event) => {
         if (closed || !['agent', 'started', 'settled'].includes(event.event.kind)) return
@@ -129,7 +149,9 @@ export function taskRoutes(
         // leave a stale running animation on screen.
         for (const task of storage.taskList({ projectId: projectId ?? undefined, includeArchived: true })) {
           if (closed) break
-          await stream.writeSSE({ data: JSON.stringify({ type: 'task_upsert', task: withTaskExecution(storage, task) }) })
+          await stream.writeSSE({
+            data: JSON.stringify({ type: 'task_upsert', task: withTaskExecution(storage, task) }),
+          })
         }
         while (!closed) {
           await new Promise<void>((resolve) => setTimeout(resolve, 1000))
@@ -257,14 +279,25 @@ export function taskRoutes(
     const id = parseInt(c.req.param('id'), 10)
     const task = storage.taskGet(id)
     if (!task) return c.json({ error: 'Not found' }, 404)
-    type DispatchBody = { assignedAgentId?: number; workspaceMode?: unknown; workspaceId?: unknown; providerId?: unknown; model?: unknown; effort?: unknown; modeId?: unknown; logicalProjectId?: unknown }
+    type DispatchBody = {
+      assignedAgentId?: number
+      workspaceMode?: unknown
+      workspaceId?: unknown
+      providerId?: unknown
+      model?: unknown
+      effort?: unknown
+      modeId?: unknown
+      logicalProjectId?: unknown
+    }
     const body = await c.req.json<DispatchBody>().catch(() => ({}) as DispatchBody)
     const { providerId, model, effort, modeId } = body
     if (typeof providerId === 'string' && providerId) {
       if (typeof model !== 'string' || !model) return c.json({ error: 'Choose a model' }, 400)
       try {
         await dispatchTaskConversation(id, {
-          providerId, model, effort: typeof effort === 'string' && effort ? effort : undefined,
+          providerId,
+          model,
+          effort: typeof effort === 'string' && effort ? effort : undefined,
           modeId: typeof modeId === 'string' && modeId ? modeId : undefined,
           workspaceMode: parseWorkspaceMode(body.workspaceMode),
           workspaceId: typeof body.workspaceId === 'number' ? body.workspaceId : undefined,
@@ -286,7 +319,8 @@ export function taskRoutes(
     try {
       await dispatchProjectTask(id, agentId, undefined, { workspaceMode, workspaceId })
     } catch (e) {
-      if (e instanceof TaskBlockedError || e instanceof SpecDesignChangedError || e instanceof ProjectTaskError) return c.json({ error: e.message }, 409)
+      if (e instanceof TaskBlockedError || e instanceof SpecDesignChangedError || e instanceof ProjectTaskError)
+        return c.json({ error: e.message }, 409)
       return c.json({ error: e instanceof Error ? e.message : 'dispatch failed' }, 500)
     }
     return c.json({ task: detailForBoard(id) })

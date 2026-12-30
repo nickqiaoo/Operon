@@ -1,7 +1,7 @@
-import { useBackHandler } from "@/hooks/useAndroidBackButton"
-import { useEffect, useState } from "react"
-import { usePageVisible } from "@/lib/page-visibility"
-import { cn } from "@/lib/utils"
+import { useBackHandler } from '@/hooks/useAndroidBackButton'
+import { useEffect, useState } from 'react'
+import { usePageVisible } from '@/lib/page-visibility'
+import { cn } from '@/lib/utils'
 
 const TRANSITION_MS = 300
 
@@ -33,10 +33,10 @@ export function useDrawer<T>(value: T | null, onClose: () => void): { shown: T |
     if (!open || !pageVisible) return
     const onKey = (e: KeyboardEvent) => {
       // Already handled (a mention picker closing, a field cancelling): not ours.
-      if (e.key === "Escape" && !e.defaultPrevented) onClose()
+      if (e.key === 'Escape' && !e.defaultPrevented) onClose()
     }
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
   }, [open, pageVisible, onClose])
 
   return { shown, active }
@@ -60,9 +60,9 @@ export function DrawerShell({
     <div className="pointer-events-none absolute inset-0 z-30">
       <div
         className={cn(
-          "pointer-events-auto absolute right-0 top-0 flex h-full w-[640px] max-w-[92%] flex-col border-l border-border/50 bg-popover shadow-drawer dark:border-border/35",
-          "transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] will-change-transform",
-          active ? "translate-x-0" : "translate-x-full",
+          'pointer-events-auto absolute right-0 top-0 flex h-full w-[640px] max-w-[92%] flex-col border-l border-border/50 bg-popover shadow-drawer dark:border-border/35',
+          'transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] will-change-transform',
+          active ? 'translate-x-0' : 'translate-x-full',
           className,
         )}
       >

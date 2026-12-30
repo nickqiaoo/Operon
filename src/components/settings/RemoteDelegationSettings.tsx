@@ -41,8 +41,15 @@ export function RemoteDelegationSettings() {
             />
           </p>
         </div>
-        <Switch aria-label={intl.formatMessage({ id: 'settings.remote.delegation.title', defaultMessage: 'Access from your other machines' })} checked={settings.data?.enabled ?? false}
-          disabled={update.isPending || !settings.data} onCheckedChange={(enabled) => update.mutate(enabled)} />
+        <Switch
+          aria-label={intl.formatMessage({
+            id: 'settings.remote.delegation.title',
+            defaultMessage: 'Access from your other machines',
+          })}
+          checked={settings.data?.enabled ?? false}
+          disabled={update.isPending || !settings.data}
+          onCheckedChange={(enabled) => update.mutate(enabled)}
+        />
       </div>
       {!!settings.data?.recent.length && (
         <div className="space-y-1.5">
@@ -55,7 +62,9 @@ export function RemoteDelegationSettings() {
                 <div className="min-w-0">
                   <p className="truncate text-sm">{item.description}</p>
                   <p className="truncate text-xs text-muted-foreground">
-                    {codingAgentName(item.providerId)}{item.workspace ? ` · ${item.workspace}` : ''}{' · '}
+                    {codingAgentName(item.providerId)}
+                    {item.workspace ? ` · ${item.workspace}` : ''}
+                    {' · '}
                     <FormattedMessage
                       id="settings.remote.delegation.from"
                       defaultMessage="From {name}"
@@ -63,8 +72,15 @@ export function RemoteDelegationSettings() {
                     />
                   </p>
                 </div>
-                <span className={item.status === 'running' || item.status === 'queued' ? 'shrink-0 text-xs text-status-ok'
-                  : item.status === 'failed' ? 'shrink-0 text-xs text-status-error' : 'shrink-0 text-xs text-muted-foreground'}>
+                <span
+                  className={
+                    item.status === 'running' || item.status === 'queued'
+                      ? 'shrink-0 text-xs text-status-ok'
+                      : item.status === 'failed'
+                        ? 'shrink-0 text-xs text-status-error'
+                        : 'shrink-0 text-xs text-muted-foreground'
+                  }
+                >
                   {intl.formatMessage(STATUS_LABELS[item.status])}
                 </span>
               </li>
@@ -72,7 +88,11 @@ export function RemoteDelegationSettings() {
           </ul>
         </div>
       )}
-      {error && <div role="status" className="flex items-center gap-2 text-xs text-destructive">{error}</div>}
+      {error && (
+        <div role="status" className="flex items-center gap-2 text-xs text-destructive">
+          {error}
+        </div>
+      )}
     </section>
   )
 }

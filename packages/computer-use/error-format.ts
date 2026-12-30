@@ -6,17 +6,9 @@
  */
 export function formatNodeReplError(error: unknown): string {
   const record =
-    typeof error === "object" && error !== null
-      ? (error as { code?: unknown; message?: unknown })
-      : undefined;
-  const message =
-    typeof record?.message === "string" && record.message.length > 0
-      ? record.message
-      : String(error);
-  const code =
-    typeof record?.code === "number" && Number.isFinite(record.code)
-      ? record.code
-      : undefined;
+    typeof error === 'object' && error !== null ? (error as { code?: unknown; message?: unknown }) : undefined
+  const message = typeof record?.message === 'string' && record.message.length > 0 ? record.message : String(error)
+  const code = typeof record?.code === 'number' && Number.isFinite(record.code) ? record.code : undefined
 
-  return code === undefined ? message : `[${code}] ${message}`;
+  return code === undefined ? message : `[${code}] ${message}`
 }

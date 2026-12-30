@@ -79,9 +79,24 @@ export interface PullReviewer extends PullPerson {
 
 export type PullActivity =
   | { kind: 'comment'; id: string; author: PullPerson; at: string; body: string; url: string }
-  | { kind: 'review'; id: string; author: PullPerson; at: string; body: string; url: string; state: ReviewState; comments: number }
+  | {
+      kind: 'review'
+      id: string
+      author: PullPerson
+      at: string
+      body: string
+      url: string
+      state: ReviewState
+      comments: number
+    }
   | { kind: 'commit'; id: string; author: PullPerson; at: string; sha: string; message: string; url: string }
-  | { kind: 'event'; id: string; author: PullPerson; at: string; event: 'merged' | 'closed' | 'reopened' | 'ready' | 'force-pushed' }
+  | {
+      kind: 'event'
+      id: string
+      author: PullPerson
+      at: string
+      event: 'merged' | 'closed' | 'reopened' | 'ready' | 'force-pushed'
+    }
 
 export interface PullOverview extends PullListItem {
   body: string
@@ -105,7 +120,18 @@ export interface PullOverview extends PullListItem {
 }
 
 /** Why the Merge button is off, or null when it can be pressed. */
-export type MergeBlock = 'closed' | 'draft' | 'permission' | 'conflicts' | 'checks-failed' | 'checks-pending' | 'changes-requested' | 'review-required' | 'behind' | 'blocked' | 'unknown'
+export type MergeBlock =
+  | 'closed'
+  | 'draft'
+  | 'permission'
+  | 'conflicts'
+  | 'checks-failed'
+  | 'checks-pending'
+  | 'changes-requested'
+  | 'review-required'
+  | 'behind'
+  | 'blocked'
+  | 'unknown'
 
 export function mergeBlock(pr: PullOverview): MergeBlock | null {
   if (pr.state !== 'OPEN') return 'closed'
@@ -231,7 +257,11 @@ function lineNumber(value: unknown): number | undefined {
 /** Reads one `operon-review` fence. Findings that name no file and line are dropped: they have nowhere to go. */
 export function parseReviewReport(source: string): ReviewReport | null {
   let raw: unknown
-  try { raw = JSON.parse(source) } catch { return null }
+  try {
+    raw = JSON.parse(source)
+  } catch {
+    return null
+  }
   if (typeof raw !== 'object' || raw === null) return null
   const { head, summary, findings } = raw as Record<string, unknown>
   const seen = new Set<string>()
@@ -248,12 +278,18 @@ export function parseReviewReport(source: string): ReviewReport | null {
     const id = `${path}:${side}:${line}:${title}`
     if (seen.has(id)) return []
     seen.add(id)
-    return [{
-      id, path, line, side, title,
-      body: text(item.body),
-      priority: priority === 0 || priority === 1 || priority === 2 || priority === 3 ? priority : 2,
-      ...(start && start < line ? { startLine: start } : {}),
-    }]
+    return [
+      {
+        id,
+        path,
+        line,
+        side,
+        title,
+        body: text(item.body),
+        priority: priority === 0 || priority === 1 || priority === 2 || priority === 3 ? priority : 2,
+        ...(start && start < line ? { startLine: start } : {}),
+      },
+    ]
   })
   return { head: text(head), summary: text(summary), findings: list.sort((a, b) => a.priority - b.priority) }
 }
@@ -273,7 +309,9 @@ export type LineRange = readonly [first: number, last: number]
 /** The lines a patch shows on each side: the only ones GitHub takes a comment on. */
 export function diffRanges(patch: string): Record<DiffSide, LineRange[]> {
   const ranges: Record<DiffSide, LineRange[]> = { LEFT: [], RIGHT: [] }
-  for (const [, left, leftCount = '1', right, rightCount = '1'] of patch.matchAll(/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/gm)) {
+  for (const [, left, leftCount = '1', right, rightCount = '1'] of patch.matchAll(
+    /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/gm,
+  )) {
     if (Number(leftCount)) ranges.LEFT.push([Number(left), Number(left) + Number(leftCount) - 1])
     if (Number(rightCount)) ranges.RIGHT.push([Number(right), Number(right) + Number(rightCount) - 1])
   }
@@ -281,6 +319,11 @@ export function diffRanges(patch: string): Record<DiffSide, LineRange[]> {
 }
 
 /** Whether a comment on these lines can be sent: all of them in one hunk. */
-export function takesComment(ranges: Record<DiffSide, readonly LineRange[]>, side: DiffSide, line: number, startLine = line): boolean {
+export function takesComment(
+  ranges: Record<DiffSide, readonly LineRange[]>,
+  side: DiffSide,
+  line: number,
+  startLine = line,
+): boolean {
   return ranges[side].some(([first, last]) => startLine >= first && line <= last)
 }

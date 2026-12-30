@@ -10,8 +10,11 @@ import { CliPathSetting } from './CliPathSetting'
 
 vi.mock('@/lib/api', () => ({
   api: {
-    cliPathsGet: vi.fn(), cliInstallations: vi.fn(), cliDiscoverWsl: vi.fn(),
-    cliPathVersionProbe: vi.fn(), cliPathSet: vi.fn(),
+    cliPathsGet: vi.fn(),
+    cliInstallations: vi.fn(),
+    cliDiscoverWsl: vi.fn(),
+    cliPathVersionProbe: vi.fn(),
+    cliPathSet: vi.fn(),
   },
 }))
 
@@ -26,26 +29,30 @@ it('scans only the chosen distribution and saves the selected installation expli
   vi.mocked(api.cliPathVersionProbe).mockResolvedValue({ version: '2.0.0' })
   vi.mocked(api.cliDiscoverWsl).mockResolvedValueOnce({ path: null }).mockResolvedValue({ path: linux })
   vi.mocked(api.cliPathSet).mockImplementation(async (id, path) => {
-    const info = configs[id] = path
+    const info = (configs[id] = path
       ? { ...initial, path, resolvedPath: path, wslDistro: 'Ubuntu', source: 'manual' as const }
-      : initial
+      : initial)
     return { success: true, available: true, info }
   })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const container = document.createElement('div')
   const root = createRoot(container)
-  const button = (label: string) => [...container.querySelectorAll('button')].find(b => b.textContent === label)
+  const button = (label: string) => [...container.querySelectorAll('button')].find((b) => b.textContent === label)
   const click = (label: string) => act(async () => button(label)!.click())
   try {
-    await act(async () => root.render(
-      <QueryClientProvider client={client}>
-        <IntlProvider locale="en">
-          <CliPathSetting adapterId="claude-code" label="CLI" description="Description" />
-        </IntlProvider>
-      </QueryClientProvider>
-    ))
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={client}>
+          <IntlProvider locale="en">
+            <CliPathSetting adapterId="claude-code" label="CLI" description="Description" />
+          </IntlProvider>
+        </QueryClientProvider>,
+      ),
+    )
     for (let i = 0; !button('Scan WSL · Debian') && i < 25; i++) {
-      await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      })
     }
     expect(api.cliDiscoverWsl).not.toHaveBeenCalled()
     expect(button('Save')?.disabled).toBe(true)
@@ -57,10 +64,14 @@ it('scans only the chosen distribution and saves the selected installation expli
     expect(api.cliPathSet).not.toHaveBeenCalled()
     await click('Save')
     expect(api.cliPathSet).toHaveBeenCalledWith('claude-code', linux)
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
     expect(client.getQueryData(settingsKeys.cliVersion('claude-code', linux))).toEqual({ version: '2.0.0' })
     vi.mocked(api.cliPathVersionProbe).mockClear()
-    await act(async () => { await client.invalidateQueries({ queryKey: settingsKeys.cliPaths() }) })
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: settingsKeys.cliPaths() })
+    })
     expect(api.cliPathVersionProbe).not.toHaveBeenCalled()
     await click(windows)
     expect(container.querySelector('input')?.value).toBe(windows)

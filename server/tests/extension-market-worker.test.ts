@@ -1,11 +1,15 @@
 import { describe, expect, it, vi } from 'vitest'
 import worker from '../../cloudflare/extension-market/src/index'
 
-const request = (path: string, method = 'GET') => new Request(`https://extensions.operon.chatcode.top${path}`, { method })
+const request = (path: string, method = 'GET') =>
+  new Request(`https://extensions.operon.chatcode.top${path}`, { method })
 function environment() {
   return {
     ASSETS: { fetch: vi.fn(async () => new Response('missing', { status: 404 })) },
-    BUCKET: { get: vi.fn(async () => ({ body: new Blob(['zip']).stream(), size: 3 })), head: vi.fn(async () => ({ size: 3 })) },
+    BUCKET: {
+      get: vi.fn(async () => ({ body: new Blob(['zip']).stream(), size: 3 })),
+      head: vi.fn(async () => ({ size: 3 })),
+    },
   }
 }
 describe('unified extension market', () => {
@@ -34,6 +38,9 @@ describe('unified extension market', () => {
   it('preserves the framework catalog endpoint', async () => {
     const env = environment()
     env.ASSETS.fetch.mockResolvedValue(Response.json({ schemaVersion: 1, extensions: [] }))
-    expect(await (await worker.fetch(request('/v1/extensions'), env)).json()).toEqual({ schemaVersion: 1, extensions: [] })
+    expect(await (await worker.fetch(request('/v1/extensions'), env)).json()).toEqual({
+      schemaVersion: 1,
+      extensions: [],
+    })
   })
 })

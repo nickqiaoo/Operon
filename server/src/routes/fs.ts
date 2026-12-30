@@ -45,7 +45,11 @@ export function fsRoutes() {
   })
 
   router.post('/read-file', async (c) => {
-    const { path, preview, visualizationRoot } = await c.req.json<{ path: string; preview?: boolean; visualizationRoot?: string }>()
+    const { path, preview, visualizationRoot } = await c.req.json<{
+      path: string
+      preview?: boolean
+      visualizationRoot?: string
+    }>()
     try {
       if (visualizationRoot !== undefined) {
         const content = await fsService.readVisualization(path, visualizationRoot)
@@ -96,7 +100,10 @@ export function fsRoutes() {
         if (!stat.size || c.req.method === 'HEAD') return new Response(null, { headers, status: range ? 206 : 200 })
         const stream = handle.createReadStream({ start, end })
         ownsHandle = false // the stream closes it on EOF or cancellation
-        return new Response(Readable.toWeb(stream) as ReadableStream<Uint8Array>, { headers, status: range ? 206 : 200 })
+        return new Response(Readable.toWeb(stream) as ReadableStream<Uint8Array>, {
+          headers,
+          status: range ? 206 : 200,
+        })
       } finally {
         if (ownsHandle) await handle.close()
       }

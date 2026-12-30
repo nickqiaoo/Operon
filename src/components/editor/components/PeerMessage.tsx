@@ -1,12 +1,12 @@
-import { useState } from 'react';
-import { FormattedMessage } from 'react-intl';
-import { ChevronRight, MessagesSquare, UsersRound } from 'lucide-react';
-import type { ThreadMessage } from '@shared/thread-message';
-import { Bubble, BubbleContent } from '@/components/ui/bubble';
-import { Message, MessageContent, MessageHeader } from '@/components/ui/message';
-import { useOpenProjectThread } from '@/hooks/useOpenProjectThread';
-import { cn } from '@/lib/utils';
-import { UserMessageText } from './UserMessageText';
+import { useState } from 'react'
+import { FormattedMessage } from 'react-intl'
+import { ChevronRight, MessagesSquare, UsersRound } from 'lucide-react'
+import type { ThreadMessage } from '@shared/thread-message'
+import { Bubble, BubbleContent } from '@/components/ui/bubble'
+import { Message, MessageContent, MessageHeader } from '@/components/ui/message'
+import { useOpenProjectThread } from '@/hooks/useOpenProjectThread'
+import { cn } from '@/lib/utils'
+import { UserMessageText } from './UserMessageText'
 
 /**
  * A message another agent sent through the Teams hub, as it lands in this conversation.
@@ -39,7 +39,7 @@ export function PeerMessage({ from, text }: { from: string; text: string }) {
         </Bubble>
       </MessageContent>
     </Message>
-  );
+  )
 }
 
 /**
@@ -48,18 +48,21 @@ export function PeerMessage({ from, text }: { from: string; text: string }) {
  * talking, and the reader is here for the work.
  */
 export function ThreadPeerMessage({ message }: { message: ThreadMessage }) {
-  const [open, setOpen] = useState(false);
-  const openThread = useOpenProjectThread();
-  const text = message.text.trim();
-  const firstLine = text.split('\n', 1)[0];
-  const more = firstLine.length < text.length;
+  const [open, setOpen] = useState(false)
+  const openThread = useOpenProjectThread()
+  const text = message.text.trim()
+  const firstLine = text.split('\n', 1)[0]
+  const more = firstLine.length < text.length
   return (
     <Message className="mt-1" data-testid="thread-message">
       <MessageContent className="gap-1.5">
         <MessageHeader className="gap-1.5 px-0">
           <MessagesSquare className="size-3.5 shrink-0" />
-          <button type="button" className="min-w-0 truncate text-foreground underline-offset-3 hover:underline"
-            onClick={() => void openThread(message.threadId)}>
+          <button
+            type="button"
+            className="min-w-0 truncate text-foreground underline-offset-3 hover:underline"
+            onClick={() => void openThread(message.threadId)}
+          >
             {message.from}
           </button>
           <span className="shrink-0 font-normal">
@@ -70,17 +73,23 @@ export function ThreadPeerMessage({ message }: { message: ThreadMessage }) {
           <BubbleContent>
             <UserMessageText text={open ? text : firstLine} />
             {more && (
-              <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
-                className="mt-1 inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground">
+              <button
+                type="button"
+                aria-expanded={open}
+                onClick={() => setOpen(!open)}
+                className="mt-1 inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+              >
                 <ChevronRight className={cn('size-3.5 transition-transform', open && 'rotate-90')} />
-                {open
-                  ? <FormattedMessage id="editor.msg.showLess" defaultMessage="Show less" />
-                  : <FormattedMessage id="editor.msg.showMore" defaultMessage="Show more" />}
+                {open ? (
+                  <FormattedMessage id="editor.msg.showLess" defaultMessage="Show less" />
+                ) : (
+                  <FormattedMessage id="editor.msg.showMore" defaultMessage="Show more" />
+                )}
               </button>
             )}
           </BubbleContent>
         </Bubble>
       </MessageContent>
     </Message>
-  );
+  )
 }

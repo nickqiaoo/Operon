@@ -74,7 +74,13 @@ describe('generating a blank title', () => {
   })
 
   it('swaps the generated title in for the placeholder', async () => {
-    const { storage, row } = storeWith({ id: 1, projectId: 2, title: 'fix the login page', titleSource: 'auto', description: 'fix the login page' })
+    const { storage, row } = storeWith({
+      id: 1,
+      projectId: 2,
+      title: 'fix the login page',
+      titleSource: 'auto',
+      description: 'fix the login page',
+    })
     runOneShotPrompt.mockResolvedValue('Fix login page crash')
 
     const run = startTaskTitleGeneration(storage, 1)
@@ -88,7 +94,13 @@ describe('generating a blank title', () => {
   })
 
   it('drops the generated title when the person renamed the task meanwhile', async () => {
-    const { storage, row, rename } = storeWith({ id: 3, projectId: 2, title: 'placeholder', titleSource: 'auto', description: 'placeholder' })
+    const { storage, row, rename } = storeWith({
+      id: 3,
+      projectId: 2,
+      title: 'placeholder',
+      titleSource: 'auto',
+      description: 'placeholder',
+    })
     const answer = deferred<string>()
     runOneShotPrompt.mockReturnValue(answer.promise)
 
@@ -102,7 +114,13 @@ describe('generating a blank title', () => {
   })
 
   it('keeps the placeholder when the model fails, without throwing', async () => {
-    const { storage, row } = storeWith({ id: 4, projectId: 2, title: 'placeholder', titleSource: 'auto', description: 'placeholder' })
+    const { storage, row } = storeWith({
+      id: 4,
+      projectId: 2,
+      title: 'placeholder',
+      titleSource: 'auto',
+      description: 'placeholder',
+    })
     runOneShotPrompt.mockRejectedValue(new Error('no provider configured'))
     vi.spyOn(console, 'warn').mockImplementation(() => {})
 
@@ -121,7 +139,13 @@ describe('generating a blank title', () => {
   })
 
   it('lets dispatch wait for the title, but not past the timeout', async () => {
-    const { storage, row } = storeWith({ id: 6, projectId: 2, title: 'placeholder', titleSource: 'auto', description: 'placeholder' })
+    const { storage, row } = storeWith({
+      id: 6,
+      projectId: 2,
+      title: 'placeholder',
+      titleSource: 'auto',
+      description: 'placeholder',
+    })
     const answer = deferred<string>()
     runOneShotPrompt.mockReturnValue(answer.promise)
     const run = startTaskTitleGeneration(storage, 6)

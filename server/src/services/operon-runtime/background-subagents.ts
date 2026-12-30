@@ -76,21 +76,23 @@ export class OperonBackgroundSubagents {
 
   list(): RuntimeBackgroundTask[] {
     this.refresh()
-    return [...this.known.values()].filter((task) => task.toolCallId).map((task) => {
-      const progress = this.progress.get(task.taskId)
-      return {
-        taskId: task.taskId,
-        toolUseId: task.toolCallId,
-        taskType: task.subagentType ? `agent:${task.subagentType}` : 'agent',
-        backgrounded: true,
-        description: task.description,
-        status: runtimeStatus(task.status),
-        ...(progress ? { toolUses: progress.toolUses, lastToolName: progress.lastToolName } : {}),
-        ...(task.result ? { summary: task.result } : {}),
-        startedAt: task.startedAt,
-        ...(task.endedAt != null ? { endedAt: task.endedAt } : {}),
-      }
-    })
+    return [...this.known.values()]
+      .filter((task) => task.toolCallId)
+      .map((task) => {
+        const progress = this.progress.get(task.taskId)
+        return {
+          taskId: task.taskId,
+          toolUseId: task.toolCallId,
+          taskType: task.subagentType ? `agent:${task.subagentType}` : 'agent',
+          backgrounded: true,
+          description: task.description,
+          status: runtimeStatus(task.status),
+          ...(progress ? { toolUses: progress.toolUses, lastToolName: progress.lastToolName } : {}),
+          ...(task.result ? { summary: task.result } : {}),
+          startedAt: task.startedAt,
+          ...(task.endedAt != null ? { endedAt: task.endedAt } : {}),
+        }
+      })
   }
 
   /** Take in what the harness still lists (running tasks, and on a reopened session its ghosts). */
@@ -142,7 +144,12 @@ export function operonSubagentStepsFrom(records: readonly AgentRecord[]): Subage
     if (message.role === 'assistant') {
       for (const part of message.content) {
         if (part.type !== 'toolCall' || byId.has(part.id)) continue
-        const step: SubagentStep = { toolCallId: part.id, toolName: part.name, input: part.arguments, state: 'input-available' }
+        const step: SubagentStep = {
+          toolCallId: part.id,
+          toolName: part.name,
+          input: part.arguments,
+          state: 'input-available',
+        }
         byId.set(part.id, step)
         steps.push(step)
       }

@@ -67,8 +67,11 @@ const config = {
 // ---------------------------------------------------------------------------
 
 for (const dir of [HOME, WORK, ASSISTANT_DIR]) mkdirSync(dir, { recursive: true })
-writeFileSync(path.join(WORK, 'notes.md'), '# Trip notes\n- Leave Beijing on 10/1 at 7am\n- Hotel in Suzhou: near Pingjiang Road\n')
-writeFileSync(path.join(WORK, 'todo.md'), '# Todo\n- Book Humble Administrator\'s Garden tickets\n- Charge the car\n')
+writeFileSync(
+  path.join(WORK, 'notes.md'),
+  '# Trip notes\n- Leave Beijing on 10/1 at 7am\n- Hotel in Suzhou: near Pingjiang Road\n',
+)
+writeFileSync(path.join(WORK, 'todo.md'), "# Todo\n- Book Humble Administrator's Garden tickets\n- Charge the car\n")
 writeFileSync(path.join(WORK, 'budget.md'), '# Budget\n- Fuel ¥900\n- Hotel ¥1600\n- Food ¥1200\n')
 writeFileSync(path.join(ASSISTANT_DIR, 'memory.md'), '# About the user\n- Lives in Beijing\n')
 
@@ -133,7 +136,7 @@ const reportProgress = tool({
 // ---------------------------------------------------------------------------
 
 const INTENT_DESCRIPTION =
-  'One short sentence, in the user\'s language, saying what this call is for (shown to the user as the step label).'
+  "One short sentence, in the user's language, saying what this call is for (shown to the user as the step label)."
 
 function stripIntent(args: unknown): { intent?: string; rest: unknown } {
   if (args === null || typeof args !== 'object' || Array.isArray(args)) return { rest: args }
@@ -280,7 +283,8 @@ function mainReplies(from = 0): { index: number; text: string }[] {
 function toolCalls(from = 0): { index: number; address: string; name: string; args: unknown }[] {
   const out: { index: number; address: string; name: string; args: unknown }[] = []
   events.forEach((e, index) => {
-    if (index >= from && e.type === 'tool.call.started') out.push({ index, address: e.address, name: e.toolName, args: e.args })
+    if (index >= from && e.type === 'tool.call.started')
+      out.push({ index, address: e.address, name: e.toolName, args: e.args })
   })
   return out
 }
@@ -342,7 +346,12 @@ async function main(): Promise<void> {
       ...defaultCapabilities({
         ownEnvironment: ctx.ownEnvironment,
         sessionMcpServers: {
-          weather: { transport: 'stdio', command: process.execPath, args: [path.join(HERE, 'echo-mcp.mjs')], env: { SPIKE_MCP_LOG: MCP_LOG } },
+          weather: {
+            transport: 'stdio',
+            command: process.execPath,
+            args: [path.join(HERE, 'echo-mcp.mjs')],
+            env: { SPIKE_MCP_LOG: MCP_LOG },
+          },
         },
       }),
       scopeCapability,
@@ -353,7 +362,8 @@ async function main(): Promise<void> {
   sessionRef = session
   session.onEvent((e) => {
     events.push(e)
-    if (e.type === 'tool.call.started') console.log(`  [${e.address}] tool ${e.toolName} ${JSON.stringify(e.args).slice(0, 160)}`)
+    if (e.type === 'tool.call.started')
+      console.log(`  [${e.address}] tool ${e.toolName} ${JSON.stringify(e.args).slice(0, 160)}`)
     if (e.type === 'message.appended' && e.address === 'main' && roleOf(e.message) === 'assistant') {
       const t = textOf(e.message).trim()
       if (t) console.log(`  [main] says: ${t.slice(0, 200)}`)
@@ -366,39 +376,87 @@ async function main(): Promise<void> {
       // 4: a worker milestone reaches main and main relays it, while the worker keeps going.
       console.log('\n== S4 worker progress → main relays it')
       const mark = events.length
-      await session.prompt('请安排一个任务：先读 notes.md，读完后马上用 report_progress 汇报读到了什么，然后再查苏州天气，最后完成任务。把这些步骤原样写进任务描述里。')
+      await session.prompt(
+        '请安排一个任务：先读 notes.md，读完后马上用 report_progress 汇报读到了什么，然后再查苏州天气，最后完成任务。把这些步骤原样写进任务描述里。',
+      )
       const acks = mainReplies(mark).length
       await settle(session, () => terminatedTasks(mark) >= 1 && mainReplies(mark).length > acks + 1, 240_000)
-      const relayIdx = events.findIndex((e, i) => i >= mark && e.type === 'message.appended' && e.address === 'main' && textOf(e.message).includes('[progress from worker'))
+      const relayIdx = events.findIndex(
+        (e, i) =>
+          i >= mark &&
+          e.type === 'message.appended' &&
+          e.address === 'main' &&
+          textOf(e.message).includes('[progress from worker'),
+      )
       const repliesAfterRelay = relayIdx >= 0 ? mainReplies(relayIdx) : []
-      check('S4 worker progress reaches main', progressReports.length > 0 && relayIdx >= 0, `reports=${JSON.stringify(progressReports)}`)
-      check('S4 main reacts to the progress note', repliesAfterRelay.length > 0, `next main reply: "${repliesAfterRelay[0]?.text.slice(0, 120) ?? ''}"`)
+      check(
+        'S4 worker progress reaches main',
+        progressReports.length > 0 && relayIdx >= 0,
+        `reports=${JSON.stringify(progressReports)}`,
+      )
+      check(
+        'S4 main reacts to the progress note',
+        repliesAfterRelay.length > 0,
+        `next main reply: "${repliesAfterRelay[0]?.text.slice(0, 120) ?? ''}"`,
+      )
       return
     }
 
     // 1 + 2 + 3: dispatch, wake, intent (built-in + MCP).
     console.log('\n== S1/S2/S3 dispatch → worker (fs + MCP) → wake main')
     let mark = events.length
-    const first = await session.prompt('帮我看一下工作目录里 notes.md 写了什么，再查一下苏州现在的天气，然后一起告诉我。')
+    const first = await session.prompt(
+      '帮我看一下工作目录里 notes.md 写了什么，再查一下苏州现在的天气，然后一起告诉我。',
+    )
     const ackReplies = mainReplies(mark)
     const spawned = toolCalls(mark).filter((c) => c.address === 'main' && c.name === 'Agent')
-    check('S2 main dispatches to a background worker', spawned.length > 0 && JSON.stringify(spawned[0]?.args).includes('"run_in_background":true'), `Agent calls=${spawned.length}, first run status=${first.status}`)
-    check('S2 main acks without doing the work', ackReplies.length > 0 && toolCalls(mark).every((c) => c.address !== 'main' || MAIN_ALLOW.test(c.name)), `ack="${ackReplies[0]?.text.slice(0, 80) ?? ''}"`)
+    check(
+      'S2 main dispatches to a background worker',
+      spawned.length > 0 && JSON.stringify(spawned[0]?.args).includes('"run_in_background":true'),
+      `Agent calls=${spawned.length}, first run status=${first.status}`,
+    )
+    check(
+      'S2 main acks without doing the work',
+      ackReplies.length > 0 && toolCalls(mark).every((c) => c.address !== 'main' || MAIN_ALLOW.test(c.name)),
+      `ack="${ackReplies[0]?.text.slice(0, 80) ?? ''}"`,
+    )
     const ackCount = ackReplies.length
     const woke = await settle(session, () => terminatedTasks(mark) >= 1 && mainReplies(mark).length > ackCount, 240_000)
     const afterWake = mainReplies(mark).slice(ackCount)
-    check('S2 worker completion wakes idle main, which speaks', woke && afterWake.length > 0, `post-completion replies=${afterWake.length}: "${afterWake.at(-1)?.text.slice(0, 120) ?? ''}"`)
+    check(
+      'S2 worker completion wakes idle main, which speaks',
+      woke && afterWake.length > 0,
+      `post-completion replies=${afterWake.length}: "${afterWake.at(-1)?.text.slice(0, 120) ?? ''}"`,
+    )
 
     const roots = seenToolSets.get('main') ?? []
     const workers = seenToolSets.get('worker') ?? []
-    check('S1 tool scope: main sees a narrow set', true, `main pre-filter has ${roots.length} tools; kept: ${roots.filter((n) => MAIN_ALLOW.test(n)).join(', ')}`)
-    check('S1 tool scope: worker sees full set incl. MCP', workers.some((n) => n.includes('get_weather')) && workers.includes('finish_task'), `worker pre-filter: ${workers.join(', ')}`)
+    check(
+      'S1 tool scope: main sees a narrow set',
+      true,
+      `main pre-filter has ${roots.length} tools; kept: ${roots.filter((n) => MAIN_ALLOW.test(n)).join(', ')}`,
+    )
+    check(
+      'S1 tool scope: worker sees full set incl. MCP',
+      workers.some((n) => n.includes('get_weather')) && workers.includes('finish_task'),
+      `worker pre-filter: ${workers.join(', ')}`,
+    )
 
     const workerCalls = toolCalls(mark).filter((c) => c.address !== 'main' && !WORKER_ONLY.has(c.name))
-    const withIntentArg = workerCalls.filter((c) => typeof (c.args as Record<string, unknown> | null)?.intent === 'string')
-    check('S3 worker tool calls carry intent', workerCalls.length > 0 && withIntentArg.length === workerCalls.length, `${withIntentArg.length}/${workerCalls.length}: ${withIntentArg.map((c) => `${c.name}: ${String((c.args as Record<string, unknown>).intent)}`).join(' | ')}`)
+    const withIntentArg = workerCalls.filter(
+      (c) => typeof (c.args as Record<string, unknown> | null)?.intent === 'string',
+    )
+    check(
+      'S3 worker tool calls carry intent',
+      workerCalls.length > 0 && withIntentArg.length === workerCalls.length,
+      `${withIntentArg.length}/${workerCalls.length}: ${withIntentArg.map((c) => `${c.name}: ${String((c.args as Record<string, unknown>).intent)}`).join(' | ')}`,
+    )
     const mcpArgs = existsSync(MCP_LOG) ? readFileSync(MCP_LOG, 'utf8').trim().split('\n').filter(Boolean) : []
-    check('S3 MCP server never sees intent', mcpArgs.length > 0 && mcpArgs.every((l) => !l.includes('intent')), `MCP received: ${mcpArgs.join(' ; ') || '(nothing)'}`)
+    check(
+      'S3 MCP server never sees intent',
+      mcpArgs.length > 0 && mcpArgs.every((l) => !l.includes('intent')),
+      `MCP received: ${mcpArgs.join(' ; ') || '(nothing)'}`,
+    )
     check('S3 worker returns a structured result', workerResults.size > 0, JSON.stringify([...workerResults.values()]))
 
     // 5: remember → profile_edit, no worker.
@@ -408,7 +466,13 @@ async function main(): Promise<void> {
     await settle(session, () => true, 30_000)
     const memory = readFileSync(path.join(ASSISTANT_DIR, 'memory.md'), 'utf8')
     const s5calls = toolCalls(mark)
-    check('S5 main writes memory itself', s5calls.some((c) => c.name === 'profile_edit') && !s5calls.some((c) => c.name === 'Agent') && /茶|tea/i.test(memory), `calls=${s5calls.map((c) => c.name).join(',')}; memory.md tail="${memory.trim().split('\n').at(-1)}"`)
+    check(
+      'S5 main writes memory itself',
+      s5calls.some((c) => c.name === 'profile_edit') &&
+        !s5calls.some((c) => c.name === 'Agent') &&
+        /茶|tea/i.test(memory),
+      `calls=${s5calls.map((c) => c.name).join(',')}; memory.md tail="${memory.trim().split('\n').at(-1)}"`,
+    )
 
     // 6: change the worker model; the next worker picks it up.
     console.log('\n== S6 worker model switch')
@@ -418,15 +482,25 @@ async function main(): Promise<void> {
     await session.prompt('把工作目录里 todo.md 读一下，用一句话总结给我。')
     const ackCount6 = mainReplies(mark).length
     await settle(session, () => terminatedTasks(mark) >= 1 && mainReplies(mark).length > ackCount6, 240_000)
-    check('S6 next worker uses the new model', workerBuilds.length > buildsBefore && workerBuilds.at(-1) === config.workerModel, `builds=${JSON.stringify(workerBuilds)}`)
+    check(
+      'S6 next worker uses the new model',
+      workerBuilds.length > buildsBefore && workerBuilds.at(-1) === config.workerModel,
+      `builds=${JSON.stringify(workerBuilds)}`,
+    )
     const haikuFinished = [...workerResults.keys()].some((k) => events.slice(mark).some((e) => e.address === k))
-    check('S6 worker (haiku) called finish_task', haikuFinished, `results=${JSON.stringify([...workerResults.entries()].slice(-1))}`)
+    check(
+      'S6 worker (haiku) called finish_task',
+      haikuFinished,
+      `results=${JSON.stringify([...workerResults.entries()].slice(-1))}`,
+    )
 
     // 7: steer a worker that is still running after main's turn ended (session "idle").
     console.log('\n== S7 steer a running background worker while main is idle')
     config.workerModel = process.env.SPIKE_WORKER_MODEL ?? 'openrouter/anthropic/claude-sonnet-5'
     mark = events.length
-    await session.prompt('把工作目录里 notes.md、todo.md、budget.md 三个文件都读一遍，再查北京和苏州的天气，最后给我一份出行准备清单。')
+    await session.prompt(
+      '把工作目录里 notes.md、todo.md、budget.md 三个文件都读一遍，再查北京和苏州的天气，最后给我一份出行准备清单。',
+    )
     const startedEvent = events.slice(mark).find((e) => e.type === 'agent.started' && e.address !== 'main')
     const workerAddress = startedEvent?.address ?? ''
     const stillRunning = terminatedTasks(mark) === 0
@@ -434,15 +508,29 @@ async function main(): Promise<void> {
     const viaCore = workerAddress
       ? session.core.steerTo(workerAddress, '另外顺便查一下上海现在的天气，一起写进清单。', { kind: 'user' })
       : undefined
-    check('S7 harness steerTo refuses a running background worker when main is idle (framework gap)', stillRunning && viaHarness === undefined, `workerRunning=${stillRunning} harness receipt=${viaHarness === undefined ? 'undefined' : 'ok'}`)
+    check(
+      'S7 harness steerTo refuses a running background worker when main is idle (framework gap)',
+      stillRunning && viaHarness === undefined,
+      `workerRunning=${stillRunning} harness receipt=${viaHarness === undefined ? 'undefined' : 'ok'}`,
+    )
     const ackCount7 = mainReplies(mark).length
     await settle(session, () => terminatedTasks(mark) >= 1 && mainReplies(mark).length > ackCount7, 300_000)
-    const shanghai = toolCalls(mark).some((c) => c.address === workerAddress && c.name.includes('get_weather') && JSON.stringify(c.args).includes('shanghai'))
-    check('S7 core steerTo reaches the running worker and changes what it does', viaCore !== undefined && shanghai, `core receipt=${viaCore === undefined ? 'undefined' : 'ok'}; shanghai lookup=${shanghai}`)
+    const shanghai = toolCalls(mark).some(
+      (c) =>
+        c.address === workerAddress && c.name.includes('get_weather') && JSON.stringify(c.args).includes('shanghai'),
+    )
+    check(
+      'S7 core steerTo reaches the running worker and changes what it does',
+      viaCore !== undefined && shanghai,
+      `core receipt=${viaCore === undefined ? 'undefined' : 'ok'}; shanghai lookup=${shanghai}`,
+    )
     check('S4 worker progress reaches main', progressReports.length > 0, `reports=${JSON.stringify(progressReports)}`)
   } finally {
     writeFileSync(path.join(OUT, 'events.json'), JSON.stringify(events, null, 2))
-    writeFileSync(path.join(OUT, 'checks.json'), JSON.stringify({ config, checks, seenToolSets: Object.fromEntries(seenToolSets) }, null, 2))
+    writeFileSync(
+      path.join(OUT, 'checks.json'),
+      JSON.stringify({ config, checks, seenToolSets: Object.fromEntries(seenToolSets) }, null, 2),
+    )
     await harness.close()
   }
 

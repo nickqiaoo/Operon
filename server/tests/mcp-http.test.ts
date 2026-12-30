@@ -70,7 +70,7 @@ async function expectInitializeJson(baseUrl: string, route: string, serverName: 
   expect(response.status).toBe(200)
   expect(response.headers.get('content-type')).toContain('application/json')
 
-  const body = await response.json() as {
+  const body = (await response.json()) as {
     result?: { serverInfo?: { name?: string } }
   }
   expect(body.result?.serverInfo?.name).toBe(serverName)
@@ -109,10 +109,10 @@ async function listToolNames(baseUrl: string, route: string): Promise<string[]> 
   })
 
   expect(response.status).toBe(200)
-  const body = await response.json() as {
+  const body = (await response.json()) as {
     result?: { tools?: Array<{ name?: string }> }
   }
-  return body.result?.tools?.flatMap((tool) => tool.name ? [tool.name] : []) ?? []
+  return body.result?.tools?.flatMap((tool) => (tool.name ? [tool.name] : [])) ?? []
 }
 
 describe('HTTP MCP routes', () => {
@@ -138,11 +138,7 @@ describe('HTTP MCP routes', () => {
 
     running = await startNodeApp(app)
 
-    await expectInitializeJson(
-      running.baseUrl,
-      '/api/external-agent-mcp?agents=codex,claude-code',
-      'external_agent',
-    )
+    await expectInitializeJson(running.baseUrl, '/api/external-agent-mcp?agents=codex,claude-code', 'external_agent')
     await expectInitializedNotificationHasContentType(
       running.baseUrl,
       '/api/external-agent-mcp?agents=codex,claude-code',
@@ -161,29 +157,21 @@ describe('HTTP MCP routes', () => {
       '/api/workspace-chat-mcp?agentId=1&projectId=1&channelId=3&sessionChatId=9',
     )
 
-    await expectInitializeJson(
-      running.baseUrl,
-      '/api/task-board-mcp?agentId=1&projectId=1',
-      'taskboard',
-    )
-    await expectInitializedNotificationHasContentType(
-      running.baseUrl,
-      '/api/task-board-mcp?agentId=1&projectId=1',
-    )
+    await expectInitializeJson(running.baseUrl, '/api/task-board-mcp?agentId=1&projectId=1', 'taskboard')
+    await expectInitializedNotificationHasContentType(running.baseUrl, '/api/task-board-mcp?agentId=1&projectId=1')
 
-    const taskboardTools = await listToolNames(
-      running.baseUrl,
-      '/api/task-board-mcp?agentId=1&projectId=1',
+    const taskboardTools = await listToolNames(running.baseUrl, '/api/task-board-mcp?agentId=1&projectId=1')
+    expect(taskboardTools).toEqual(
+      expect.arrayContaining([
+        'list_project_tasks',
+        'get_project_task',
+        'create_project_task',
+        'submit_pull_request',
+        'dispatch_project_task',
+        'update_project_task',
+        'comment_project_task',
+      ]),
     )
-    expect(taskboardTools).toEqual(expect.arrayContaining([
-      'list_project_tasks',
-      'get_project_task',
-      'create_project_task',
-      'submit_pull_request',
-      'dispatch_project_task',
-      'update_project_task',
-      'comment_project_task',
-    ]))
     const legacyTaskToolNames = [
       'list_tasks',
       'get_task',

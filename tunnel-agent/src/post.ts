@@ -5,7 +5,14 @@ import https from 'node:https'
 // idle socket after 4 seconds, which would put a fresh TLS handshake (three round
 // trips) in front of the first words of a reply. The node's heartbeat keeps at least
 // one of these warm; last-in-first-out reuse keeps picking that one.
-const options = { keepAlive: true, keepAliveMsecs: 15_000, scheduling: 'lifo' as const, maxSockets: 32, maxFreeSockets: 8, timeout: 60_000 }
+const options = {
+  keepAlive: true,
+  keepAliveMsecs: 15_000,
+  scheduling: 'lifo' as const,
+  maxSockets: 32,
+  maxFreeSockets: 8,
+  timeout: 60_000,
+}
 const httpAgent = new http.Agent(options)
 const httpsAgent = new https.Agent(options)
 
@@ -17,12 +24,15 @@ export interface PostResult {
   body: string
 }
 
-export function postJson(url: string, init: {
-  token: string
-  body: string
-  timeoutMs: number
-  signal: AbortSignal
-}): Promise<PostResult> {
+export function postJson(
+  url: string,
+  init: {
+    token: string
+    body: string
+    timeoutMs: number
+    signal: AbortSignal
+  },
+): Promise<PostResult> {
   return new Promise((resolve, reject) => {
     const target = new URL(url)
     const secure = target.protocol === 'https:'

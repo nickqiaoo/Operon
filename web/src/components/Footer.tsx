@@ -82,9 +82,7 @@ export function Footer() {
       <div className="mx-auto grid max-w-6xl gap-10 px-4 pt-12 pb-[calc(2.5rem+env(safe-area-inset-bottom))] md:grid-cols-[1.4fr_repeat(3,1fr)] md:px-8">
         <div>
           <Wordmark size="sm" />
-          <p className="mt-3 max-w-xs text-[13px] leading-[1.6] text-muted-foreground">
-            {t.tagline}
-          </p>
+          <p className="mt-3 max-w-xs text-[13px] leading-[1.6] text-muted-foreground">{t.tagline}</p>
           <div className="mt-4 -ml-2">
             <SocialLinks variant="navbar" />
           </div>
@@ -116,9 +114,7 @@ export function Footer() {
         ))}
       </div>
       <div className="border-t border-border/40">
-        <div className="mx-auto max-w-6xl px-4 py-5 text-[12px] text-muted-foreground md:px-8">
-          {t.rights}
-        </div>
+        <div className="mx-auto max-w-6xl px-4 py-5 text-[12px] text-muted-foreground md:px-8">{t.rights}</div>
       </div>
     </footer>
   )

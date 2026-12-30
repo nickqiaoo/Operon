@@ -18,14 +18,21 @@ export function useNativeScrollButton(ref: RefObject<HTMLButtonElement | null>, 
     const handle = NativeComposer.addListener('scrollToBottom', (event) => {
       if (event.id === id) ref.current?.click()
     })
-    return () => { void handle.then((listener) => listener.remove()) }
+    return () => {
+      void handle.then((listener) => listener.remove())
+    }
   }, [native, id, ref])
 
   useEffect(() => {
     if (!native) return
-    const hide = () => { void NativeComposer.setScrollButton({ id, visible: false }) }
+    const hide = () => {
+      void NativeComposer.setScrollButton({ id, visible: false })
+    }
     const button = ref.current
-    if (!active || !button) { hide(); return }
+    if (!active || !button) {
+      hide()
+      return
+    }
     let frame = 0
     const measure = () => {
       cancelAnimationFrame(frame)

@@ -12,7 +12,11 @@ import type { FakeScript } from '../index.js'
  *   - Up to 40 agentic steps; finish-step events between turns
  */
 
-function metadata(provider: string, model: string, extra: Record<string, unknown> = {}): {
+function metadata(
+  provider: string,
+  model: string,
+  extra: Record<string, unknown> = {},
+): {
   custom: Record<string, unknown>
 } {
   return { custom: { provider, model, ...extra } }

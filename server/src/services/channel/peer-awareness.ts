@@ -35,7 +35,7 @@ const FOLLOW_UPS_KEY = 'peerFollowUps'
  * else does, they are shown alongside it.
  */
 export function selectHeldMessages(unread: ChannelMessage[]): ChannelMessage[] {
-  return unread.some(canWake) ? unread.filter(m => !m.deferUntilNextTurn) : []
+  return unread.some(canWake) ? unread.filter((m) => !m.deferUntilNextTurn) : []
 }
 
 // Reserve space for what woke this session, then include the latest
@@ -43,7 +43,7 @@ export function selectHeldMessages(unread: ChannelMessage[]): ChannelMessage[] {
 export function selectWakeMessages(unread: ChannelMessage[], limit: number) {
   const priority = (m: ChannelMessage) => canWake(m) && (m.important || m.senderType === 'human')
   const shown = unread.filter(priority).slice(0, limit)
-  const others = unread.filter(m => !priority(m))
+  const others = unread.filter((m) => !priority(m))
   // An ordinary peer post can itself cause a bounded follow-up.
   if (!shown.length && limit > 0) {
     const trigger = others.findIndex(canWake)
@@ -58,17 +58,20 @@ export function selectWakeMessages(unread: ChannelMessage[], limit: number) {
 // ---- Turn-end re-wake planning ----
 
 export type RewakePlan =
-  | { kind: 'wake'; followUp: number }
-  | { kind: 'skip'; reason: 'nothing-new' | 'follow-up-limit' }
+  { kind: 'wake'; followUp: number } | { kind: 'skip'; reason: 'nothing-new' | 'follow-up-limit' }
 
 /**
  * Decide whether a finished turn should be followed by another one.
  * `followUp` is 0 for a wake caused by a human message, N for the Nth
  * consecutive wake caused only by other agents' messages.
  */
-export function planRewake(unread: ChannelMessage[], priorFollowUps: number, maxFollowUps = MAX_AGENT_FOLLOW_UPS): RewakePlan {
-  if (unread.some(m => canWake(m) && m.senderType === 'human')) return { kind: 'wake', followUp: 0 }
-  if (!unread.some(m => canWake(m) && m.senderType === 'agent')) return { kind: 'skip', reason: 'nothing-new' }
+export function planRewake(
+  unread: ChannelMessage[],
+  priorFollowUps: number,
+  maxFollowUps = MAX_AGENT_FOLLOW_UPS,
+): RewakePlan {
+  if (unread.some((m) => canWake(m) && m.senderType === 'human')) return { kind: 'wake', followUp: 0 }
+  if (!unread.some((m) => canWake(m) && m.senderType === 'agent')) return { kind: 'skip', reason: 'nothing-new' }
   const followUp = priorFollowUps + 1
   if (followUp > maxFollowUps) return { kind: 'skip', reason: 'follow-up-limit' }
   return { kind: 'wake', followUp }
@@ -112,8 +115,14 @@ export function buildPeerNudge(count: number, where: string, senders: string): s
   )
 }
 
-type PeerStorage = Pick<ScopedChatStorageAdapter, 'listChatsInScope' | 'getScopedChat' | 'findScopedChat' | 'settleStream' | 'hasWakeMessage'>
-  & Pick<ChannelStorageAdapter, 'getThread' | 'getChannelMessage' | 'getUnreadChannelMessages' | 'getUnreadThreadMessages'>
+type PeerStorage = Pick<
+  ScopedChatStorageAdapter,
+  'listChatsInScope' | 'getScopedChat' | 'findScopedChat' | 'settleStream' | 'hasWakeMessage'
+> &
+  Pick<
+    ChannelStorageAdapter,
+    'getThread' | 'getChannelMessage' | 'getUnreadChannelMessages' | 'getUnreadThreadMessages'
+  >
 
 const debounceKey = (executionChatId: number) => `peer:${executionChatId}`
 
@@ -133,9 +142,10 @@ export function nudgeActivePeers(
   message: ChannelMessage,
 ): void {
   if (message.senderType !== 'agent') return
-  const sessions = message.threadRootId != null
-    ? storage.listChatsInScope('thread', String(message.threadRootId))
-    : storage.listChatsInScope('app', String(channel.id))
+  const sessions =
+    message.threadRootId != null
+      ? storage.listChatsInScope('thread', String(message.threadRootId))
+      : storage.listChatsInScope('app', String(channel.id))
   for (const binding of sessions) {
     if (isSender(binding, message)) continue
     if (binding.status !== 'active' || binding.firstStartedAt == null) continue
@@ -169,9 +179,14 @@ async function flushPeerNudge(
   // Steer only, and no wake on failure: a follow-up would queue a whole extra
   // turn, bypassing the follow-up limit. Turn-end planning covers the rest.
   const where = streamTarget(channel.name, stream)
-  const receipt = await injectIntoChat(chatId, buildPeerNudge(unread.length, where, describeSenders(unread)), undefined, {
-    mode: 'steer',
-  })
+  const receipt = await injectIntoChat(
+    chatId,
+    buildPeerNudge(unread.length, where, describeSenders(unread)),
+    undefined,
+    {
+      mode: 'steer',
+    },
+  )
   if (receipt.delivery === 'not-sent') {
     console.log(`[PeerAwareness] nudge not delivered binding=${executionChatId}: ${receipt.error ?? 'unknown'}`)
   }

@@ -1,12 +1,12 @@
-import { Check, Layers, Monitor } from "lucide-react"
-import { SpecIcon } from "@/components/icons/SpecIcon"
-import { FormattedMessage, useIntl } from "react-intl"
-import { cn } from "@/lib/utils"
-import { useProjectStore, type Project } from "@/stores/project-store"
-import { machineDisplayName } from "@/lib/machine-device"
-import { MobileSheet } from "./MobileSheet"
-import { contextProjectGroups } from "./context-projects"
-import type { MobileMachineTree } from "./remote-machines"
+import { Check, Layers, Monitor } from 'lucide-react'
+import { SpecIcon } from '@/components/icons/SpecIcon'
+import { FormattedMessage, useIntl } from 'react-intl'
+import { cn } from '@/lib/utils'
+import { useProjectStore, type Project } from '@/stores/project-store'
+import { machineDisplayName } from '@/lib/machine-device'
+import { MobileSheet } from './MobileSheet'
+import { contextProjectGroups } from './context-projects'
+import type { MobileMachineTree } from './remote-machines'
 
 interface MobileContextSwitcherProps {
   selectedSpecId: number | null
@@ -32,7 +32,15 @@ const NO_IDS: readonly number[] = []
  * their workspaces makes that machine current: the Chats page then lists and
  * starts conversations there. Specs are this machine's only.
  */
-export function MobileContextSwitcher({ open, onClose, selectedSpecId, onSelectSpec, onSelectWorkspace, machineTrees, thisMachineLabel }: MobileContextSwitcherProps) {
+export function MobileContextSwitcher({
+  open,
+  onClose,
+  selectedSpecId,
+  onSelectSpec,
+  onSelectWorkspace,
+  machineTrees,
+  thisMachineLabel,
+}: MobileContextSwitcherProps) {
   const hiddenSpecIds = useProjectStore((s) => s.hiddenSpecIds)
   const shownSpecIds = useProjectStore((s) => s.shownSpecIds)
   const intl = useIntl()
@@ -62,10 +70,7 @@ export function MobileContextSwitcher({ open, onClose, selectedSpecId, onSelectS
         >
           <Layers className="size-4 shrink-0 text-muted-foreground/70" />
           <span
-            className={cn(
-              "truncate text-base font-medium",
-              projectActive ? "text-foreground" : "text-foreground/80"
-            )}
+            className={cn('truncate text-base font-medium', projectActive ? 'text-foreground' : 'text-foreground/80')}
           >
             {project.name}
           </span>
@@ -80,16 +85,11 @@ export function MobileContextSwitcher({ open, onClose, selectedSpecId, onSelectS
                   type="button"
                   onClick={() => pickWorkspace(project.id, workspace.id, nodeId)}
                   className={cn(
-                    "flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left hover:bg-row-hover",
-                    isActive && "bg-row-selected hover:bg-row-selected"
+                    'flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left hover:bg-row-hover',
+                    isActive && 'bg-row-selected hover:bg-row-selected',
                   )}
                 >
-                  <span
-                    className={cn(
-                      "truncate text-base",
-                      isActive ? "text-foreground" : "text-muted-foreground"
-                    )}
-                  >
+                  <span className={cn('truncate text-base', isActive ? 'text-foreground' : 'text-muted-foreground')}>
                     {workspace.name}
                   </span>
                   {isActive && <Check className="ml-auto size-4 shrink-0 text-foreground/70" />}
@@ -101,8 +101,14 @@ export function MobileContextSwitcher({ open, onClose, selectedSpecId, onSelectS
                 key={`spec:${spec.id}`}
                 type="button"
                 aria-pressed={selectedSpecId === spec.id}
-                onClick={() => { onSelectSpec(project.id, spec.id); onClose() }}
-                className={cn("flex w-full items-center gap-2 rounded-lg px-3 py-3 text-left hover:bg-row-hover", selectedSpecId === spec.id && "bg-row-selected hover:bg-row-selected")}
+                onClick={() => {
+                  onSelectSpec(project.id, spec.id)
+                  onClose()
+                }}
+                className={cn(
+                  'flex w-full items-center gap-2 rounded-lg px-3 py-3 text-left hover:bg-row-hover',
+                  selectedSpecId === spec.id && 'bg-row-selected hover:bg-row-selected',
+                )}
               >
                 <SpecIcon className="size-4 shrink-0 text-muted-foreground" />
                 <span className="min-w-0 flex-1 truncate text-base">{spec.title}</span>
@@ -125,7 +131,7 @@ export function MobileContextSwitcher({ open, onClose, selectedSpecId, onSelectS
     <MobileSheet
       open={open}
       onClose={onClose}
-      title={intl.formatMessage({ id: "mobile.context.title", defaultMessage: "Switch project" })}
+      title={intl.formatMessage({ id: 'mobile.context.title', defaultMessage: 'Switch project' })}
     >
       {!grouped ? (
         projects.length === 0 ? (
@@ -138,13 +144,30 @@ export function MobileContextSwitcher({ open, onClose, selectedSpecId, onSelectS
       ) : (
         <div className="space-y-5">
           <section className="space-y-2" data-testid="mobile-context-machine-local">
-            <MachineHeading label={thisMachineLabel ?? intl.formatMessage({ id: "mobile.context.thisMachine", defaultMessage: "This machine" })} />
-            {projects.length === 0 ? empty : <div className="space-y-3">{projects.map((project) => renderProject(project))}</div>}
+            <MachineHeading
+              label={
+                thisMachineLabel ??
+                intl.formatMessage({ id: 'mobile.context.thisMachine', defaultMessage: 'This machine' })
+              }
+            />
+            {projects.length === 0 ? (
+              empty
+            ) : (
+              <div className="space-y-3">{projects.map((project) => renderProject(project))}</div>
+            )}
           </section>
           {machineTrees.map(({ machine, projects: remote }) => (
-            <section key={machine.nodeId} className="space-y-2" data-testid={`mobile-context-machine-${machine.nodeId}`}>
+            <section
+              key={machine.nodeId}
+              className="space-y-2"
+              data-testid={`mobile-context-machine-${machine.nodeId}`}
+            >
               <MachineHeading label={machine.label} />
-              {remote.length === 0 ? empty : <div className="space-y-3">{remote.map((project) => renderProject(project, machine.nodeId))}</div>}
+              {remote.length === 0 ? (
+                empty
+              ) : (
+                <div className="space-y-3">{remote.map((project) => renderProject(project, machine.nodeId))}</div>
+              )}
             </section>
           ))}
         </div>

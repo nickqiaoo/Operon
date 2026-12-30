@@ -18,7 +18,7 @@ try {
 const storage = opened as SqliteStorage
 
 describe.skipIf(!opened)('task title source', () => {
-  it('records a typed title as the user\'s', () => {
+  it("records a typed title as the user's", () => {
     const task = storage.taskCreate({ projectId: 1, title: 'Typed' })
     expect(task.titleSource).toBe('user')
     expect(storage.taskReplaceAutoTitle(task.id, 'Typed', 'Generated')).toBe(false)
@@ -26,7 +26,12 @@ describe.skipIf(!opened)('task title source', () => {
   })
 
   it('swaps a generated title in for the placeholder', () => {
-    const task = storage.taskCreate({ projectId: 1, title: 'placeholder', titleSource: 'auto', description: 'placeholder' })
+    const task = storage.taskCreate({
+      projectId: 1,
+      title: 'placeholder',
+      titleSource: 'auto',
+      description: 'placeholder',
+    })
     expect(task.titleSource).toBe('auto')
     expect(storage.taskReplaceAutoTitle(task.id, 'placeholder', 'Generated')).toBe(true)
     expect(storage.taskGet(task.id)).toMatchObject({ title: 'Generated', titleSource: 'auto' })

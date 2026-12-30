@@ -16,7 +16,12 @@ test('opencode-todo-write: renders 3 todos with completion counts', async ({ pag
   await chat.sendMessage(page, 'track progress')
   await waitForStreamIdle(page)
 
-  await expect(page.getByTestId('tool-name').filter({ hasText: /todowrite/i }).first()).toBeVisible({
+  await expect(
+    page
+      .getByTestId('tool-name')
+      .filter({ hasText: /todowrite/i })
+      .first(),
+  ).toBeVisible({
     timeout: 10_000,
   })
 
@@ -33,7 +38,12 @@ test('codex-plan-steps: renders steps from codex_plan_steps tool', async ({ page
   await chat.sendMessage(page, 'show plan steps')
   await waitForStreamIdle(page)
 
-  await expect(page.getByTestId('tool-name').filter({ hasText: /codex_plan_steps/i }).first()).toBeVisible({
+  await expect(
+    page
+      .getByTestId('tool-name')
+      .filter({ hasText: /codex_plan_steps/i })
+      .first(),
+  ).toBeVisible({
     timeout: 10_000,
   })
   await expect(page.getByText('Read existing config').first()).toBeVisible()

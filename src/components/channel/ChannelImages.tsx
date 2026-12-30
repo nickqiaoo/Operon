@@ -16,7 +16,11 @@ import type { ChannelAttachment } from '@/types/channel'
  * One image gets the most room; several share a row at a smaller height.
  * Clicking one opens the full-size viewer.
  */
-export function ChannelImages({ attachments, align = 'start', className }: {
+export function ChannelImages({
+  attachments,
+  align = 'start',
+  className,
+}: {
   attachments: ChannelAttachment[]
   align?: 'start' | 'end'
   className?: string
@@ -41,8 +45,15 @@ function ChannelImage({ attachment, single }: { attachment: ChannelAttachment; s
   useEffect(() => {
     if (baseUrlReady) return
     let active = true
-    void transport.baseUrl().then(() => { if (active) setBaseUrlReady(true) }).catch(() => {})
-    return () => { active = false }
+    void transport
+      .baseUrl()
+      .then(() => {
+        if (active) setBaseUrlReady(true)
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
   }, [baseUrlReady, transport])
 
   const resolved = isAttachmentUrl(attachment.url) ? resolveAttachmentUrl(attachment.url, transport) : attachment.url

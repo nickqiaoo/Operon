@@ -67,8 +67,11 @@ describe('probeAcpModels sign-in parking', () => {
   const pids = (): number[] => {
     if (!existsSync(marker)) return []
     // The file can exist before the child has written its PID. Ignore incomplete lines.
-    return readFileSync(marker, 'utf8').split('\n').slice(0, -1)
-      .map(Number).filter((pid) => Number.isSafeInteger(pid) && pid > 0)
+    return readFileSync(marker, 'utf8')
+      .split('\n')
+      .slice(0, -1)
+      .map(Number)
+      .filter((pid) => Number.isSafeInteger(pid) && pid > 0)
   }
 
   beforeEach(() => {

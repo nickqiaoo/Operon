@@ -17,9 +17,7 @@ const ORIGIN_ALIASES: Record<string, string[]> = {
 }
 
 const asRecord = (value: unknown): Record<string, unknown> | undefined =>
-  value != null && typeof value === 'object' && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : undefined
+  value != null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined
 
 function messageText(message: unknown): string {
   const record = asRecord(message)
@@ -29,9 +27,7 @@ function messageText(message: unknown): string {
   return record.parts
     .map((part) => {
       const partRecord = asRecord(part)
-      return partRecord?.type === 'text' && typeof partRecord.text === 'string'
-        ? partRecord.text
-        : ''
+      return partRecord?.type === 'text' && typeof partRecord.text === 'string' ? partRecord.text : ''
     })
     .filter(Boolean)
     .join('\n')
@@ -69,24 +65,14 @@ function escapeRegExp(value: string): string {
 function explicitlyRejectsOrigin(userText: string, terms: string[]): boolean {
   return terms.some((term) => {
     const site = escapeRegExp(term)
-    const chineseBefore = new RegExp(
-      `(?:不要|别|禁止|不得|不允许|不可|避免)(?:访问|打开|使用|去|上)?\\s*${site}`,
-      'iu',
-    )
-    const chineseAfter = new RegExp(
-      `${site}.{0,8}(?:不要|别|禁止|不得|不允许|不可|避免)`,
-      'iu',
-    )
+    const chineseBefore = new RegExp(`(?:不要|别|禁止|不得|不允许|不可|避免)(?:访问|打开|使用|去|上)?\\s*${site}`, 'iu')
+    const chineseAfter = new RegExp(`${site}.{0,8}(?:不要|别|禁止|不得|不允许|不可|避免)`, 'iu')
     const englishBefore = new RegExp(
       `(?:do\\s+not|don't|never|avoid)\\s+(?:(?:visit|open|use|access)\\s+)?${site}`,
       'iu',
     )
-    const englishAfter = new RegExp(
-      `${site}.{0,24}(?:should\\s+not|must\\s+not|do\\s+not|don't|never)`,
-      'iu',
-    )
-    return [chineseBefore, chineseAfter, englishBefore, englishAfter]
-      .some((pattern) => pattern.test(userText))
+    const englishAfter = new RegExp(`${site}.{0,24}(?:should\\s+not|must\\s+not|do\\s+not|don't|never)`, 'iu')
+    return [chineseBefore, chineseAfter, englishBefore, englishAfter].some((pattern) => pattern.test(userText))
   })
 }
 
@@ -97,10 +83,7 @@ function explicitlyRejectsOrigin(userText: string, terms: string[]): boolean {
  * latest user-authored prompt explicitly names that origin/site. Uploads,
  * history, full CDP, sensitive data and every other permission always go to UI.
  */
-export function shouldAutoReviewBrowserOrigin(
-  request: HostElicitationRequest,
-  userText: string,
-): boolean {
+export function shouldAutoReviewBrowserOrigin(request: HostElicitationRequest, userText: string): boolean {
   const meta = asRecord(request.meta)
   if (meta?.tool_name !== 'access_browser_origin' || typeof meta.origin !== 'string') return false
   if (
@@ -134,7 +117,10 @@ export function requestOperonElicitation(
   const chat = getChatHistoryService()?.getChatMeta(chatId)
   if (isUnattendedWorker(chat)) return Promise.resolve({ action: 'decline' })
   // The scheduler generates the initial user message, including the task name.
-  if (chat?.metadata?.externalAgent?.worker !== 'scheduled' && shouldAutoReviewBrowserOrigin(request, latestUserText(chatId))) {
+  if (
+    chat?.metadata?.externalAgent?.worker !== 'scheduled' &&
+    shouldAutoReviewBrowserOrigin(request, latestUserText(chatId))
+  ) {
     return Promise.resolve({
       action: 'accept',
       _meta: { approvals_reviewer: 'auto_review' },

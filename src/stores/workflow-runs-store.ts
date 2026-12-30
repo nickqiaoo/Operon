@@ -92,16 +92,11 @@ export const useWorkflowRunsStore = create<WorkflowRunsState>((set) => ({
 }))
 
 /** Runs blocking on a human, for one conversation — what the composer bar shows. */
-export function selectBlockedRuns(
-  state: WorkflowRunsState,
-  chat: ChatRef | undefined,
-): WorkflowRunView[] {
+export function selectBlockedRuns(state: WorkflowRunsState, chat: ChatRef | undefined): WorkflowRunView[] {
   if (chat == null) return []
   // A run's `chatId` is an id on the machine that reported it.
-  const runs = chat.nodeId ? state.remoteRuns.get(nodeKeyOf(chat.nodeId)) ?? [] : state.runs
-  return runs.filter(
-    (run) => run.chatId === chat.chatId && (run.pendingApprovals?.length ?? 0) > 0,
-  )
+  const runs = chat.nodeId ? (state.remoteRuns.get(nodeKeyOf(chat.nodeId)) ?? []) : state.runs
+  return runs.filter((run) => run.chatId === chat.chatId && (run.pendingApprovals?.length ?? 0) > 0)
 }
 
 /** True while any run is still going — drives the tab's spinner and count. */

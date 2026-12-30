@@ -62,14 +62,22 @@ export function groupSpecSessions(spec: Pick<SpecView, 'agents' | 'tickets' | 't
 }
 
 /** The same complete, unique conversation list for the task page and sidebar. */
-export function listSpecSessions(spec: Pick<SpecView, 'sourceChat' | 'coordinator' | 'agents' | 'tickets' | 'ticketTasks'>): SessionEntry[] {
+export function listSpecSessions(
+  spec: Pick<SpecView, 'sourceChat' | 'coordinator' | 'agents' | 'tickets' | 'ticketTasks'>,
+): SessionEntry[] {
   const rows: SessionEntry[] = []
-  if (spec.sourceChat) rows.push({ key: String(spec.sourceChat.chatId), label: spec.sourceChat.title, chat: spec.sourceChat })
-  if (spec.coordinator?.chat) rows.push({
-    key: String(spec.coordinator.chat.chatId), label: 'Coordinator',
-    state: spec.coordinator.status === 'active' ? 'running' : undefined, chat: spec.coordinator.chat,
-  })
-  rows.push(...groupSpecSessions(spec).phases.flatMap((phase) => phase.rows.map((row) => ({ ...row, phase: phase.title }))))
+  if (spec.sourceChat)
+    rows.push({ key: String(spec.sourceChat.chatId), label: spec.sourceChat.title, chat: spec.sourceChat })
+  if (spec.coordinator?.chat)
+    rows.push({
+      key: String(spec.coordinator.chat.chatId),
+      label: 'Coordinator',
+      state: spec.coordinator.status === 'active' ? 'running' : undefined,
+      chat: spec.coordinator.chat,
+    })
+  rows.push(
+    ...groupSpecSessions(spec).phases.flatMap((phase) => phase.rows.map((row) => ({ ...row, phase: phase.title }))),
+  )
   const seen = new Set<number>()
   return rows.filter(({ chat }) => {
     if (seen.has(chat.chatId)) return false

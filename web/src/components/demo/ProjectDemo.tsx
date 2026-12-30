@@ -94,8 +94,8 @@ export function ProjectDemo({
     return after >= (thread.id === 'api' ? AFTER.stepA : AFTER.stepB) ? thread.step : thread.firstStep
   }
 
-  const working = started ? THREADS.filter(t => threadStatus(t) === 'working') : []
-  const completed = started ? THREADS.filter(t => threadStatus(t) === 'done') : []
+  const working = started ? THREADS.filter((t) => threadStatus(t) === 'working') : []
+  const completed = started ? THREADS.filter((t) => threadStatus(t) === 'done') : []
 
   return (
     <div className="flex h-full min-w-0 flex-1">
@@ -159,7 +159,7 @@ export function ProjectDemo({
 
               {started && (
                 <div className="space-y-2">
-                  {THREADS.map(thread => (
+                  {THREADS.map((thread) => (
                     <ThreadReceipt
                       key={thread.id}
                       thread={thread}
@@ -234,7 +234,7 @@ export function ProjectDemo({
               <FileDiff className="size-3.5" /> server.ts
               <X
                 className="ml-0.5 size-3 text-muted-foreground hover:text-foreground"
-                onClick={event => {
+                onClick={(event) => {
                   event.stopPropagation()
                   setPanel('overview')
                 }}
@@ -254,9 +254,9 @@ export function ProjectDemo({
           <DiffView />
         ) : panel !== 'overview' ? (
           <ThreadView
-            thread={THREADS.find(t => t.id === panel) ?? THREADS[0]}
-            status={threadStatus(THREADS.find(t => t.id === panel) ?? THREADS[0])}
-            step={threadStep(THREADS.find(t => t.id === panel) ?? THREADS[0])}
+            thread={THREADS.find((t) => t.id === panel) ?? THREADS[0]}
+            status={threadStatus(THREADS.find((t) => t.id === panel) ?? THREADS[0])}
+            step={threadStep(THREADS.find((t) => t.id === panel) ?? THREADS[0])}
             onBack={() => setPanel('overview')}
             onDiff={() => setPanel('diff')}
           />
@@ -279,14 +279,14 @@ export function ProjectDemo({
                 </p>
                 {working.length > 0 && (
                   <OverviewGroup label="Working" count={working.length} tone="info">
-                    {working.map(t => (
+                    {working.map((t) => (
                       <OverviewRow key={t.id} thread={t} done={false} onClick={() => setPanel(t.id)} />
                     ))}
                   </OverviewGroup>
                 )}
                 {completed.length > 0 && (
                   <OverviewGroup label="Completed" count={completed.length} tone="muted">
-                    {completed.map(t => (
+                    {completed.map((t) => (
                       <OverviewRow key={t.id} thread={t} done onClick={() => setPanel(t.id)} />
                     ))}
                   </OverviewGroup>
@@ -562,8 +562,8 @@ function DiffView() {
         <span className="truncate font-mono text-foreground">{DIFF_FILE}</span>
         <span className="flex-1" />
         <span className="font-mono">
-          <span className="text-diff-add">+{DIFF.filter(l => l.kind === 'add').length}</span>{' '}
-          <span className="text-diff-remove">−{DIFF.filter(l => l.kind === 'del').length}</span>
+          <span className="text-diff-add">+{DIFF.filter((l) => l.kind === 'add').length}</span>{' '}
+          <span className="text-diff-remove">−{DIFF.filter((l) => l.kind === 'del').length}</span>
         </span>
       </div>
       <pre className="overflow-hidden py-1 font-mono text-[11.5px] leading-[1.65]">

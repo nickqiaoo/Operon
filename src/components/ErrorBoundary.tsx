@@ -1,6 +1,6 @@
-import { Component, type ReactNode, type ErrorInfo } from "react"
-import { trackError } from "@/lib/analytics"
-import { isChunkLoadError, reloadForStaleChunk } from "@/lib/stale-chunk-reload"
+import { Component, type ReactNode, type ErrorInfo } from 'react'
+import { trackError } from '@/lib/analytics'
+import { isChunkLoadError, reloadForStaleChunk } from '@/lib/stale-chunk-reload'
 
 interface Props {
   children: ReactNode
@@ -26,7 +26,7 @@ export class ErrorBoundary extends Component<Props, State> {
     // React.lazy rethrows a failed chunk import here; vite:preloadError doesn't
     // cover imports made inside dependencies.
     if (isChunkLoadError(error) && reloadForStaleChunk()) return
-    console.error("[ErrorBoundary] Uncaught error:", error, info.componentStack)
+    console.error('[ErrorBoundary] Uncaught error:', error, info.componentStack)
     trackError(error, { component_stack: info.componentStack ?? undefined })
   }
 
@@ -38,7 +38,7 @@ export class ErrorBoundary extends Component<Props, State> {
           <div className="flex flex-col items-center gap-4 max-w-md text-center p-8">
             <p className="text-lg font-medium">Something went wrong</p>
             <p className="text-sm text-muted-foreground">
-              {this.state.error?.message ?? "An unexpected error occurred"}
+              {this.state.error?.message ?? 'An unexpected error occurred'}
             </p>
             <button
               className="text-sm px-4 py-2 rounded-lg bg-muted hover:bg-accent-hover transition-colors"

@@ -47,10 +47,7 @@ const STYLES = ['claude', 'codex', 'kimi', 'opencode', 'custom'] as const
 
 describe.each(STYLES)('%s-style scripts', (style) => {
   it(`${style}-text-only emits start, text-*, finish`, async () => {
-    const parts = await collect(
-      FakeRuntimeProvider.scripts.get(`${style}-text-only`)!,
-      makeCtx(),
-    )
+    const parts = await collect(FakeRuntimeProvider.scripts.get(`${style}-text-only`)!, makeCtx())
     const types = parts.map((p) => p.type)
     expect(types).toContain('text-start')
     expect(types).toContain('text-delta')
@@ -59,10 +56,7 @@ describe.each(STYLES)('%s-style scripts', (style) => {
   })
 
   it(`${style}-tool-call emits the tool-call sequence`, async () => {
-    const parts = await collect(
-      FakeRuntimeProvider.scripts.get(`${style}-tool-call`)!,
-      makeCtx(),
-    )
+    const parts = await collect(FakeRuntimeProvider.scripts.get(`${style}-tool-call`)!, makeCtx())
     const types = parts.map((p) => p.type)
     expect(types).toContain('tool-input-start')
     expect(types).toContain('tool-input-delta')
@@ -128,22 +122,14 @@ describe.each(STYLES)('%s-style scripts', (style) => {
     const ctx = makeCtx({
       waitForPermission: async () => ({ type: 'deny', reason: 'user said no' }),
     })
-    const parts = await collect(
-      FakeRuntimeProvider.scripts.get(`${style}-permission`)!,
-      ctx,
-    )
-    const errOrDenied = parts.find(
-      (p) => p.type === 'tool-error' || p.type === 'tool-output-denied',
-    )
+    const parts = await collect(FakeRuntimeProvider.scripts.get(`${style}-permission`)!, ctx)
+    const errOrDenied = parts.find((p) => p.type === 'tool-error' || p.type === 'tool-output-denied')
     expect(errOrDenied).toBeDefined()
     expect(parts[parts.length - 1]?.type).toBe('finish')
   })
 
   it(`${style}-reasoning emits reasoning-* events`, async () => {
-    const parts = await collect(
-      FakeRuntimeProvider.scripts.get(`${style}-reasoning`)!,
-      makeCtx(),
-    )
+    const parts = await collect(FakeRuntimeProvider.scripts.get(`${style}-reasoning`)!, makeCtx())
     const types = parts.map((p) => p.type)
     expect(types).toContain('reasoning-start')
     expect(types).toContain('reasoning-delta')
@@ -154,9 +140,7 @@ describe.each(STYLES)('%s-style scripts', (style) => {
   it(`${style}-error emits an error event with finishReason error`, async () => {
     const parts = await collect(FakeRuntimeProvider.scripts.get(`${style}-error`)!, makeCtx())
     expect(parts.some((p) => p.type === 'error')).toBe(true)
-    const finish = parts.find((p) => p.type === 'finish') as
-      | Extract<RuntimeStreamPart, { type: 'finish' }>
-      | undefined
+    const finish = parts.find((p) => p.type === 'finish') as Extract<RuntimeStreamPart, { type: 'finish' }> | undefined
     expect(finish?.finishReason).toBe('error')
   })
 
@@ -175,10 +159,7 @@ describe.each(STYLES)('%s-style scripts', (style) => {
 
 describe('basics scripts', () => {
   it('echo reflects the user message', async () => {
-    const parts = await collect(
-      FakeRuntimeProvider.scripts.get('echo')!,
-      makeCtx({ userMessage: 'beep' }),
-    )
+    const parts = await collect(FakeRuntimeProvider.scripts.get('echo')!, makeCtx({ userMessage: 'beep' }))
     const text = parts
       .filter((p): p is Extract<RuntimeStreamPart, { type: 'text-delta' }> => p.type === 'text-delta')
       .map((p) => p.text)
@@ -187,10 +168,7 @@ describe('basics scripts', () => {
   })
 
   it('split-text emits at least two deltas', async () => {
-    const parts = await collect(
-      FakeRuntimeProvider.scripts.get('split-text')!,
-      makeCtx(),
-    )
+    const parts = await collect(FakeRuntimeProvider.scripts.get('split-text')!, makeCtx())
     const deltas = parts.filter((p) => p.type === 'text-delta')
     expect(deltas.length).toBeGreaterThanOrEqual(2)
   })

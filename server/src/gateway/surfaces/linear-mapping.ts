@@ -62,7 +62,9 @@ const REPO_NAME = /^[\w.-]+\/[\w.-]+$/
  * no such label, `ambiguous` when several name different repositories,
  * `invalid` when the label is there but is not owner/name.
  */
-export function repoFromLabels(labels: string[]): { repo: string } | { error: 'none' | 'ambiguous' | 'invalid'; labels: string[] } {
+export function repoFromLabels(
+  labels: string[],
+): { repo: string } | { error: 'none' | 'ambiguous' | 'invalid'; labels: string[] } {
   const tagged = labels.map((l) => l.trim()).filter((l) => l.toLowerCase().startsWith(REPO_LABEL_PREFIX))
   if (tagged.length === 0) return { error: 'none', labels: [] }
   const names = [...new Set(tagged.map((l) => l.slice(REPO_LABEL_PREFIX.length).trim().toLowerCase()))]

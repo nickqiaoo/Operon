@@ -63,11 +63,13 @@ export function chunksFromMessages(messages: readonly UIMessage[]): unknown[] {
       if (part.type === INJECTED_INPUT_PART) {
         const data = (part as { data?: { text?: unknown; notice?: unknown } }).data
         // An automated notice is not a steer anyone sent.
-        if (data?.notice !== true && typeof data?.text === 'string' && data.text) chunks.push({ type: 'data-steer', data: { text: data.text } })
+        if (data?.notice !== true && typeof data?.text === 'string' && data.text)
+          chunks.push({ type: 'data-steer', data: { text: data.text } })
         continue
       }
       const tool = part as ToolLikePart
-      const toolName = tool.type === 'dynamic-tool' ? tool.toolName : tool.type.startsWith('tool-') ? tool.type.slice(5) : undefined
+      const toolName =
+        tool.type === 'dynamic-tool' ? tool.toolName : tool.type.startsWith('tool-') ? tool.type.slice(5) : undefined
       if (!toolName || !tool.toolCallId) continue
       chunks.push({ type: 'tool-input-available', toolCallId: tool.toolCallId, toolName, input: tool.input })
       if (tool.state === 'output-available') chunks.push({ type: 'tool-output-available', toolCallId: tool.toolCallId })
@@ -86,7 +88,8 @@ export function chunksFromStream(chunks: readonly unknown[]): unknown[] {
     const chunk = value as { type?: string; data?: { text?: unknown; notice?: unknown } }
     // The stream marks a steer the same way the saved reply does.
     if (chunk.type === INJECTED_INPUT_PART) {
-      if (chunk.data?.notice !== true && typeof chunk.data?.text === 'string') out.push({ type: 'data-steer', data: { text: chunk.data.text } })
+      if (chunk.data?.notice !== true && typeof chunk.data?.text === 'string')
+        out.push({ type: 'data-steer', data: { text: chunk.data.text } })
       continue
     }
     out.push(chunk)
@@ -140,14 +143,17 @@ export function readAgentChatChunks(chatIds: readonly number[], options: { settl
     const entry = storage.getChatEntry(chatId)
     if (!entry) continue
     const provider = entry.providerId ?? '?'
-    if (previousProvider !== undefined) chunks.push({ type: 'data-replaced', data: { from: previousProvider, to: provider } })
+    if (previousProvider !== undefined)
+      chunks.push({ type: 'data-replaced', data: { from: previousProvider, to: provider } })
     previousProvider = provider
     // A turn still going has said more in its stream than its last saved
     // checkpoint of the reply, so the stream stands in for that message.
     const stream = getChatTurnStream(chatId)
     const running = stream && !stream.isDone ? stream : undefined
     const messages = entry.messages as UIMessage[]
-    const leftOut = running?.messageId ? runningTurnMessages(messages, running.messageId, options.settled === true) : undefined
+    const leftOut = running?.messageId
+      ? runningTurnMessages(messages, running.messageId, options.settled === true)
+      : undefined
     chunks.push(...chunksFromMessages(leftOut ? messages.filter((m) => !leftOut.has(m.id)) : messages))
     if (running && !options.settled) chunks.push(...chunksFromStream(running.snapshotChunks()))
   }

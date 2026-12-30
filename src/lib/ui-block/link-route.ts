@@ -104,8 +104,10 @@ export function routeLinks(links: UiLinkInput[], rects: ReadonlyMap<string, UiRe
     const a = rects.get(link.from)
     const b = rects.get(link.to)
     if (!a || !b || link.from === link.to || contains(a, b) || contains(b, a)) continue
-    if (bottom(a) <= b.y) verticals.push({ link, upperId: link.from, lowerId: link.to, upper: a, lower: b, upward: false })
-    else if (bottom(b) <= a.y) verticals.push({ link, upperId: link.to, lowerId: link.from, upper: b, lower: a, upward: true })
+    if (bottom(a) <= b.y)
+      verticals.push({ link, upperId: link.from, lowerId: link.to, upper: a, lower: b, upward: false })
+    else if (bottom(b) <= a.y)
+      verticals.push({ link, upperId: link.to, lowerId: link.from, upper: b, lower: a, upward: true })
     else sideways.push({ link, a, b })
   }
 
@@ -127,19 +129,28 @@ export function routeLinks(links: UiLinkInput[], rects: ReadonlyMap<string, UiRe
     let label: UiLinkRoute['label']
     if (into.length < 2 && overlap >= MIN_OVERLAP) {
       const x = overlapLeft + overlap / 2
-      points = [{ x, y: top }, { x, y: end }]
+      points = [
+        { x, y: top },
+        { x, y: end },
+      ]
       if (link.label) label = { text: link.label, x: x + LINK_LABEL_GAP, y: (top + end) / 2, anchor: 'left' }
     } else {
       // A bus into one box crosses below the lowest of its sources; a fan out of
       // one box crosses above the highest of its targets.
-      const elbow = into.length >= 2
-        ? (Math.max(...into.map((other) => bottom(other.upper))) + lower.y) / 2
-        : outOf.length >= 2
-          ? (bottom(upper) + Math.min(...outOf.map((other) => other.lower.y))) / 2
-          : (bottom(upper) + lower.y) / 2
+      const elbow =
+        into.length >= 2
+          ? (Math.max(...into.map((other) => bottom(other.upper))) + lower.y) / 2
+          : outOf.length >= 2
+            ? (bottom(upper) + Math.min(...outOf.map((other) => other.lower.y))) / 2
+            : (bottom(upper) + lower.y) / 2
       const from = centerX(upper)
       const to = centerX(lower)
-      points = [{ x: from, y: top }, { x: from, y: elbow }, { x: to, y: elbow }, { x: to, y: end }]
+      points = [
+        { x: from, y: top },
+        { x: from, y: elbow },
+        { x: to, y: elbow },
+        { x: to, y: end },
+      ]
       if (link.label) {
         // The segment into the box is shared by the whole bus: the first label
         // there, any others on their own drop.

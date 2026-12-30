@@ -40,15 +40,15 @@
  * with an attribute actually named "undefined". The dependency direction has to
  * stay one-way: internals <- playwright/cua <- index.
  */
-import { createHash } from "node:crypto";
-import type { BackendConnection, CdpEventNotification, DownloadChange } from "./transport.ts";
-import { loadPlaywrightInjectedSource } from "./playwright-injected-source.ts";
-import { noteTabMutation, recordTabMutation } from "./response-meta.ts";
+import { createHash } from 'node:crypto'
+import type { BackendConnection, CdpEventNotification, DownloadChange } from './transport.ts'
+import { loadPlaywrightInjectedSource } from './playwright-injected-source.ts'
+import { noteTabMutation, recordTabMutation } from './response-meta.ts'
 
 // -------------------------------- Constants --------------------------------
 
 /** Global name the injected instance is attached to on the page. */
-export const INJECTED_CONSTANT = "__codexPlaywrightInjected";
+export const INJECTED_CONSTANT = '__codexPlaywrightInjected'
 
 /**
  * A cross-origin iframe is unreachable from inside the page: its
@@ -56,18 +56,18 @@ export const INJECTED_CONSTANT = "__codexPlaywrightInjected";
  * from the CDP side with `DOM.querySelector`, and resolved through
  * `DOM.describeNode` to a frameId, which is the OOPIF's targetId.
  */
-export const OOPIF_MARKER_ATTR = "data-operon-oopif";
+export const OOPIF_MARKER_ATTR = 'data-operon-oopif'
 
 /** Options used when constructing an InjectedScript inside a frame. They must
  *  match the main frame's. */
 export const INJECTED_OPTIONS = {
   isUnderTest: false,
-  sdkLanguage: "javascript",
-  testIdAttributeName: "data-testid",
+  sdkLanguage: 'javascript',
+  testIdAttributeName: 'data-testid',
   stableRafCount: 1,
-  browserName: "chromium",
+  browserName: 'chromium',
   customEngines: [] as unknown[],
-};
+}
 
 // ─────────────────────────── Playwright blob ───────────────────────────
 
@@ -80,24 +80,24 @@ export const INJECTED_OPTIONS = {
  * dependency of this package and pinned to an exact version.
  * `../playwright-injected.test.ts` guards it.
  */
-let cachedExpression: string | undefined;
+let cachedExpression: string | undefined
 /** The injection expression. It passes `window` rather than globalThis, and omits
  *  `isUtilityWorld`. */
 export function playwrightInjectExpression(): string {
-  if (cachedExpression != null) return cachedExpression;
+  if (cachedExpression != null) return cachedExpression
   cachedExpression = `(() => {
   if (!window.${INJECTED_CONSTANT}) {
     const module = {};
     ${loadPlaywrightInjectedSource()}
     window.${INJECTED_CONSTANT} = new (module.exports.InjectedScript())(window, ${JSON.stringify(INJECTED_OPTIONS)});
   }
-})()`;
-  return cachedExpression;
+})()`
+  return cachedExpression
 }
 
 /** Cache key: `playwright-injected:` followed by the base64url sha256 of the source. */
 function playwrightCacheKey(expression: string): string {
-  return `playwright-injected:${createHash("sha256").update(expression).digest("base64url")}`;
+  return `playwright-injected:${createHash('sha256').update(expression).digest('base64url')}`
 }
 
 // ------------------- core: internal state, held in a WeakMap -------------------
@@ -111,51 +111,51 @@ function playwrightCacheKey(expression: string): string {
  * indirection. Do not move them here for the sake of uniformity.
  */
 export interface ActiveDialog {
-  type: string;
-  message: string;
-  defaultPrompt?: string;
+  type: string
+  message: string
+  defaultPrompt?: string
 }
 
 export interface TabCore {
-  conn: BackendConnection;
-  id: number;
-  playwrightInjected: boolean;
-  fetchUnsubscribe?: () => void;
-  dialogUnsubscribe?: () => void;
-  activeDialog?: ActiveDialog;
-  consoleUnsubscribe?: () => void;
+  conn: BackendConnection
+  id: number
+  playwrightInjected: boolean
+  fetchUnsubscribe?: () => void
+  dialogUnsubscribe?: () => void
+  activeDialog?: ActiveDialog
+  consoleUnsubscribe?: () => void
   /** Watches for the page navigating by itself; see `watchNavigation`. */
-  navigationUnsubscribe?: () => void;
+  navigationUnsubscribe?: () => void
   /** Counts the documents the tab has shown since watching began. */
-  documents?: number;
+  documents?: number
   consoleLogs: Array<{
-    level: "debug" | "info" | "log" | "warn" | "error";
-    message: string;
-    timestamp: string;
-    url?: string;
-  }>;
-  clipboardGranted: boolean;
+    level: 'debug' | 'info' | 'log' | 'warn' | 'error'
+    message: string
+    timestamp: string
+    url?: string
+  }>
+  clipboardGranted: boolean
   /** OOPIF targets Playwright has already been injected into. Injection is
    *  per-process and cannot be reused across targets. */
-  injectedTargets: Set<string>;
+  injectedTargets: Set<string>
 }
 
 /** A WeakMap leaves no property on the object, so neither `Object.keys` nor
  *  `getOwnPropertyNames` can see any of this. */
-const tabCores = new WeakMap<object, TabCore>();
+const tabCores = new WeakMap<object, TabCore>()
 
 export function attachTabCore(tab: object, core: TabCore): void {
-  tabCores.set(tab, core);
+  tabCores.set(tab, core)
 }
 export function tabCore(tab: object): TabCore {
-  const c = tabCores.get(tab);
-  if (c == null) throw new Error("Tab is not initialised (internal)");
-  return c;
+  const c = tabCores.get(tab)
+  if (c == null) throw new Error('Tab is not initialised (internal)')
+  return c
 }
 
 /** Cached injection-expression keys, reused across tabs; the backend's cache is
  *  global too. */
-const sentCachedExpressions = new Set<string>();
+const sentCachedExpressions = new Set<string>()
 
 // ---------------------- Module-level internal methods ----------------------
 //
@@ -173,141 +173,152 @@ export async function cdp<T = unknown>(
   commandParams: Record<string, unknown> = {},
   targetId?: string,
 ): Promise<T> {
-  const core = tabCore(tab);
-  const result = await core.conn.sendSessionRequest<T>("executeCdp", {
+  const core = tabCore(tab)
+  const result = await core.conn.sendSessionRequest<T>('executeCdp', {
     target: targetId == null ? { tabId: core.id } : { tabId: core.id, targetId },
     method,
     commandParams,
-  });
+  })
   if (
-    method.startsWith("Input.")
-    || method === "DOM.setFileInputFiles"
-    || method === "Page.handleJavaScriptDialog"
-    || method === "Page.navigate"
-    || method === "Page.navigateToHistoryEntry"
-    || method === "Page.reload"
+    method.startsWith('Input.') ||
+    method === 'DOM.setFileInputFiles' ||
+    method === 'Page.handleJavaScriptDialog' ||
+    method === 'Page.navigate' ||
+    method === 'Page.navigateToHistoryEntry' ||
+    method === 'Page.reload'
   ) {
-    noteTabMutation(core.conn, core.id);
-    recordTabMutation(tab);
+    noteTabMutation(core.conn, core.id)
+    recordTabMutation(tab)
   }
-  return result;
+  return result
 }
 
 /** `Runtime.evaluate`, re-throwing page-side exceptions. Without checking
  *  `exceptionDetails` they are swallowed silently. */
-export async function evaluateOrThrow<T = unknown>(tab: object, expression: string, targetId?: string): Promise<T | undefined> {
+export async function evaluateOrThrow<T = unknown>(
+  tab: object,
+  expression: string,
+  targetId?: string,
+): Promise<T | undefined> {
   const r = await cdp<{
-    result?: { value?: T };
-    exceptionDetails?: { exception?: { description?: string }; text?: string };
-  }>(tab, "Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, targetId);
-  const ex = r?.exceptionDetails;
-  if (ex != null) throw new Error(ex.exception?.description ?? ex.text ?? "page evaluation failed");
-  return r?.result?.value;
+    result?: { value?: T }
+    exceptionDetails?: { exception?: { description?: string }; text?: string }
+  }>(tab, 'Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, targetId)
+  const ex = r?.exceptionDetails
+  if (ex != null) throw new Error(ex.exception?.description ?? ex.text ?? 'page evaluation failed')
+  return r?.result?.value
 }
 
-export function sessionRequest<T = unknown>(tab: object, method: string, params: Record<string, unknown> = {}): Promise<T> {
-  const core = tabCore(tab);
-  return core.conn.sendSessionRequest<T>(method, { tabId: core.id, ...params });
+export function sessionRequest<T = unknown>(
+  tab: object,
+  method: string,
+  params: Record<string, unknown> = {},
+): Promise<T> {
+  const core = tabCore(tab)
+  return core.conn.sendSessionRequest<T>(method, { tabId: core.id, ...params })
 }
 
 export function onTabCdpEvent(tab: object, cb: (e: CdpEventNotification) => void): () => void {
-  const core = tabCore(tab);
+  const core = tabCore(tab)
   return core.conn.onCdpEvent((event) => {
-    if (event.source.tabId !== core.id) return;
-    cb(event);
-  });
+    if (event.source.tabId !== core.id) return
+    cb(event)
+  })
 }
 export function onTabDownloadChange(tab: object, cb: (c: DownloadChange) => void): () => void {
-  return tabCore(tab).conn.onDownloadChange(cb);
+  return tabCore(tab).conn.onDownloadChange(cb)
 }
 
 /** Keep `activeDialog` true to the page. An `alert()` stops the page's
  *  JavaScript where it stands, so whoever evaluates anything has to know. */
 export function trackDialogs(tab: object): void {
-  const core = tabCore(tab);
-  if (core.dialogUnsubscribe != null) return;
+  const core = tabCore(tab)
+  if (core.dialogUnsubscribe != null) return
   core.dialogUnsubscribe = onTabCdpEvent(tab, (event) => {
-    if (event.method === "Page.javascriptDialogClosed") {
-      core.activeDialog = undefined;
-      return;
+    if (event.method === 'Page.javascriptDialogClosed') {
+      core.activeDialog = undefined
+      return
     }
-    if (event.method !== "Page.javascriptDialogOpening") return;
-    const { type, message, defaultPrompt } = (event.params ?? {}) as Partial<ActiveDialog>;
-    core.activeDialog = { type: type ?? "alert", message: message ?? "", ...(defaultPrompt != null ? { defaultPrompt } : {}) };
-  });
+    if (event.method !== 'Page.javascriptDialogOpening') return
+    const { type, message, defaultPrompt } = (event.params ?? {}) as Partial<ActiveDialog>
+    core.activeDialog = {
+      type: type ?? 'alert',
+      message: message ?? '',
+      ...(defaultPrompt != null ? { defaultPrompt } : {}),
+    }
+  })
 }
 
 /** The dialog was answered; its closing event may still be on the way. */
 export function dialogAnswered(tab: object, dialog: ActiveDialog): void {
-  const core = tabCore(tab);
-  if (core.activeDialog === dialog) core.activeDialog = undefined;
+  const core = tabCore(tab)
+  if (core.activeDialog === dialog) core.activeDialog = undefined
 }
 
 /** Current href/readiness probe used internally by navigation and wait state machines. */
 export async function tabLocation(tab: object): Promise<{ href?: string; readyState?: string }> {
   const result = await cdp<{
-    result?: { value?: { href?: string; readyState?: string } };
-  }>(
-    tab,
-    "Runtime.evaluate",
-    {
-      expression: "({ href: window.location.href, readyState: document.readyState })",
-      returnByValue: true,
-    },
-  );
-  return result?.result?.value ?? {};
+    result?: { value?: { href?: string; readyState?: string } }
+  }>(tab, 'Runtime.evaluate', {
+    expression: '({ href: window.location.href, readyState: document.readyState })',
+    returnByValue: true,
+  })
+  return result?.result?.value ?? {}
 }
 
 export async function waitForTabLoadState(
   tab: object,
-  state: "load" | "domcontentloaded" = "load",
+  state: 'load' | 'domcontentloaded' = 'load',
   timeoutMs = 30_000,
 ): Promise<void> {
   const ready = async (): Promise<boolean> => {
-    const location = await tabLocation(tab);
-    return location.readyState === "complete"
-      || (state === "domcontentloaded" && location.readyState === "interactive");
-  };
-  if (await ready()) return;
+    const location = await tabLocation(tab)
+    return location.readyState === 'complete' || (state === 'domcontentloaded' && location.readyState === 'interactive')
+  }
+  if (await ready()) return
 
   await new Promise<void>((resolve, reject) => {
-    const method = state === "load" ? "Page.loadEventFired" : "Page.domContentEventFired";
+    const method = state === 'load' ? 'Page.loadEventFired' : 'Page.domContentEventFired'
     const timer = setTimeout(() => {
-      off();
-      reject(new Error(`Timed out after ${timeoutMs}ms waiting for load state "${state}"`));
-    }, timeoutMs);
+      off()
+      reject(new Error(`Timed out after ${timeoutMs}ms waiting for load state "${state}"`))
+    }, timeoutMs)
     const off = onTabCdpEvent(tab, (event) => {
-      if (event.method !== method) return;
-      clearTimeout(timer);
-      off();
-      resolve();
-    });
-    void ready().then((isReady) => {
-      if (!isReady) return;
-      clearTimeout(timer);
-      off();
-      resolve();
-    }, () => {
-      // The event listener remains authoritative when the second readiness probe fails.
-    });
-  });
+      if (event.method !== method) return
+      clearTimeout(timer)
+      off()
+      resolve()
+    })
+    void ready().then(
+      (isReady) => {
+        if (!isReady) return
+        clearTimeout(timer)
+        off()
+        resolve()
+      },
+      () => {
+        // The event listener remains authoritative when the second readiness probe fails.
+      },
+    )
+  })
 }
 
 /** Attach to an OOPIF target; the backend remembers the targetId to sessionId
  *  mapping. */
 export async function attachTarget(tab: object, targetId: string, parentTargetId?: string): Promise<void> {
-  const attach = () => sessionRequest<void>(tab, "attachTarget", {
-    targetId,
-    ...(parentTargetId == null ? {} : { parentTargetId }),
-  });
+  const attach = () =>
+    sessionRequest<void>(tab, 'attachTarget', {
+      targetId,
+      ...(parentTargetId == null ? {} : { parentTargetId }),
+    })
   try {
-    await attach();
+    await attach()
   } catch (error) {
     // Chrome makes a target of some frames only when targets are listed: one of
     // the page's own site inside a frame of another site is such a frame.
-    if (!(error instanceof Error) || !/No target with given id/iu.test(error.message)) throw error;
-    await cdp(tab, "Target.getTargets", {});
-    await attach();
+    if (!(error instanceof Error) || !/No target with given id/iu.test(error.message)) throw error
+    await cdp(tab, 'Target.getTargets', {})
+    await attach()
   }
 }
 
@@ -323,57 +334,47 @@ export async function oopifTargetIdForMarker(
 ): Promise<string | undefined> {
   const doc = await cdp<{ root?: { nodeId?: number } }>(
     tab,
-    "DOM.getDocument",
+    'DOM.getDocument',
     { depth: -1, pierce: true },
     parentTargetId,
-  );
-  const rootId = doc?.root?.nodeId;
-  if (rootId == null) return undefined;
+  )
+  const rootId = doc?.root?.nodeId
+  if (rootId == null) return undefined
   let nodeId = (
     await cdp<{ nodeId?: number }>(
       tab,
-      "DOM.querySelector",
+      'DOM.querySelector',
       { nodeId: rootId, selector: `[${OOPIF_MARKER_ATTR}="${marker}"]` },
       parentTargetId,
     )
-  )?.nodeId;
+  )?.nodeId
   if (nodeId == null || nodeId === 0) {
     const search = await cdp<{ searchId?: string; resultCount?: number }>(
       tab,
-      "DOM.performSearch",
+      'DOM.performSearch',
       {
         query: `[${OOPIF_MARKER_ATTR}="${marker}"]`,
         includeUserAgentShadowDOM: true,
       },
       parentTargetId,
-    );
+    )
     if (search.searchId != null && (search.resultCount ?? 0) > 0) {
       try {
         const result = await cdp<{ nodeIds?: number[] }>(
           tab,
-          "DOM.getSearchResults",
+          'DOM.getSearchResults',
           { searchId: search.searchId, fromIndex: 0, toIndex: 1 },
           parentTargetId,
-        );
-        nodeId = result.nodeIds?.[0];
+        )
+        nodeId = result.nodeIds?.[0]
       } finally {
-        await cdp(
-          tab,
-          "DOM.discardSearchResults",
-          { searchId: search.searchId },
-          parentTargetId,
-        ).catch(() => {});
+        await cdp(tab, 'DOM.discardSearchResults', { searchId: search.searchId }, parentTargetId).catch(() => {})
       }
     }
   }
-  if (nodeId == null || nodeId === 0) return undefined;
-  const described = await cdp<{ node?: { frameId?: string } }>(
-    tab,
-    "DOM.describeNode",
-    { nodeId },
-    parentTargetId,
-  );
-  return described?.node?.frameId;
+  if (nodeId == null || nodeId === 0) return undefined
+  const described = await cdp<{ node?: { frameId?: string } }>(tab, 'DOM.describeNode', { nodeId }, parentTargetId)
+  return described?.node?.frameId
 }
 
 /**
@@ -385,36 +386,36 @@ export async function oopifTargetIdForMarker(
  * 191KB again.
  */
 export async function injectPlaywright(tab: object): Promise<void> {
-  const core = tabCore(tab);
-  if (core.playwrightInjected) return;
+  const core = tabCore(tab)
+  if (core.playwrightInjected) return
   // Before injecting, so that a navigation during it is not missed.
-  await watchNavigation(tab);
-  const document = core.documents;
-  const expression = playwrightInjectExpression();
-  const expressionCacheKey = playwrightCacheKey(expression);
-  const commandParams: Record<string, unknown> = { awaitPromise: true, returnByValue: true };
-  if (!sentCachedExpressions.has(expressionCacheKey)) commandParams.expression = expression;
+  await watchNavigation(tab)
+  const document = core.documents
+  const expression = playwrightInjectExpression()
+  const expressionCacheKey = playwrightCacheKey(expression)
+  const commandParams: Record<string, unknown> = { awaitPromise: true, returnByValue: true }
+  if (!sentCachedExpressions.has(expressionCacheKey)) commandParams.expression = expression
 
-  const result = await core.conn.sendSessionRequest<{ kind?: string }>("executeCdpWithCachedExpression", {
+  const result = await core.conn.sendSessionRequest<{ kind?: string }>('executeCdpWithCachedExpression', {
     target: { tabId: core.id },
-    method: "Runtime.evaluate",
+    method: 'Runtime.evaluate',
     commandParams,
     expressionCacheKey,
-  });
+  })
   // The backend did not have it cached, after a restart or a different backend.
   // Retry with the full source.
-  if (result?.kind === "cache-miss") {
-    sentCachedExpressions.delete(expressionCacheKey);
-    await core.conn.sendSessionRequest("executeCdpWithCachedExpression", {
+  if (result?.kind === 'cache-miss') {
+    sentCachedExpressions.delete(expressionCacheKey)
+    await core.conn.sendSessionRequest('executeCdpWithCachedExpression', {
       target: { tabId: core.id },
-      method: "Runtime.evaluate",
+      method: 'Runtime.evaluate',
       commandParams: { awaitPromise: true, returnByValue: true, expression },
       expressionCacheKey,
-    });
+    })
   }
-  sentCachedExpressions.add(expressionCacheKey);
+  sentCachedExpressions.add(expressionCacheKey)
   // Injected into a document that has already been replaced is not injected.
-  core.playwrightInjected = core.documents === document;
+  core.playwrightInjected = core.documents === document
 }
 
 /**
@@ -430,19 +431,19 @@ export async function injectPlaywright(tab: object): Promise<void> {
  * and `goto` has usually sent it already.
  */
 async function watchNavigation(tab: object): Promise<void> {
-  const core = tabCore(tab);
-  if (core.navigationUnsubscribe != null) return;
+  const core = tabCore(tab)
+  if (core.navigationUnsubscribe != null) return
   core.navigationUnsubscribe = onTabCdpEvent(tab, (event) => {
-    if (event.method !== "Page.frameNavigated") return;
+    if (event.method !== 'Page.frameNavigated') return
     // A frame's own document: its targets and contexts have keys of their own.
-    if (event.source.sessionId != null || event.source.targetId != null) return;
-    if ((event.params as { frame?: { parentId?: string } } | undefined)?.frame?.parentId != null) return;
-    core.documents = (core.documents ?? 0) + 1;
-    forgetPlaywrightInjection(tab);
-  });
-  await cdp(tab, "Page.enable").catch(() => {
+    if (event.source.sessionId != null || event.source.targetId != null) return
+    if ((event.params as { frame?: { parentId?: string } } | undefined)?.frame?.parentId != null) return
+    core.documents = (core.documents ?? 0) + 1
+    forgetPlaywrightInjection(tab)
+  })
+  await cdp(tab, 'Page.enable').catch(() => {
     // Without the event there is still what `goto` and `reload` clear.
-  });
+  })
 }
 
 /**
@@ -459,9 +460,9 @@ async function watchNavigation(tab: object): Promise<void> {
  * 100% CPU sending the 191KB payload over and over.
  */
 export function forgetPlaywrightInjection(tab: object): void {
-  const core = tabCore(tab);
-  core.playwrightInjected = false;
-  core.injectedTargets.clear();
+  const core = tabCore(tab)
+  core.playwrightInjected = false
+  core.injectedTargets.clear()
 }
 
 /** Inject into one OOPIF target. Injection does not cross processes, so each
@@ -471,26 +472,26 @@ export async function injectPlaywrightInTarget(
   targetId: string | undefined,
   executionContextId?: number,
 ): Promise<void> {
-  const core = tabCore(tab);
-  const cacheKey = `${targetId ?? "root"}:${executionContextId ?? "default"}`;
-  if (core.injectedTargets.has(cacheKey)) return;
-  await cdp(tab, "Runtime.enable", {}, targetId);
+  const core = tabCore(tab)
+  const cacheKey = `${targetId ?? 'root'}:${executionContextId ?? 'default'}`
+  if (core.injectedTargets.has(cacheKey)) return
+  await cdp(tab, 'Runtime.enable', {}, targetId)
   await cdp(
     tab,
-    "Target.setAutoAttach",
+    'Target.setAutoAttach',
     {
       autoAttach: true,
       flatten: true,
       waitForDebuggerOnStart: false,
-      filter: [{ type: "iframe", exclude: false }],
+      filter: [{ type: 'iframe', exclude: false }],
     },
     targetId,
   ).catch(() => {
     // A local frame execution context is not a Target domain endpoint.
-  });
+  })
   await cdp(
     tab,
-    "Runtime.evaluate",
+    'Runtime.evaluate',
     {
       expression: playwrightInjectExpression(),
       awaitPromise: true,
@@ -498,6 +499,6 @@ export async function injectPlaywrightInTarget(
       ...(executionContextId == null ? {} : { contextId: executionContextId }),
     },
     targetId,
-  );
-  core.injectedTargets.add(cacheKey);
+  )
+  core.injectedTargets.add(cacheKey)
 }

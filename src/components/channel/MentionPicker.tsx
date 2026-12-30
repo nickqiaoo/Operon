@@ -13,10 +13,7 @@ import { agentNameColor } from './agent-name-color'
  * between `@` and the caret is non-whitespace. Returns the query (text after
  * `@`) and the index where `@` lives, or null if the caret is not in a token.
  */
-export function detectMentionToken(
-  text: string,
-  caret: number,
-): { atIndex: number; query: string } | null {
+export function detectMentionToken(text: string, caret: number): { atIndex: number; query: string } | null {
   const before = text.slice(0, caret)
   const atIndex = before.lastIndexOf('@')
   if (atIndex < 0) return null
@@ -37,13 +34,7 @@ interface MentionPickerProps {
   onHoverIndex: (index: number) => void
 }
 
-export function MentionPicker({
-  agents,
-  query,
-  selectedIndex,
-  onSelect,
-  onHoverIndex,
-}: MentionPickerProps) {
+export function MentionPicker({ agents, query, selectedIndex, onSelect, onHoverIndex }: MentionPickerProps) {
   const listRef = useRef<HTMLDivElement>(null)
 
   // Keep selected row in view as user arrows through the list.

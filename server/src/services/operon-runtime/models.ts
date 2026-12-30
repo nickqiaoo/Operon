@@ -1,5 +1,12 @@
 import type { Model } from '@operon/agent-runtime'
-import { fetchProviderModels, getProviderConfigs, getProviderMeta, isProviderUsable, type ProviderConfig, type ProviderModel } from '../provider-config.js'
+import {
+  fetchProviderModels,
+  getProviderConfigs,
+  getProviderMeta,
+  isProviderUsable,
+  type ProviderConfig,
+  type ProviderModel,
+} from '../provider-config.js'
 import { getModelCapabilities } from './resolve-model.js'
 
 interface ProviderModelsEntry {
@@ -75,4 +82,3 @@ export async function availableModels(): Promise<Model[]> {
   )
   return groups.flat()
 }
-

@@ -1,16 +1,11 @@
-import { type NodeProps } from "@xyflow/react"
-import { Brain, MessageSquare } from "lucide-react"
-import {
-  Node,
-  NodeHeader,
-  NodeTitle,
-  NodeContent,
-} from "@/components/ai-elements/node"
-import { ProviderLabel } from "@/components/icons/ProviderLabel"
-import { cn } from "@/lib/utils"
-import type { CanvasAINodeData } from "@/types/canvas-workflow"
-import { NodeStatusBadge } from "../NodeStatusBadge"
-import { FormattedMessage, useIntl } from "react-intl"
+import { type NodeProps } from '@xyflow/react'
+import { Brain, MessageSquare } from 'lucide-react'
+import { Node, NodeHeader, NodeTitle, NodeContent } from '@/components/ai-elements/node'
+import { ProviderLabel } from '@/components/icons/ProviderLabel'
+import { cn } from '@/lib/utils'
+import type { CanvasAINodeData } from '@/types/canvas-workflow'
+import { NodeStatusBadge } from '../NodeStatusBadge'
+import { FormattedMessage, useIntl } from 'react-intl'
 
 export type AINodeData = {
   name: string
@@ -28,10 +23,7 @@ export function AINodeComponent({ data, id, selected }: NodeProps) {
   const canOpenChat = chatId && (status === 'success' || status === 'error')
 
   return (
-    <Node
-      handles={{ target: true, source: true }}
-      className={cn(selected ? "ring-2 ring-purple-500/30" : "")}
-    >
+    <Node handles={{ target: true, source: true }} className={cn(selected ? 'ring-2 ring-purple-500/30' : '')}>
       <NodeHeader className="flex items-center gap-2">
         <Brain className="h-3.5 w-3.5 text-purple-500 shrink-0" />
         <NodeTitle className="text-xs font-medium truncate flex-1">{name}</NodeTitle>
@@ -42,7 +34,7 @@ export function AINodeComponent({ data, id, selected }: NodeProps) {
               e.stopPropagation()
               onOpenChat(chatId, `Workflow: ${name}`, nodeData?.providerId || '')
             }}
-            title={intl.formatMessage({ id: "canvas.node.openInChat", defaultMessage: "Open in chat" })}
+            title={intl.formatMessage({ id: 'canvas.node.openInChat', defaultMessage: 'Open in chat' })}
           >
             <MessageSquare className="h-3 w-3 text-muted-foreground" />
           </button>
@@ -51,15 +43,17 @@ export function AINodeComponent({ data, id, selected }: NodeProps) {
       </NodeHeader>
       <NodeContent>
         <div className="text-xs text-muted-foreground">
-          {nodeData?.providerId ? <ProviderLabel id={nodeData.providerId} className="font-medium" /> : <span className="font-medium"><FormattedMessage id="canvas.node.noProvider" defaultMessage="No provider" /></span>}
-          {nodeData?.modelId && (
-            <span className="text-muted-foreground"> / {nodeData.modelId}</span>
+          {nodeData?.providerId ? (
+            <ProviderLabel id={nodeData.providerId} className="font-medium" />
+          ) : (
+            <span className="font-medium">
+              <FormattedMessage id="canvas.node.noProvider" defaultMessage="No provider" />
+            </span>
           )}
+          {nodeData?.modelId && <span className="text-muted-foreground"> / {nodeData.modelId}</span>}
         </div>
         {nodeData?.userPrompt && (
-          <div className="text-xs text-muted-foreground mt-1 line-clamp-2">
-            {nodeData.userPrompt.slice(0, 80)}
-          </div>
+          <div className="text-xs text-muted-foreground mt-1 line-clamp-2">{nodeData.userPrompt.slice(0, 80)}</div>
         )}
       </NodeContent>
     </Node>

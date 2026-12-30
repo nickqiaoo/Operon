@@ -103,11 +103,13 @@ it('runs isolated bot and project notifications and work through the coordinator
         ).items.find((r) => r.name === mode)!
         const input = { release: { branch: 'main', checks: [true, false] }, target: kind, mode }
         const queued = await post({ action: 'run', id: rule.id, revision: rule.revision, input })
-        expect(queued.items.find(r => r.id === rule.id)?.pendingCount).toBe(1)
+        expect(queued.items.find((r) => r.id === rule.id)?.pendingCount).toBe(1)
         await post({ action: 'update', id: rule.id, revision: rule.revision, enabled: false })
         consumeTriggers(store)
         const held = await app.request(path + '/' + rule.id + '/runs')
-        expect((await held.json() as { items: TriggerRun[] }).items[0].state).toBe(mode === 'notify' ? 'waiting_inbox' : 'queued')
+        expect(((await held.json()) as { items: TriggerRun[] }).items[0].state).toBe(
+          mode === 'notify' ? 'waiting_inbox' : 'queued',
+        )
         await post({ action: 'update', id: rule.id, revision: rule.revision + 1, enabled: true })
         consumeTriggers(store)
         await vi.waitFor(
@@ -125,7 +127,13 @@ it('runs isolated bot and project notifications and work through the coordinator
               const child = items[0].childChatId
               expect(coordinatorInbox(store)!.source(child)).toBeUndefined()
               expect(app.storage.getChatMeta(child)?.metadata?.externalAgent?.lastTurn?.status).toBe('completed')
-              expect(store.db.prepare("SELECT 1 FROM agent_inbox WHERE recipient_chat_id=? AND policy IN ('background','interactive')").get(parent)).toBeUndefined()
+              expect(
+                store.db
+                  .prepare(
+                    "SELECT 1 FROM agent_inbox WHERE recipient_chat_id=? AND policy IN ('background','interactive')",
+                  )
+                  .get(parent),
+              ).toBeUndefined()
             }
             if (kind === 'project' && items[0].childChatId) {
               const meta = app.storage.getChatMeta(items[0].childChatId)
@@ -165,22 +173,30 @@ it('declares isolated runtimes in one place and refuses others before a rule is 
     const store = app.storage.coordinators
     const create = async (parent: number, config: object) => {
       const response = await app.request('/api/coordinators/' + parent + '/triggers', {
-        method: 'POST', headers: { 'content-type': 'application/json' },
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ action: 'create', config: { name: 'Alert', instructions: 'Summarize', ...config } }),
       })
-      return { status: response.status, body: await response.json() as { code?: string; items?: unknown[] } }
+      return { status: response.status, body: (await response.json()) as { code?: string; items?: unknown[] } }
     }
     const unverified = store.openBot(app.storage.createAgent({ name: 'Open', provider: 'opencode', model: 'm' }).id)
-    expect(await create(unverified, { mode: 'notify' })).toMatchObject({ status: 422, body: { code: 'trigger_runtime_unavailable' } })
+    expect(await create(unverified, { mode: 'notify' })).toMatchObject({
+      status: 422,
+      body: { code: 'trigger_runtime_unavailable' },
+    })
     expect(store.db.prepare('SELECT count(*) FROM triggers').pluck().get()).toBe(0)
 
     const fake = store.openBot(app.storage.createAgent({ name: 'Fake', provider: 'fake', model: 'fake-1' }).id)
     expect((await create(fake, { mode: 'notify' })).status).toBe(200)
     // Outside an explicit test runtime the fake provider is not trusted either.
     vi.stubEnv('OPERON_ENABLE_FAKE_RUNTIME', '')
-    expect(await create(fake, { mode: 'run' })).toMatchObject({ status: 422, body: { code: 'trigger_runtime_unavailable' } })
-    expect(() => prepareCoordinatorTurn(store, { chatId: fake, messages: [] }, app.storage.getChatMeta(fake), true))
-      .toThrow('trigger runtime unavailable')
+    expect(await create(fake, { mode: 'run' })).toMatchObject({
+      status: 422,
+      body: { code: 'trigger_runtime_unavailable' },
+    })
+    expect(() =>
+      prepareCoordinatorTurn(store, { chatId: fake, messages: [] }, app.storage.getChatMeta(fake), true),
+    ).toThrow('trigger runtime unavailable')
   } finally {
     vi.unstubAllEnvs()
     await shutdown()

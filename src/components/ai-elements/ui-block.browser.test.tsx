@@ -48,9 +48,13 @@ test('puts the shared label between the nodes and the box they report to', async
   await mount(diagram, 736)
   await expect.poll(linkCount).toBe(6)
   const block = container!.querySelector('[data-ui-block]')!.getBoundingClientRect()
-  const bottomOf = (id: string) => container!.querySelector(`[data-ui-id="${id}"]`)!.getBoundingClientRect().bottom - block.top
-  const topOf = (id: string) => container!.querySelector(`[data-ui-id="${id}"]`)!.getBoundingClientRect().top - block.top
-  const label = [...container!.querySelectorAll<HTMLElement>('[data-ui-block] > div.absolute')].find((item) => item.textContent === '① health')!
+  const bottomOf = (id: string) =>
+    container!.querySelector(`[data-ui-id="${id}"]`)!.getBoundingClientRect().bottom - block.top
+  const topOf = (id: string) =>
+    container!.querySelector(`[data-ui-id="${id}"]`)!.getBoundingClientRect().top - block.top
+  const label = [...container!.querySelectorAll<HTMLElement>('[data-ui-block] > div.absolute')].find(
+    (item) => item.textContent === '① health',
+  )!
   const y = Number.parseFloat(label.style.top)
   expect(y).toBeGreaterThan(bottomOf('b'))
   expect(y).toBeLessThan(topOf('ctl'))

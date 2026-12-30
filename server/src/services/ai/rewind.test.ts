@@ -12,8 +12,15 @@ const DATA_DIR = mkdtempSync(path.join(tmpdir(), 'rewind-data-'))
 process.env.OPERON_DATA_DIR = DATA_DIR
 
 const { ChangeJournal, CheckpointStore, RewindService } = await import('../rewind/index.js')
-const { captureCheckpointIfNeeded, captureTurnEndSnapshot, getTurnDiffs, getTurnFileDiffs, previewRewind, rewindToCheckpoint, undoRewind } =
-  await import('./rewind.js')
+const {
+  captureCheckpointIfNeeded,
+  captureTurnEndSnapshot,
+  getTurnDiffs,
+  getTurnFileDiffs,
+  previewRewind,
+  rewindToCheckpoint,
+  undoRewind,
+} = await import('./rewind.js')
 
 afterAll(() => rmSync(DATA_DIR, { recursive: true, force: true }))
 
@@ -27,9 +34,12 @@ const write = (file: string, content: string) => writeFile(path.join(cwd, file),
 const read = (file: string) => readFile(path.join(cwd, file), 'utf-8').catch(() => null)
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-const begin = (chatId: number, uid: string) => captureCheckpointIfNeeded({
-  chatId, cwd, rawMessages: [{ id: uid, role: 'user', parts: [] } as UIMessage],
-})
+const begin = (chatId: number, uid: string) =>
+  captureCheckpointIfNeeded({
+    chatId,
+    cwd,
+    rawMessages: [{ id: uid, role: 'user', parts: [] } as UIMessage],
+  })
 const end = (chatId: number, messageUid: string) => captureTurnEndSnapshot({ chatId, cwd, messageUid })
 
 const start = async (chatId: number, name: string, input: unknown): Promise<string> => {
@@ -47,8 +57,13 @@ const edit = async (chatId: number, file: string, content: string) => {
   await write(file, content)
   ChangeJournal.toolEnded(chatId, id)
 }
-const files = async (chatId: number) => Object.fromEntries((await getTurnDiffs(chatId, cwd)).turns
-  .map((turn) => [turn.messageUid, turn.files.map((file) => file.path + (file.likelyOther ? '??' : file.uncertain ? '?' : ''))]))
+const files = async (chatId: number) =>
+  Object.fromEntries(
+    (await getTurnDiffs(chatId, cwd)).turns.map((turn) => [
+      turn.messageUid,
+      turn.files.map((file) => file.path + (file.likelyOther ? '??' : file.uncertain ? '?' : '')),
+    ]),
+  )
 
 /** `shared.txt`, with some lines (from 0) replaced. */
 const text = (changes: Record<number, string> = {}) => LINES.map((line, index) => changes[index] ?? line).join('\n')
@@ -96,7 +111,9 @@ describe('two chats in one directory', () => {
     await end(A, 'a1')
     await end(B, 'b1')
 
-    const { files: [diff] } = await getTurnFileDiffs(A, cwd, 'a1')
+    const {
+      files: [diff],
+    } = await getTurnFileDiffs(A, cwd, 'a1')
     expect(diff.diff).toContain('+ONE')
     expect(diff.diff).not.toContain('NINE')
 
@@ -135,19 +152,30 @@ describe('two chats in one directory', () => {
     ChangeJournal.toolEnded(A, ids[0])
     ChangeJournal.toolEnded(B, ids[1])
   }
-  const preview = async (chatId: number, uid: string) => Object.fromEntries((await previewRewind(chatId, uid, cwd)).files
-    .map((file) => [file.path, (file.conflict ? 'conflict' : file.doubt ?? 'mine') + (file.likelyOther ? '??' : '')]))
+  const preview = async (chatId: number, uid: string) =>
+    Object.fromEntries(
+      (await previewRewind(chatId, uid, cwd)).files.map((file) => [
+        file.path,
+        (file.conflict ? 'conflict' : (file.doubt ?? 'mine')) + (file.likelyOther ? '??' : ''),
+      ]),
+    )
 
   it('guesses from the names in the commands, and takes back only what was picked', async () => {
     await begin(A, 'a1')
     await begin(B, 'b1')
-    await together('sed -i s/1/2/ a.txt', 'python fix.py b.txt', () => Promise.all([write('a.txt', 'a2'), write('b.txt', 'b2'), write('c.txt', 'c')]))
+    await together('sed -i s/1/2/ a.txt', 'python fix.py b.txt', () =>
+      Promise.all([write('a.txt', 'a2'), write('b.txt', 'b2'), write('c.txt', 'c')]),
+    )
     await end(A, 'a1')
     await end(B, 'b1')
 
     expect(await files(A)).toEqual({ a1: ['a.txt', 'b.txt??', 'c.txt?'] })
     expect(await files(B)).toEqual({ b1: ['a.txt??', 'b.txt', 'c.txt?'] })
-    expect(await preview(A, 'a1')).toEqual({ 'a.txt': 'mine', 'b.txt': 'concurrent-turn??', 'c.txt': 'concurrent-turn' })
+    expect(await preview(A, 'a1')).toEqual({
+      'a.txt': 'mine',
+      'b.txt': 'concurrent-turn??',
+      'c.txt': 'concurrent-turn',
+    })
 
     const result = await rewindToCheckpoint(A, 'a1', cwd, { files: ['a.txt', 'c.txt'] })
     expect(result).toMatchObject({ success: true, skipped: [] })
@@ -159,7 +187,7 @@ describe('two chats in one directory', () => {
     expect(await preview(A, 'a1')).toEqual({})
   })
 
-  it('leaves the other chat\'s part of a file out when this chat changed it too', async () => {
+  it("leaves the other chat's part of a file out when this chat changed it too", async () => {
     await begin(A, 'a1')
     await begin(B, 'b1')
     await together('make', 'python fix.py shared.txt', () => write('shared.txt', text({ 8: 'NINE' })))
@@ -172,7 +200,7 @@ describe('two chats in one directory', () => {
     expect(await preview(A, 'a1')).toEqual({})
   })
 
-  it('still offers a change that is likely another chat\'s', async () => {
+  it("still offers a change that is likely another chat's", async () => {
     await begin(A, 'a1')
     await begin(B, 'b1')
     await together('npm test', 'python fix.py a.txt', () => write('a.txt', 'a2'))
@@ -182,7 +210,7 @@ describe('two chats in one directory', () => {
     expect(await preview(A, 'a1')).toEqual({ 'a.txt': 'concurrent-turn??' })
   })
 
-  it('does not hand another chat\'s MCP tool\'s files to a command that never named them', async () => {
+  it("does not hand another chat's MCP tool's files to a command that never named them", async () => {
     await begin(A, 'a1')
     await begin(B, 'b1')
     const build = await start(A, 'Bash', { command: 'docker logs x' })
@@ -197,7 +225,7 @@ describe('two chats in one directory', () => {
     expect(await files(B)).toEqual({ b1: ['todo.json?'] })
   })
 
-  it('overwrites others\' edits only in the files picked for it', async () => {
+  it("overwrites others' edits only in the files picked for it", async () => {
     await begin(A, 'a1')
     await shell(A, () => Promise.all([write('a.txt', 'a2'), write('b.txt', 'b2')]))
     await end(A, 'a1')
@@ -226,7 +254,8 @@ describe('two chats in one directory', () => {
     await begin(B, 'b1')
     const waiting = await start(A, 'Bash', { command: 'make' })
     ChangeJournal.observePart(A, {
-      type: 'tool-approval-request', approvalId: 'ap',
+      type: 'tool-approval-request',
+      approvalId: 'ap',
       toolCall: { type: 'tool-call', toolCallId: waiting, toolName: 'Bash', input: { command: 'make' }, dynamic: true },
     })
     await shell(B, () => write('b.txt', 'b2'))
@@ -241,7 +270,7 @@ describe('two chats in one directory', () => {
     expect(await files(B)).toEqual({ b1: ['b.txt'] })
   })
 
-  it('does not blame a running command for another chat\'s rewind', async () => {
+  it("does not blame a running command for another chat's rewind", async () => {
     await begin(A, 'a1')
     await shell(A, () => write('a.txt', 'a2'))
     await end(A, 'a1')
@@ -257,7 +286,7 @@ describe('two chats in one directory', () => {
 })
 
 describe('rewind', () => {
-  it('leaves the user\'s edits during and after the turn alone', async () => {
+  it("leaves the user's edits during and after the turn alone", async () => {
     await begin(A, 'a1')
     await write('b.txt', 'by hand')
     await pause(150)
@@ -320,10 +349,21 @@ describe('rewind', () => {
 
   it('follows the stream of agents without a hook', async () => {
     await begin(A, 'a1')
-    ChangeJournal.observePart(A, { type: 'tool-call', toolCallId: 's1', toolName: 'bash', input: { command: 'x' }, dynamic: true })
+    ChangeJournal.observePart(A, {
+      type: 'tool-call',
+      toolCallId: 's1',
+      toolName: 'bash',
+      input: { command: 'x' },
+      dynamic: true,
+    })
     await write('a.txt', 'a2')
     ChangeJournal.observePart(A, {
-      type: 'tool-result', toolCallId: 's1', toolName: 'bash', input: { command: 'x' }, output: 'ok', dynamic: true,
+      type: 'tool-result',
+      toolCallId: 's1',
+      toolName: 'bash',
+      input: { command: 'x' },
+      output: 'ok',
+      dynamic: true,
     })
     await end(A, 'a1')
     expect(await files(A)).toEqual({ a1: ['a.txt'] })
@@ -331,11 +371,13 @@ describe('rewind', () => {
 })
 
 describe('turns recorded before changes were tracked per tool', () => {
-  const legacy = (uid: string, entry: { snapshotId: string; endSnapshotId?: string; overlapped?: boolean; createdAt: number }) =>
-    CheckpointStore.save(A, uid, entry)
+  const legacy = (
+    uid: string,
+    entry: { snapshotId: string; endSnapshotId?: string; overlapped?: boolean; createdAt: number },
+  ) => CheckpointStore.save(A, uid, entry)
   const snapshot = async () => (await RewindService.capture(cwd))!
 
-  it('uses the turn\'s own snapshots, excluding later edits', async () => {
+  it("uses the turn's own snapshots, excluding later edits", async () => {
     const before = await snapshot()
     await write('a.txt', 'a2')
     legacy('m1', { snapshotId: before, endSnapshotId: await snapshot(), createdAt: 1 })

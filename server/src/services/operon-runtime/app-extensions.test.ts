@@ -11,7 +11,14 @@ it('installs verified packages and runs them, updates in place, and uninstalls c
   vi.stubEnv('OPERON_HOME', home)
   vi.stubEnv('OPERON_DATA_DIR', join(home, 'data'))
   vi.stubEnv('OPERON_DEV', '1')
-  const manifest = { id: 'example', name: 'Example', kind: 'mcp-app', version: '1.0', description: 'Test', skills: 'skills' }
+  const manifest = {
+    id: 'example',
+    name: 'Example',
+    kind: 'mcp-app',
+    version: '1.0',
+    description: 'Test',
+    skills: 'skills',
+  }
   const zip = Buffer.from(
     zipSync({
       'manifest.json': strToU8(JSON.stringify(manifest)),
@@ -71,7 +78,12 @@ it('installs verified packages and runs them, updates in place, and uninstalls c
         ),
       }),
     )
-    catalog = { ...next, sha256: createHash('sha256').update(bytes).digest('hex'), size: bytes.length, file: 'example-2.zip' }
+    catalog = {
+      ...next,
+      sha256: createHash('sha256').update(bytes).digest('hex'),
+      size: bytes.length,
+      file: 'example-2.zip',
+    }
     await changeAppExtension('example', 'install')
     expect(await installedAppExtensions()).toMatchObject([{ id: 'example', version: '1.1', loaded: true }])
     expect(pluginManager.get('example')?.root).not.toBe(oldRoot)

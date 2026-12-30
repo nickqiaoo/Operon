@@ -15,7 +15,10 @@ import { MAX_PAGE, emptyPage, pageRange } from './paging.js'
  * plain text for the model.
  */
 
-export type OperonStateStorage = Pick<ProjectStorageAdapter, 'listProjects' | 'listWorkspaces' | 'getWorkspace' | 'getProject'> &
+export type OperonStateStorage = Pick<
+  ProjectStorageAdapter,
+  'listProjects' | 'listWorkspaces' | 'getWorkspace' | 'getProject'
+> &
   Pick<ChatStorageAdapter, 'listChatEntries' | 'getChatMeta' | 'getChatMessages'> &
   Pick<TaskStorageAdapter, 'taskList'>
 
@@ -71,7 +74,11 @@ interface LiveChat {
   pending: PendingInputSummary[]
 }
 
-export function createOperonState(storage: OperonStateStorage, live: OperonLiveState = appLiveState, now = () => Date.now()): OperonState {
+export function createOperonState(
+  storage: OperonStateStorage,
+  live: OperonLiveState = appLiveState,
+  now = () => Date.now(),
+): OperonState {
   /** Every conversation in the workspace, most recent first: rows without messages, so cheap. */
   const workspaceChats = (workspaceId: number): ChatHistoryListItem[] =>
     storage.listChatEntries({ workspaceId }).filter((c) => !HIDDEN_CHAT_TYPES.has(c.tp))
@@ -169,12 +176,19 @@ export function createOperonState(storage: OperonStateStorage, live: OperonLiveS
         const workspaces = storage.listWorkspaces(project.id)
         for (const ws of workspaces) {
           const c = counts.get(ws.id)
-          const activity = [c?.running && `${c.running} running`, c?.waiting && `${c.waiting} waiting for the user`].filter(Boolean).join(', ')
+          const activity = [c?.running && `${c.running} running`, c?.waiting && `${c.waiting} waiting for the user`]
+            .filter(Boolean)
+            .join(', ')
           if (activeOnly && !activity) continue
-          rows.push(`  - workspace ${ws.id} "${ws.name}" · branch ${ws.branchName} · ${ws.worktreePath}${activity ? ` · ${activity}` : ''}`)
+          rows.push(
+            `  - workspace ${ws.id} "${ws.name}" · branch ${ws.branchName} · ${ws.worktreePath}${activity ? ` · ${activity}` : ''}`,
+          )
         }
         if (activeOnly && !rows.length) continue
-        lines.push(`Project ${project.id} "${project.name}" — ${project.rootPath}`, ...(rows.length ? rows : ['  (no workspaces)']))
+        lines.push(
+          `Project ${project.id} "${project.name}" — ${project.rootPath}`,
+          ...(rows.length ? rows : ['  (no workspaces)']),
+        )
       }
       if (!lines.length) return 'Nothing is running or waiting for the user in any workspace.'
       return lines.join('\n')
@@ -202,13 +216,20 @@ export function createOperonState(storage: OperonStateStorage, live: OperonLiveS
         else {
           const added = files.reduce((n, f) => n + f.additions, 0)
           const removed = files.reduce((n, f) => n + f.deletions, 0)
-          lines.push(`Uncommitted changes: ${files.length} ${files.length === 1 ? 'file' : 'files'}, +${added} −${removed}`)
+          lines.push(
+            `Uncommitted changes: ${files.length} ${files.length === 1 ? 'file' : 'files'}, +${added} −${removed}`,
+          )
         }
       } catch {
         lines.push('Uncommitted changes: could not read the worktree')
       }
 
-      lines.push('', chats.length ? `Conversations, most recent first (${pageRange(0, chats.length, all.length)}):` : 'No conversations yet.')
+      lines.push(
+        '',
+        chats.length
+          ? `Conversations, most recent first (${pageRange(0, chats.length, all.length)}):`
+          : 'No conversations yet.',
+      )
       chats.forEach((chat, i) => lines.push(chatLine(chat, i < OVERVIEW_REPLIES)))
 
       const open = storage
@@ -220,7 +241,10 @@ export function createOperonState(storage: OperonStateStorage, live: OperonLiveS
           const here = task.workspaceId === ws.id ? ' · this workspace' : ''
           lines.push(`- #${task.number} [${task.status}] ${task.title}${here}`)
         }
-        if (open.length > OVERVIEW_TASKS) lines.push(`- … and ${open.length - OVERVIEW_TASKS} more: board_list with offset ${OVERVIEW_TASKS} for the rest`)
+        if (open.length > OVERVIEW_TASKS)
+          lines.push(
+            `- … and ${open.length - OVERVIEW_TASKS} more: board_list with offset ${OVERVIEW_TASKS} for the rest`,
+          )
       }
       return lines.join('\n')
     },
@@ -230,12 +254,18 @@ export function createOperonState(storage: OperonStateStorage, live: OperonLiveS
       const running = chats.filter((c) => !c.pending.length)
       const waiting = chats.length - running.length
       const shown = running.slice(offset, offset + MAX_PAGE)
-      const lines = shown.map((c) =>
-        `- chat ${c.chatId} · ${agentOf(c.meta.providerId, c.meta.model)} · "${c.meta.title || 'Untitled'}" (${whereIs(c.meta)})${c.meta.tp === 'chat' ? '' : ` · ${c.meta.tp}`} · updated ${ago(c.meta.updatedAt)}`)
+      const lines = shown.map(
+        (c) =>
+          `- chat ${c.chatId} · ${agentOf(c.meta.providerId, c.meta.model)} · "${c.meta.title || 'Untitled'}" (${whereIs(c.meta)})${c.meta.tp === 'chat' ? '' : ` · ${c.meta.tp}`} · updated ${ago(c.meta.updatedAt)}`,
+      )
       const head = shown.length
         ? [`Running now, most recent first (${pageRange(offset, shown.length, running.length)}):`]
         : [emptyPage(offset, running.length, 'Nothing is running right now.')]
-      const tail = waiting ? [`${waiting} more ${waiting === 1 ? 'is' : 'are'} waiting for the user: conversation_list_waiting says on what.`] : []
+      const tail = waiting
+        ? [
+            `${waiting} more ${waiting === 1 ? 'is' : 'are'} waiting for the user: conversation_list_waiting says on what.`,
+          ]
+        : []
       return [...head, ...lines, ...tail].join('\n')
     },
 
@@ -243,7 +273,9 @@ export function createOperonState(storage: OperonStateStorage, live: OperonLiveS
       const lines: string[] = []
       for (const { chatId, meta, pending } of liveChats()) {
         if (!pending.length) continue
-        lines.push(`- chat ${chatId} "${meta.title || 'Untitled'}" (${whereIs(meta)}) · ${pending.map(describePending).join('; ')}`)
+        lines.push(
+          `- chat ${chatId} "${meta.title || 'Untitled'}" (${whereIs(meta)}) · ${pending.map(describePending).join('; ')}`,
+        )
       }
       return lines.length ? lines.join('\n') : 'Nothing is waiting for the user.'
     },

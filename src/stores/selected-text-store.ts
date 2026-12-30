@@ -1,7 +1,7 @@
-import type { ComposerScope } from "@/stores/composer-scope"
-import { create } from "zustand"
-import type { FileUIPart } from "ai"
-import { sameNode } from "@/lib/chat-ref"
+import type { ComposerScope } from '@/stores/composer-scope'
+import { create } from 'zustand'
+import type { FileUIPart } from 'ai'
+import { sameNode } from '@/lib/chat-ref'
 
 /**
  * Quotes from a transcript belong to that chat. File preview selections can
@@ -60,13 +60,10 @@ export const selectedTextForChat = (
   items: SelectedTextSnippet[],
   workspaceId: ComposerScope,
   chatId: number | undefined,
-  nodeId?: string | null
+  nodeId?: string | null,
 ): SelectedTextSnippet[] =>
   items.filter(
-    (i) =>
-      i.workspaceId === workspaceId &&
-      sameNode(i.nodeId, nodeId) &&
-      (i.chatId == null || i.chatId === chatId)
+    (i) => i.workspaceId === workspaceId && sameNode(i.nodeId, nodeId) && (i.chatId == null || i.chatId === chatId),
   )
 
 /** Composer file mirroring `LineCommentFile`: an `asText` snippet merged into
@@ -83,22 +80,18 @@ export type SelectedTextFile = FileUIPart & {
  */
 export const selectedTextToFile = (snippet: SelectedTextSnippet): SelectedTextFile => {
   const quoted = snippet.text
-    .split("\n")
+    .split('\n')
     .map((line) => `> ${line}`)
-    .join("\n")
+    .join('\n')
   const where =
-    snippet.path == null
-      ? null
-      : snippet.location != null
-        ? `${snippet.path} (line ${snippet.location})`
-        : snippet.path
-  const heading = where == null ? "Selected text:" : `Selected from \`${where}\`:`
+    snippet.path == null ? null : snippet.location != null ? `${snippet.path} (line ${snippet.location})` : snippet.path
+  const heading = where == null ? 'Selected text:' : `Selected from \`${where}\`:`
   const markdown = `${heading}\n\n${quoted}`
   return {
     id: `${snippet.id}-sel`,
-    type: "file",
-    filename: "selected-text.md",
-    mediaType: "text/markdown",
+    type: 'file',
+    filename: 'selected-text.md',
+    mediaType: 'text/markdown',
     url: `data:text/markdown;charset=utf-8,${encodeURIComponent(markdown)}`,
     content: markdown,
     asText: true,

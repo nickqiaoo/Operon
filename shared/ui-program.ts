@@ -21,16 +21,39 @@ export type UiSnapshot = {
 }
 
 export function readUiPrograms(value: unknown): UiProgram[] | undefined {
-  if (!value || typeof value !== 'object' || !('version' in value) || value.version !== UI_PROGRAM_VERSION ||
-      !('blocks' in value) || !Array.isArray(value.blocks) || value.blocks.length > UI_MAX_PROGRAMS) return
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    !('version' in value) ||
+    value.version !== UI_PROGRAM_VERSION ||
+    !('blocks' in value) ||
+    !Array.isArray(value.blocks) ||
+    value.blocks.length > UI_MAX_PROGRAMS
+  )
+    return
   const ids = new Set<string>()
   const ordinals = new Set<number>()
   for (const block of value.blocks as Partial<UiProgram>[]) {
-    if (!block || typeof block.id !== 'string' || !BLOCK_ID.test(block.id) || ids.has(block.id) ||
-        typeof block.ordinal !== 'number' || !Number.isSafeInteger(block.ordinal) || block.ordinal < 0 || ordinals.has(block.ordinal) ||
-        typeof block.revision !== 'number' || !Number.isSafeInteger(block.revision) || block.revision < 1 ||
-        typeof block.fallback !== 'string' || block.fallback.length > UI_MAX_FALLBACK_LENGTH || !block.fallback.trim() ||
-        typeof block.program !== 'string' || block.program.length > UI_MAX_PROGRAM_LENGTH || !block.program.trim()) return
+    if (
+      !block ||
+      typeof block.id !== 'string' ||
+      !BLOCK_ID.test(block.id) ||
+      ids.has(block.id) ||
+      typeof block.ordinal !== 'number' ||
+      !Number.isSafeInteger(block.ordinal) ||
+      block.ordinal < 0 ||
+      ordinals.has(block.ordinal) ||
+      typeof block.revision !== 'number' ||
+      !Number.isSafeInteger(block.revision) ||
+      block.revision < 1 ||
+      typeof block.fallback !== 'string' ||
+      block.fallback.length > UI_MAX_FALLBACK_LENGTH ||
+      !block.fallback.trim() ||
+      typeof block.program !== 'string' ||
+      block.program.length > UI_MAX_PROGRAM_LENGTH ||
+      !block.program.trim()
+    )
+      return
     ids.add(block.id)
     ordinals.add(block.ordinal)
   }

@@ -6,7 +6,12 @@ import type { Task } from '../../types/task.js'
 vi.mock('../workflow/dispatch.js', () => ({ runProviderAgent: vi.fn() }))
 vi.mock('operon-agents', () => ({ LocalEnvironment: class {} }))
 vi.mock('operon-agents/advanced', () => ({ createWorktree: vi.fn(), newAgentId: () => 'a', validateValue: vi.fn() }))
-vi.mock('../workflow/store.js', () => ({ appendEvent: vi.fn(), markExecuting: vi.fn(), unmarkExecuting: vi.fn(), readRunView: vi.fn() }))
+vi.mock('../workflow/store.js', () => ({
+  appendEvent: vi.fn(),
+  markExecuting: vi.fn(),
+  unmarkExecuting: vi.fn(),
+  readRunView: vi.fn(),
+}))
 vi.mock('../workflow/registry.js', () => ({ registerWorkflowAbort: vi.fn(), unregisterWorkflowAbort: vi.fn() }))
 const completion = vi.hoisted(() => ({ deliverChatNotice: vi.fn(async () => true), deliverWorkflowResult: vi.fn() }))
 vi.mock('../workflow/completion.js', () => completion)
@@ -31,7 +36,8 @@ vi.mock('./spec-service.js', () => specService)
 vi.mock('./review-run.js', () => ({ onAllTicketsMerged: vi.fn() }))
 vi.mock('./design-run.js', () => ({ isDesignRunActive: vi.fn(() => false) }))
 
-const { acceptSwitchProposal, dismissSwitchProposal, proposeSwitch, specSeats, switchSpecSeat } = await import('./switch.js')
+const { acceptSwitchProposal, dismissSwitchProposal, proposeSwitch, specSeats, switchSpecSeat } =
+  await import('./switch.js')
 const { setUsableProviderSource } = await import('./role-settings.js')
 const { clearBuildSessions } = await import('./build-run.js')
 
@@ -42,10 +48,33 @@ function entry(key: string, taskId: number, state: SpecTicketBuild['state']): Sp
 }
 
 function makeStorage(stage: SpecRun['stage'] = 'building') {
-  const spec = { id: 1, number: 7, projectId: 1, title: 'Snooze', workspaceId: 9, sourceChatId: 42, branchName: 'operon/task-7' } as Task
+  const spec = {
+    id: 1,
+    number: 7,
+    projectId: 1,
+    title: 'Snooze',
+    workspaceId: 9,
+    sourceChatId: 42,
+    branchName: 'operon/task-7',
+  } as Task
   const tasks = new Map<number, Task>([
-    [101, { id: 101, number: 8, parentTaskId: 1, status: 'in_progress', blockedBy: [], workspaceId: 11, executionChatId: 5, assignedAgentId: 50 } as unknown as Task],
-    [102, { id: 102, number: 9, parentTaskId: 1, status: 'todo', blockedBy: [], assignedAgentId: 50 } as unknown as Task],
+    [
+      101,
+      {
+        id: 101,
+        number: 8,
+        parentTaskId: 1,
+        status: 'in_progress',
+        blockedBy: [],
+        workspaceId: 11,
+        executionChatId: 5,
+        assignedAgentId: 50,
+      } as unknown as Task,
+    ],
+    [
+      102,
+      { id: 102, number: 9, parentTaskId: 1, status: 'todo', blockedBy: [], assignedAgentId: 50 } as unknown as Task,
+    ],
   ])
   let run = {
     taskId: 1,
@@ -70,7 +99,7 @@ function makeStorage(stage: SpecRun['stage'] = 'building') {
   const agents = new Map<string, Agent>()
   const activity: { taskId: number; body?: string }[] = []
   const storage = {
-    taskGet: (id: number) => (id === 1 ? spec : tasks.get(id) ?? null),
+    taskGet: (id: number) => (id === 1 ? spec : (tasks.get(id) ?? null)),
     taskUpdate: (id: number, patch: Partial<Task>) => Object.assign(id === 1 ? spec : (tasks.get(id) as Task), patch),
     taskAppendActivity: (taskId: number, a: { body?: string }) => activity.push({ taskId, ...a }),
     specRunGet: (id: number) => (id === 1 ? run : null),
@@ -95,7 +124,7 @@ beforeEach(() => {
 })
 
 describe('the seats a person can switch', () => {
-  it('lists every role, the automatic reviewer, and each open ticket\'s two seats', () => {
+  it("lists every role, the automatic reviewer, and each open ticket's two seats", () => {
     const { run } = makeStorage()
     const seats = specSeats(run().config, run().build)
     expect(seats.find((s) => s.role === 'reviewer' && !s.ticketKey)).toMatchObject({ auto: true })
@@ -107,24 +136,38 @@ describe('the seats a person can switch', () => {
   })
 })
 
-describe('switching a ticket\'s implementer', () => {
+describe("switching a ticket's implementer", () => {
   it('takes it off its session and starts it again on the new agent, told to build on what is there', async () => {
     const { storage, tasks, run } = makeStorage()
-    const said = await switchSpecSeat(storage, 1, { role: 'implementer', ticketKey: 'T1', to: { providerId: 'opencode', modelId: 'vendor/m' } }, YOU)
+    const said = await switchSpecSeat(
+      storage,
+      1,
+      { role: 'implementer', ticketKey: 'T1', to: { providerId: 'opencode', modelId: 'vendor/m' } },
+      YOU,
+    )
     expect(said).toContain('opencode · vendor/m')
     expect(orchestrator.detachTaskSession).toHaveBeenCalledWith(101)
     expect(tasks.get(101)!.assignedAgentId).not.toBe(50)
-    expect(run().build[0]).toMatchObject({ implementer: 'opencode', implementerModelId: 'vendor/m', rounds: 0, state: 'building' })
+    expect(run().build[0]).toMatchObject({
+      implementer: 'opencode',
+      implementerModelId: 'vendor/m',
+      rounds: 0,
+      state: 'building',
+    })
     // A blocked ticket went to the front of the queue and started with the handover note.
-    expect(orchestrator.dispatchProjectTask).toHaveBeenCalledWith(101, tasks.get(101)!.assignedAgentId, expect.stringContaining('another agent (codex)'))
+    expect(orchestrator.dispatchProjectTask).toHaveBeenCalledWith(
+      101,
+      tasks.get(101)!.assignedAgentId,
+      expect.stringContaining('another agent (codex)'),
+    )
     expect(run().build[0].handedOver).toBeUndefined()
   })
 
   it('refuses an agent that is not usable here', async () => {
     const { storage } = makeStorage()
-    await expect(switchSpecSeat(storage, 1, { role: 'implementer', ticketKey: 'T1', to: { providerId: 'grok' } }, YOU)).rejects.toThrow(
-      'not installed',
-    )
+    await expect(
+      switchSpecSeat(storage, 1, { role: 'implementer', ticketKey: 'T1', to: { providerId: 'grok' } }, YOU),
+    ).rejects.toThrow('not installed')
   })
 })
 
@@ -137,12 +180,28 @@ describe('a role of a stopped spec', () => {
   })
 })
 
-describe('the coordinator\'s proposal', () => {
-  it('asks the user in the spec\'s chat, and the switch happens when they say yes', async () => {
+describe("the coordinator's proposal", () => {
+  it("asks the user in the spec's chat, and the switch happens when they say yes", async () => {
     const { storage, run, spec } = makeStorage()
-    proposeSwitch(storage, spec, { role: 'reviewer', ticketKey: 'T1', to: { providerId: 'opencode' } }, 'claude-code is out of quota', 'Spec coordinator')
-    expect(run().proposal).toMatchObject({ role: 'reviewer', ticketKey: 'T1', from: { providerId: 'claude-code' }, reason: 'claude-code is out of quota' })
-    expect(completion.deliverChatNotice).toHaveBeenCalledWith(42, expect.stringContaining('<spec-notice spec="7">'), expect.anything(), expect.any(String))
+    proposeSwitch(
+      storage,
+      spec,
+      { role: 'reviewer', ticketKey: 'T1', to: { providerId: 'opencode' } },
+      'claude-code is out of quota',
+      'Spec coordinator',
+    )
+    expect(run().proposal).toMatchObject({
+      role: 'reviewer',
+      ticketKey: 'T1',
+      from: { providerId: 'claude-code' },
+      reason: 'claude-code is out of quota',
+    })
+    expect(completion.deliverChatNotice).toHaveBeenCalledWith(
+      42,
+      expect.stringContaining('<spec-notice spec="7">'),
+      expect.anything(),
+      expect.any(String),
+    )
 
     await acceptSwitchProposal(storage, 1, YOU)
     expect(run().proposal).toBeNull()
@@ -151,7 +210,13 @@ describe('the coordinator\'s proposal', () => {
 
   it('tells the coordinator when the user says no', async () => {
     const { storage, run, spec } = makeStorage()
-    proposeSwitch(storage, spec, { role: 'implementer', ticketKey: 'T1', to: { providerId: 'opencode' } }, 'quota', 'Spec coordinator')
+    proposeSwitch(
+      storage,
+      spec,
+      { role: 'implementer', ticketKey: 'T1', to: { providerId: 'opencode' } },
+      'quota',
+      'Spec coordinator',
+    )
     await dismissSwitchProposal(storage, 1, YOU, 'wait until tomorrow')
     expect(run().proposal).toBeNull()
     expect(run().build[0].implementer).toBe('codex')

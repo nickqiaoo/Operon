@@ -24,7 +24,13 @@ export const pluginKeys = {
   marketInfo: (source: string) => ['plugins', 'market-info', source] as const,
   mcpTools: (id: string, server: string) => ['plugins', 'mcp-tools', id, server] as const,
   skillContent: (origin: SkillOrigin, skill: string) =>
-    ['plugins', 'skill-content', origin.kind, origin.kind === 'installed' ? origin.pluginId : origin.source, skill] as const,
+    [
+      'plugins',
+      'skill-content',
+      origin.kind,
+      origin.kind === 'installed' ? origin.pluginId : origin.source,
+      skill,
+    ] as const,
 }
 
 /** Where a skill's SKILL.md is read from: an installed plugin's store, or a marketplace entry's cached repo. */
@@ -188,9 +194,10 @@ export function usePluginSkillContent(origin: SkillOrigin, skill: string, { enab
   return useQuery({
     queryKey: pluginKeys.skillContent(origin, skill),
     queryFn: async () => {
-      const res = origin.kind === 'installed'
-        ? await api.pluginsSkill(origin.pluginId, skill)
-        : await api.pluginsMarketplaceSkill(origin.source, skill)
+      const res =
+        origin.kind === 'installed'
+          ? await api.pluginsSkill(origin.pluginId, skill)
+          : await api.pluginsMarketplaceSkill(origin.source, skill)
       return unwrap(res).content ?? ''
     },
     enabled,

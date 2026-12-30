@@ -16,8 +16,7 @@ import type { AgentSession, McpControl, TaskControl } from '@operon/agent-runtim
  * string protocol meets them.
  */
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 
 type ControlFn = (method: string, params: unknown) => Promise<unknown>
 
@@ -57,7 +56,11 @@ function readEnabled(params: unknown): boolean {
 
 /** Whether the session offers any control at all. */
 export function supportsSessionControl(session: AgentSession): boolean {
-  return controlOf(session.native) !== undefined || mcpOf(session.native) !== undefined || tasksOf(session.native) !== undefined
+  return (
+    controlOf(session.native) !== undefined ||
+    mcpOf(session.native) !== undefined ||
+    tasksOf(session.native) !== undefined
+  )
 }
 
 export async function runSessionControl(session: AgentSession, method: string, params: unknown): Promise<unknown> {

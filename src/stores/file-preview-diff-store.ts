@@ -1,5 +1,5 @@
-import { create } from "zustand"
-import { persist } from "zustand/middleware"
+import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
 
 interface FilePreviewDiffStore {
   /**
@@ -23,9 +23,8 @@ export const useFilePreviewDiffStore = create<FilePreviewDiffStore>()(
       enabled: true,
       baseByRoot: {},
       setEnabled: (enabled) => set({ enabled }),
-      setBase: (rootPath, base) =>
-        set((s) => ({ baseByRoot: { ...s.baseByRoot, [rootPath]: base } })),
+      setBase: (rootPath, base) => set((s) => ({ baseByRoot: { ...s.baseByRoot, [rootPath]: base } })),
     }),
-    { name: "operon-file-preview-diff" }
-  )
+    { name: 'operon-file-preview-diff' },
+  ),
 )

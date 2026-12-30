@@ -86,7 +86,11 @@ class JsonlTrafficRecorder implements TrafficRecorder {
       // about. Log once and silently disable for the rest of this request.
       console.error('[traffic-recorder] write failed:', err)
       this.closed = true
-      try { this.stream.destroy() } catch { /* ignore */ }
+      try {
+        this.stream.destroy()
+      } catch {
+        /* ignore */
+      }
     }
   }
 

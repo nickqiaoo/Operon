@@ -1,6 +1,12 @@
 import { defineProvider } from '../../runtime.js'
 import type { RuntimeContext } from '../../context.js'
-import type { AgentSession, ProviderDescriptor, ProviderInfo, RuntimeProviderFactory, SessionOptions } from '../../types.js'
+import type {
+  AgentSession,
+  ProviderDescriptor,
+  ProviderInfo,
+  RuntimeProviderFactory,
+  SessionOptions,
+} from '../../types.js'
 import { AcpRuntimeSession, buildAcpDescriptor, probeAcpModels } from '../acp/index.js'
 import { CURSOR_CONFIG } from './config.js'
 
@@ -22,11 +28,7 @@ export class CursorRuntimeProvider implements RuntimeProviderFactory {
     const ctx = await probeAcpModels(this.ctx, CURSOR_CONFIG)
     const discovery = CURSOR_CONFIG.extractModels(ctx, this.currentModelId)
     this.currentModelId = discovery.currentModelId
-    return buildAcpDescriptor(
-      CURSOR_CONFIG,
-      { ...discovery, currentModeId: this.currentModeId },
-      ctx,
-    )
+    return buildAcpDescriptor(CURSOR_CONFIG, { ...discovery, currentModeId: this.currentModeId }, ctx)
   }
 
   async createSession(params: SessionOptions): Promise<AgentSession> {

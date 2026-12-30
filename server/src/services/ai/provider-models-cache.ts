@@ -1,9 +1,6 @@
 import { readModelMenu, saveModelMenu } from './provider-models-snapshot.js'
 import { buildProviderModelsResult, type ProviderModelsResult } from './provider-config.js'
-import {
-  getProviderBaseDescriptor,
-  getProviderDescriptorPatch,
-} from './helpers.js'
+import { getProviderBaseDescriptor, getProviderDescriptorPatch } from './helpers.js'
 
 interface ProviderModelsRefresh {
   generation: number
@@ -42,14 +39,18 @@ async function fetchAndStore(providerId: string, generation: number, force: bool
 
   if (result.modelsPending) {
     const attempts = (previous?.modelAttempts ?? 0) + 1
-    const saved = previous && (!previous.modelsPending || previous.modelSource === 'cached')
-      ? previous.configOptions.find(option => option.category === 'model')
-      : undefined
+    const saved =
+      previous && (!previous.modelsPending || previous.modelSource === 'cached')
+        ? previous.configOptions.find((option) => option.category === 'model')
+        : undefined
     if (saved) applyMenu(result, saved)
     result.modelSource = saved ? 'cached' : result.models.length ? 'fallback' : 'unavailable'
     result.modelAttempts = attempts
   } else if (result.models.length) {
-    saveModelMenu(providerId, result.configOptions.find(option => option.category === 'model'))
+    saveModelMenu(
+      providerId,
+      result.configOptions.find((option) => option.category === 'model'),
+    )
   }
 
   cache.set(providerId, result)
@@ -57,9 +58,12 @@ async function fetchAndStore(providerId: string, generation: number, force: bool
 
 function applyMenu(result: ProviderModelsResult, saved: ProviderModelsResult['configOptions'][number]) {
   result.models = saved.options.map(({ value, name, description, providerId }) => ({
-    modelId: value, name, description, providerId,
+    modelId: value,
+    name,
+    description,
+    providerId,
   }))
-  result.configOptions = [saved, ...result.configOptions.filter(option => option.category !== 'model')]
+  result.configOptions = [saved, ...result.configOptions.filter((option) => option.category !== 'model')]
   result.currentModelId = saved.currentValue ?? saved.options[0].value
 }
 
@@ -77,10 +81,7 @@ function refreshProviderModels(providerId: string, force = false): Promise<void>
   return refresh
 }
 
-function withDynamicState(
-  providerId: string,
-  base: ProviderModelsResult,
-): ProviderModelsResult {
+function withDynamicState(providerId: string, base: ProviderModelsResult): ProviderModelsResult {
   const patch = getProviderDescriptorPatch(providerId)
   if (!patch) return base
 
@@ -88,29 +89,38 @@ function withDynamicState(
   // nothing, and never narrow the shared list, which would hide the other models' levels.
   const levels = patch.thinkingLevels?.map((level) => ({ value: level.id, name: level.name }))
   const listed = base.configOptions.find((option) => option.category === 'thought_level')?.options ?? []
-  const effortsPerModel = base.configOptions.some((option) =>
-    option.category === 'model' && option.options.some((model) => model.supportedEffortLevels))
-  const shared = levels && effortsPerModel
-    ? [...listed, ...levels.filter((level) => !listed.some((item) => item.value === level.value))]
-    : levels
-  const options = shared === undefined
-    ? base.configOptions
-    : [
-        ...base.configOptions.filter((option) => option.category !== 'thought_level'),
-        ...(shared.length > 0 ? [{
-          category: 'thought_level' as const,
-          currentValue: patch.currentThinkingLevel,
-          options: shared,
-        }] : []),
-      ]
+  const effortsPerModel = base.configOptions.some(
+    (option) => option.category === 'model' && option.options.some((model) => model.supportedEffortLevels),
+  )
+  const shared =
+    levels && effortsPerModel
+      ? [...listed, ...levels.filter((level) => !listed.some((item) => item.value === level.value))]
+      : levels
+  const options =
+    shared === undefined
+      ? base.configOptions
+      : [
+          ...base.configOptions.filter((option) => option.category !== 'thought_level'),
+          ...(shared.length > 0
+            ? [
+                {
+                  category: 'thought_level' as const,
+                  currentValue: patch.currentThinkingLevel,
+                  options: shared,
+                },
+              ]
+            : []),
+        ]
   const configOptions = options.map((option) => {
     if (option.category === 'model' && patch.currentModelId !== undefined) {
       return {
         ...option,
         currentValue: patch.currentModelId,
-        options: option.options.map((model) => levels && model.value === patch.currentModelId && !model.supportedEffortLevels
-          ? { ...model, supportedEffortLevels: levels.map((level) => level.value) }
-          : model),
+        options: option.options.map((model) =>
+          levels && model.value === patch.currentModelId && !model.supportedEffortLevels
+            ? { ...model, supportedEffortLevels: levels.map((level) => level.value) }
+            : model,
+        ),
       }
     }
     if (option.category === 'mode' && patch.currentModeId !== undefined) {
@@ -129,9 +139,7 @@ function withDynamicState(
     ...base,
     ...(patch.currentModelId !== undefined ? { currentModelId: patch.currentModelId } : {}),
     ...(patch.currentModeId !== undefined ? { currentModeId: patch.currentModeId } : {}),
-    ...(patch.currentServiceTier !== undefined
-      ? { currentServiceTier: patch.currentServiceTier }
-      : {}),
+    ...(patch.currentServiceTier !== undefined ? { currentServiceTier: patch.currentServiceTier } : {}),
     ...(patch.slashCommands !== undefined ? { slashCommands: patch.slashCommands } : {}),
     configOptions,
   }
@@ -147,7 +155,7 @@ export async function getProviderModelsCached(providerId: string, force = false)
   if (entry && !force && !entry.modelsPending) {
     const result = withDynamicState(providerId, entry)
     if (Date.now() - entry.fetchedAt <= FRESH_MS) return result
-    void refreshProviderModels(providerId).catch(error => console.warn('[AI] Model refresh failed', error))
+    void refreshProviderModels(providerId).catch((error) => console.warn('[AI] Model refresh failed', error))
     return { ...result, modelsRefreshing: true }
   }
 
@@ -156,7 +164,7 @@ export async function getProviderModelsCached(providerId: string, force = false)
   const snapshot = cache.get(providerId)
   if (!force && snapshot?.modelSource === 'cached' && !snapshot.modelAttempts) {
     // Serve the persisted list immediately while the first probe runs.
-    void refresh.catch(error => console.warn('[AI] Model refresh failed', error))
+    void refresh.catch((error) => console.warn('[AI] Model refresh failed', error))
     return { ...withDynamicState(providerId, snapshot), modelsRefreshing: true }
   }
   await refresh

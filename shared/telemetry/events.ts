@@ -204,7 +204,8 @@ export const PRODUCT_TELEMETRY_EVENTS = {
     },
   }),
   llm_cache_break: defineEvent<LlmCacheBreak>({
-    comment: 'Prompt cache reads collapsed between two close calls in one conversation — the fingerprint of a cache-busting regression. Zero per healthy build.',
+    comment:
+      'Prompt cache reads collapsed between two close calls in one conversation — the fingerprint of a cache-busting regression. Zero per healthy build.',
     properties: {
       conversation_id: 'Conversation the calls belong to (app-owned id)',
       provider_id: 'Provider that made the call',

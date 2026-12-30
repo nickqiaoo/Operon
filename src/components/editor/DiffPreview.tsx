@@ -1,18 +1,14 @@
-import { useMemo } from "react"
-import { FormattedMessage } from "react-intl"
-import { PatchDiff } from "@pierre/diffs/react"
-import type { DiffLineAnnotation } from "@pierre/diffs"
-import { FileDiff } from "lucide-react"
-import { useThemeStore } from "@/stores/theme-store"
-import { usePanelComposerScope } from "@/stores/composer-scope"
-import { useIsMobileShell } from "@/hooks/useIsMobile"
-import { cn } from "@/lib/utils"
-import {
-  createPierreDiffOptions,
-  getDiffStats,
-  normalizeUnifiedPatch,
-} from "@shared/tool-rendering/diff"
-import { useLineComments, type CommentMeta } from "./comments/useLineComments"
+import { useMemo } from 'react'
+import { FormattedMessage } from 'react-intl'
+import { PatchDiff } from '@pierre/diffs/react'
+import type { DiffLineAnnotation } from '@pierre/diffs'
+import { FileDiff } from 'lucide-react'
+import { useThemeStore } from '@/stores/theme-store'
+import { usePanelComposerScope } from '@/stores/composer-scope'
+import { useIsMobileShell } from '@/hooks/useIsMobile'
+import { cn } from '@/lib/utils'
+import { createPierreDiffOptions, getDiffStats, normalizeUnifiedPatch } from '@shared/tool-rendering/diff'
+import { useLineComments, type CommentMeta } from './comments/useLineComments'
 
 type DiffPreviewProps = {
   path: string
@@ -20,7 +16,7 @@ type DiffPreviewProps = {
 }
 
 const getBasename = (filePath: string) => {
-  const normalized = filePath.replace(/[\\/]+$/, "")
+  const normalized = filePath.replace(/[\\/]+$/, '')
   const parts = normalized.split(/[/\\]/)
   return parts[parts.length - 1] || normalized
 }
@@ -30,8 +26,8 @@ export function DiffPreview({ path, content }: DiffPreviewProps) {
   const isMobile = useIsMobileShell()
   const theme = useThemeStore((s) => s.theme)
   const themeType = useMemo(() => {
-    if (theme === "system") return "system" as const
-    return theme === "dark" ? ("dark" as const) : ("light" as const)
+    if (theme === 'system') return 'system' as const
+    return theme === 'dark' ? ('dark' as const) : ('light' as const)
   }, [theme])
 
   // Codex patch format only has @@ hunks without --- / +++ file headers.
@@ -43,17 +39,17 @@ export function DiffPreview({ path, content }: DiffPreviewProps) {
   const { entries, renderCard, selectedLines, onGutterUtilityClick } = useLineComments({
     workspaceId,
     path,
-    mode: "diff",
+    mode: 'diff',
   })
 
   const lineAnnotations = useMemo<DiffLineAnnotation<CommentMeta>[]>(
     () =>
       entries.map((e) => ({
-        side: e.side === "left" ? "deletions" : "additions",
+        side: e.side === 'left' ? 'deletions' : 'additions',
         lineNumber: e.line,
         metadata: e.meta,
       })),
-    [entries]
+    [entries],
   )
 
   const diffOptions = useMemo(
@@ -62,11 +58,11 @@ export function DiffPreview({ path, content }: DiffPreviewProps) {
       // characters wide and wraps every line. Annotations are positioned by
       // `{ side, lineNumber }`, which unified resolves the same way, so the
       // line comments keep working across the switch.
-      ...createPierreDiffOptions(themeType, isMobile ? "unified" : "split", isMobile ? "scroll" : "wrap"),
+      ...createPierreDiffOptions(themeType, isMobile ? 'unified' : 'split', isMobile ? 'scroll' : 'wrap'),
       enableGutterUtility: true,
       onGutterUtilityClick,
     }),
-    [themeType, isMobile, onGutterUtilityClick]
+    [themeType, isMobile, onGutterUtilityClick],
   )
 
   const diffStats = useMemo(() => {
@@ -92,7 +88,7 @@ export function DiffPreview({ path, content }: DiffPreviewProps) {
           <div className="text-[11px] text-muted-foreground truncate">{path}</div>
         </div>
       </div>
-      <div className={cn("flex-1 min-h-0 overflow-auto code-scrollbar px-3 py-2", isMobile && "pierre-hscroll")}>
+      <div className={cn('flex-1 min-h-0 overflow-auto code-scrollbar px-3 py-2', isMobile && 'pierre-hscroll')}>
         {hasDiffContent ? (
           <PatchDiff<CommentMeta>
             patch={normalizedContent}

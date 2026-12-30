@@ -1,27 +1,60 @@
 /** Lets any agent create and manage the app's scheduled tasks (the Schedule page) from a conversation. */
 import { Hono, type Context } from 'hono'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
-import { CallToolRequestSchema, ListToolsRequestSchema, ListResourcesRequestSchema, ReadResourceRequestSchema, type Tool } from '@modelcontextprotocol/sdk/types.js'
+import {
+  CallToolRequestSchema,
+  ListToolsRequestSchema,
+  ListResourcesRequestSchema,
+  ReadResourceRequestSchema,
+  type Tool,
+} from '@modelcontextprotocol/sdk/types.js'
 import { SCHEDULE_APP_HTML, SCHEDULE_APP_URI, SCHEDULE_APP_MIME_TYPE } from '../../../shared/schedule-app.js'
-import type { CanvasWorkflowStorageAdapter, ChatStorageAdapter, CronjobStorageAdapter, NotificationStorageAdapter, ProjectStorageAdapter } from '../storage/interface.js'
+import type {
+  CanvasWorkflowStorageAdapter,
+  ChatStorageAdapter,
+  CronjobStorageAdapter,
+  NotificationStorageAdapter,
+  ProjectStorageAdapter,
+} from '../storage/interface.js'
 import type { CronjobSchedule, CronjobTask, CronjobUpsertInput } from '../types/cronjob.js'
-import { createCronjob, deleteCronjob, executeCronjob, getCronjob, getCronjobExecutionHistory, listCronjobs, updateCronjob } from '../services/cronjob.js'
+import {
+  createCronjob,
+  deleteCronjob,
+  executeCronjob,
+  getCronjob,
+  getCronjobExecutionHistory,
+  listCronjobs,
+  updateCronjob,
+} from '../services/cronjob.js'
 import { getProviders } from '../services/ai/providers.js'
 import { serveMcpOverHono, withCodexElicitationFallback } from './mcp-http.js'
 import { resolveMcpCallerChat } from './mcp-caller.js'
 
-export type ScheduleMcpStorage = CronjobStorageAdapter & ChatStorageAdapter & CanvasWorkflowStorageAdapter & ProjectStorageAdapter & NotificationStorageAdapter
+export type ScheduleMcpStorage = CronjobStorageAdapter &
+  ChatStorageAdapter &
+  CanvasWorkflowStorageAdapter &
+  ProjectStorageAdapter &
+  NotificationStorageAdapter
 
 const HISTORY_LIMIT = 20
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
 const scheduleSchema = {
   type: 'object',
-  description: 'When it runs, in the user\'s local time. Once a day at `time`, or every `intervalMinutes` between `time` and `endTime`.',
+  description:
+    "When it runs, in the user's local time. Once a day at `time`, or every `intervalMinutes` between `time` and `endTime`.",
   properties: {
     time: { type: 'string', description: 'HH:MM, 24-hour. The run time, or the window start in interval mode.' },
-    days: { type: 'array', items: { type: 'integer', minimum: 0, maximum: 6 }, description: 'Days of week, 0 = Sunday. Default Mon–Fri. Use [0,1,2,3,4,5,6] for every day.' },
-    intervalMinutes: { type: 'integer', minimum: 1, description: 'Repeat every N minutes inside the window. Requires endTime.' },
+    days: {
+      type: 'array',
+      items: { type: 'integer', minimum: 0, maximum: 6 },
+      description: 'Days of week, 0 = Sunday. Default Mon–Fri. Use [0,1,2,3,4,5,6] for every day.',
+    },
+    intervalMinutes: {
+      type: 'integer',
+      minimum: 1,
+      description: 'Repeat every N minutes inside the window. Requires endTime.',
+    },
     endTime: { type: 'string', description: 'HH:MM, later than time. Window end for interval mode.' },
   },
   required: ['time'],
@@ -29,12 +62,29 @@ const scheduleSchema = {
 
 const jobFields = {
   name: { type: 'string', description: 'Short title shown on the Schedule page.' },
-  prompt: { type: 'string', description: 'The message sent to the agent on every run. Must be self-contained: the run starts a fresh conversation that cannot see this one.' },
+  prompt: {
+    type: 'string',
+    description:
+      'The message sent to the agent on every run. Must be self-contained: the run starts a fresh conversation that cannot see this one.',
+  },
   schedule: scheduleSchema,
-  provider_id: { type: 'string', description: 'Agent that runs it (see schedule_list_agents). Default: the agent of this conversation.' },
-  model_id: { type: 'string', description: 'Model for that agent. Default: this conversation\'s model when the agent is the same, else the agent\'s own default.' },
-  workspace_id: { type: 'integer', description: 'Workspace (project folder) the run works in. Default: this conversation\'s workspace.' },
-  enabled: { type: 'boolean', description: 'Default true. False keeps the task but stops it from running on schedule.' },
+  provider_id: {
+    type: 'string',
+    description: 'Agent that runs it (see schedule_list_agents). Default: the agent of this conversation.',
+  },
+  model_id: {
+    type: 'string',
+    description:
+      "Model for that agent. Default: this conversation's model when the agent is the same, else the agent's own default.",
+  },
+  workspace_id: {
+    type: 'integer',
+    description: "Workspace (project folder) the run works in. Default: this conversation's workspace.",
+  },
+  enabled: {
+    type: 'boolean',
+    description: 'Default true. False keeps the task but stops it from running on schedule.',
+  },
 }
 
 const jobId = { type: 'integer', description: 'Task id from schedule_list.' }
@@ -47,19 +97,22 @@ const TOOLS: Tool[] = [
   },
   {
     name: 'schedule_list_agents',
-    description: 'List agents that can run a scheduled task. Only needed when the user asks for a different agent than this conversation\'s.',
+    description:
+      "List agents that can run a scheduled task. Only needed when the user asks for a different agent than this conversation's.",
     inputSchema: { type: 'object', properties: {} },
   },
   {
     name: 'schedule_create',
     _meta: { ui: { resourceUri: SCHEDULE_APP_URI } },
-    description: 'Create a recurring task that sends `prompt` to an agent on a schedule. Each run opens a new conversation. Before creating, restate the name, timing and prompt to the user unless they already spelled them out.',
+    description:
+      'Create a recurring task that sends `prompt` to an agent on a schedule. Each run opens a new conversation. Before creating, restate the name, timing and prompt to the user unless they already spelled them out.',
     inputSchema: { type: 'object', properties: jobFields, required: ['name', 'prompt', 'schedule'] },
   },
   {
     name: 'schedule_update',
     _meta: { ui: { resourceUri: SCHEDULE_APP_URI } },
-    description: 'Change a scheduled task. Only the fields given change; a given `schedule` replaces the whole schedule.',
+    description:
+      'Change a scheduled task. Only the fields given change; a given `schedule` replaces the whole schedule.',
     inputSchema: { type: 'object', properties: { id: jobId, ...jobFields }, required: ['id'] },
   },
   {
@@ -71,12 +124,14 @@ const TOOLS: Tool[] = [
   },
   {
     name: 'schedule_delete',
-    description: 'Delete a scheduled task permanently. Confirm with the user first; to pause it instead, use schedule_update with enabled:false.',
+    description:
+      'Delete a scheduled task permanently. Confirm with the user first; to pause it instead, use schedule_update with enabled:false.',
     inputSchema: { type: 'object', properties: { id: jobId }, required: ['id'] },
   },
   {
     name: 'schedule_run_now',
-    description: 'Start one run of a scheduled task immediately, outside its schedule. Returns at once; check schedule_history later for the result.',
+    description:
+      'Start one run of a scheduled task immediately, outside its schedule. Returns at once; check schedule_history later for the result.',
     inputSchema: { type: 'object', properties: { id: jobId }, required: ['id'] },
   },
   {
@@ -118,9 +173,7 @@ const readSchedule = (value: unknown): CronjobSchedule | undefined => {
 
 const describeSchedule = (s: CronjobSchedule): string => {
   const days = s.days.length === 7 ? 'every day' : s.days.map((d) => WEEKDAYS[d]).join(',')
-  return s.intervalMinutes
-    ? `every ${s.intervalMinutes} min ${s.time}–${s.endTime}, ${days}`
-    : `${s.time}, ${days}`
+  return s.intervalMinutes ? `every ${s.intervalMinutes} min ${s.time}–${s.endTime}, ${days}` : `${s.time}, ${days}`
 }
 
 const iso = (ms: number | undefined) => (ms ? new Date(ms).toISOString() : undefined)
@@ -140,10 +193,17 @@ const summarize = (job: CronjobTask) => ({
   canvas_workflow_id: job.canvasWorkflowId,
   next_run_at: iso(job.nextRunAt),
   last_run_at: iso(job.lastRunAt),
-  last_result: job.lastResult && { status: job.lastResult.status, error: job.lastResult.error, output: job.lastResult.output },
+  last_result: job.lastResult && {
+    status: job.lastResult.status,
+    error: job.lastResult.error,
+    output: job.lastResult.output,
+  },
 })
 
-const availableProviderIds = () => getProviders().filter((p) => p.available).map((p) => p.id)
+const availableProviderIds = () =>
+  getProviders()
+    .filter((p) => p.available)
+    .map((p) => p.id)
 
 export function buildScheduleMcpServer(storage: ScheduleMcpStorage, callerChatId: number): Server {
   const server = new Server({ name: 'schedule', version: '1.0.0' }, { capabilities: { tools: {}, resources: {} } })
@@ -153,7 +213,8 @@ export function buildScheduleMcpServer(storage: ScheduleMcpStorage, callerChatId
     const providerId = text(args, 'provider_id') ?? fallback.providerId
     if (!providerId) throw new Error('provider_id is required: call schedule_list_agents')
     const available = availableProviderIds()
-    if (!available.includes(providerId)) throw new Error(`Unknown or unavailable agent "${providerId}". Available: ${available.join(', ')}`)
+    if (!available.includes(providerId))
+      throw new Error(`Unknown or unavailable agent "${providerId}". Available: ${available.join(', ')}`)
     // A model only carries over with the agent it belongs to.
     const modelId = text(args, 'model_id') ?? (providerId === fallback.providerId ? fallback.modelId : undefined)
     return { providerId, modelId }
@@ -180,16 +241,25 @@ export function buildScheduleMcpServer(storage: ScheduleMcpStorage, callerChatId
       const name = req.params.name
       // A scheduled run carries this server too; letting it create or fire tasks would let a
       // task multiply itself on every run.
-      if (MUTATING.has(name) && caller?.tp === 'cronjob') throw new Error('Scheduled runs cannot change scheduled tasks.')
+      if (MUTATING.has(name) && caller?.tp === 'cronjob')
+        throw new Error('Scheduled runs cannot change scheduled tasks.')
 
       if (name === 'schedule_list') return json({ tasks: listCronjobs(storage).map(summarize) })
       if (name === 'schedule_list_agents') {
-        return json({ agents: getProviders().filter((p) => p.available).map((p) => ({ provider_id: p.id, name: p.label })), current: caller?.providerId })
+        return json({
+          agents: getProviders()
+            .filter((p) => p.available)
+            .map((p) => ({ provider_id: p.id, name: p.label })),
+          current: caller?.providerId,
+        })
       }
       if (name === 'schedule_create') {
         const schedule = readSchedule(args.schedule)
         if (!schedule) throw new Error('schedule is required')
-        const { providerId, modelId } = resolveProvider(args, { providerId: caller?.providerId, modelId: caller?.model })
+        const { providerId, modelId } = resolveProvider(args, {
+          providerId: caller?.providerId,
+          modelId: caller?.model,
+        })
         const input: CronjobUpsertInput = {
           name: text(args, 'name') ?? '',
           enabled: args.enabled !== false,
@@ -212,9 +282,10 @@ export function buildScheduleMcpServer(storage: ScheduleMcpStorage, callerChatId
       if (name === 'schedule_get') return json({ task: summarize(current) })
 
       if (name === 'schedule_update') {
-        const provider = current.taskType === 'chat'
-          ? resolveProvider(args, { providerId: current.providerId, modelId: current.modelId })
-          : { providerId: current.providerId, modelId: current.modelId }
+        const provider =
+          current.taskType === 'chat'
+            ? resolveProvider(args, { providerId: current.providerId, modelId: current.modelId })
+            : { providerId: current.providerId, modelId: current.modelId }
         const input: CronjobUpsertInput = {
           name: text(args, 'name') ?? current.name,
           enabled: typeof args.enabled === 'boolean' ? args.enabled : current.enabled,
@@ -243,11 +314,21 @@ export function buildScheduleMcpServer(storage: ScheduleMcpStorage, callerChatId
       }
       if (name === 'schedule_history') {
         const history = getCronjobExecutionHistory(storage, id).slice(0, HISTORY_LIMIT)
-        return json({ runs: history.map((run) => ({ chat_id: run.chatId, at: iso(run.timestamp), status: run.status, title: run.title })) })
+        return json({
+          runs: history.map((run) => ({
+            chat_id: run.chatId,
+            at: iso(run.timestamp),
+            status: run.status,
+            title: run.title,
+          })),
+        })
       }
       throw new Error(`Unknown tool: ${name}`)
     } catch (error) {
-      return { content: [{ type: 'text', text: error instanceof Error ? error.message : String(error) }], isError: true }
+      return {
+        content: [{ type: 'text', text: error instanceof Error ? error.message : String(error) }],
+        isError: true,
+      }
     }
   })
   return withCodexElicitationFallback(server)

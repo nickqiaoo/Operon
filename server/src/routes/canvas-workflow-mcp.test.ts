@@ -3,7 +3,12 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { OPERON_SESSION_META, type AppCallRequest } from '../../../shared/mcp-apps.js'
 import { answerAppCall, resetAppCallsForTests, subscribeAppCalls } from '../services/mcp-apps/app-calls.js'
-import type { CanvasWorkflow, CanvasWorkflowRun, CreateCanvasWorkflowInput, UpdateCanvasWorkflowInput } from '../types/canvas-workflow.js'
+import type {
+  CanvasWorkflow,
+  CanvasWorkflowRun,
+  CreateCanvasWorkflowInput,
+  UpdateCanvasWorkflowInput,
+} from '../types/canvas-workflow.js'
 import type { Project, Workspace } from '../types/project.js'
 import { canvasWorkflowMcpServer } from './canvas-workflow-mcp.js'
 
@@ -16,10 +21,54 @@ function createMemoryStorage() {
     [3, { id: 3, name: 'Empty', rootPath: '/repo/empty', createdAt: 1, updatedAt: 1, pinnedAt: null }],
   ])
   const workspaces = new Map<number, Workspace>([
-    [10, { id: 10, projectId: 1, name: 'main', branchName: 'main', worktreePath: '/repo/alpha', createdAt: 1, updatedAt: 1 }],
-    [11, { id: 11, projectId: 1, name: 'feat', branchName: 'feat', worktreePath: '/repo/alpha-wt', createdAt: 1, updatedAt: 1 }],
-    [20, { id: 20, projectId: 2, name: 'main', branchName: 'main', worktreePath: '/repo/beta', createdAt: 1, updatedAt: 1 }],
-    [21, { id: 21, projectId: 2, name: 'fix', branchName: 'fix', worktreePath: '/repo/beta-wt', createdAt: 1, updatedAt: 1 }],
+    [
+      10,
+      {
+        id: 10,
+        projectId: 1,
+        name: 'main',
+        branchName: 'main',
+        worktreePath: '/repo/alpha',
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ],
+    [
+      11,
+      {
+        id: 11,
+        projectId: 1,
+        name: 'feat',
+        branchName: 'feat',
+        worktreePath: '/repo/alpha-wt',
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ],
+    [
+      20,
+      {
+        id: 20,
+        projectId: 2,
+        name: 'main',
+        branchName: 'main',
+        worktreePath: '/repo/beta',
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ],
+    [
+      21,
+      {
+        id: 21,
+        projectId: 2,
+        name: 'fix',
+        branchName: 'fix',
+        worktreePath: '/repo/beta-wt',
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ],
   ])
   const chats = new Map<number, { workspaceId?: number }>([
     [100, { workspaceId: 11 }], // chat in worktree of Alpha

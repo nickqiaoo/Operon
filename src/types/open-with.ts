@@ -13,7 +13,7 @@
  * - `terminal` → open the file's parent directory (terminals can't open a file)
  * - `finder`   → reveal the file in Finder
  */
-export type OpenWithKind = "editor" | "terminal" | "finder"
+export type OpenWithKind = 'editor' | 'terminal' | 'finder'
 
 export interface OpenWithApp {
   /** Stable id (e.g. "vscode"). */
@@ -35,6 +35,4 @@ export interface OpenWithRequest {
   kind?: OpenWithKind
 }
 
-export type OpenWithResult =
-  | { success: true }
-  | { success: false; error: string }
+export type OpenWithResult = { success: true } | { success: false; error: string }

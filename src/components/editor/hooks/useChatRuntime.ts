@@ -54,7 +54,11 @@ const RECONNECT_BANNER_MAX_MS = 30_000
  * deliberate cancel and goes quietly to 'ready', which would leave a half reply
  * on screen with nothing trying to finish it.
  */
-async function fetchWithHeadersTimeout(input: RequestInfo | URL, init: RequestInit, timeoutMs: number): Promise<Response> {
+async function fetchWithHeadersTimeout(
+  input: RequestInfo | URL,
+  init: RequestInit,
+  timeoutMs: number,
+): Promise<Response> {
   const controller = new AbortController()
   const outer = init.signal
   const onOuterAbort = () => controller.abort(outer?.reason)
@@ -234,93 +238,101 @@ export function useChatRuntime({
   const draftSshEnvironmentIdRef = useRef(draftSshEnvironmentId)
   draftSshEnvironmentIdRef.current = draftSshEnvironmentId
 
-  const transport = useMemo(() => new DefaultChatTransport({
-    api: '/api/ai/chat',
-    fetch: async (input, init) => {
-      // Desktop target talks to the local server directly and must present the
-      // startup token; on web these headers are empty (the tunnel agent stamps
-      // the token on the desktop side).
-      const headers = new Headers(init?.headers)
-      for (const [key, value] of Object.entries(backend.authHeaders())) headers.set(key, value)
-      const requestUrl = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
-      const response = requestUrl.includes('/ai/chat/stream/')
-        ? await fetchWithHeadersTimeout(input, { ...init, headers }, RESUME_HEADERS_TIMEOUT_MS)
-        : await fetch(input, { ...init, headers })
-      const chatIdHeader = response.headers.get('X-Chat-Id')
-      if (chatIdHeader && dbChatIdRef.current === undefined) {
-        const newChatId = Number.parseInt(chatIdHeader, 10)
-        if (!Number.isNaN(newChatId) && newChatId > 0) {
-          dbChatIdRef.current = newChatId
-          setTabChatId(chatId, newChatId)
-        }
-      }
-      // Both the send POST and the turn-stream GET carry the turn they belong to.
-      // Recording it here — one place, whichever request got us the stream — is
-      // what makes "is this announced turn my own?" answerable by identity
-      // instead of by guessing from status.
-      const turnIdHeader = response.headers.get('X-Turn-Id')
-      if (turnIdHeader) heldTurnRef.current = turnIdHeader
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
-      if (url.includes('/ai/chat/stream/')) {
-        if (response.status === 204) emptyAttachRef.current = true
-        const messageId = response.headers.get('X-Message-Id')
-        if (response.ok && messageId) setMessagesRef.current?.((messages) => withoutStaleCopy(messages, messageId))
-      }
-      return response
-    },
-    // Point the SDK's reconnect at the node's turn-stream endpoint (keyed by the
-    // node-assigned chat id) instead of the default `${api}/${id}/stream`, which
-    // the node does not implement. The node serves every turn there, including
-    // turns *this* surface did not start, so the same path covers a dropped
-    // tunnel AND attaching to a turn the desktop (or the phone) kicked off. On
-    // web this resolves through the broker tunnel to the same node endpoint.
-    prepareReconnectToStreamRequest: async () => {
-      const baseUrl = await backend.baseUrl()
-      return { api: `${baseUrl}/ai/chat/stream/${dbChatIdRef.current}` }
-    },
-    prepareSendMessagesRequest: async ({ messages, body }) => {
-      // A model / mode pick made just before sending is saved on the server
-      // first: an agent's chat runs on what is saved there.
-      if (dbChatIdRef.current !== undefined) await turnSettingsSaved({ nodeId: backend.nodeId, chatId: dbChatIdRef.current })
-      const sshEnvironmentId = dbChatIdRef.current === undefined ? draftSshEnvironmentIdRef.current : undefined
-      const baseUrl = await backend.baseUrl()
-      // Send only the current turn (from the last user message onward), not the
-      // whole history. The server is the source of truth: it persists each turn and
-      // reconstructs context itself — every provider (Operon's own "custom" agent
-      // included) keeps its own session history and only reads the latest user
-      // message. So resending the full array just wastes bandwidth (acutely over the mobile/
-      // web broker tunnel). We keep messages from the last user message onward (not
-      // strictly the last) so persistence still sees the user message and a
-      // tool-approval continuation (assistant-last) still carries its turn.
-      // NOTE: this assumes no provider needs the full transcript per turn — true
-      // today (codex's full-history `stateless` threadMode is never enabled). If
-      // that changes, source the transcript from dbHistory on the server instead.
-      let turnStart = 0
-      for (let i = messages.length - 1; i >= 0; i--) {
-        if (messages[i].role === 'user') { turnStart = i; break }
-      }
-      const outboundMessages = messages
-        .slice(turnStart)
-        .map((message) => normalizeOutboundMessagePaths(message as UIMessage))
-        .filter(Boolean) as UIMessage[]
-
-      return {
-        api: `${baseUrl}/ai/chat`,
-        body: {
-          ...chatBodyRef.current,
-          // Per-call body (e.g. { asGoal: true }) overrides session defaults.
-          ...(body ?? {}),
-          chatId: dbChatIdRef.current,
-          sshEnvironmentId,
-          localEnvironmentCwd: dbChatIdRef.current === undefined ? localDirRef.current : undefined,
-          additionalSshEnvironmentIds: dbChatIdRef.current === undefined ? additionalIdsRef.current : undefined,
-          frontendChatId: chatId,
-          messages: outboundMessages,
-          tp: isSubAgent ? 'subagent' : undefined,
+  const transport = useMemo(
+    () =>
+      new DefaultChatTransport({
+        api: '/api/ai/chat',
+        fetch: async (input, init) => {
+          // Desktop target talks to the local server directly and must present the
+          // startup token; on web these headers are empty (the tunnel agent stamps
+          // the token on the desktop side).
+          const headers = new Headers(init?.headers)
+          for (const [key, value] of Object.entries(backend.authHeaders())) headers.set(key, value)
+          const requestUrl = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+          const response = requestUrl.includes('/ai/chat/stream/')
+            ? await fetchWithHeadersTimeout(input, { ...init, headers }, RESUME_HEADERS_TIMEOUT_MS)
+            : await fetch(input, { ...init, headers })
+          const chatIdHeader = response.headers.get('X-Chat-Id')
+          if (chatIdHeader && dbChatIdRef.current === undefined) {
+            const newChatId = Number.parseInt(chatIdHeader, 10)
+            if (!Number.isNaN(newChatId) && newChatId > 0) {
+              dbChatIdRef.current = newChatId
+              setTabChatId(chatId, newChatId)
+            }
+          }
+          // Both the send POST and the turn-stream GET carry the turn they belong to.
+          // Recording it here — one place, whichever request got us the stream — is
+          // what makes "is this announced turn my own?" answerable by identity
+          // instead of by guessing from status.
+          const turnIdHeader = response.headers.get('X-Turn-Id')
+          if (turnIdHeader) heldTurnRef.current = turnIdHeader
+          const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+          if (url.includes('/ai/chat/stream/')) {
+            if (response.status === 204) emptyAttachRef.current = true
+            const messageId = response.headers.get('X-Message-Id')
+            if (response.ok && messageId) setMessagesRef.current?.((messages) => withoutStaleCopy(messages, messageId))
+          }
+          return response
         },
-      }
-    },
-  }), [chatId, setTabChatId, backend, isSubAgent])
+        // Point the SDK's reconnect at the node's turn-stream endpoint (keyed by the
+        // node-assigned chat id) instead of the default `${api}/${id}/stream`, which
+        // the node does not implement. The node serves every turn there, including
+        // turns *this* surface did not start, so the same path covers a dropped
+        // tunnel AND attaching to a turn the desktop (or the phone) kicked off. On
+        // web this resolves through the broker tunnel to the same node endpoint.
+        prepareReconnectToStreamRequest: async () => {
+          const baseUrl = await backend.baseUrl()
+          return { api: `${baseUrl}/ai/chat/stream/${dbChatIdRef.current}` }
+        },
+        prepareSendMessagesRequest: async ({ messages, body }) => {
+          // A model / mode pick made just before sending is saved on the server
+          // first: an agent's chat runs on what is saved there.
+          if (dbChatIdRef.current !== undefined)
+            await turnSettingsSaved({ nodeId: backend.nodeId, chatId: dbChatIdRef.current })
+          const sshEnvironmentId = dbChatIdRef.current === undefined ? draftSshEnvironmentIdRef.current : undefined
+          const baseUrl = await backend.baseUrl()
+          // Send only the current turn (from the last user message onward), not the
+          // whole history. The server is the source of truth: it persists each turn and
+          // reconstructs context itself — every provider (Operon's own "custom" agent
+          // included) keeps its own session history and only reads the latest user
+          // message. So resending the full array just wastes bandwidth (acutely over the mobile/
+          // web broker tunnel). We keep messages from the last user message onward (not
+          // strictly the last) so persistence still sees the user message and a
+          // tool-approval continuation (assistant-last) still carries its turn.
+          // NOTE: this assumes no provider needs the full transcript per turn — true
+          // today (codex's full-history `stateless` threadMode is never enabled). If
+          // that changes, source the transcript from dbHistory on the server instead.
+          let turnStart = 0
+          for (let i = messages.length - 1; i >= 0; i--) {
+            if (messages[i].role === 'user') {
+              turnStart = i
+              break
+            }
+          }
+          const outboundMessages = messages
+            .slice(turnStart)
+            .map((message) => normalizeOutboundMessagePaths(message as UIMessage))
+            .filter(Boolean) as UIMessage[]
+
+          return {
+            api: `${baseUrl}/ai/chat`,
+            body: {
+              ...chatBodyRef.current,
+              // Per-call body (e.g. { asGoal: true }) overrides session defaults.
+              ...(body ?? {}),
+              chatId: dbChatIdRef.current,
+              sshEnvironmentId,
+              localEnvironmentCwd: dbChatIdRef.current === undefined ? localDirRef.current : undefined,
+              additionalSshEnvironmentIds: dbChatIdRef.current === undefined ? additionalIdsRef.current : undefined,
+              frontendChatId: chatId,
+              messages: outboundMessages,
+              tp: isSubAgent ? 'subagent' : undefined,
+            },
+          }
+        },
+      }),
+    [chatId, setTabChatId, backend, isSubAgent],
+  )
 
   /**
    * When the turn currently on screen started, or null if none is ours to time.
@@ -351,7 +363,7 @@ export function useChatRuntime({
         duration_ms: Math.round(performance.now() - startedAt),
       })
     },
-    [providerId]
+    [providerId],
   )
 
   const {
@@ -451,22 +463,25 @@ export function useChatRuntime({
   // resume. The SDK replaces the reply it already shows (same message id); a
   // 204 means the turn is over and history has the reply.
 
-  const reloadHistoryFromServer = useCallback(async (isCurrent: (current: UIMessage[]) => boolean) => {
-    const id = dbChatIdRef.current
-    if (id === undefined) return
-    try {
-      const result = await api.chatHistoryGet(id, { limit: TAIL_SYNC_SIZE })
-      const normalized = await normalizeHistoryMessages(result?.messages ?? [], api)
-      if (dbChatIdRef.current !== id) return
-      // Merged rather than assigned: this runs on every reconnect, and reconnects
-      // are routine on mobile (backgrounding, screen lock, network switches).
-      // Assigning the page dropped whatever older messages the user had scrolled
-      // up to load, which read as the app silently losing history.
-      setMessages((current) => isCurrent(current) ? mergeServerTail(current, normalized) : current)
-    } catch (err) {
-      console.error('[chat-turn] history refresh failed:', err)
-    }
-  }, [api, setMessages])
+  const reloadHistoryFromServer = useCallback(
+    async (isCurrent: (current: UIMessage[]) => boolean) => {
+      const id = dbChatIdRef.current
+      if (id === undefined) return
+      try {
+        const result = await api.chatHistoryGet(id, { limit: TAIL_SYNC_SIZE })
+        const normalized = await normalizeHistoryMessages(result?.messages ?? [], api)
+        if (dbChatIdRef.current !== id) return
+        // Merged rather than assigned: this runs on every reconnect, and reconnects
+        // are routine on mobile (backgrounding, screen lock, network switches).
+        // Assigning the page dropped whatever older messages the user had scrolled
+        // up to load, which read as the app silently losing history.
+        setMessages((current) => (isCurrent(current) ? mergeServerTail(current, normalized) : current))
+      } catch (err) {
+        console.error('[chat-turn] history refresh failed:', err)
+      }
+    },
+    [api, setMessages],
+  )
 
   const attachingRef = useRef(false)
   // The SDK goes briefly idle between detaching the old reader and receiving
@@ -480,32 +495,35 @@ export function useChatRuntime({
    * suspended that will never settle. A new `resumeStream()` aborts the SDK's
    * previous resume request, so the two do not race.
    */
-  const attach = useCallback(async ({ refreshHistory, force = false }: { refreshHistory: boolean; force?: boolean }) => {
-    if ((attachingRef.current && !force) || dbChatIdRef.current === undefined) return
-    const generation = ++attachGenerationRef.current
-    const isCurrent = () => generation === attachGenerationRef.current
-    attachingRef.current = true
-    lostTurnRef.current = false
-    emptyAttachRef.current = false
-    try {
-      if (refreshHistory) await reloadHistoryFromServer(isCurrent)
-      if (!isCurrent()) return
-      await resumeStream()
-      if (!isCurrent()) return
-      // Nothing running: the turn ended while we were away, and its reply is saved.
-      if (emptyAttachRef.current && !refreshHistory) await reloadHistoryFromServer(isCurrent)
-    } catch (err) {
-      console.error('[chat-turn] attach failed:', err)
-    } finally {
-      if (isCurrent()) {
-        attachingRef.current = false
-        setReplacingStream(false)
+  const attach = useCallback(
+    async ({ refreshHistory, force = false }: { refreshHistory: boolean; force?: boolean }) => {
+      if ((attachingRef.current && !force) || dbChatIdRef.current === undefined) return
+      const generation = ++attachGenerationRef.current
+      const isCurrent = () => generation === attachGenerationRef.current
+      attachingRef.current = true
+      lostTurnRef.current = false
+      emptyAttachRef.current = false
+      try {
+        if (refreshHistory) await reloadHistoryFromServer(isCurrent)
+        if (!isCurrent()) return
+        await resumeStream()
+        if (!isCurrent()) return
+        // Nothing running: the turn ended while we were away, and its reply is saved.
+        if (emptyAttachRef.current && !refreshHistory) await reloadHistoryFromServer(isCurrent)
+      } catch (err) {
+        console.error('[chat-turn] attach failed:', err)
+      } finally {
+        if (isCurrent()) {
+          attachingRef.current = false
+          setReplacingStream(false)
+        }
       }
-    }
-    if (!isCurrent()) return
-    // The node may have moved on while we attached (a newer turn started).
-    reconcileRef.current()
-  }, [resumeStream, reloadHistoryFromServer]) // refs are stable
+      if (!isCurrent()) return
+      // The node may have moved on while we attached (a newer turn started).
+      reconcileRef.current()
+    },
+    [resumeStream, reloadHistoryFromServer],
+  ) // refs are stable
 
   /** Apply the rule above to where things stand now. Safe to call any time. */
   const reconcile = useCallback(() => {
@@ -649,8 +667,13 @@ export function useChatRuntime({
       const request = ++readVersion
       const generation = attachGenerationRef.current
       const last = messagesRef.current.at(-1)
-      void reloadHistoryFromServer(current => request === readVersion && generation === attachGenerationRef.current &&
-        statusRef.current === 'ready' && current.at(-1) === last)
+      void reloadHistoryFromServer(
+        (current) =>
+          request === readVersion &&
+          generation === attachGenerationRef.current &&
+          statusRef.current === 'ready' &&
+          current.at(-1) === last,
+      )
     }
     const unsubscribe = refreshOnForeground ? onAppForeground(onReturn) : undefined
     window.addEventListener('online', onWake)
@@ -700,7 +723,8 @@ export function useChatRuntime({
 
   const isGenerating = replacingStream || status === 'submitted' || status === 'streaming'
   const lastMessage = messages[messages.length - 1]
-  const hasStepStarted = status === 'streaming' &&
+  const hasStepStarted =
+    status === 'streaming' &&
     lastMessage?.role === 'assistant' &&
     lastMessage.parts?.some((part) => part.type === 'step-start')
   // Driven by the provider's declared capability rather than a hardcoded id: every

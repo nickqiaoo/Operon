@@ -2,7 +2,16 @@ import { E2EE_HEADER, PAIRING_HEADER, REMOTE_E2EE_VERSION, apiPathFromBrokerUrl 
 import { lanFetch } from '../lan-transport'
 import { sealHttp } from './sealed-http'
 import { getRemotePairing, removeRemotePairing } from './device-store'
-import { DIRECT_TURNED_AWAY, DirectRouteError, getRouteMode, isDirectOnlyUrl, markDirectFailed, noteRoute, routeFor, type ClientRoute } from '../remote-route'
+import {
+  DIRECT_TURNED_AWAY,
+  DirectRouteError,
+  getRouteMode,
+  isDirectOnlyUrl,
+  markDirectFailed,
+  noteRoute,
+  routeFor,
+  type ClientRoute,
+} from '../remote-route'
 
 export const E2EE_PAIRING_REQUIRED_EVENT = 'operon:e2ee-pairing-required'
 
@@ -22,7 +31,10 @@ export async function secureBrokerFetch(
     // A direct listener requires a pairing. Never send an unpaired request to Broker in Direct only.
     if (isDirectOnlyUrl(request.url) || getRouteMode(remote.nodeId) === 'direct') {
       window.dispatchEvent(new CustomEvent(E2EE_PAIRING_REQUIRED_EVENT, { detail: { nodeId: remote.nodeId } }))
-      return Response.json({ error: 'e2ee_required', message: 'Pair this device with the machine first' }, { status: 426 })
+      return Response.json(
+        { error: 'e2ee_required', message: 'Pair this device with the machine first' },
+        { status: 426 },
+      )
     }
     return unpairedFetch(fetchImpl, request, remote.nodeId)
   }
@@ -31,21 +43,29 @@ export async function secureBrokerFetch(
   try {
     route = await routeFor(fetchImpl, remote.nodeId, pairing, attempt > 0)
   } catch (error) {
-    if (error instanceof DirectRouteError) return Response.json({ error: 'direct_unreachable', message: error.message }, { status: 503 })
+    if (error instanceof DirectRouteError)
+      return Response.json({ error: 'direct_unreachable', message: error.message }, { status: 503 })
     throw error
   }
   // Keep a copy only while there is another allowed route.
   const retry = route.kind === 'direct' && route.fallback && attempt < 2 ? request.clone() : null
   const method = request.method
-  const sealed = await sealHttp(request, pairing, apiPathFromBrokerUrl(request.url), route.kind === 'direct' ? route.base : undefined)
+  const sealed = await sealHttp(
+    request,
+    pairing,
+    apiPathFromBrokerUrl(request.url),
+    route.kind === 'direct' ? route.base : undefined,
+  )
   let response: Response
   try {
-    response = route.kind === 'direct' && route.lan ? await lanFetch(route.lan, sealed.request) : await fetchImpl(sealed.request)
+    response =
+      route.kind === 'direct' && route.lan ? await lanFetch(route.lan, sealed.request) : await fetchImpl(sealed.request)
   } catch (error) {
     if (route.kind !== 'direct' || request.signal.aborted) throw error
     markDirectFailed(remote.nodeId, route.base)
     // A read is safe to send again; anything else may have arrived, and is not sent twice.
-    if (retry && (method === 'GET' || method === 'HEAD')) return secureBrokerFetch(fetchImpl, retry, undefined, attempt + 1)
+    if (retry && (method === 'GET' || method === 'HEAD'))
+      return secureBrokerFetch(fetchImpl, retry, undefined, attempt + 1)
     throw error
   }
   if (route.kind === 'direct') {
@@ -63,7 +83,10 @@ export async function secureBrokerFetch(
   noteRoute(remote.nodeId, route.kind)
   if (response.headers.get(E2EE_HEADER) !== REMOTE_E2EE_VERSION) {
     if (!response.ok) {
-      const body = await response.clone().json().catch(() => null) as { error?: unknown } | null
+      const body = (await response
+        .clone()
+        .json()
+        .catch(() => null)) as { error?: unknown } | null
       // `key_invalid`: the machine knows this device id under a different key — the
       // device re-paired elsewhere (another profile sharing this machine identity) or
       // reinstalled. The stored key can never work here again, so drop it and re-pair;
@@ -76,15 +99,22 @@ export async function secureBrokerFetch(
     }
     throw new Error('The machine returned an unencrypted response')
   }
-  const onLost = route.kind === 'direct'
-    ? (() => { const base = route.base; return () => markDirectFailed(remote.nodeId, base) })()
-    : undefined
+  const onLost =
+    route.kind === 'direct'
+      ? (() => {
+          const base = route.base
+          return () => markDirectFailed(remote.nodeId, base)
+        })()
+      : undefined
   return sealed.open(response, onLost)
 }
 
 async function turnedAway(response: Response): Promise<string | null> {
   if ((response.status !== 503 && response.status !== 403) || response.headers.get(E2EE_HEADER)) return null
-  const body = await response.clone().json().catch(() => null) as { error?: unknown; message?: unknown } | null
+  const body = (await response
+    .clone()
+    .json()
+    .catch(() => null)) as { error?: unknown; message?: unknown } | null
   if (typeof body?.error !== 'string' || !DIRECT_TURNED_AWAY.has(body.error)) return null
   return typeof body.message === 'string' ? body.message : body.error
 }
@@ -100,11 +130,7 @@ async function turnedAway(response: Response): Promise<string | null> {
  * and that is the signal to send the user to the pairing card — the same place
  * the old throw was trying to get them to, now reached on the node's word.
  */
-async function unpairedFetch(
-  fetchImpl: typeof window.fetch,
-  request: Request,
-  nodeId: string,
-): Promise<Response> {
+async function unpairedFetch(fetchImpl: typeof window.fetch, request: Request, nodeId: string): Promise<Response> {
   const response = await fetchImpl(request)
   if (response.status === 426) {
     window.dispatchEvent(new CustomEvent(E2EE_PAIRING_REQUIRED_EVENT, { detail: { nodeId } }))

@@ -34,9 +34,7 @@ export function notificationRoutes(storage: NotificationStorageAdapter) {
       // Send a counts snapshot on connect so a fresh client shows the right badge
       // without waiting for the next event.
       const counts = storage.notificationUnreadCounts()
-      await stream
-        .writeSSE({ data: JSON.stringify({ type: 'counts', ...counts }) })
-        .catch(() => {})
+      await stream.writeSSE({ data: JSON.stringify({ type: 'counts', ...counts }) }).catch(() => {})
       const unsub = onInboxEvent((event) => {
         if (closed) return
         stream.writeSSE({ data: JSON.stringify(event) }).catch(() => {})
@@ -77,16 +75,13 @@ export function notificationRoutes(storage: NotificationStorageAdapter) {
   // ---- Mutations ----
   router.post('/read', async (c) => {
     type ReadPayload = { ids?: number[]; sourceKeys?: string[]; sourcePrefix?: string; all?: boolean }
-    const body = await c.req
-      .json<ReadPayload>()
-      .catch(() => ({} as ReadPayload))
+    const body = await c.req.json<ReadPayload>().catch(() => ({}) as ReadPayload)
     const changed = storage.notificationMarkRead(body.all ? 'all' : (body.ids ?? []))
     if (!body.all) {
       const candidateSourceKeys = Array.isArray(body.sourceKeys) ? body.sourceKeys : []
       const sourceKeys = new Set(
         candidateSourceKeys.filter(
-          (sourceKey): sourceKey is string =>
-            typeof sourceKey === 'string' && sourceKey.trim().length > 0,
+          (sourceKey): sourceKey is string => typeof sourceKey === 'string' && sourceKey.trim().length > 0,
         ),
       )
       for (const sourceKey of sourceKeys) {

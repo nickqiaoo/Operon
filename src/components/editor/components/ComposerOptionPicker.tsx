@@ -1,47 +1,47 @@
-import { useState, type ReactNode } from 'react';
-import { CheckIcon } from 'lucide-react';
+import { useState, type ReactNode } from 'react'
+import { CheckIcon } from 'lucide-react'
 
-import { PromptInputButton } from '@/components/ai-elements/prompt-input';
+import { PromptInputButton } from '@/components/ai-elements/prompt-input'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { MobileSheet } from '@/components/mobile/MobileSheet';
-import { useIsMobileShell } from '@/hooks/useIsMobile';
-import { hasNativeTabBar, pickNative } from '@/lib/native';
-import { cn } from '@/lib/utils';
+} from '@/components/ui/dropdown-menu'
+import { MobileSheet } from '@/components/mobile/MobileSheet'
+import { useIsMobileShell } from '@/hooks/useIsMobile'
+import { hasNativeTabBar, pickNative } from '@/lib/native'
+import { cn } from '@/lib/utils'
 
 export interface ComposerOption {
-  value: string;
-  label: string;
-  description?: string;
+  value: string
+  label: string
+  description?: string
   /** Leading glyph in the list (colour dot, level bars…). */
-  icon?: ReactNode;
+  icon?: ReactNode
   /** `icon` for the native sheet, which can't render React: an SF Symbol name… */
-  nativeSymbol?: string;
+  nativeSymbol?: string
   /** …or a `#rrggbb` dot. */
-  nativeDot?: string;
+  nativeDot?: string
 }
 
 interface ComposerOptionPickerProps {
   /** Heading shown above the list (menu label / sheet title). */
-  title: string;
-  options: ComposerOption[];
-  value: string;
-  onSelect: (value: string) => void;
-  disabled?: boolean;
-  buttonClassName?: string;
+  title: string
+  options: ComposerOption[]
+  value: string
+  onSelect: (value: string) => void
+  disabled?: boolean
+  buttonClassName?: string
   /** Content of the trigger button (icon + current label). */
-  children: ReactNode;
-  'data-testid'?: string;
-  'aria-label'?: string;
-  tooltip?: string;
+  children: ReactNode
+  'data-testid'?: string
+  'aria-label'?: string
+  tooltip?: string
   /** Controlled open state, so sibling pickers can close each other. */
-  open?: boolean;
-  onOpenChange?: (open: boolean) => void;
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }
 
 /**
@@ -63,20 +63,20 @@ export function ComposerOptionPicker({
   open: openProp,
   onOpenChange,
 }: ComposerOptionPickerProps) {
-  const isMobile = useIsMobileShell();
-  const [openState, setOpenState] = useState(false);
-  const open = openProp ?? openState;
+  const isMobile = useIsMobileShell()
+  const [openState, setOpenState] = useState(false)
+  const open = openProp ?? openState
   const setOpen = (next: boolean) => {
-    if (openProp === undefined) setOpenState(next);
-    onOpenChange?.(next);
-  };
+    if (openProp === undefined) setOpenState(next)
+    onOpenChange?.(next)
+  }
 
   // Packaged apps: the native list sheet (PickerSheet.swift / .kt); the web
   // sheet stays for the browser and for shells older than that sheet.
   const toggle = () => {
     if (open || !hasNativeTabBar()) {
-      setOpen(!open);
-      return;
+      setOpen(!open)
+      return
     }
     pickNative({
       title,
@@ -89,8 +89,13 @@ export function ComposerOptionPicker({
       })),
       selectedId: value,
       emptyText: '',
-    }).then((picked) => { if (picked != null) onSelect(picked); }, () => setOpen(true));
-  };
+    }).then(
+      (picked) => {
+        if (picked != null) onSelect(picked)
+      },
+      () => setOpen(true),
+    )
+  }
 
   const trigger = (
     <PromptInputButton
@@ -106,20 +111,22 @@ export function ComposerOptionPicker({
     >
       {children}
     </PromptInputButton>
-  );
+  )
 
   const renderRow = (option: ComposerOption) => (
     <>
-      {option.icon && <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center self-start">{option.icon}</span>}
+      {option.icon && (
+        <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center self-start">{option.icon}</span>
+      )}
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate">{option.label}</span>
-        {option.description && (
-          <span className="line-clamp-2 text-xs text-muted-foreground">{option.description}</span>
-        )}
+        {option.description && <span className="line-clamp-2 text-xs text-muted-foreground">{option.description}</span>}
       </span>
-      <CheckIcon className={cn('mt-0.5 size-3.5 shrink-0 self-start text-tint', option.value !== value && 'invisible')} />
+      <CheckIcon
+        className={cn('mt-0.5 size-3.5 shrink-0 self-start text-tint', option.value !== value && 'invisible')}
+      />
     </>
-  );
+  )
 
   if (isMobile) {
     return (
@@ -134,8 +141,8 @@ export function ComposerOptionPicker({
                 role="menuitemradio"
                 aria-checked={option.value === value}
                 onClick={() => {
-                  onSelect(option.value);
-                  setOpen(false);
+                  onSelect(option.value)
+                  setOpen(false)
                 }}
                 className="flex w-full items-start gap-2 rounded-lg px-3 py-2.5 text-left text-sm hover:bg-row-hover"
               >
@@ -145,7 +152,7 @@ export function ComposerOptionPicker({
           </div>
         </MobileSheet>
       </>
-    );
+    )
   }
 
   return (
@@ -175,5 +182,5 @@ export function ComposerOptionPicker({
         ))}
       </DropdownMenuContent>
     </DropdownMenu>
-  );
+  )
 }

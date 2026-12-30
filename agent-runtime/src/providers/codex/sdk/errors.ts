@@ -2,16 +2,16 @@
  * Error utilities for Codex App Server provider
  */
 
-import { APICallError } from '@ai-sdk/provider';
+import { APICallError } from '@ai-sdk/provider'
 
 /**
  * Metadata associated with Codex App Server errors
  */
 export interface CodexAppServerErrorMetadata {
-  threadId?: string;
-  turnId?: string;
-  exitCode?: number;
-  stderr?: string;
+  threadId?: string
+  turnId?: string
+  exitCode?: number
+  stderr?: string
 }
 
 /**
@@ -19,15 +19,15 @@ export interface CodexAppServerErrorMetadata {
  */
 export function isAuthenticationError(error: unknown): boolean {
   if (error instanceof Error) {
-    const msg = error.message.toLowerCase();
+    const msg = error.message.toLowerCase()
     return (
       msg.includes('unauthorized') ||
       msg.includes('authentication') ||
       msg.includes('api key') ||
       msg.includes('not logged in')
-    );
+    )
   }
-  return false;
+  return false
 }
 
 /**
@@ -35,9 +35,9 @@ export function isAuthenticationError(error: unknown): boolean {
  */
 export function isTimeoutError(error: unknown): boolean {
   if (error instanceof Error) {
-    return error.message.toLowerCase().includes('timeout');
+    return error.message.toLowerCase().includes('timeout')
   }
-  return false;
+  return false
 }
 
 /**
@@ -45,9 +45,9 @@ export function isTimeoutError(error: unknown): boolean {
  */
 export function getErrorMetadata(error: unknown): CodexAppServerErrorMetadata | undefined {
   if (error && typeof error === 'object' && 'metadata' in error) {
-    return error.metadata as CodexAppServerErrorMetadata;
+    return error.metadata as CodexAppServerErrorMetadata
   }
-  return undefined;
+  return undefined
 }
 
 /**
@@ -56,13 +56,13 @@ export function getErrorMetadata(error: unknown): CodexAppServerErrorMetadata | 
 export function createAPICallError(
   message: string,
   options: {
-    url?: string;
-    statusCode?: number;
-    responseBody?: string;
-    cause?: unknown;
-    isRetryable?: boolean;
-    metadata?: CodexAppServerErrorMetadata;
-  } = {}
+    url?: string
+    statusCode?: number
+    responseBody?: string
+    cause?: unknown
+    isRetryable?: boolean
+    metadata?: CodexAppServerErrorMetadata
+  } = {},
 ): APICallError {
   const error = new APICallError({
     message,
@@ -72,13 +72,13 @@ export function createAPICallError(
     responseBody: options.responseBody,
     cause: options.cause,
     isRetryable: options.isRetryable ?? false,
-  });
+  })
 
   if (options.metadata) {
-    Object.assign(error, { metadata: options.metadata });
+    Object.assign(error, { metadata: options.metadata })
   }
 
-  return error;
+  return error
 }
 
 /**
@@ -88,7 +88,7 @@ export function createAuthenticationError(message: string): APICallError {
   return createAPICallError(message, {
     statusCode: 401,
     isRetryable: false,
-  });
+  })
 }
 
 /**
@@ -98,5 +98,5 @@ export function createTimeoutError(message: string, timeoutMs: number): APICallE
   return createAPICallError(`${message} (timeout: ${timeoutMs}ms)`, {
     statusCode: 408,
     isRetryable: true,
-  });
+  })
 }

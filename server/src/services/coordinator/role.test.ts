@@ -2,8 +2,14 @@ import { describe, expect, it } from 'vitest'
 import type { ExternalAgentBinding } from '@shared/external-agent'
 import { chatBinding, roleName, type CoordinatorRole } from './role.js'
 
-const binding = (over: Partial<ExternalAgentBinding> = {}): ExternalAgentBinding =>
-  ({ agentId: 'a', parentChatId: 1, description: 'Fix', model: 'default', operationId: 'op', ...over })
+const binding = (over: Partial<ExternalAgentBinding> = {}): ExternalAgentBinding => ({
+  agentId: 'a',
+  parentChatId: 1,
+  description: 'Fix',
+  model: 'default',
+  operationId: 'op',
+  ...over,
+})
 const meta = (externalAgent?: ExternalAgentBinding) => ({ metadata: externalAgent ? { externalAgent } : {} })
 
 describe('chatBinding', () => {

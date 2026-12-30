@@ -1,22 +1,18 @@
-import { useEffect, useMemo, useState } from "react"
-import { FormattedMessage, useIntl } from "react-intl"
-import { Plus, RotateCcw, X } from "lucide-react"
-import { Button } from "@/components/ui/button"
-import { cn } from "@/lib/utils"
-import {
-  acceleratorFromEvent,
-  acceleratorsEqual,
-  formatAccelerator,
-} from "@/lib/shortcuts/accelerator"
+import { useEffect, useMemo, useState } from 'react'
+import { FormattedMessage, useIntl } from 'react-intl'
+import { Plus, RotateCcw, X } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
+import { acceleratorFromEvent, acceleratorsEqual, formatAccelerator } from '@/lib/shortcuts/accelerator'
 import {
   SHORTCUT_SECTIONS,
   shortcutCommands,
   type ShortcutCommand,
   type ShortcutSection,
-} from "@/lib/shortcuts/commands"
-import { bindingsOf, commandsBoundTo, useShortcutsStore } from "@/stores/shortcuts-store"
-import { SearchInput } from "@/components/ui/search-input"
-import { EmptyState } from "@/components/ui/empty-state"
+} from '@/lib/shortcuts/commands'
+import { bindingsOf, commandsBoundTo, useShortcutsStore } from '@/stores/shortcuts-store'
+import { SearchInput } from '@/components/ui/search-input'
+import { EmptyState } from '@/components/ui/empty-state'
 
 const SECTION_LABEL: Record<ShortcutSection, React.ReactNode> = {
   navigation: <FormattedMessage id="settings.shortcuts.section.navigation" defaultMessage="Navigation" />,
@@ -41,7 +37,7 @@ interface Recording {
  */
 export function KeyboardShortcutsSettings() {
   const intl = useIntl()
-  const [query, setQuery] = useState("")
+  const [query, setQuery] = useState('')
   const [recording, setRecording] = useState<Recording | null>(null)
   const overrides = useShortcutsStore((s) => s.overrides)
   const setKeys = useShortcutsStore((s) => s.setKeys)
@@ -57,7 +53,7 @@ export function KeyboardShortcutsSettings() {
         intl.formatMessage(command.description),
         ...bindingsOf(overrides, command.id).map(formatAccelerator),
       ]
-        .join(" ")
+        .join(' ')
         .toLowerCase()
       return haystack.includes(needle)
     }
@@ -73,7 +69,7 @@ export function KeyboardShortcutsSettings() {
   useEffect(() => {
     if (recording == null) return
     const handler = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
+      if (event.key === 'Escape') {
         event.preventDefault()
         event.stopPropagation()
         setRecording(null)
@@ -91,15 +87,15 @@ export function KeyboardShortcutsSettings() {
       // Re-recording the same keys twice shouldn't duplicate them.
       setKeys(
         recording.commandId,
-        next.filter((k, i) => next.findIndex((o) => acceleratorsEqual(o, k)) === i)
+        next.filter((k, i) => next.findIndex((o) => acceleratorsEqual(o, k)) === i),
       )
       setRecording(null)
     }
-    window.addEventListener("keydown", handler, true)
-    return () => window.removeEventListener("keydown", handler, true)
+    window.addEventListener('keydown', handler, true)
+    return () => window.removeEventListener('keydown', handler, true)
   }, [recording, setKeys])
 
-  const addLabel = intl.formatMessage({ id: "settings.shortcuts.addShortcut", defaultMessage: "Add shortcut" })
+  const addLabel = intl.formatMessage({ id: 'settings.shortcuts.addShortcut', defaultMessage: 'Add shortcut' })
 
   return (
     <div className="space-y-8">
@@ -109,26 +105,18 @@ export function KeyboardShortcutsSettings() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={intl.formatMessage({
-            id: "settings.shortcuts.searchPlaceholder",
-            defaultMessage: "Search shortcuts",
+            id: 'settings.shortcuts.searchPlaceholder',
+            defaultMessage: 'Search shortcuts',
           })}
         />
-        <Button
-          size="sm"
-          variant="ghost"
-          className="h-7 gap-1.5 text-xs"
-          onClick={() => resetAll()}
-        >
+        <Button size="sm" variant="ghost" className="h-7 gap-1.5 text-xs" onClick={() => resetAll()}>
           <RotateCcw className="h-3.5 w-3.5" />
           <FormattedMessage id="settings.shortcuts.resetAll" defaultMessage="Reset all" />
         </Button>
       </div>
 
       {sections.map(({ section, commands }) => (
-        <div
-          key={section}
-          className="space-y-3"
-        >
+        <div key={section} className="space-y-3">
           <h2 className="text-sm font-semibold">{SECTION_LABEL[section]}</h2>
           <div className="divide-y divide-border/40">
             {commands.map((command) => {
@@ -141,18 +129,13 @@ export function KeyboardShortcutsSettings() {
                 >
                   <div className="min-w-0 flex-1">
                     <div className="text-sm">{intl.formatMessage(command.title)}</div>
-                    <div className="text-xs text-muted-foreground">
-                      {intl.formatMessage(command.description)}
-                    </div>
+                    <div className="text-xs text-muted-foreground">{intl.formatMessage(command.description)}</div>
                   </div>
 
                   <div className="flex max-w-[60%] shrink-0 flex-wrap items-center justify-end gap-1">
                     {keys.length === 0 && recording?.commandId !== command.id && (
                       <span className="text-xs text-muted-foreground">
-                        <FormattedMessage
-                          id="settings.shortcuts.unassigned"
-                          defaultMessage="Unassigned"
-                        />
+                        <FormattedMessage id="settings.shortcuts.unassigned" defaultMessage="Unassigned" />
                       </span>
                     )}
                     {keys.map((key) => (
@@ -165,9 +148,7 @@ export function KeyboardShortcutsSettings() {
                           recording.replacing != null &&
                           acceleratorsEqual(recording.replacing, key)
                         }
-                        onEdit={() =>
-                          setRecording({ commandId: command.id, replacing: key })
-                        }
+                        onEdit={() => setRecording({ commandId: command.id, replacing: key })}
                         onRemove={() => removeKey(command.id, key)}
                       />
                     ))}
@@ -193,10 +174,11 @@ export function KeyboardShortcutsSettings() {
       ))}
 
       {sections.length === 0 && (
-        <EmptyState title={<FormattedMessage
-            id="settings.shortcuts.noMatches"
-            defaultMessage="No shortcuts match that search."
-          />} />
+        <EmptyState
+          title={
+            <FormattedMessage id="settings.shortcuts.noMatches" defaultMessage="No shortcuts match that search." />
+          }
+        />
       )}
 
       <p className="text-xs text-muted-foreground">
@@ -223,25 +205,22 @@ function Binding({ label, recording, conflicts, onEdit, onRemove }: BindingProps
   return (
     <span
       className={cn(
-        "inline-flex h-7 items-center rounded-md text-xs",
+        'inline-flex h-7 items-center rounded-md text-xs',
         recording
-          ? "bg-status-info/10 text-status-info"
+          ? 'bg-status-info/10 text-status-info'
           : conflicts
-            ? "bg-status-warn/10 text-status-warn"
-            : "bg-muted text-foreground/80"
+            ? 'bg-status-warn/10 text-status-warn'
+            : 'bg-muted text-foreground/80',
       )}
     >
       <button
         type="button"
         onClick={onEdit}
-        title={intl.formatMessage({ id: "settings.shortcuts.edit", defaultMessage: "Change shortcut" })}
+        title={intl.formatMessage({ id: 'settings.shortcuts.edit', defaultMessage: 'Change shortcut' })}
         className="h-full rounded-md px-2 transition-colors hover:text-foreground"
       >
         {recording ? (
-          <FormattedMessage
-            id="settings.shortcuts.pressKeys"
-            defaultMessage="Press a shortcut…"
-          />
+          <FormattedMessage id="settings.shortcuts.pressKeys" defaultMessage="Press a shortcut…" />
         ) : (
           <kbd className="font-sans">{label}</kbd>
         )}
@@ -250,7 +229,10 @@ function Binding({ label, recording, conflicts, onEdit, onRemove }: BindingProps
         <button
           type="button"
           onClick={onRemove}
-          aria-label={intl.formatMessage({ id: "settings.shortcuts.remove", defaultMessage: "Remove shortcut {keys}" }, { keys: label })}
+          aria-label={intl.formatMessage(
+            { id: 'settings.shortcuts.remove', defaultMessage: 'Remove shortcut {keys}' },
+            { keys: label },
+          )}
           className="mr-0.5 -ml-1 flex size-5 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent-hover hover:text-foreground"
         >
           <X className="size-3" />

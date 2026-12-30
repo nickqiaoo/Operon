@@ -23,12 +23,19 @@ describe.skipIf(!opened)('workspace tree rows', () => {
     const workspaceId = storage.createWorkspace(project.id, { name: 'main', branchName: 'main', worktreePath: '/p' }).id
     const chat = storage.createChat({ tp: 'chat', title: 'Lead', workspaceId, updatedAt: 1 })
     const local = storage.createChat({ tp: 'subagent', title: 'Agent: local', workspaceId, updatedAt: 2 })
-    storage.updateChatMetadata(local, { externalAgent: { agentId: `ext-${local}`, parentChatId: chat, description: 'local', model: 'default' } })
+    storage.updateChatMetadata(local, {
+      externalAgent: { agentId: `ext-${local}`, parentChatId: chat, description: 'local', model: 'default' },
+    })
     const remote = storage.createChat({ tp: 'subagent', title: 'Agent: remote', workspaceId, updatedAt: 3 })
-    storage.updateChatMetadata(remote, { externalAgent: {
-      agentId: `ext-${remote}`, parentChatId: 0, description: 'remote', model: 'default',
-      remoteParent: { nodeId: 'a'.repeat(32), chatId: 5 },
-    } })
+    storage.updateChatMetadata(remote, {
+      externalAgent: {
+        agentId: `ext-${remote}`,
+        parentChatId: 0,
+        description: 'remote',
+        model: 'default',
+        remoteParent: { nodeId: 'a'.repeat(32), chatId: 5 },
+      },
+    })
 
     const rows = (withRemoteAgents: boolean) =>
       storage.listChatEntries({ workspaceId, tp: 'chat', withRemoteAgents }).map((row) => row.id)

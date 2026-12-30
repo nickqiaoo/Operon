@@ -27,7 +27,7 @@ export interface BranchInfo {
  *   unstaged → working-tree changes      staged → index
  *   branch   → diff vs a base branch     commit → a single commit's diff
  */
-export type DiffScope = "unstaged" | "staged" | "commit" | "branch" | "lastTurn"
+export type DiffScope = 'unstaged' | 'staged' | 'commit' | 'branch' | 'lastTurn'
 
 /**
  * How to fetch old/new file content for the expand-unchanged UI. Working-tree
@@ -40,9 +40,9 @@ export interface ReviewRefs {
 }
 
 /** Per-file actions on a diff (codex's file-header revert/stage controls). */
-export type FileAction = "stage" | "unstage" | "revert"
+export type FileAction = 'stage' | 'unstage' | 'revert'
 /** Bulk actions in the floating bottom pill. */
-export type BulkAction = "stage-all" | "unstage-all" | "revert-all"
+export type BulkAction = 'stage-all' | 'unstage-all' | 'revert-all'
 
 /**
  * Codex's global "large diff" gate (`Hae` in the Codex app):

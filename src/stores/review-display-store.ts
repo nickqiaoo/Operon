@@ -1,5 +1,5 @@
-import { create } from "zustand"
-import { persist } from "zustand/middleware"
+import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
 
 interface ReviewDisplayState {
   wordWrap: boolean
@@ -16,6 +16,6 @@ export const useReviewDisplayStore = create<ReviewDisplayState>()(
       toggleWordWrap: () => set((s) => ({ wordWrap: !s.wordWrap })),
       toggleWordDiff: () => set((s) => ({ wordDiff: !s.wordDiff })),
     }),
-    { name: "operon-review-display" },
+    { name: 'operon-review-display' },
   ),
 )

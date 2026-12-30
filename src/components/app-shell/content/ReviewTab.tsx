@@ -1,47 +1,43 @@
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react"
-import { ChevronLeft, ChevronRight } from "lucide-react"
-import { FormattedMessage, useIntl } from "react-intl"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { toast } from "sonner"
-import { TouchSafeVirtualizer } from "@/components/diff/TouchSafeVirtualizer"
-import type { FileDiffOptions } from "@pierre/diffs"
-import { PIERRE_HIGHLIGHTER, PIERRE_THEME } from "@shared/tool-rendering/pierre-theme"
-import { PIERRE_PARSE_DIFF_OPTIONS } from "@shared/tool-rendering/diff"
-import { cn } from "@/lib/utils"
-import { confirmDialog } from "@/lib/confirm-dialog"
-import { onNode, useChatApi, useChatNodeId } from "@/lib/chat-api-context"
-import { gitKeys, resolveDefaultBase, useGitRepoInvalidation, usePrForBranch, usePrRepoStatus } from "@/lib/git-queries"
-import { turnDiffKeys, useLatestChangedTurnUid } from "@/lib/chat-queries"
-import { useAppShellStore } from "@/stores/app-shell-store"
-import { useThemeStore } from "@/stores/theme-store"
-import { useReviewDisplayStore } from "@/stores/review-display-store"
-import { resolveReviewTurnUid, useReviewTurnStore } from "@/stores/review-turn-store"
-import type { CommentMeta } from "@/components/editor/comments/useLineComments"
-import {
-  PANEL_ANIMATION_DURATION,
-  SIDE_FILE_TREE_DEFAULT_WIDTH,
-  clampSideFileTreeWidth,
-} from "../constants"
-import { ResizeHandle } from "../ResizeHandle"
-import { CommitDialog } from "./CommitDialog"
-import { CreatePrDialog } from "./CreatePrDialog"
-import { usePrCreation } from "./use-pr-creation"
-import type { BulkAction, DiffScope, FileAction, FileChange, ReviewRefs } from "./review/types"
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { FormattedMessage, useIntl } from 'react-intl'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
+import { TouchSafeVirtualizer } from '@/components/diff/TouchSafeVirtualizer'
+import type { FileDiffOptions } from '@pierre/diffs'
+import { PIERRE_HIGHLIGHTER, PIERRE_THEME } from '@shared/tool-rendering/pierre-theme'
+import { PIERRE_PARSE_DIFF_OPTIONS } from '@shared/tool-rendering/diff'
+import { cn } from '@/lib/utils'
+import { confirmDialog } from '@/lib/confirm-dialog'
+import { onNode, useChatApi, useChatNodeId } from '@/lib/chat-api-context'
+import { gitKeys, resolveDefaultBase, useGitRepoInvalidation, usePrForBranch, usePrRepoStatus } from '@/lib/git-queries'
+import { turnDiffKeys, useLatestChangedTurnUid } from '@/lib/chat-queries'
+import { useAppShellStore } from '@/stores/app-shell-store'
+import { useThemeStore } from '@/stores/theme-store'
+import { useReviewDisplayStore } from '@/stores/review-display-store'
+import { resolveReviewTurnUid, useReviewTurnStore } from '@/stores/review-turn-store'
+import type { CommentMeta } from '@/components/editor/comments/useLineComments'
+import { PANEL_ANIMATION_DURATION, SIDE_FILE_TREE_DEFAULT_WIDTH, clampSideFileTreeWidth } from '../constants'
+import { ResizeHandle } from '../ResizeHandle'
+import { CommitDialog } from './CommitDialog'
+import { CreatePrDialog } from './CreatePrDialog'
+import { usePrCreation } from './use-pr-creation'
+import type { BulkAction, DiffScope, FileAction, FileChange, ReviewRefs } from './review/types'
 import {
   DIFF_SCROLLBAR_CSS,
   LARGE_DIFF_CHANGED_BYTE_THRESHOLD,
   LARGE_DIFF_CHANGED_LINE_THRESHOLD,
   LARGE_DIFF_FILE_COUNT_THRESHOLD,
-} from "./review/constants"
-import { sortFileChangesInTreeOrder } from "./review/diff-utils"
-import { loadReview } from "./review/load-review"
-import { ReviewToolbar, type DiffToolbarControlsProps, type ReviewToolbarProps } from "./review/ReviewToolbar"
-import { ChangedFilesTree } from "./review/ChangedFilesTree"
-import { CappedDiff, FileSection } from "./review/FileSection"
-import { BulkActionPill, RevertAllConfirmDialog } from "./review/BulkActionPill"
-import { ReviewEmptyState } from "./review/ReviewEmptyState"
-import { ReviewExtrasContext, lineOffset, type ReviewExtras, type ReviewJump } from "./review/review-extras"
-import { Button } from "@/components/ui/button"
+} from './review/constants'
+import { sortFileChangesInTreeOrder } from './review/diff-utils'
+import { loadReview } from './review/load-review'
+import { ReviewToolbar, type DiffToolbarControlsProps, type ReviewToolbarProps } from './review/ReviewToolbar'
+import { ChangedFilesTree } from './review/ChangedFilesTree'
+import { CappedDiff, FileSection } from './review/FileSection'
+import { BulkActionPill, RevertAllConfirmDialog } from './review/BulkActionPill'
+import { ReviewEmptyState } from './review/ReviewEmptyState'
+import { ReviewExtrasContext, lineOffset, type ReviewExtras, type ReviewJump } from './review/review-extras'
+import { Button } from '@/components/ui/button'
 
 interface ReviewTabProps {
   tabId: string
@@ -62,7 +58,7 @@ export function ReviewTab({ tabId, rootPath, initialScope = 'unstaged', workspac
   const turnMessageUid = resolveReviewTurnUid(turnTarget, latestTurnUid)
   // Switch to the Last-turn scope each time the Review button is pressed.
   useEffect(() => {
-    if (turnTarget) setScope("lastTurn")
+    if (turnTarget) setScope('lastTurn')
   }, [turnTarget?.nonce])
   // Range-scope selections: base branch for `branch`, commit sha for `commit`.
   const [baseBranch, setBaseBranch] = useState<string | null>(null)
@@ -76,7 +72,7 @@ export function ReviewTab({ tabId, rootPath, initialScope = 'unstaged', workspac
 
   // Resolve the default base branch the first time the branch scope is opened.
   useEffect(() => {
-    if (scope !== "branch" || baseBranch != null) return
+    if (scope !== 'branch' || baseBranch != null) return
     let cancelled = false
     void resolveDefaultBase(rootPath, api).then((base) => {
       if (!cancelled) setBaseBranch(base)
@@ -88,7 +84,7 @@ export function ReviewTab({ tabId, rootPath, initialScope = 'unstaged', workspac
 
   // Default the commit scope to the latest commit on HEAD.
   useEffect(() => {
-    if (scope !== "commit" || commitSha != null) return
+    if (scope !== 'commit' || commitSha != null) return
     let cancelled = false
     void api.gitCommits(rootPath, 1).then((commits) => {
       if (!cancelled && commits[0]) setCommitSha(commits[0].sha)
@@ -100,27 +96,35 @@ export function ReviewTab({ tabId, rootPath, initialScope = 'unstaged', workspac
 
   // Range scopes need their selection resolved before the query can run.
   const variant =
-    scope === "branch" ? baseBranch ?? ""
-    : scope === "commit" ? commitSha ?? ""
-    : scope === "lastTurn" ? `${turnChatId ?? ""}:${turnMessageUid ?? ""}:${turnTarget?.linkId ?? ""}`
-    : ""
+    scope === 'branch'
+      ? (baseBranch ?? '')
+      : scope === 'commit'
+        ? (commitSha ?? '')
+        : scope === 'lastTurn'
+          ? `${turnChatId ?? ''}:${turnMessageUid ?? ''}:${turnTarget?.linkId ?? ''}`
+          : ''
   const queryEnabled =
-    scope === "unstaged" ||
-    scope === "staged" ||
-    (scope === "branch" && baseBranch != null) ||
-    (scope === "commit" && commitSha != null) ||
-    (scope === "lastTurn" && turnChatId != null)
+    scope === 'unstaged' ||
+    scope === 'staged' ||
+    (scope === 'branch' && baseBranch != null) ||
+    (scope === 'commit' && commitSha != null) ||
+    (scope === 'lastTurn' && turnChatId != null)
 
   const reviewQuery = useQuery({
     queryKey: onNode(gitKeys.review(rootPath, scope, variant), nodeId),
     queryFn: () =>
-      loadReview(rootPath, scope, {
-        baseBranch,
-        commitSha,
-        turnChatId,
-        turnMessageUid,
-        linkId: turnTarget?.linkId,
-      }, api),
+      loadReview(
+        rootPath,
+        scope,
+        {
+          baseBranch,
+          commitSha,
+          turnChatId,
+          turnMessageUid,
+          linkId: turnTarget?.linkId,
+        },
+        api,
+      ),
     enabled: queryEnabled,
     staleTime: 5_000,
   })
@@ -135,8 +139,8 @@ export function ReviewTab({ tabId, rootPath, initialScope = 'unstaged', workspac
       : reviewQuery.error instanceof Error
         ? reviewQuery.error.message
         : intl.formatMessage({
-            id: "review.failedToLoad",
-            defaultMessage: "Failed to load changes",
+            id: 'review.failedToLoad',
+            defaultMessage: 'Failed to load changes',
           })
 
   const queryClient = useQueryClient()
@@ -154,75 +158,73 @@ export function ReviewTab({ tabId, rootPath, initialScope = 'unstaged', workspac
     // object literals, and a wrapper would silently leave these untranslated.
     if (prRepoLoading || !prRepo) {
       return intl.formatMessage({
-        id: "review.pr.pushStatusLoading",
-        defaultMessage: "Loading push status…",
+        id: 'review.pr.pushStatusLoading',
+        defaultMessage: 'Loading push status…',
       })
     }
     if (!prRepo.isRepo) {
       return intl.formatMessage({
-        id: "review.pr.noRepo",
-        defaultMessage: "No git repository found",
+        id: 'review.pr.noRepo',
+        defaultMessage: 'No git repository found',
       })
     }
     if (!prRepo.owner || !prRepo.repo) {
       return intl.formatMessage({
-        id: "review.pr.noGithubRemote",
-        defaultMessage: "No GitHub remote",
+        id: 'review.pr.noGithubRemote',
+        defaultMessage: 'No GitHub remote',
       })
     }
     // gh is the only way a PR gets created — including the browser hand-off,
     // which still has to push the branch first.
     if (!prRepo.ghInstalled) {
       return intl.formatMessage({
-        id: "review.pr.installGh",
-        defaultMessage: "Install GitHub CLI (gh) to create PRs",
+        id: 'review.pr.installGh',
+        defaultMessage: 'Install GitHub CLI (gh) to create PRs',
       })
     }
     if (!prRepo.ghAuthenticated) {
       return intl.formatMessage({
-        id: "review.pr.authGh",
-        defaultMessage: "Authenticate GitHub CLI: run `gh auth login`",
+        id: 'review.pr.authGh',
+        defaultMessage: 'Authenticate GitHub CLI: run `gh auth login`',
       })
     }
     if (!prRepo.currentBranch) {
       return intl.formatMessage({
-        id: "review.pr.branchMissing",
-        defaultMessage: "Branch information unavailable",
+        id: 'review.pr.branchMissing',
+        defaultMessage: 'Branch information unavailable',
       })
     }
     if (!prRepo.defaultBranch) {
       return intl.formatMessage({
-        id: "review.pr.defaultBranchMissing",
-        defaultMessage: "Default branch information unavailable",
+        id: 'review.pr.defaultBranchMissing',
+        defaultMessage: 'Default branch information unavailable',
       })
     }
     if (prRepo.currentBranch === prRepo.defaultBranch) {
       return intl.formatMessage({
-        id: "review.pr.switchBranch",
-        defaultMessage: "Checkout a feature branch before creating a PR",
+        id: 'review.pr.switchBranch',
+        defaultMessage: 'Checkout a feature branch before creating a PR',
       })
     }
     return null
   }, [prRepo, prRepoLoading, intl])
 
-  const pendingChangeCount = prRepo?.isRepo
-    ? prRepo.stagedCount + prRepo.unstagedCount + prRepo.untrackedCount
-    : 0
+  const pendingChangeCount = prRepo?.isRepo ? prRepo.stagedCount + prRepo.unstagedCount + prRepo.untrackedCount : 0
   // A branch with no upstream still has something to push (itself), so "clean"
   // is not enough on its own to say there is nothing to do.
   const hasSomethingToPush = (prRepo?.ahead ?? 0) > 0 || prRepo?.hasUpstream === false
   const commitBlockedReason =
     prRepo?.isRepo && pendingChangeCount === 0 && !hasSomethingToPush
       ? intl.formatMessage({
-          id: "review.commit.nothingToDo",
-          defaultMessage: "No changes to commit or push",
+          id: 'review.commit.nothingToDo',
+          defaultMessage: 'No changes to commit or push',
         })
       : null
 
   // Codex's rule: the button offers what the repo is actually waiting for.
   // Nothing to commit and nothing unpushed means the next useful step is the PR.
   const primaryGitAction =
-    commitBlockedReason != null && prBlockedReason == null ? ("pr" as const) : ("commit" as const)
+    commitBlockedReason != null && prBlockedReason == null ? ('pr' as const) : ('commit' as const)
 
   // Note that a missing `gh` is deliberately NOT a blocker: the dialog still
   // offers "Open PR in browser", which needs no credentials at all.
@@ -263,75 +265,75 @@ export function ReviewTab({ tabId, rootPath, initialScope = 'unstaged', workspac
   const reviewFiles = reviewQuery.data?.files
   const runFileAction = useCallback(
     async (path: string, action: FileAction) => {
-      if (action === "revert") {
-        const untracked = reviewFiles?.find((file) => file.path === path)?.status === "?"
-        if (!(await confirmDialog({
-          title: intl.formatMessage(
-            { id: "review.revertFile.title", defaultMessage: "Revert “{name}”?" },
-            { name: path.slice(path.lastIndexOf("/") + 1) },
-          ),
-          description: untracked
-            ? intl.formatMessage({
-                id: "review.revertFile.untrackedDesc",
-                defaultMessage: "Git has no earlier version of this file, so it moves to the trash.",
-              })
-            : intl.formatMessage({
-                id: "review.revertFile.desc",
-                defaultMessage: "This discards the file's unstaged changes. This can't be undone.",
-              }),
-          confirmLabel: intl.formatMessage({ id: "review.revertFile", defaultMessage: "Revert file" }),
-          destructive: true,
-        }))) return
+      if (action === 'revert') {
+        const untracked = reviewFiles?.find((file) => file.path === path)?.status === '?'
+        if (
+          !(await confirmDialog({
+            title: intl.formatMessage(
+              { id: 'review.revertFile.title', defaultMessage: 'Revert “{name}”?' },
+              { name: path.slice(path.lastIndexOf('/') + 1) },
+            ),
+            description: untracked
+              ? intl.formatMessage({
+                  id: 'review.revertFile.untrackedDesc',
+                  defaultMessage: 'Git has no earlier version of this file, so it moves to the trash.',
+                })
+              : intl.formatMessage({
+                  id: 'review.revertFile.desc',
+                  defaultMessage: "This discards the file's unstaged changes. This can't be undone.",
+                }),
+            confirmLabel: intl.formatMessage({ id: 'review.revertFile', defaultMessage: 'Revert file' }),
+            destructive: true,
+          }))
+        )
+          return
       }
       try {
-        if (action === "stage") await api.gitStage(rootPath, path)
-        else if (action === "unstage") await api.gitUnstage(rootPath, path)
+        if (action === 'stage') await api.gitStage(rootPath, path)
+        else if (action === 'unstage') await api.gitUnstage(rootPath, path)
         else await api.gitRestore(rootPath, path)
         await refreshGit()
         toast.success(
-          action === "stage"
-            ? intl.formatMessage(
-                { id: "review.toast.staged", defaultMessage: "Staged {path}" },
-                { path },
-              )
-            : action === "unstage"
+          action === 'stage'
+            ? intl.formatMessage({ id: 'review.toast.staged', defaultMessage: 'Staged {path}' }, { path })
+            : action === 'unstage'
               ? intl.formatMessage(
                   {
-                    id: "review.toast.unstaged",
-                    defaultMessage: "Unstaged {path}",
+                    id: 'review.toast.unstaged',
+                    defaultMessage: 'Unstaged {path}',
                   },
                   { path },
                 )
               : intl.formatMessage(
                   {
-                    id: "review.toast.reverted",
-                    defaultMessage: "Reverted {path}",
+                    id: 'review.toast.reverted',
+                    defaultMessage: 'Reverted {path}',
                   },
                   { path },
                 ),
         )
       } catch {
         toast.error(
-          action === "stage"
+          action === 'stage'
             ? intl.formatMessage(
                 {
-                  id: "review.toast.stageFailed",
-                  defaultMessage: "Failed to stage {path}",
+                  id: 'review.toast.stageFailed',
+                  defaultMessage: 'Failed to stage {path}',
                 },
                 { path },
               )
-            : action === "unstage"
+            : action === 'unstage'
               ? intl.formatMessage(
                   {
-                    id: "review.toast.unstageFailed",
-                    defaultMessage: "Failed to unstage {path}",
+                    id: 'review.toast.unstageFailed',
+                    defaultMessage: 'Failed to unstage {path}',
                   },
                   { path },
                 )
               : intl.formatMessage(
                   {
-                    id: "review.toast.revertFailed",
-                    defaultMessage: "Failed to revert {path}",
+                    id: 'review.toast.revertFailed',
+                    defaultMessage: 'Failed to revert {path}',
                   },
                   { path },
                 ),
@@ -343,31 +345,31 @@ export function ReviewTab({ tabId, rootPath, initialScope = 'unstaged', workspac
 
   const runBulkAction = async (action: BulkAction) => {
     try {
-      if (action === "stage-all") await api.gitStageAll(rootPath)
-      else if (action === "unstage-all") await api.gitUnstageAll(rootPath)
+      if (action === 'stage-all') await api.gitStageAll(rootPath)
+      else if (action === 'unstage-all') await api.gitUnstageAll(rootPath)
       else await api.gitRestoreAll(rootPath)
       await refreshGit()
       toast.success(
-        action === "stage-all"
+        action === 'stage-all'
           ? intl.formatMessage({
-              id: "review.toast.stagedAll",
-              defaultMessage: "Staged all changes",
+              id: 'review.toast.stagedAll',
+              defaultMessage: 'Staged all changes',
             })
-          : action === "unstage-all"
+          : action === 'unstage-all'
             ? intl.formatMessage({
-                id: "review.toast.unstagedAll",
-                defaultMessage: "Unstaged all changes",
+                id: 'review.toast.unstagedAll',
+                defaultMessage: 'Unstaged all changes',
               })
             : intl.formatMessage({
-                id: "review.toast.revertedAll",
-                defaultMessage: "Reverted all changes",
+                id: 'review.toast.revertedAll',
+                defaultMessage: 'Reverted all changes',
               }),
       )
     } catch {
       toast.error(
         intl.formatMessage({
-          id: "review.toast.actionFailed",
-          defaultMessage: "Action failed",
+          id: 'review.toast.actionFailed',
+          defaultMessage: 'Action failed',
         }),
       )
     }
@@ -412,7 +414,7 @@ export function ReviewTab({ tabId, rootPath, initialScope = 'unstaged', workspac
             onOpenChange={setConfirmRevertAll}
             onConfirm={() => {
               setConfirmRevertAll(false)
-              void runBulkAction("revert-all")
+              void runBulkAction('revert-all')
             }}
           />
           <CommitDialog
@@ -426,26 +428,33 @@ export function ReviewTab({ tabId, rootPath, initialScope = 'unstaged', workspac
           />
           {prRepo?.isRepo && (
             <CreatePrDialog
-              thread={scope === "lastTurn" && !!turnTarget?.linkId}
+              thread={scope === 'lastTurn' && !!turnTarget?.linkId}
               open={prDialogOpen}
               onOpenChange={setPrDialogOpen}
               status={prRepo}
               // Working-tree count, not the current diff scope: the dialog commits
               // what is uncommitted, whatever the review is currently showing.
               fileCount={pendingChangeCount}
-              onStart={(input) => void prRun.start(scope === "lastTurn" && turnTarget?.linkId && turnMessageUid
-                ? { ...input, thread: { linkId: turnTarget.linkId, chatId: turnTarget.chatId, messageUid: turnMessageUid } }
-                : input)}
+              onStart={(input) =>
+                void prRun.start(
+                  scope === 'lastTurn' && turnTarget?.linkId && turnMessageUid
+                    ? {
+                        ...input,
+                        thread: { linkId: turnTarget.linkId, chatId: turnTarget.chatId, messageUid: turnMessageUid },
+                      }
+                    : input,
+                )
+              }
             />
           )}
         </>
       )}
     >
-      {(scope === "unstaged" || scope === "staged") && (
+      {(scope === 'unstaged' || scope === 'staged') && (
         <BulkActionPill
           scope={scope}
-          onStageAll={() => runBulkAction("stage-all")}
-          onUnstageAll={() => runBulkAction("unstage-all")}
+          onStageAll={() => runBulkAction('stage-all')}
+          onUnstageAll={() => runBulkAction('unstage-all')}
           onRevertAll={() => setConfirmRevertAll(true)}
         />
       )}
@@ -463,7 +472,11 @@ interface ReviewSurfaceProps {
   isRefreshing: boolean
   onRefresh: () => void
   onFileAction?: (path: string, action: FileAction) => void
-  renderToolbar: (controls: DiffToolbarControlsProps, totals: ReviewToolbarProps["totals"], pager: ReactNode) => ReactNode
+  renderToolbar: (
+    controls: DiffToolbarControlsProps,
+    totals: ReviewToolbarProps['totals'],
+    pager: ReactNode,
+  ) => ReactNode
   children?: ReactNode
   /** The host's own cards, gutter button and file contents, in place of the workspace's. */
   extras?: ReviewExtras
@@ -473,8 +486,19 @@ interface ReviewSurfaceProps {
 // The workspace and saved deliveries share display state and navigation. Only
 // the workspace supplies Git actions, live queries and working-tree controls.
 export function ReviewSurface({
-  tabId, rootPath, workspaceId, loadedFiles, refs, error, onFileAction, isRefreshing,
-  onRefresh, renderToolbar, children, extras, jump,
+  tabId,
+  rootPath,
+  workspaceId,
+  loadedFiles,
+  refs,
+  error,
+  onFileAction,
+  isRefreshing,
+  onRefresh,
+  renderToolbar,
+  children,
+  extras,
+  jump,
 }: ReviewSurfaceProps) {
   const { scope } = refs
   const intl = useIntl()
@@ -482,10 +506,10 @@ export function ReviewSurface({
   const wordDiff = useReviewDisplayStore((s) => s.wordDiff)
   const toggleWordWrap = useReviewDisplayStore((s) => s.toggleWordWrap)
   const toggleWordDiff = useReviewDisplayStore((s) => s.toggleWordDiff)
-  const [viewMode, setViewMode] = useState<"unified" | "split">("unified")
+  const [viewMode, setViewMode] = useState<'unified' | 'split'>('unified')
   // Last-turn diffs come from the sidecar repo (not the project git), so the
   // expand-unchanged loader (which reads project git refs) can't resolve them.
-  const loadFullFilesEnabled = scope !== "lastTurn"
+  const loadFullFilesEnabled = scope !== 'lastTurn'
   const [activePath, setActivePath] = useState<string | null>(null)
   const [collapsedFilePaths, setCollapsedFilePaths] = useState<Set<string>>(() => new Set())
   const [fileTreeWidth, setFileTreeWidth] = useState(SIDE_FILE_TREE_DEFAULT_WIDTH)
@@ -503,22 +527,22 @@ export function ReviewSurface({
     observer.observe(container.current)
     return () => observer.disconnect()
   }, [])
-  const treeVisible = useAppShellStore(s => !!tabId && !s.workspaceTreeHidden[tabId])
+  const treeVisible = useAppShellStore((s) => !!tabId && !s.workspaceTreeHidden[tabId])
   const toggleWorkspaceTree = useAppShellStore((s) => s.toggleWorkspaceTree)
 
   const theme = useThemeStore((s) => s.theme)
   const themeType = useMemo(() => {
-    if (theme === "system") return "system" as const
-    return theme === "dark" ? ("dark" as const) : ("light" as const)
+    if (theme === 'system') return 'system' as const
+    return theme === 'dark' ? ('dark' as const) : ('light' as const)
   }, [theme])
 
   const diffOptions = useMemo<FileDiffOptions<CommentMeta, undefined>>(
     () => ({
       diffStyle: viewMode,
-      diffIndicators: "bars" as const,
-      lineDiffType: wordDiff ? "word" : "none",
-      overflow: wordWrap ? "wrap" : "scroll",
-      hunkSeparators: "line-info" as const,
+      diffIndicators: 'bars' as const,
+      lineDiffType: wordDiff ? 'word' : 'none',
+      overflow: wordWrap ? 'wrap' : 'scroll',
+      hunkSeparators: 'line-info' as const,
       // Pierre's built-in file header would duplicate the path we already
       // render in FileSection's <header>. Codex's review tab also disables
       // it (the path lives in the section header, not inside the diff card).
@@ -533,10 +557,7 @@ export function ReviewSurface({
     [themeType, viewMode, wordDiff, wordWrap],
   )
 
-  const files = useMemo(
-    () => (loadedFiles == null ? null : sortFileChangesInTreeOrder(loadedFiles)),
-    [loadedFiles],
-  )
+  const files = useMemo(() => (loadedFiles == null ? null : sortFileChangesInTreeOrder(loadedFiles)), [loadedFiles])
   // File tree can only appear when there are changed files to list.
   const hasChangedFiles = files != null && files.length > 0
   // Keep the panel in the DOM whenever there are files so open/close is a pure
@@ -559,9 +580,9 @@ export function ReviewSurface({
     for (const f of files) {
       // Codex keeps untracked files visible in the review, but its summary
       // totals come from git numstat and therefore exclude those files.
-      if (scope !== "unstaged" || f.status !== "?") {
-      additions += f.additions
-      deletions += f.deletions
+      if (scope !== 'unstaged' || f.status !== '?') {
+        additions += f.additions
+        deletions += f.deletions
       }
       changedBytes += f.changedBytes
     }
@@ -579,17 +600,17 @@ export function ReviewSurface({
       totals.changedLines > LARGE_DIFF_CHANGED_LINE_THRESHOLD ||
       totals.changedBytes > LARGE_DIFF_CHANGED_BYTE_THRESHOLD)
 
-  const isTreeVisible = narrow || !tabId ? localTree ?? (!narrow && !!extras && isCapped) : treeVisible
+  const isTreeVisible = narrow || !tabId ? (localTree ?? (!narrow && !!extras && isCapped)) : treeVisible
   const treeOpen = isTreeVisible && hasChangedFiles
 
   const reviewSection = (path: string) => {
     const escapedPath =
-      typeof CSS !== "undefined" && CSS.escape != null
+      typeof CSS !== 'undefined' && CSS.escape != null
         ? CSS.escape(path)
-        : path.replace(/\\/g, "\\\\").replace(/"/g, '\\"')
+        : path.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
     return diffScrollRef.current?.querySelector<HTMLElement>(`[data-review-path="${escapedPath}"]`)
   }
-  const scrollToReviewPath = (path: string) => reviewSection(path)?.scrollIntoView({ block: "start", behavior: "auto" })
+  const scrollToReviewPath = (path: string) => reviewSection(path)?.scrollIntoView({ block: 'start', behavior: 'auto' })
 
   const handleSelectPath = (path: string | null) => {
     if (narrow && path) setLocalTree(false)
@@ -669,7 +690,7 @@ export function ReviewSurface({
 
     const frame = window.requestAnimationFrame(() => {
       if (isCapped) {
-        const scrollContainer = diffScrollRef.current?.querySelector<HTMLElement>(".code-scrollbar")
+        const scrollContainer = diffScrollRef.current?.querySelector<HTMLElement>('.code-scrollbar')
         if (scrollContainer != null) scrollContainer.scrollTop = 0
       } else {
         scrollToReviewPath(pendingPath)
@@ -706,16 +727,17 @@ export function ReviewSurface({
     let centred = 0
     const step = () => {
       const section = reviewSection(file.path)
-      const scroller = diffScrollRef.current?.querySelector<HTMLElement>(".code-scrollbar")
+      const scroller = diffScrollRef.current?.querySelector<HTMLElement>('.code-scrollbar')
       const card = section?.querySelector<HTMLElement>(`[data-review-line="${jump.side}:${jump.line ?? 0}"]`)
       if (card) {
-        card.scrollIntoView({ block: "center" })
+        card.scrollIntoView({ block: 'center' })
         // Its neighbours are still being measured; a few more frames settle it.
         if (++centred > 6) return
       } else if (section && scroller && !near) {
         near = true
-        section.scrollIntoView({ block: "start" })
-        if (jump.line) scroller.scrollTop += Math.max(0, lineOffset(file.diff, jump.side, jump.line) - scroller.clientHeight / 2)
+        section.scrollIntoView({ block: 'start' })
+        if (jump.line)
+          scroller.scrollTop += Math.max(0, lineOffset(file.diff, jump.side, jump.line) - scroller.clientHeight / 2)
       }
       if (++tries < 60) frame = requestAnimationFrame(step)
     }
@@ -733,15 +755,30 @@ export function ReviewSurface({
   // One file at a time: which one, and the ones beside it.
   const pager = isCapped && (
     <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
-      <span className="tabular-nums"><FormattedMessage id="review.filePosition" defaultMessage="{index} of {count}" values={{ index: fileIndex + 1, count: files.length }} /></span>
+      <span className="tabular-nums">
+        <FormattedMessage
+          id="review.filePosition"
+          defaultMessage="{index} of {count}"
+          values={{ index: fileIndex + 1, count: files.length }}
+        />
+      </span>
       {([-1, 1] as const).map((step) => {
-        const label = step < 0
-          ? intl.formatMessage({ id: "review.previousFile", defaultMessage: "Previous file" })
-          : intl.formatMessage({ id: "review.nextFile", defaultMessage: "Next file" })
+        const label =
+          step < 0
+            ? intl.formatMessage({ id: 'review.previousFile', defaultMessage: 'Previous file' })
+            : intl.formatMessage({ id: 'review.nextFile', defaultMessage: 'Next file' })
         const target = files[fileIndex + step]
         return (
-          <Button key={step} variant="ghost" size="icon" className="size-6 rounded-md" aria-label={label} title={label}
-            disabled={!target} onClick={() => target && handleSelectPath(target.path)}>
+          <Button
+            key={step}
+            variant="ghost"
+            size="icon"
+            className="size-6 rounded-md"
+            aria-label={label}
+            title={label}
+            disabled={!target}
+            onClick={() => target && handleSelectPath(target.path)}
+          >
             {step < 0 ? <ChevronLeft className="size-3.5" /> : <ChevronRight className="size-3.5" />}
           </Button>
         )
@@ -750,139 +787,141 @@ export function ReviewSurface({
   )
   return (
     <ReviewExtrasContext value={extras ?? null}>
-    <div ref={container} className="flex h-full min-h-0 flex-col">
-      {/* Around the toolbar only: WebKit restyles everything inside a container
+      <div ref={container} className="flex h-full min-h-0 flex-col">
+        {/* Around the toolbar only: WebKit restyles everything inside a container
           on each width change, and the diffs are most of this page. */}
-      <div className="@container shrink-0">
-        {renderToolbar({
-          files: files ?? [],
-          activePath,
-          onSelectPath: handleSelectPath,
-          wordWrap,
-          onToggleWordWrap: toggleWordWrap,
-          wordDiff,
-          onToggleWordDiff: toggleWordDiff,
-          isRefreshing,
-          onRefresh,
-          viewMode,
-          onViewModeChange: setViewMode,
-          isTreeVisible: treeOpen,
-          onToggleTree: () => tabId && !narrow ? toggleWorkspaceTree(tabId) : setLocalTree(!treeOpen),
-          areAllDiffsCollapsed,
-          onToggleAllDiffs: toggleAllDiffs,
-        }, totals, pager)}
-      </div>
-      {isCapped && !extras && (
-        <div className="flex h-8 shrink-0 items-center gap-1 px-3 text-xs text-muted-foreground">
-          <span className="min-w-0 flex-1 truncate"><FormattedMessage id="review.oneFileAtATime" defaultMessage="Large diff: one file at a time" /></span>
-          {pager}
+        <div className="@container shrink-0">
+          {renderToolbar(
+            {
+              files: files ?? [],
+              activePath,
+              onSelectPath: handleSelectPath,
+              wordWrap,
+              onToggleWordWrap: toggleWordWrap,
+              wordDiff,
+              onToggleWordDiff: toggleWordDiff,
+              isRefreshing,
+              onRefresh,
+              viewMode,
+              onViewModeChange: setViewMode,
+              isTreeVisible: treeOpen,
+              onToggleTree: () => (tabId && !narrow ? toggleWorkspaceTree(tabId) : setLocalTree(!treeOpen)),
+              areAllDiffsCollapsed,
+              onToggleAllDiffs: toggleAllDiffs,
+            },
+            totals,
+            pager,
+          )}
         </div>
-      )}
-      <div className="relative flex min-h-0 flex-1">
-        <div ref={diffScrollRef} className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-          {error != null ? (
-            <div className="flex h-full items-center justify-center px-4 text-xs text-destructive">
-              {error}
-            </div>
-          ) : files == null ? (
-            <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
-              <FormattedMessage id="review.loadingChanges" defaultMessage="Loading changes…" />
-            </div>
-          ) : files.length === 0 ? (
-            <ReviewEmptyState scope={scope} />
-          ) : isCapped ? (
-            <div className="code-scrollbar min-h-0 flex-1 overflow-auto">
-              <CappedDiff
-                workspaceId={workspaceId}
-                files={files}
-                activePath={activePath}
-                diffOptions={diffOptions}
-                rootPath={rootPath}
-                scope={scope}
-                refs={refs}
-                collapsedFilePaths={collapsedFilePaths}
-                onFileCollapsedChange={setFileCollapsed}
-                onFileAction={onFileAction}
-                loadFullFilesEnabled={loadFullFilesEnabled}
-              />
-            </div>
-          ) : (
-            // Pierre's Virtualizer (touch-safe wrapper) is the scroll container: each <FileDiff>
-            // inside auto-detects it (via VirtualizerContext) and only renders
-            // the on-screen window of a file, drawing an equal-height
-            // placeholder for the rest. Keeps scrolling smooth with many files.
-            <TouchSafeVirtualizer
-              className="code-scrollbar min-h-0 flex-1 overflow-auto"
-              contentClassName="space-y-1 pb-2 pt-0"
-            >
-              {files.map((file) => (
-                <FileSection
+        {isCapped && !extras && (
+          <div className="flex h-8 shrink-0 items-center gap-1 px-3 text-xs text-muted-foreground">
+            <span className="min-w-0 flex-1 truncate">
+              <FormattedMessage id="review.oneFileAtATime" defaultMessage="Large diff: one file at a time" />
+            </span>
+            {pager}
+          </div>
+        )}
+        <div className="relative flex min-h-0 flex-1">
+          <div ref={diffScrollRef} className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+            {error != null ? (
+              <div className="flex h-full items-center justify-center px-4 text-xs text-destructive">{error}</div>
+            ) : files == null ? (
+              <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
+                <FormattedMessage id="review.loadingChanges" defaultMessage="Loading changes…" />
+              </div>
+            ) : files.length === 0 ? (
+              <ReviewEmptyState scope={scope} />
+            ) : isCapped ? (
+              <div className="code-scrollbar min-h-0 flex-1 overflow-auto">
+                <CappedDiff
                   workspaceId={workspaceId}
-                  key={`${file.status}:${file.path}`}
-                  file={file}
+                  files={files}
+                  activePath={activePath}
                   diffOptions={diffOptions}
                   rootPath={rootPath}
                   scope={scope}
                   refs={refs}
-                  collapsed={collapsedFilePaths.has(file.path)}
-                  onCollapsedChange={setFileCollapsed}
+                  collapsedFilePaths={collapsedFilePaths}
+                  onFileCollapsedChange={setFileCollapsed}
                   onFileAction={onFileAction}
                   loadFullFilesEnabled={loadFullFilesEnabled}
                 />
-              ))}
-            </TouchSafeVirtualizer>
-          )}
-          {error == null && hasChangedFiles && children}
-        </div>
+              </div>
+            ) : (
+              // Pierre's Virtualizer (touch-safe wrapper) is the scroll container: each <FileDiff>
+              // inside auto-detects it (via VirtualizerContext) and only renders
+              // the on-screen window of a file, drawing an equal-height
+              // placeholder for the rest. Keeps scrolling smooth with many files.
+              <TouchSafeVirtualizer
+                className="code-scrollbar min-h-0 flex-1 overflow-auto"
+                contentClassName="space-y-1 pb-2 pt-0"
+              >
+                {files.map((file) => (
+                  <FileSection
+                    workspaceId={workspaceId}
+                    key={`${file.status}:${file.path}`}
+                    file={file}
+                    diffOptions={diffOptions}
+                    rootPath={rootPath}
+                    scope={scope}
+                    refs={refs}
+                    collapsed={collapsedFilePaths.has(file.path)}
+                    onCollapsedChange={setFileCollapsed}
+                    onFileAction={onFileAction}
+                    loadFullFilesEnabled={loadFullFilesEnabled}
+                  />
+                ))}
+              </TouchSafeVirtualizer>
+            )}
+            {error == null && hasChangedFiles && children}
+          </div>
 
-        {/*
+          {/*
           Codex file-tree panel: width 0 ↔ target only. Contains search + paths
           — never the action chrome (that stays on the shared review header).
         */}
-        {hasChangedFiles && files != null && (
-          <aside
-            ref={fileTreeRef}
-            className={cn(
-              "h-full min-h-0 min-w-0 shrink-0 overflow-hidden border-l border-border/50",
-              narrow ? "absolute right-0 z-10 max-w-full shadow-drawer" : "relative",
-              !isResizingTree &&
-                "transition-[width] ease-[cubic-bezier(0.32,0.72,0,1)] will-change-[width]",
-              !treeOpen && "pointer-events-none",
-            )}
-            style={{
-              width: treeOpen ? fileTreeWidth : 0,
-              transitionDuration: isResizingTree ? "0ms" : `${PANEL_ANIMATION_DURATION * 1000}ms`,
-            }}
-            aria-hidden={!treeOpen}
-        >
-            <div
-              className="absolute top-0 bottom-0 right-0 flex min-w-0 flex-col bg-background"
-              style={{ width: fileTreeWidth, minWidth: fileTreeWidth }}
+          {hasChangedFiles && files != null && (
+            <aside
+              ref={fileTreeRef}
+              className={cn(
+                'h-full min-h-0 min-w-0 shrink-0 overflow-hidden border-l border-border/50',
+                narrow ? 'absolute right-0 z-10 max-w-full shadow-drawer' : 'relative',
+                !isResizingTree && 'transition-[width] ease-[cubic-bezier(0.32,0.72,0,1)] will-change-[width]',
+                !treeOpen && 'pointer-events-none',
+              )}
+              style={{
+                width: treeOpen ? fileTreeWidth : 0,
+                transitionDuration: isResizingTree ? '0ms' : `${PANEL_ANIMATION_DURATION * 1000}ms`,
+              }}
+              aria-hidden={!treeOpen}
             >
-              <ChangedFilesTree
-                files={files}
-                activePath={activePath}
-                onSelectPath={handleSelectPath}
-                className="h-full"
-              />
-            </div>
-            {treeOpen && !narrow && (
-          <ResizeHandle
-            edge="left"
-            defaultSize={SIDE_FILE_TREE_DEFAULT_WIDTH}
-            getSizeFromPointer={({ x }) => {
-              const right =
-                    fileTreeRef.current?.getBoundingClientRect().right ?? window.innerWidth
-              return right - x
-            }}
-                setSize={(next) => setFileTreeWidth(clampSideFileTreeWidth(next))}
-                onResizingChange={setIsResizingTree}
-          />
-      )}
-          </aside>
-        )}
+              <div
+                className="absolute top-0 bottom-0 right-0 flex min-w-0 flex-col bg-background"
+                style={{ width: fileTreeWidth, minWidth: fileTreeWidth }}
+              >
+                <ChangedFilesTree
+                  files={files}
+                  activePath={activePath}
+                  onSelectPath={handleSelectPath}
+                  className="h-full"
+                />
+              </div>
+              {treeOpen && !narrow && (
+                <ResizeHandle
+                  edge="left"
+                  defaultSize={SIDE_FILE_TREE_DEFAULT_WIDTH}
+                  getSizeFromPointer={({ x }) => {
+                    const right = fileTreeRef.current?.getBoundingClientRect().right ?? window.innerWidth
+                    return right - x
+                  }}
+                  setSize={(next) => setFileTreeWidth(clampSideFileTreeWidth(next))}
+                  onResizingChange={setIsResizingTree}
+                />
+              )}
+            </aside>
+          )}
+        </div>
       </div>
-    </div>
     </ReviewExtrasContext>
   )
 }

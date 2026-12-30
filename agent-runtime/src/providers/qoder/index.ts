@@ -117,11 +117,14 @@ export class QoderRuntimeProvider implements RuntimeProviderFactory<SessionOptio
 
 /** Qoder, driven through `@qoder-ai/qoder-agent-sdk` and the user's own `qodercli`. */
 export const qoder = () =>
-  defineProvider<'qoder', {
-    mode: QoderMode
-    effort: QoderEffort
-    sessionNative: QoderSessionNative
-  }>({
+  defineProvider<
+    'qoder',
+    {
+      mode: QoderMode
+      effort: QoderEffort
+      sessionNative: QoderSessionNative
+    }
+  >({
     id: 'qoder',
     info: QoderRuntimeProvider.providerInfo,
     create: (ctx) => new QoderRuntimeProvider(ctx),

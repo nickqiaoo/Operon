@@ -5,7 +5,12 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import { LocalEnvironment } from 'operon-agents'
 import { statSync } from 'node:fs'
-import { SshEnvironment, type EnvironmentDeclaration, type SessionBindings, type SessionEnvironmentBinding } from 'operon-agents/advanced'
+import {
+  SshEnvironment,
+  type EnvironmentDeclaration,
+  type SessionBindings,
+  type SessionEnvironmentBinding,
+} from 'operon-agents/advanced'
 import type { SshEnvironmentProfile, SshEnvironmentRef } from '../../../shared/ssh-environment.js'
 import type { StorageAdapter } from '../storage/interface.js'
 
@@ -50,10 +55,14 @@ export function getSshEnvironment(id: string): SshEnvironmentProfile {
 function savedPasswordProfile(profile: SshEnvironmentProfile) {
   const saved = storedEnvironments().find((item) => item.id === profile.id)
   if (
-    saved?.authMethod !== 'password' || !saved.passwordCiphertext ||
-    saved.host !== profile.host || saved.port !== profile.port || saved.username !== profile.username ||
+    saved?.authMethod !== 'password' ||
+    !saved.passwordCiphertext ||
+    saved.host !== profile.host ||
+    saved.port !== profile.port ||
+    saved.username !== profile.username ||
     (profile.hostFingerprint && saved.hostFingerprint !== profile.hostFingerprint)
-  ) throw new Error('Enter the SSH password for this host and user.')
+  )
+    throw new Error('Enter the SSH password for this host and user.')
   return { ciphertext: saved.passwordCiphertext, fingerprint: saved.hostFingerprint }
 }
 
@@ -68,19 +77,26 @@ export function saveSshEnvironment(profile: SshEnvironmentProfile, password?: st
   let entry: StoredSshEnvironment = profile
   if (profile.authMethod === 'password') {
     const encryption = sshPasswordEncryption()
-    const passwordCiphertext = password === undefined
-      ? savedPasswordProfile(profile).ciphertext
-      : encryption.encryptString(password).toString('base64')
+    const passwordCiphertext =
+      password === undefined
+        ? savedPasswordProfile(profile).ciphertext
+        : encryption.encryptString(password).toString('base64')
     entry = { ...profile, passwordCiphertext }
   }
   const profiles = storedEnvironments()
-  storage?.set(KEY, profiles.some(({ id }) => id === profile.id)
-    ? profiles.map((item) => item.id === profile.id ? entry : item)
-    : [...profiles, entry])
+  storage?.set(
+    KEY,
+    profiles.some(({ id }) => id === profile.id)
+      ? profiles.map((item) => (item.id === profile.id ? entry : item))
+      : [...profiles, entry],
+  )
 }
 
 export function deleteSshEnvironment(id: string): void {
-  storage?.set(KEY, storedEnvironments().filter((item) => item.id !== id))
+  storage?.set(
+    KEY,
+    storedEnvironments().filter((item) => item.id !== id),
+  )
 }
 
 const hostKeyFingerprint = (key: Buffer): string =>
@@ -88,8 +104,11 @@ const hostKeyFingerprint = (key: Buffer): string =>
 
 async function knownHostKeys(host: string, port: number) {
   const target = port === 22 ? host : `[${host}]:${port}`
-  const { stdout } = await execFileAsync('ssh-keygen', ['-F', target, '-f', path.join(homedir(), '.ssh', 'known_hosts')],
-    { timeout: 2_000, windowsHide: true }).catch(() => ({ stdout: '' }))
+  const { stdout } = await execFileAsync(
+    'ssh-keygen',
+    ['-F', target, '-f', path.join(homedir(), '.ssh', 'known_hosts')],
+    { timeout: 2_000, windowsHide: true },
+  ).catch(() => ({ stdout: '' }))
   const trusted = new Set<string>()
   const revoked = new Set<string>()
   for (const line of stdout.split('\n')) {
@@ -108,11 +127,16 @@ export class SshHostKeyConfirmationRequired extends Error {
   }
 }
 
-export async function connectSshEnvironment(profile: SshEnvironmentProfile, suppliedPassword?: string): Promise<{ environment: SshEnvironment; fingerprint: string }> {
+export async function connectSshEnvironment(
+  profile: SshEnvironmentProfile,
+  suppliedPassword?: string,
+): Promise<{ environment: SshEnvironment; fingerprint: string }> {
   const usePassword = profile.authMethod === 'password'
   const saved = usePassword && suppliedPassword === undefined ? savedPasswordProfile(profile) : undefined
   const password = usePassword
-    ? saved ? sshPasswordEncryption().decryptString(Buffer.from(saved.ciphertext, 'base64')) : suppliedPassword
+    ? saved
+      ? sshPasswordEncryption().decryptString(Buffer.from(saved.ciphertext, 'base64'))
+      : suppliedPassword
     : undefined
   const agent = process.env.SSH_AUTH_SOCK
   if (!usePassword && !profile.keyPath && !agent) {
@@ -153,7 +177,8 @@ export async function connectSshEnvironment(profile: SshEnvironmentProfile, supp
   } catch (error) {
     if (rejectedFingerprint) {
       if (revoked.has(rejectedFingerprint)) throw new Error(`The host key for ${profile.name} has been revoked.`)
-      if (trusted.size > 0 || revoked.size > 0) throw new Error(`The host key for ${profile.name} does not match a trusted fingerprint.`)
+      if (trusted.size > 0 || revoked.size > 0)
+        throw new Error(`The host key for ${profile.name} does not match a trusted fingerprint.`)
       throw new SshHostKeyConfirmationRequired(rejectedFingerprint)
     }
     const reason = error instanceof Error ? error.message : 'Connection failed'
@@ -180,7 +205,7 @@ export function additionalSshRefs(ids: string[] | undefined, rootId?: string, lo
   if (!Array.isArray(ids) || ids.includes(rootId ?? '') || new Set(ids).size !== ids.length) {
     throw new Error('Select each SSH environment only once.')
   }
-  return ids.map(id => {
+  return ids.map((id) => {
     if (id === 'local') return localRef(rootId, localDir)
     const { name } = getSshEnvironment(id)
     return { id, name }
@@ -221,12 +246,21 @@ const ROOT_TARGET = 'main'
  * 32 characters), unique within the session. Chosen once, when the environment is declared; the
  * declaration keeps it, so renaming the saved machine later does not move it.
  */
-export function declareEnvironments(refs: readonly SshEnvironmentRef[], taken: Iterable<string> = []): DeclaredEnvironment[] {
+export function declareEnvironments(
+  refs: readonly SshEnvironmentRef[],
+  taken: Iterable<string> = [],
+): DeclaredEnvironment[] {
   const used = new Set([ROOT_TARGET, ...taken])
-  return refs.map(ref => {
-    const slug = ref.id === 'local'
-      ? 'local'
-      : ref.name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^[^a-z]+|-+$/g, '')
+  return refs.map((ref) => {
+    const slug =
+      ref.id === 'local'
+        ? 'local'
+        : ref.name
+            .normalize('NFKD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase()
+            .replace(/[^a-z0-9_-]+/g, '-')
+            .replace(/^[^a-z]+|-+$/g, '')
     const base = (slug || 'ssh').slice(0, 28)
     let target = base
     for (let n = 2; used.has(target); n++) target = `${base}-${n}`
@@ -238,7 +272,7 @@ export function declareEnvironments(refs: readonly SshEnvironmentRef[], taken: I
 /** The additional environments a stored declaration lists, as refs the app can connect again. */
 export function declaredEnvironments(declaration: EnvironmentDeclaration | undefined): DeclaredEnvironment[] {
   if (!declaration) return []
-  return declaration.environments.flatMap(entry => {
+  return declaration.environments.flatMap((entry) => {
     const id = entry.metadata?.id
     if (entry.name === declaration.root || !id) return []
     const cwd = entry.metadata?.cwd
@@ -256,7 +290,8 @@ export function environmentBinding(ref: SshEnvironmentRef): SessionEnvironmentBi
     return {
       ...declared,
       environment: async () => {
-        if (!ref.cwd || !statSync(ref.cwd, { throwIfNoEntry: false })?.isDirectory()) throw new Error('Local workspace unavailable.')
+        if (!ref.cwd || !statSync(ref.cwd, { throwIfNoEntry: false })?.isDirectory())
+          throw new Error('Local workspace unavailable.')
         return new LocalEnvironment(ref.cwd)
       },
     }
@@ -272,11 +307,14 @@ export function environmentBinding(ref: SshEnvironmentRef): SessionEnvironmentBi
   }
 }
 
-export function sessionEnvironmentBindings(root: SshEnvironmentProfile | undefined, additional: readonly DeclaredEnvironment[] = []): SessionBindings | undefined {
+export function sessionEnvironmentBindings(
+  root: SshEnvironmentProfile | undefined,
+  additional: readonly DeclaredEnvironment[] = [],
+): SessionBindings | undefined {
   const primary = root ? sshSessionBindings(root) : undefined
   if (!additional.length) return primary
   return {
     ...primary,
-    additionalEnvironments: Object.fromEntries(additional.map(ref => [ref.target, environmentBinding(ref)])),
+    additionalEnvironments: Object.fromEntries(additional.map((ref) => [ref.target, environmentBinding(ref)])),
   }
 }

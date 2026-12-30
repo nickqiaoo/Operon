@@ -42,11 +42,15 @@ export function page(lines: readonly string[], from: number, limit = MAX_CHARS):
     end++
   }
   // A single line of minified code can be longer than the whole page.
-  const text = lines.slice(from, end).join('\n').slice(0, limit * 2)
+  const text = lines
+    .slice(from, end)
+    .join('\n')
+    .slice(0, limit * 2)
   return { text, ...(end < lines.length && { next: end }) }
 }
 
-const fileLine = (file: PullFile) => `${file.status} ${file.previousPath ? `${file.previousPath} -> ` : ''}${file.path} +${file.additions} -${file.deletions}` +
+const fileLine = (file: PullFile) =>
+  `${file.status} ${file.previousPath ? `${file.previousPath} -> ` : ''}${file.path} +${file.additions} -${file.deletions}` +
   (file.missing === 'binary' ? ' (binary, no diff)' : file.missing ? ' (diff unavailable; use read_file)' : '')
 
 /**
@@ -74,7 +78,10 @@ export class PullReader {
 
   private async file(path: string): Promise<PullFile> {
     const found = (await this.load()).files.find((file) => file.path === path || file.previousPath === path)
-    if (!found) throw new Error(`${path} is not changed by this pull request. Use read_file to read it, or changed_files for the list.`)
+    if (!found)
+      throw new Error(
+        `${path} is not changed by this pull request. Use read_file to read it, or changed_files for the list.`,
+      )
     return found
   }
 
@@ -85,26 +92,44 @@ export class PullReader {
       this.versions.clear()
     }
     const [pr, changes] = await Promise.all([readPull(this.url), this.load()])
-    const talk = pr.activity.flatMap((item) => (item.kind === 'comment' || item.kind === 'review') && item.body
-      ? [`- ${item.author.login}${item.kind === 'review' ? ` (${item.state})` : ''}: ${item.body.slice(0, 2_000)}`] : [])
-    const commits = pr.activity.flatMap((item) => item.kind === 'commit' ? [`- ${item.sha.slice(0, 10)} ${item.message}`] : [])
-    return page([
-      `${pr.repo}#${pr.number}: ${pr.title}`,
-      `head: ${changes.head}`,
-      `State: ${pr.state}${pr.isDraft ? ' (draft)' : ''}. Author: ${pr.author.login}. ${pr.headRefName} into ${pr.baseRefName}.`,
-      `${changes.files.length} changed files, +${pr.additions} -${pr.deletions}.${changes.truncated ? ' GitHub lists no more than 3000 files: the change is larger than what can be read.' : ''}`,
-      ...(pr.runs.length ? [`Checks: ${pr.runs.map((run) => `${run.workflow ? `${run.workflow} / ` : ''}${run.name}: ${run.state}`).join('; ')}`] : []),
-      '', 'Description:', pr.body || '(none)',
-      ...(commits.length ? ['', 'Commits:', ...commits] : []),
-      ...(talk.length ? ['', 'Discussion:', ...talk] : []),
-    ], 0).text
+    const talk = pr.activity.flatMap((item) =>
+      (item.kind === 'comment' || item.kind === 'review') && item.body
+        ? [`- ${item.author.login}${item.kind === 'review' ? ` (${item.state})` : ''}: ${item.body.slice(0, 2_000)}`]
+        : [],
+    )
+    const commits = pr.activity.flatMap((item) =>
+      item.kind === 'commit' ? [`- ${item.sha.slice(0, 10)} ${item.message}`] : [],
+    )
+    return page(
+      [
+        `${pr.repo}#${pr.number}: ${pr.title}`,
+        `head: ${changes.head}`,
+        `State: ${pr.state}${pr.isDraft ? ' (draft)' : ''}. Author: ${pr.author.login}. ${pr.headRefName} into ${pr.baseRefName}.`,
+        `${changes.files.length} changed files, +${pr.additions} -${pr.deletions}.${changes.truncated ? ' GitHub lists no more than 3000 files: the change is larger than what can be read.' : ''}`,
+        ...(pr.runs.length
+          ? [
+              `Checks: ${pr.runs.map((run) => `${run.workflow ? `${run.workflow} / ` : ''}${run.name}: ${run.state}`).join('; ')}`,
+            ]
+          : []),
+        '',
+        'Description:',
+        pr.body || '(none)',
+        ...(commits.length ? ['', 'Commits:', ...commits] : []),
+        ...(talk.length ? ['', 'Discussion:', ...talk] : []),
+      ],
+      0,
+    ).text
   }
 
   async files(offset: number): Promise<string> {
     const { files, head } = await this.load()
     const shown = files.slice(offset, offset + FILES_PER_PAGE).map(fileLine)
     const next = offset + shown.length
-    return [`head: ${head}. ${files.length} changed files.`, ...shown, ...(next < files.length ? [`More: call again with offset ${next}.`] : [])].join('\n')
+    return [
+      `head: ${head}. ${files.length} changed files.`,
+      ...shown,
+      ...(next < files.length ? [`More: call again with offset ${next}.`] : []),
+    ].join('\n')
   }
 
   async diff(paths: readonly string[], offset: number): Promise<string> {
@@ -129,13 +154,20 @@ export class PullReader {
     const key = `${version}:${path}`
     let whole = this.versions.get(key)
     if (!whole) {
-      whole = readFileVersions(this.url, { path: changed?.path ?? path, previousPath: changed?.previousPath, status: side, head, base })
+      whole = readFileVersions(this.url, {
+        path: changed?.path ?? path,
+        previousPath: changed?.previousPath,
+        status: side,
+        head,
+        base,
+      })
       whole.catch(() => this.versions.delete(key))
       if (this.versions.size >= 40) this.versions.clear()
       this.versions.set(key, whole)
     }
     const { before, after } = await whole.catch((error: unknown) => {
-      if (error instanceof GithubError && error.status === 404) throw new Error(`${path} does not exist in the ${version} version. Use find_files.`)
+      if (error instanceof GithubError && error.status === 404)
+        throw new Error(`${path} does not exist in the ${version} version. Use find_files.`)
       throw error
     })
     const text = version === 'new' ? after : before
@@ -147,7 +179,9 @@ export class PullReader {
 
   async find(words: string): Promise<string> {
     const { head } = await this.load()
-    this.tree ??= rest<{ tree: { path: string; type: string }[] }>(`repos/${target(this.url).slug}/git/trees/${head}?recursive=1`)
+    this.tree ??= rest<{ tree: { path: string; type: string }[] }>(
+      `repos/${target(this.url).slug}/git/trees/${head}?recursive=1`,
+    )
       .then((found) => found.tree.filter((entry) => entry.type === 'blob').map((entry) => entry.path))
       .catch((error) => {
         this.tree = undefined
@@ -156,7 +190,9 @@ export class PullReader {
     const wanted = words.toLowerCase().split(/\s+/).filter(Boolean)
     const found = (await this.tree).filter((path) => wanted.every((word) => path.toLowerCase().includes(word)))
     if (!found.length) return 'No file matches.'
-    return found.length > 300 ? `${found.slice(0, 300).join('\n')}\n(${found.length} files match; use more words)` : found.join('\n')
+    return found.length > 300
+      ? `${found.slice(0, 300).join('\n')}\n(${found.length} files match; use more words)`
+      : found.join('\n')
   }
 
   async search(query: string): Promise<string> {
@@ -165,20 +201,31 @@ export class PullReader {
     // A qualifier in the words could reach into another repository.
     const words = query.replace(/\b[\w-]+:\S*/g, ' ').trim()
     if (!words) throw new Error('Search for words or a symbol, without qualifiers.')
-    const found = await rest<Found>(`search/code?per_page=30&q=${encodeURIComponent(`${words} repo:${slug}`)}`, { accept: 'application/vnd.github.text-match+json' })
+    const found = await rest<Found>(`search/code?per_page=30&q=${encodeURIComponent(`${words} repo:${slug}`)}`, {
+      accept: 'application/vnd.github.text-match+json',
+    })
     if (!found.items.length) return 'No match on the default branch.'
-    return page([
-      `${found.total_count} files match on the default branch. This pull request's own changes are not searched.`,
-      ...found.items.flatMap((item) => [`=== ${item.path}`, ...(item.text_matches ?? []).slice(0, 3).map((match) => match.fragment)]),
-    ], 0).text
+    return page(
+      [
+        `${found.total_count} files match on the default branch. This pull request's own changes are not searched.`,
+        ...found.items.flatMap((item) => [
+          `=== ${item.path}`,
+          ...(item.text_matches ?? []).slice(0, 3).map((match) => match.fragment),
+        ]),
+      ],
+      0,
+    ).text
   }
 
   async comments(): Promise<string> {
     const threads = await readThreads(this.url)
     if (!threads.length) return 'No comments on the code.'
-    return page(threads.flatMap((thread) => [
-      `=== ${thread.path}${thread.line ? `:${thread.side === 'LEFT' ? 'old ' : ''}${thread.line}` : ''}${thread.isResolved ? ' (resolved)' : thread.isOutdated ? ' (outdated)' : ''}`,
-      ...thread.comments.map((comment) => `${comment.author.login}: ${comment.body}`),
-    ]), 0).text
+    return page(
+      threads.flatMap((thread) => [
+        `=== ${thread.path}${thread.line ? `:${thread.side === 'LEFT' ? 'old ' : ''}${thread.line}` : ''}${thread.isResolved ? ' (resolved)' : thread.isOutdated ? ' (outdated)' : ''}`,
+        ...thread.comments.map((comment) => `${comment.author.login}: ${comment.body}`),
+      ]),
+      0,
+    ).text
   }
 }

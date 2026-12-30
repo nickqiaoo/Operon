@@ -124,15 +124,9 @@ describe('WEBMCP_SHIM_SCRIPT', () => {
     runShim()
     const ctx = getModelContext()
 
-    expect(() =>
-      ctx.registerTool({ name: 'bad name!', description: 'x', execute: () => null }),
-    ).toThrow(TypeError)
-    expect(() =>
-      ctx.registerTool({ name: '', description: 'x', execute: () => null }),
-    ).toThrow(TypeError)
-    expect(() =>
-      ctx.registerTool({ name: 'ok', description: '   ', execute: () => null }),
-    ).toThrow(TypeError)
+    expect(() => ctx.registerTool({ name: 'bad name!', description: 'x', execute: () => null })).toThrow(TypeError)
+    expect(() => ctx.registerTool({ name: '', description: 'x', execute: () => null })).toThrow(TypeError)
+    expect(() => ctx.registerTool({ name: 'ok', description: '   ', execute: () => null })).toThrow(TypeError)
     expect(() =>
       ctx.registerTool({
         name: 'ok',
@@ -151,9 +145,9 @@ describe('WEBMCP_SHIM_SCRIPT', () => {
       ctx.registerTool({ name: `tool_${i}`, description: `Tool ${i}`, execute: () => i })
     }
     expect(getHostApi().list().tools).toHaveLength(100)
-    expect(() =>
-      ctx.registerTool({ name: 'tool_100', description: 'Too many', execute: () => 100 }),
-    ).toThrow('WebMCP tool limit (100) reached')
+    expect(() => ctx.registerTool({ name: 'tool_100', description: 'Too many', execute: () => 100 })).toThrow(
+      'WebMCP tool limit (100) reached',
+    )
   })
 
   it('dispatches toolchange on unregister handle, unregisterTool, clearContext, and once on provideContext', () => {
@@ -170,7 +164,11 @@ describe('WEBMCP_SHIM_SCRIPT', () => {
 
     handle.unregister()
     expect(changes).toBe(3)
-    expect(getHostApi().list().tools.map((t) => t.name)).toEqual(['b'])
+    expect(
+      getHostApi()
+        .list()
+        .tools.map((t) => t.name),
+    ).toEqual(['b'])
 
     ctx.unregisterTool('missing')
     expect(changes).toBe(3)
@@ -188,7 +186,11 @@ describe('WEBMCP_SHIM_SCRIPT', () => {
       ],
     })
     expect(changes).toBe(5)
-    expect(getHostApi().list().tools.map((t) => t.name)).toEqual(['x', 'y'])
+    expect(
+      getHostApi()
+        .list()
+        .tools.map((t) => t.name),
+    ).toEqual(['x', 'y'])
 
     // Failed provideContext throws and keeps the cleared state.
     expect(() =>
@@ -209,8 +211,7 @@ describe('WEBMCP_SHIM_SCRIPT', () => {
     const handle = ctx.registerTool({
       name: 'echo',
       description: 'Echo input',
-      execute: async (input, client) =>
-        client.requestUserInteraction(async () => ({ received: input })),
+      execute: async (input, client) => client.requestUserInteraction(async () => ({ received: input })),
     })
     ctx.registerTool({
       name: 'nothing',
@@ -239,7 +240,11 @@ describe('WEBMCP_SHIM_SCRIPT', () => {
       },
     })
 
-    const byName = new Map(getHostApi().list().tools.map((t) => [t.name, t.registration_id]))
+    const byName = new Map(
+      getHostApi()
+        .list()
+        .tools.map((t) => [t.name, t.registration_id]),
+    )
 
     const echoed = await getHostApi().invoke(byName.get('echo')!, JSON.stringify({ n: 42 }), 500)
     expect(JSON.parse(echoed)).toEqual({ received: { n: 42 } })
@@ -258,9 +263,7 @@ describe('WEBMCP_SHIM_SCRIPT', () => {
     )
 
     handle.unregister()
-    await expect(getHostApi().invoke(byName.get('echo')!, '{}', 500)).rejects.toThrow(
-      'OPERON_WEBMCP_STALE',
-    )
+    await expect(getHostApi().invoke(byName.get('echo')!, '{}', 500)).rejects.toThrow('OPERON_WEBMCP_STALE')
   })
 
   it('does not overwrite an existing native navigator.modelContext', () => {

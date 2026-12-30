@@ -49,10 +49,7 @@ function normalizeLoginError(err: unknown, fallback: string): SaasLoginError {
   return { message: fallback }
 }
 
-function getLoginErrorCopy(
-  err: SaasLoginError,
-  intl: IntlShape,
-): { title: string; description: string } {
+function getLoginErrorCopy(err: SaasLoginError, intl: IntlShape): { title: string; description: string } {
   if (err.code === 'github_oauth_timeout') {
     return {
       title: intl.formatMessage({
@@ -93,7 +90,7 @@ export function SaasSettings() {
       setStatus(next)
       // Signing in or out here changes who this desktop client is; without
       // this the identity would stay stale until the next app launch.
-      syncAnalyticsIdentity(next.connected ? next.userId ?? null : null)
+      syncAnalyticsIdentity(next.connected ? (next.userId ?? null) : null)
     } catch (e) {
       setErr(
         normalizeLoginError(
@@ -203,15 +200,9 @@ export function SaasSettings() {
               </div>
               <p className="mt-0.5 truncate text-xs text-muted-foreground">
                 {connecting ? (
-                  <FormattedMessage
-                    id="settings.saas.waitingSignIn"
-                    defaultMessage="Waiting for browser sign-in…"
-                  />
+                  <FormattedMessage id="settings.saas.waitingSignIn" defaultMessage="Waiting for browser sign-in…" />
                 ) : choosing ? (
-                  <FormattedMessage
-                    id="settings.saas.chooseProvider"
-                    defaultMessage="Choose how to sign in"
-                  />
+                  <FormattedMessage id="settings.saas.chooseProvider" defaultMessage="Choose how to sign in" />
                 ) : connected ? (
                   status?.label || status?.nodeId
                 ) : (
@@ -240,7 +231,14 @@ export function SaasSettings() {
                 <FormattedMessage id="settings.saas.cancel" defaultMessage="Cancel" />
               </Button>
             ) : (
-              <Button size="sm" variant="secondary" onClick={() => { setErr(null); setChoosing(true) }}>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setErr(null)
+                  setChoosing(true)
+                }}
+              >
                 <FormattedMessage id="settings.saas.accountSignIn" defaultMessage="Sign in" />
               </Button>
             )}
@@ -249,12 +247,7 @@ export function SaasSettings() {
           {choosing && (
             <div className="space-y-2 py-3">
               <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  className="h-8 gap-1.5"
-                  onClick={() => void connect('github')}
-                >
+                <Button size="sm" variant="secondary" className="h-8 gap-1.5" onClick={() => void connect('github')}>
                   <Github className="h-3.5 w-3.5" />
                   <FormattedMessage id="settings.saas.continueGithub" defaultMessage="Continue with GitHub" />
                 </Button>

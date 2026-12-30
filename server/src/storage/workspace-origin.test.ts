@@ -18,16 +18,25 @@ try {
 }
 const storage = opened as SqliteStorage
 
-const BACKFILL = fs.readFileSync(
-  path.join(path.dirname(new URL(import.meta.url).pathname), 'migrations', '0026_workspace_origin_chat.sql'),
-  'utf8',
-).split('\n').filter((line) => !line.startsWith('ALTER TABLE')).join('\n')
+const BACKFILL = fs
+  .readFileSync(
+    path.join(path.dirname(new URL(import.meta.url).pathname), 'migrations', '0026_workspace_origin_chat.sql'),
+    'utf8',
+  )
+  .split('\n')
+  .filter((line) => !line.startsWith('ALTER TABLE'))
+  .join('\n')
 
 describe.skipIf(!opened)('workspace origin chat', () => {
   it('records which conversation made a workspace', () => {
     const project = storage.createProject({ name: 'p', rootPath: '/p' })
     const own = storage.createWorkspace(project.id, { name: 'main', branchName: 'main', worktreePath: '/p' })
-    const made = storage.createWorkspace(project.id, { name: 'login', branchName: 'login', worktreePath: '/wt/login', originChatId: 7 })
+    const made = storage.createWorkspace(project.id, {
+      name: 'login',
+      branchName: 'login',
+      worktreePath: '/wt/login',
+      originChatId: 7,
+    })
     expect(storage.getWorkspace(own.id)?.originChatId).toBeNull()
     expect(storage.getWorkspace(made.id)?.originChatId).toBe(7)
     expect(storage.listWorkspaces(project.id).map((w) => w.originChatId)).toEqual([null, 7])
@@ -40,10 +49,16 @@ describe.skipIf(!opened)('workspace origin chat', () => {
     const agentOnly = storage.createWorkspace(project.id, { name: 'api', branchName: 'api', worktreePath: '/wt/api' })
     const userToo = storage.createWorkspace(project.id, { name: 'ui', branchName: 'ui', worktreePath: '/wt/ui' })
     const lead = storage.createChat({ tp: 'chat', title: 'lead', workspaceId: main.id, updatedAt: Date.now() })
-    const agent = (workspaceId: number) => storage.createChat({
-      tp: 'subagent', title: 'agent', workspaceId, updatedAt: Date.now(),
-      metadata: { externalAgent: { agentId: `a${workspaceId}`, parentChatId: lead, description: 'x', model: 'default' } },
-    })
+    const agent = (workspaceId: number) =>
+      storage.createChat({
+        tp: 'subagent',
+        title: 'agent',
+        workspaceId,
+        updatedAt: Date.now(),
+        metadata: {
+          externalAgent: { agentId: `a${workspaceId}`, parentChatId: lead, description: 'x', model: 'default' },
+        },
+      })
     agent(agentOnly.id)
     agent(userToo.id)
     storage.createChat({ tp: 'chat', title: 'mine', workspaceId: userToo.id, updatedAt: Date.now() })

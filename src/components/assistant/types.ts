@@ -15,4 +15,4 @@ export type {
   AssistantWorkspaceFile,
   ProfileFile,
   ProfileFileName,
-} from "@shared/assistant"
+} from '@shared/assistant'

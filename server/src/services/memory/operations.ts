@@ -86,9 +86,7 @@ export function selectTimelineForModel(
   r: Pick<MemoryPageResult, 'slug' | 'timeline'>,
 ): { timeline: MemoryPageResult['timeline']; omitted: number } {
   const queryIsPageName = normalizeSlugKey(query) === normalizeSlugKey(r.slug)
-  const ranked = queryIsPageName
-    ? r.timeline
-    : [...r.timeline].sort((a, b) => (b.relevance ?? 0) - (a.relevance ?? 0))
+  const ranked = queryIsPageName ? r.timeline : [...r.timeline].sort((a, b) => (b.relevance ?? 0) - (a.relevance ?? 0))
   const kept = new Set(ranked.slice(0, TIMELINE_PER_PAGE).map((t) => t.id))
   return {
     timeline: r.timeline.filter((t) => kept.has(t.id)),
@@ -270,17 +268,17 @@ export async function execMemoryUpsert(
   engine: MemoryEngine,
   args: {
     type: string
-	    slug_hint?: string
-	    slug?: string
-	    /** New fact / observation to remember. First-call input, not full page truth. */
-	    content?: string
-	    /** Why this memory write is being attempted. */
-	    reason?: string
-	    /** When the fact/event happened, as a date string ("2025-07-16", UTC). Epoch ms still accepted. */
-	    occurred_at?: string | number
-	    /** Second-call decision after a needs_reconcile response. */
-	    decision?: unknown
-	  },
+    slug_hint?: string
+    slug?: string
+    /** New fact / observation to remember. First-call input, not full page truth. */
+    content?: string
+    /** Why this memory write is being attempted. */
+    reason?: string
+    /** When the fact/event happened, as a date string ("2025-07-16", UTC). Epoch ms still accepted. */
+    occurred_at?: string | number
+    /** Second-call decision after a needs_reconcile response. */
+    decision?: unknown
+  },
   ctx: MemoryToolContext = {},
 ): Promise<string> {
   const type = parseType(args.type)
@@ -292,24 +290,24 @@ export async function execMemoryUpsert(
   const rawHint = args.slug_hint ?? args.slug ?? ''
   const hint = SINGLETON_TYPES.has(type) ? SINGLETON_SLUG : String(rawHint).trim()
 
-	  const content = (args.content ?? '').trim()
-	  if (!content) {
-	    throw new Error('content is required')
-	  }
-	  const reason = (args.reason ?? '').trim()
-	  if (!reason) {
-	    throw new Error('reason is required — every memory write must be explained')
-	  }
+  const content = (args.content ?? '').trim()
+  if (!content) {
+    throw new Error('content is required')
+  }
+  const reason = (args.reason ?? '').trim()
+  if (!reason) {
+    throw new Error('reason is required — every memory write must be explained')
+  }
 
-	  // The timeline records WHAT was learned (the incoming content); the reason is
-	  // the evidence behind it and is kept beside the entry, not as the entry —
-	  // otherwise the history reads as a list of "worth remembering because…".
-	  const timeline: TimelineInput = {
-	    entry: content,
-	    reason,
-	    source: ctx.source,
-	    occurred_at: parseDate(args.occurred_at, 'occurred_at'),
-	  }
+  // The timeline records WHAT was learned (the incoming content); the reason is
+  // the evidence behind it and is kept beside the entry, not as the entry —
+  // otherwise the history reads as a list of "worth remembering because…".
+  const timeline: TimelineInput = {
+    entry: content,
+    reason,
+    source: ctx.source,
+    occurred_at: parseDate(args.occurred_at, 'occurred_at'),
+  }
 
   if (!hint) throw new Error('slug_hint is required for this type')
   const decision = parseDecision(args.decision)
@@ -413,7 +411,7 @@ export async function execMemoryUpsert(
       ...appended,
       truth: existingPage.truth,
       instruction:
-        'Added to this page\'s timeline; the truth is unchanged and that is usually right. ' +
+        "Added to this page's timeline; the truth is unchanged and that is usually right. " +
         'Only if the truth has become wrong or lacks a lasting fact, re-call memory_upsert with the same content/reason and ' +
         'decision={action:"merge",target_slug,base_revision,truth}. The timeline entry will not be duplicated.',
     })
@@ -572,7 +570,7 @@ export const MEMORY_MCP_TOOLS: MemoryMcpTool[] = [
         reason: {
           type: 'string',
           description:
-            "Evidence for the write: quote the user's own words that establish it (e.g. 'User: \"always use pnpm\"'), or for a case the observation that proves it. Not a value judgement like \"useful later\". Stored beside the entry for audit, not searched.",
+            'Evidence for the write: quote the user\'s own words that establish it (e.g. \'User: "always use pnpm"\'), or for a case the observation that proves it. Not a value judgement like "useful later". Stored beside the entry for audit, not searched.',
         },
         occurred_at: {
           type: 'string',

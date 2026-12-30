@@ -81,8 +81,12 @@ export async function getSubagentTranscript(chatId: number, toolUseId: string): 
   return getRuntime().native('claude-code').subagentTranscript(sessionId, toolUseId)
 }
 
-function sessionTranscriptReader(native: unknown): ((toolUseId: string) => Promise<SubagentTranscript | null>) | undefined {
+function sessionTranscriptReader(
+  native: unknown,
+): ((toolUseId: string) => Promise<SubagentTranscript | null>) | undefined {
   if (typeof native !== 'object' || native === null || !('subagentTranscript' in native)) return undefined
   const read = native.subagentTranscript
-  return typeof read === 'function' ? (toolUseId) => read.call(native, toolUseId) as Promise<SubagentTranscript | null> : undefined
+  return typeof read === 'function'
+    ? (toolUseId) => read.call(native, toolUseId) as Promise<SubagentTranscript | null>
+    : undefined
 }

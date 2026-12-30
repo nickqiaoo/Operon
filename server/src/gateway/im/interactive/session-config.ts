@@ -16,11 +16,15 @@ export function createSessionConfigStore(): SessionConfigStore {
   const map = new Map<string, SessionConfig>()
   return {
     get: (k) => map.get(k),
-    set: (k, config) => { map.set(k, config) },
+    set: (k, config) => {
+      map.set(k, config)
+    },
     update: (k, patch) => {
       const existing = map.get(k)
       if (existing) map.set(k, { ...existing, ...patch })
     },
-    delete: (k) => { map.delete(k) },
+    delete: (k) => {
+      map.delete(k)
+    },
   }
 }

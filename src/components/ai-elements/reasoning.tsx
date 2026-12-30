@@ -1,4 +1,4 @@
-"use client";
+'use client'
 
 import {
   Trace,
@@ -9,12 +9,12 @@ import {
   TraceIcon,
   TraceLine,
   TraceTitle,
-} from "@/components/ui/trace";
-import { RichMarkdown } from "@/components/ai-elements/rich-markdown";
-import { cn } from "@/lib/utils";
-import { BrainIcon } from "lucide-react";
-import type { ComponentProps, ReactNode } from "react";
-import { createContext, memo, useContext, useEffect, useRef, useState } from "react";
+} from '@/components/ui/trace'
+import { RichMarkdown } from '@/components/ai-elements/rich-markdown'
+import { cn } from '@/lib/utils'
+import { BrainIcon } from 'lucide-react'
+import type { ComponentProps, ReactNode } from 'react'
+import { createContext, memo, useContext, useEffect, useRef, useState } from 'react'
 
 /**
  * Reasoning, rebuilt on shadcn/ui Trace (https://ui.shadcn.com/docs/ai-elements/radix/reasoning):
@@ -24,38 +24,38 @@ import { createContext, memo, useContext, useEffect, useRef, useState } from "re
  */
 
 interface ReasoningContextValue {
-  isStreaming: boolean;
-  isOpen: boolean;
-  setIsOpen: (open: boolean) => void;
-  duration: number | undefined;
+  isStreaming: boolean
+  isOpen: boolean
+  setIsOpen: (open: boolean) => void
+  duration: number | undefined
   /** False when there is no thought text to show, so the line does not open. */
-  collapsible: boolean;
+  collapsible: boolean
 }
 
-const ReasoningContext = createContext<ReasoningContextValue | null>(null);
+const ReasoningContext = createContext<ReasoningContextValue | null>(null)
 
 export const useReasoning = () => {
-  const context = useContext(ReasoningContext);
+  const context = useContext(ReasoningContext)
   if (!context) {
-    throw new Error("Reasoning components must be used within Reasoning");
+    throw new Error('Reasoning components must be used within Reasoning')
   }
-  return context;
-};
+  return context
+}
 
-export type ReasoningProps = Omit<ComponentProps<typeof TraceCollapsible>, "open" | "onOpenChange" | "defaultOpen"> & {
-  isStreaming?: boolean;
-  open?: boolean;
-  defaultOpen?: boolean;
-  onOpenChange?: (open: boolean) => void;
-  duration?: number;
+export type ReasoningProps = Omit<ComponentProps<typeof TraceCollapsible>, 'open' | 'onOpenChange' | 'defaultOpen'> & {
+  isStreaming?: boolean
+  open?: boolean
+  defaultOpen?: boolean
+  onOpenChange?: (open: boolean) => void
+  duration?: number
   /**
    * The thought text is empty (some models only report that they thought).
    * Once streaming ends the line is then a plain step with nothing to open.
    */
-  empty?: boolean;
-};
+  empty?: boolean
+}
 
-const MS_IN_S = 1000;
+const MS_IN_S = 1000
 
 export const Reasoning = memo(
   ({
@@ -69,33 +69,33 @@ export const Reasoning = memo(
     children,
     ...props
   }: ReasoningProps) => {
-    const collapsible = isStreaming || !empty;
+    const collapsible = isStreaming || !empty
     // undefined until the person toggles it; until then it follows the stream.
-    const [userOpen, setUserOpen] = useState<boolean | undefined>(defaultOpen);
-    const isOpen = collapsible && (openProp ?? userOpen ?? isStreaming);
+    const [userOpen, setUserOpen] = useState<boolean | undefined>(defaultOpen)
+    const isOpen = collapsible && (openProp ?? userOpen ?? isStreaming)
     const setIsOpen = (next: boolean) => {
-      setUserOpen(next);
-      onOpenChange?.(next);
-    };
+      setUserOpen(next)
+      onOpenChange?.(next)
+    }
 
-    const startRef = useRef<number | null>(null);
-    const [measured, setMeasured] = useState<number | undefined>(undefined);
+    const startRef = useRef<number | null>(null)
+    const [measured, setMeasured] = useState<number | undefined>(undefined)
     useEffect(() => {
       if (isStreaming) {
-        startRef.current ??= Date.now();
+        startRef.current ??= Date.now()
       } else if (startRef.current !== null) {
-        setMeasured(Math.ceil((Date.now() - startRef.current) / MS_IN_S));
-        startRef.current = null;
+        setMeasured(Math.ceil((Date.now() - startRef.current) / MS_IN_S))
+        startRef.current = null
       }
-    }, [isStreaming]);
-    const duration = durationProp ?? measured;
+    }, [isStreaming])
+    const duration = durationProp ?? measured
 
     return (
       <ReasoningContext.Provider value={{ isStreaming, isOpen, setIsOpen, duration, collapsible }}>
         <Trace>
           <TraceCollapsible
             data-testid="reasoning"
-            className={cn("not-prose", className)}
+            className={cn('not-prose', className)}
             open={isOpen}
             onOpenChange={setIsOpen}
             {...props}
@@ -104,27 +104,22 @@ export const Reasoning = memo(
           </TraceCollapsible>
         </Trace>
       </ReasoningContext.Provider>
-    );
-  }
-);
+    )
+  },
+)
 
-export type ReasoningTriggerProps = Omit<ComponentProps<typeof TraceCollapsibleTrigger>, "children"> & {
-  children?: ReactNode;
-  getThinkingMessage?: (isStreaming: boolean, duration?: number) => ReactNode;
-};
+export type ReasoningTriggerProps = Omit<ComponentProps<typeof TraceCollapsibleTrigger>, 'children'> & {
+  children?: ReactNode
+  getThinkingMessage?: (isStreaming: boolean, duration?: number) => ReactNode
+}
 
-const defaultGetThinkingMessage = (isStreaming: boolean) =>
-  isStreaming ? "Thinking" : "Thought";
+const defaultGetThinkingMessage = (isStreaming: boolean) => (isStreaming ? 'Thinking' : 'Thought')
 
 export const ReasoningTrigger = memo(
-  ({
-    children,
-    getThinkingMessage = defaultGetThinkingMessage,
-    ...props
-  }: ReasoningTriggerProps) => {
-    const { isStreaming, duration, collapsible } = useReasoning();
+  ({ children, getThinkingMessage = defaultGetThinkingMessage, ...props }: ReasoningTriggerProps) => {
+    const { isStreaming, duration, collapsible } = useReasoning()
     const line = children ?? (
-      <TraceLine status={isStreaming ? "running" : undefined}>
+      <TraceLine status={isStreaming ? 'running' : undefined}>
         {/* A fixed icon: "still thinking" is the title's shimmer, as on every other
             step line. The one spinner in the turn is the Working marker below. */}
         <TraceIcon>
@@ -133,31 +128,29 @@ export const ReasoningTrigger = memo(
         <TraceTitle>{getThinkingMessage(isStreaming, duration)}</TraceTitle>
         {!isStreaming && duration ? <TraceDescription>{duration}s</TraceDescription> : null}
       </TraceLine>
-    );
+    )
 
-    if (!collapsible) return line;
-    return <TraceCollapsibleTrigger {...props}>{line}</TraceCollapsibleTrigger>;
-  }
-);
+    if (!collapsible) return line
+    return <TraceCollapsibleTrigger {...props}>{line}</TraceCollapsibleTrigger>
+  },
+)
 
-export type ReasoningContentProps = Omit<ComponentProps<typeof TraceCollapsibleContent>, "children"> & {
-  children: string;
-};
+export type ReasoningContentProps = Omit<ComponentProps<typeof TraceCollapsibleContent>, 'children'> & {
+  children: string
+}
 
-export const ReasoningContent = memo(
-  ({ className, children, ...props }: ReasoningContentProps) => {
-    const { collapsible, isStreaming } = useReasoning();
-    if (!collapsible) return null;
-    return (
-      <TraceCollapsibleContent className={cn("text-sm", className)} {...props}>
-        <RichMarkdown isAnimating={isStreaming} codeControls={false} className="prose">
-          {children}
-        </RichMarkdown>
-      </TraceCollapsibleContent>
-    );
-  }
-);
+export const ReasoningContent = memo(({ className, children, ...props }: ReasoningContentProps) => {
+  const { collapsible, isStreaming } = useReasoning()
+  if (!collapsible) return null
+  return (
+    <TraceCollapsibleContent className={cn('text-sm', className)} {...props}>
+      <RichMarkdown isAnimating={isStreaming} codeControls={false} className="prose">
+        {children}
+      </RichMarkdown>
+    </TraceCollapsibleContent>
+  )
+})
 
-Reasoning.displayName = "Reasoning";
-ReasoningTrigger.displayName = "ReasoningTrigger";
-ReasoningContent.displayName = "ReasoningContent";
+Reasoning.displayName = 'Reasoning'
+ReasoningTrigger.displayName = 'ReasoningTrigger'
+ReasoningContent.displayName = 'ReasoningContent'

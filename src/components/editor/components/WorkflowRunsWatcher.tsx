@@ -10,18 +10,18 @@
  * lives in the workflow panel tab. This file only renders the interruption.
  */
 
-import { useState } from 'react';
-import { useShallow } from 'zustand/react/shallow';
-import { Loader2, CheckIcon, XIcon, ChevronDownIcon, CircleAlert as CircleAlertIcon } from 'lucide-react';
-import { FormattedMessage, useIntl } from 'react-intl';
-import { cn } from '@/lib/utils';
-import { Button } from '@/components/ui/button';
-import { type WorkflowPendingApprovalView } from '@/lib/api';
-import { useChatApi, useChatRef } from '@/lib/chat-api-context';
-import { useWorkflowRunsStore, selectBlockedRuns } from '@/stores/workflow-runs-store';
-import { AskUserQuestionRenderer, type ToolInvocationPart } from './AskUserQuestionRenderer';
-import { approvalButtons, partitionApprovalButtons } from './approval-options';
-import { ApprovalRulesHint } from './ApprovalRulesHint';
+import { useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
+import { Loader2, CheckIcon, XIcon, ChevronDownIcon, CircleAlert as CircleAlertIcon } from 'lucide-react'
+import { FormattedMessage, useIntl } from 'react-intl'
+import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
+import { type WorkflowPendingApprovalView } from '@/lib/api'
+import { useChatApi, useChatRef } from '@/lib/chat-api-context'
+import { useWorkflowRunsStore, selectBlockedRuns } from '@/stores/workflow-runs-store'
+import { AskUserQuestionRenderer, type ToolInvocationPart } from './AskUserQuestionRenderer'
+import { approvalButtons, partitionApprovalButtons } from './approval-options'
+import { ApprovalRulesHint } from './ApprovalRulesHint'
 
 // ---------------------------------------------------------------------------
 // Blocked sub-agent — answered here, on the run the user is watching
@@ -31,7 +31,7 @@ import { ApprovalRulesHint } from './ApprovalRulesHint';
 function asToolInput(value: unknown): Record<string, unknown> | undefined {
   return value != null && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
-    : undefined;
+    : undefined
 }
 
 /**
@@ -50,37 +50,33 @@ export function WorkflowApprovalPrompt({
   approval,
   chatId,
 }: {
-  approval: WorkflowPendingApprovalView;
-  chatId?: number | null;
+  approval: WorkflowPendingApprovalView
+  chatId?: number | null
 }) {
-  const api = useChatApi();
-  const intl = useIntl();
-  const [busy, setBusy] = useState(false);
-  const decide = async (
-    outcome: 'allow' | 'deny',
-    updatedInput?: Record<string, unknown>,
-    optionId?: string,
-  ) => {
-    if (chatId == null) return;
-    setBusy(true);
+  const api = useChatApi()
+  const intl = useIntl()
+  const [busy, setBusy] = useState(false)
+  const decide = async (outcome: 'allow' | 'deny', updatedInput?: Record<string, unknown>, optionId?: string) => {
+    if (chatId == null) return
+    setBusy(true)
     try {
       await api.aiPermissionResponse({
         id: approval.approvalId,
-        outcome: updatedInput || optionId
-          ? { outcome, ...(updatedInput ? { updatedInput } : {}), ...(optionId ? { optionId } : {}) }
-          : outcome,
+        outcome:
+          updatedInput || optionId
+            ? { outcome, ...(updatedInput ? { updatedInput } : {}), ...(optionId ? { optionId } : {}) }
+            : outcome,
         chatId,
-      });
+      })
       // No local dismissal: the server answers the sub-agent and publishes
       // `approval-resolved`, which removes this card from every surface at once.
     } finally {
-      setBusy(false);
+      setBusy(false)
     }
-  };
+  }
 
-  const questionInput =
-    approval.toolName === 'AskUserQuestion' ? asToolInput(approval.toolInput) : undefined;
-  const { rejects, allows } = partitionApprovalButtons(approvalButtons(approval.options, intl));
+  const questionInput = approval.toolName === 'AskUserQuestion' ? asToolInput(approval.toolInput) : undefined
+  const { rejects, allows } = partitionApprovalButtons(approvalButtons(approval.options, intl))
 
   return (
     <div className="space-y-2 rounded-lg border border-status-warn/25 bg-status-warn/10 p-2.5">
@@ -97,7 +93,10 @@ export function WorkflowApprovalPrompt({
         // that launched the run, and this one has none. Say so rather than
         // showing buttons that would silently do nothing.
         <div className="text-xs text-muted-foreground">
-          <FormattedMessage id="editor.workflow.noConversation" defaultMessage="This run has no launching conversation, so it can't be answered here." />
+          <FormattedMessage
+            id="editor.workflow.noConversation"
+            defaultMessage="This run has no launching conversation, so it can't be answered here."
+          />
         </div>
       ) : questionInput ? (
         <div className={cn(busy && 'pointer-events-none opacity-60')}>
@@ -139,7 +138,7 @@ export function WorkflowApprovalPrompt({
               </Button>
             ))}
             {allows.map((opt, i, arr) => {
-              const primary = i === arr.length - 1;
+              const primary = i === arr.length - 1
               return (
                 <Button
                   key={opt.optionId ?? `allow-${i}`}
@@ -154,18 +153,22 @@ export function WorkflowApprovalPrompt({
                   onClick={() => void decide('allow', opt.updatedInput, opt.optionId)}
                 >
                   {primary ? (
-                    busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <CheckIcon className="h-3 w-3" />
+                    busy ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <CheckIcon className="h-3 w-3" />
+                    )
                   ) : null}
                   {opt.label}
                 </Button>
-              );
+              )
             })}
           </div>
           <ApprovalRulesHint options={approval.options} />
         </div>
       )}
     </div>
-  );
+  )
 }
 
 // ---------------------------------------------------------------------------
@@ -189,22 +192,22 @@ export function WorkflowApprovalPrompt({
  */
 export function WorkflowApprovalsBar({ chatId }: { chatId?: number | null }) {
   // On the machine this tab's chat lives on: that machine's runs, answered there.
-  const chat = useChatRef(chatId);
+  const chat = useChatRef(chatId)
   // `useShallow`: the selector derives a fresh array every call, and zustand v5
   // compares snapshots by reference — without it React sees a new value on every
   // render and loops until it throws "Maximum update depth exceeded".
-  const blocked = useWorkflowRunsStore(useShallow((s) => selectBlockedRuns(s, chat)));
-  const [expanded, setExpanded] = useState(false);
+  const blocked = useWorkflowRunsStore(useShallow((s) => selectBlockedRuns(s, chat)))
+  const [expanded, setExpanded] = useState(false)
   const items = blocked.flatMap((run) =>
     (run.pendingApprovals ?? []).map((approval) => ({ approval, chatId: run.chatId })),
-  );
-  if (items.length === 0) return null;
+  )
+  if (items.length === 0) return null
 
   // One request at a time by default: a sub-agent that asks again and again
   // (a read per file) would otherwise stack full cards up the conversation.
   // The rest sit as edges behind the first and open into a capped, scrolling list.
-  const [first, ...rest] = items;
-  const showAll = expanded && rest.length > 0;
+  const [first, ...rest] = items
+  const showAll = expanded && rest.length > 0
   return (
     <div className="mb-2">
       {showAll ? (
@@ -251,5 +254,5 @@ export function WorkflowApprovalsBar({ chatId }: { chatId?: number | null }) {
         </button>
       )}
     </div>
-  );
+  )
 }

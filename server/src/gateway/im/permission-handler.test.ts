@@ -9,7 +9,13 @@ describe('permissionChoices', () => {
   it('makes one button per option, with the rule a lasting allow adds', () => {
     const choices = permissionChoices([
       { id: 'allow-once', tone: 'allow', scope: 'once' },
-      { id: 'dont-ask-again', tone: 'allow', scope: 'project', rule: 'Bash(npm test *)', savedTo: '.claude/settings.local.json' },
+      {
+        id: 'dont-ask-again',
+        tone: 'allow',
+        scope: 'project',
+        rule: 'Bash(npm test *)',
+        savedTo: '.claude/settings.local.json',
+      },
       { id: 'reject', tone: 'reject' },
     ])
     expect(choices).toEqual([
@@ -19,7 +25,7 @@ describe('permissionChoices', () => {
     ])
   })
 
-  it('keeps an ACP agent\'s own names and cuts a long rule', () => {
+  it("keeps an ACP agent's own names and cuts a long rule", () => {
     const choices = permissionChoices([
       { id: 'allow-once', tone: 'allow', scope: 'once', label: 'Allow once' },
       { id: 'allow-always', tone: 'allow', label: 'Allow always' },

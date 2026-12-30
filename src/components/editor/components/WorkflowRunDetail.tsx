@@ -1,8 +1,8 @@
 import { ScopedFileReferences } from '@/components/ui/scoped-file-references'
 import { fileCitationsToText } from '@/lib/file-citation'
-import { useEffect, useMemo, useState } from 'react';
-import { useNow } from '@/hooks/useNow';
-import { FormattedMessage, useIntl } from 'react-intl';
+import { useEffect, useMemo, useState } from 'react'
+import { useNow } from '@/hooks/useNow'
+import { FormattedMessage, useIntl } from 'react-intl'
 import {
   Workflow as WorkflowIcon,
   ChevronDownIcon,
@@ -18,8 +18,8 @@ import {
   SendHorizontal as SendIcon,
   ArrowRightLeft as ReplaceIcon,
   MessageSquareText as ChatIcon,
-} from 'lucide-react';
-import { cn } from '@/lib/utils';
+} from 'lucide-react'
+import { cn } from '@/lib/utils'
 import {
   CodeBlock,
   CodeBlockActions,
@@ -27,26 +27,26 @@ import {
   CodeBlockHeader,
   CodeBlockHighlightedContent,
   CodeBlockTitle,
-} from '@/components/ui/code-block';
-import { type WorkflowRunView, type WorkflowAgentView } from '@/lib/api';
-import { useChatApi } from '@/lib/chat-api-context';
-import { useProviders } from '@/lib/provider-queries';
-import { useWorkflowAgentTranscript, useWorkflowRunScript } from '@/lib/workflow-run-queries';
-import { AgentStreamView, INITIAL_AGENT_STREAM_STATE } from './agent-stream';
-import { WorkflowApprovalPrompt } from './WorkflowRunsWatcher';
-import { MarkdownRenderer } from '@/components/ui/markdown-renderer';
+} from '@/components/ui/code-block'
+import { type WorkflowRunView, type WorkflowAgentView } from '@/lib/api'
+import { useChatApi } from '@/lib/chat-api-context'
+import { useProviders } from '@/lib/provider-queries'
+import { useWorkflowAgentTranscript, useWorkflowRunScript } from '@/lib/workflow-run-queries'
+import { AgentStreamView, INITIAL_AGENT_STREAM_STATE } from './agent-stream'
+import { WorkflowApprovalPrompt } from './WorkflowRunsWatcher'
+import { MarkdownRenderer } from '@/components/ui/markdown-renderer'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { ProviderIcon, ProviderLabel } from '@/components/icons/ProviderLabel';
-import { StructuredValue } from './StructuredValue';
-import { splitTrailingJson } from '@shared/json-reply';
-import { useOpenAgentTab } from '@/lib/agent-chat-navigation';
-import { formatDuration } from '@/lib/format';
+} from '@/components/ui/dropdown-menu'
+import { ProviderIcon, ProviderLabel } from '@/components/icons/ProviderLabel'
+import { StructuredValue } from './StructuredValue'
+import { splitTrailingJson } from '@shared/json-reply'
+import { useOpenAgentTab } from '@/lib/agent-chat-navigation'
+import { formatDuration } from '@/lib/format'
 
 /**
  * One workflow run, rendered for the panel — where there is actual room.
@@ -65,14 +65,14 @@ import { formatDuration } from '@/lib/format';
  */
 
 function AgentStateIcon({ state }: { state: WorkflowAgentView['state'] }) {
-  if (state === 'done') return <CheckIcon className="h-3.5 w-3.5 shrink-0 text-status-ok" />;
-  if (state === 'error') return <XIcon className="h-3.5 w-3.5 shrink-0 text-status-error" />;
-  if (state === 'running') return <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-status-info" />;
-  return <CircleIcon className="h-3.5 w-3.5 shrink-0 text-muted-foreground/70" />;
+  if (state === 'done') return <CheckIcon className="h-3.5 w-3.5 shrink-0 text-status-ok" />
+  if (state === 'error') return <XIcon className="h-3.5 w-3.5 shrink-0 text-status-error" />
+  if (state === 'running') return <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-status-info" />
+  return <CircleIcon className="h-3.5 w-3.5 shrink-0 text-muted-foreground/70" />
 }
 
 function RunStatusBadge({ run, waiting }: { run: WorkflowRunView | null; waiting: number }) {
-  const status = run?.status ?? 'running';
+  const status = run?.status ?? 'running'
   // "Waiting on you" outranks running: the run has stopped making progress and
   // will time out unless someone answers.
   if (waiting > 0) {
@@ -82,7 +82,7 @@ function RunStatusBadge({ run, waiting }: { run: WorkflowRunView | null; waiting
         <FormattedMessage id="editor.workflow.waitingOnYou" defaultMessage="waiting on you" />
         {waiting > 1 ? ` (${waiting})` : ''}
       </span>
-    );
+    )
   }
   if (status === 'running') {
     return (
@@ -90,7 +90,7 @@ function RunStatusBadge({ run, waiting }: { run: WorkflowRunView | null; waiting
         <Loader2 className="h-3.5 w-3.5 animate-spin" />
         <FormattedMessage id="editor.workflow.running" defaultMessage="running" />
       </span>
-    );
+    )
   }
   if (status === 'completed') {
     return (
@@ -98,7 +98,7 @@ function RunStatusBadge({ run, waiting }: { run: WorkflowRunView | null; waiting
         <CheckIcon className="h-3.5 w-3.5" />
         <FormattedMessage id="editor.workflow.completed" defaultMessage="completed" />
       </span>
-    );
+    )
   }
   if (status === 'failed') {
     return (
@@ -106,20 +106,20 @@ function RunStatusBadge({ run, waiting }: { run: WorkflowRunView | null; waiting
         <XIcon className="h-3.5 w-3.5" />
         <FormattedMessage id="editor.workflow.failed" defaultMessage="failed" />
       </span>
-    );
+    )
   }
   if (status === 'interrupted') {
     return (
       <span className="text-xs text-status-warn">
         <FormattedMessage id="editor.workflow.interrupted" defaultMessage="interrupted" />
       </span>
-    );
+    )
   }
   return (
     <span className="text-xs text-muted-foreground">
       <FormattedMessage id="editor.workflow.stopped" defaultMessage="stopped" />
     </span>
-  );
+  )
 }
 
 /** A small labelled figure in the header strip. */
@@ -138,7 +138,7 @@ function Stat({ label, value, tone }: { label: React.ReactNode; value: string; t
       </div>
       <div className="truncate text-[11px] text-muted-foreground">{label}</div>
     </div>
-  );
+  )
 }
 
 /**
@@ -174,13 +174,13 @@ function InlineStats({
 
 /** The script the run was launched with — fetched only when opened. */
 function ScriptSection({ runId }: { runId: string }) {
-  const [open, setOpen] = useState(false);
-  const scriptQuery = useWorkflowRunScript(runId, { enabled: open });
+  const [open, setOpen] = useState(false)
+  const scriptQuery = useWorkflowRunScript(runId, { enabled: open })
   // A failed read shows "no longer stored", same as an empty answer.
-  const script = scriptQuery.isError ? '' : scriptQuery.data ?? null;
-  const loading = scriptQuery.isFetching && script == null;
+  const script = scriptQuery.isError ? '' : (scriptQuery.data ?? null)
+  const loading = scriptQuery.isFetching && script == null
 
-  const lines = script ? script.split('\n').length : 0;
+  const lines = script ? script.split('\n').length : 0
 
   return (
     <div className="space-y-2">
@@ -207,9 +207,7 @@ function ScriptSection({ runId }: { runId: string }) {
             </span>
           )}
         </span>
-        <ChevronDownIcon
-          className={cn('ml-auto h-3.5 w-3.5 shrink-0 transition-transform', open && 'rotate-180')}
-        />
+        <ChevronDownIcon className={cn('ml-auto h-3.5 w-3.5 shrink-0 transition-transform', open && 'rotate-180')} />
       </button>
       {open &&
         (loading ? (
@@ -236,7 +234,7 @@ function ScriptSection({ runId }: { runId: string }) {
           </div>
         ))}
     </div>
-  );
+  )
 }
 
 /**
@@ -245,17 +243,17 @@ function ScriptSection({ runId }: { runId: string }) {
  */
 function resultValue(result: unknown): { text: string } | { value: unknown } {
   if (typeof result === 'string') {
-    const structured = splitTrailingJson(result);
-    if (!structured || structured.lead) return { text: result };
-    result = structured.value;
+    const structured = splitTrailingJson(result)
+    if (!structured || structured.lead) return { text: result }
+    result = structured.value
   }
-  if (result === null || typeof result !== 'object') return { text: String(result) };
-  const keys = Object.keys(result);
+  if (result === null || typeof result !== 'object') return { text: String(result) }
+  const keys = Object.keys(result)
   if (!Array.isArray(result) && keys.length === 1) {
-    const inner = (result as Record<string, unknown>)[keys[0]];
-    if (inner !== null && typeof inner === 'object') return { value: inner };
+    const inner = (result as Record<string, unknown>)[keys[0]]
+    if (inner !== null && typeof inner === 'object') return { value: inner }
   }
-  return { value: result };
+  return { value: result }
 }
 
 /**
@@ -271,106 +269,128 @@ export function AgentRow({
   onOpenChat,
   referenceRootPath = null,
 }: {
-  referenceRootPath?: string | null;
-  runId: string | undefined;
-  agent: Omit<WorkflowAgentView, 'taskId'>;
-  onOpenChat?: (chatId: number) => void;
+  referenceRootPath?: string | null
+  runId: string | undefined
+  agent: Omit<WorkflowAgentView, 'taskId'>
+  onOpenChat?: (chatId: number) => void
 }) {
-  const intl = useIntl();
-  const [open, setOpen] = useState(false);
-  const openAgentTab = useOpenAgentTab();
+  const intl = useIntl()
+  const [open, setOpen] = useState(false)
+  const openAgentTab = useOpenAgentTab()
   // The latest one: a handoff to another provider starts a new chat.
-  const chatId = agent.chatIds?.at(-1);
+  const chatId = agent.chatIds?.at(-1)
   // Fetched on expand — a run can have many agents and their transcripts are the
   // bulk of it. A turn the agent is running is watched on its chat's stream.
-  const transcript = useWorkflowAgentTranscript(runId, agent.index, chatId, { enabled: open });
-  const now = useNow(agent.state === 'running' && agent.endedAt == null);
-  const endedAt = agent.endedAt ?? (agent.state === 'running' ? now : undefined);
-  const duration = endedAt != null && agent.startedAt != null ? formatDuration(Math.max(0, endedAt - agent.startedAt)) : null;
+  const transcript = useWorkflowAgentTranscript(runId, agent.index, chatId, { enabled: open })
+  const now = useNow(agent.state === 'running' && agent.endedAt == null)
+  const endedAt = agent.endedAt ?? (agent.state === 'running' ? now : undefined)
+  const duration =
+    endedAt != null && agent.startedAt != null ? formatDuration(Math.max(0, endedAt - agent.startedAt)) : null
 
-  const labelSuffix = agent.agentType ? ` · ${agent.agentType}` : '';
-  const label = labelSuffix && agent.label.endsWith(labelSuffix)
-    ? agent.label.slice(0, -labelSuffix.length)
-    : agent.label;
+  const labelSuffix = agent.agentType ? ` · ${agent.agentType}` : ''
+  const label =
+    labelSuffix && agent.label.endsWith(labelSuffix) ? agent.label.slice(0, -labelSuffix.length) : agent.label
 
   return (
     <ScopedFileReferences rootPath={referenceRootPath}>
-    <div className="overflow-hidden rounded-lg border border-border/35 bg-background/40">
-      <div className={cn('flex items-stretch gap-1 pr-2', open && 'bg-muted/15')}>
-        <button
-          type="button"
-          onClick={() => setOpen((v) => !v)}
-          aria-expanded={open}
-          className="flex min-h-9 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-left transition-colors hover:bg-row-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50"
-        >
-          <AgentStateIcon state={agent.state} />
-          <div className="min-w-0 flex-1">
-            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-              <span className="min-w-0 truncate text-xs font-medium text-foreground/90">{fileCitationsToText(label)}</span>
-              {agent.agentType && <ProviderLabel id={agent.agentType} size={12} className="shrink-0 text-[11px] text-muted-foreground" />}
-              {agent.modelId && (
-                <span title={agent.modelId} className="max-w-40 truncate font-mono text-[10px] text-muted-foreground">{agent.modelId}</span>
-              )}
-              {duration && (
-                <span className="inline-flex shrink-0 items-center gap-1 text-[11px] tabular-nums text-muted-foreground">
-                  <ClockIcon className="h-3 w-3" />{duration}
-                </span>
-              )}
-            </div>
-
-          </div>
-          {open ? <ChevronDownIcon className="h-3.5 w-3.5 shrink-0 text-muted-foreground/70" /> : <ChevronRightIcon className="h-3.5 w-3.5 shrink-0 text-muted-foreground/70" />}
-        </button>
-        {chatId != null && (
+      <div className="overflow-hidden rounded-lg border border-border/35 bg-background/40">
+        <div className={cn('flex items-stretch gap-1 pr-2', open && 'bg-muted/15')}>
           <button
             type="button"
-            onClick={() => (onOpenChat ? onOpenChat(chatId) : openAgentTab(chatId, agent.label, agent.agentType, true))}
-            className="inline-flex h-7 shrink-0 self-center items-center gap-1.5 rounded-md px-2 text-[11px] text-muted-foreground transition-colors hover:bg-row-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-            title={intl.formatMessage({ id: 'editor.workflow.openConversation', defaultMessage: 'Open conversation' })}
-            aria-label={intl.formatMessage({ id: 'editor.workflow.openConversation', defaultMessage: 'Open conversation' })}
+            onClick={() => setOpen((v) => !v)}
+            aria-expanded={open}
+            className="flex min-h-9 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-left transition-colors hover:bg-row-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50"
           >
-            <ChatIcon className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline"><FormattedMessage id="editor.workflow.openConversation" defaultMessage="Open conversation" /></span>
-          </button>
-        )}
-      </div>
-      {open && (
-        <div className="border-t border-border/40 px-3 py-2 sm:pl-9">
-          {agent.error && <div className="mb-2 text-xs leading-5 text-status-error">{fileCitationsToText(agent.error)}</div>}
-          {/* The transcript outranks `loading`: once it is in hand it is what
-              the user wants to see, whatever the in-flight flag says. */}
-          {transcript.state ? (
-            <>
-              {transcript.truncated && (
-                <div className="pb-1 text-[11px] text-status-warn">
-                  <FormattedMessage
-                    id="editor.workflow.transcriptTruncated"
-                    defaultMessage="This agent produced more output than is kept; the tail is missing."
+            <AgentStateIcon state={agent.state} />
+            <div className="min-w-0 flex-1">
+              <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="min-w-0 truncate text-xs font-medium text-foreground/90">
+                  {fileCitationsToText(label)}
+                </span>
+                {agent.agentType && (
+                  <ProviderLabel
+                    id={agent.agentType}
+                    size={12}
+                    className="shrink-0 text-[11px] text-muted-foreground"
                   />
-                </div>
-              )}
-              <AgentStreamView state={transcript.state} />
-            </>
-          ) : transcript.loading ? (
-            <div className="flex items-center gap-2 py-1 text-[11px] text-muted-foreground">
-              <Loader2 className="h-3 w-3 animate-spin" />
-              <FormattedMessage id="editor.workflow.loadingTranscript" defaultMessage="loading transcript…" />
+                )}
+                {agent.modelId && (
+                  <span title={agent.modelId} className="max-w-40 truncate font-mono text-[10px] text-muted-foreground">
+                    {agent.modelId}
+                  </span>
+                )}
+                {duration && (
+                  <span className="inline-flex shrink-0 items-center gap-1 text-[11px] tabular-nums text-muted-foreground">
+                    <ClockIcon className="h-3 w-3" />
+                    {duration}
+                  </span>
+                )}
+              </div>
             </div>
-          ) : (
-            <AgentStreamView state={INITIAL_AGENT_STREAM_STATE} />
-          )}
-          {agent.state === 'running' && runId != null && (
-            <AgentSteerBox
-              runId={runId}
-              index={agent.index}
-              current={agent.agentType}
-            />
+            {open ? (
+              <ChevronDownIcon className="h-3.5 w-3.5 shrink-0 text-muted-foreground/70" />
+            ) : (
+              <ChevronRightIcon className="h-3.5 w-3.5 shrink-0 text-muted-foreground/70" />
+            )}
+          </button>
+          {chatId != null && (
+            <button
+              type="button"
+              onClick={() =>
+                onOpenChat ? onOpenChat(chatId) : openAgentTab(chatId, agent.label, agent.agentType, true)
+              }
+              className="inline-flex h-7 shrink-0 self-center items-center gap-1.5 rounded-md px-2 text-[11px] text-muted-foreground transition-colors hover:bg-row-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+              title={intl.formatMessage({
+                id: 'editor.workflow.openConversation',
+                defaultMessage: 'Open conversation',
+              })}
+              aria-label={intl.formatMessage({
+                id: 'editor.workflow.openConversation',
+                defaultMessage: 'Open conversation',
+              })}
+            >
+              <ChatIcon className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">
+                <FormattedMessage id="editor.workflow.openConversation" defaultMessage="Open conversation" />
+              </span>
+            </button>
           )}
         </div>
-      )}
-    </div>
+        {open && (
+          <div className="border-t border-border/40 px-3 py-2 sm:pl-9">
+            {agent.error && (
+              <div className="mb-2 text-xs leading-5 text-status-error">{fileCitationsToText(agent.error)}</div>
+            )}
+            {/* The transcript outranks `loading`: once it is in hand it is what
+              the user wants to see, whatever the in-flight flag says. */}
+            {transcript.state ? (
+              <>
+                {transcript.truncated && (
+                  <div className="pb-1 text-[11px] text-status-warn">
+                    <FormattedMessage
+                      id="editor.workflow.transcriptTruncated"
+                      defaultMessage="This agent produced more output than is kept; the tail is missing."
+                    />
+                  </div>
+                )}
+                <AgentStreamView state={transcript.state} />
+              </>
+            ) : transcript.loading ? (
+              <div className="flex items-center gap-2 py-1 text-[11px] text-muted-foreground">
+                <Loader2 className="h-3 w-3 animate-spin" />
+                <FormattedMessage id="editor.workflow.loadingTranscript" defaultMessage="loading transcript…" />
+              </div>
+            ) : (
+              <AgentStreamView state={INITIAL_AGENT_STREAM_STATE} />
+            )}
+            {agent.state === 'running' && runId != null && (
+              <AgentSteerBox runId={runId} index={agent.index} current={agent.agentType} />
+            )}
+          </div>
+        )}
+      </div>
     </ScopedFileReferences>
-  );
+  )
 }
 
 /**
@@ -382,42 +402,42 @@ function AgentSteerBox({
   index,
   current,
 }: {
-  runId: string;
-  index: number;
+  runId: string
+  index: number
   /** The provider running it now — not offered as a replacement. */
-  current: string | undefined;
+  current: string | undefined
 }) {
-  const api = useChatApi();
-  const intl = useIntl();
-  const [text, setText] = useState('');
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const providers = useHandoffProviders();
+  const api = useChatApi()
+  const intl = useIntl()
+  const [text, setText] = useState('')
+  const [sending, setSending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const providers = useHandoffProviders()
   const handTo = async (providerId: string) => {
-    setError(null);
+    setError(null)
     try {
       // The new provider's chat joins the agent's `chatIds` on the run feed;
       // the expanded transcript follows it from there.
-      await api.aiWorkflowAgentReplace(runId, index, providerId);
+      await api.aiWorkflowAgentReplace(runId, index, providerId)
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(err instanceof Error ? err.message : String(err))
     }
-  };
+  }
   const send = async () => {
-    const message = text.trim();
-    if (!message || sending) return;
-    setSending(true);
-    setError(null);
+    const message = text.trim()
+    if (!message || sending) return
+    setSending(true)
+    setError(null)
     try {
-      await api.aiWorkflowAgentSteer(runId, index, message);
+      await api.aiWorkflowAgentSteer(runId, index, message)
       // Shows up in the transcript where the agent takes it in, on its turn stream.
-      setText('');
+      setText('')
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(err instanceof Error ? err.message : String(err))
     } finally {
-      setSending(false);
+      setSending(false)
     }
-  };
+  }
   return (
     <div className="space-y-1 pb-1 pt-1.5">
       <div className="flex items-center gap-1.5 rounded-lg border border-border/50 bg-background px-2 focus-within:border-border">
@@ -426,8 +446,8 @@ function AgentSteerBox({
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              void send();
+              e.preventDefault()
+              void send()
             }
           }}
           placeholder={intl.formatMessage({
@@ -449,7 +469,10 @@ function AgentSteerBox({
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              aria-label={intl.formatMessage({ id: 'editor.workflow.replace', defaultMessage: 'Hand to another agent' })}
+              aria-label={intl.formatMessage({
+                id: 'editor.workflow.replace',
+                defaultMessage: 'Hand to another agent',
+              })}
               title={intl.formatMessage({ id: 'editor.workflow.replace', defaultMessage: 'Hand to another agent' })}
               className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent-hover hover:text-foreground"
             >
@@ -473,7 +496,7 @@ function AgentSteerBox({
       </div>
       {error && <div className="text-[11px] text-status-error">{error}</div>}
     </div>
-  );
+  )
 }
 
 /**
@@ -489,19 +512,19 @@ export function WorkflowRunDetail({
   fallbackName,
   defaultOpen = true,
 }: {
-  run: WorkflowRunView | null;
-  fallbackName: string;
-  defaultOpen?: boolean;
+  run: WorkflowRunView | null
+  fallbackName: string
+  defaultOpen?: boolean
 }) {
-  const api = useChatApi();
-  const intl = useIntl();
-  const [open, setOpen] = useState(defaultOpen);
-  const [result, setResult] = useState<{ text: string } | { value: unknown } | null>(null);
+  const api = useChatApi()
+  const intl = useIntl()
+  const [open, setOpen] = useState(defaultOpen)
+  const [result, setResult] = useState<{ text: string } | { value: unknown } | null>(null)
 
-  const status = run?.status ?? 'running';
-  const name = run?.name ?? fallbackName;
-  const agents = run?.agents ?? [];
-  const waiting = run?.pendingApprovals?.length ?? 0;
+  const status = run?.status ?? 'running'
+  const name = run?.name ?? fallbackName
+  const agents = run?.agents ?? []
+  const waiting = run?.pendingApprovals?.length ?? 0
 
   const counts = useMemo(
     () => ({
@@ -510,24 +533,21 @@ export function WorkflowRunDetail({
       failed: agents.filter((a) => a.state === 'error').length,
     }),
     [agents],
-  );
+  )
 
   /** Distinct agents this run actually used — the headline fact about a workflow. */
-  const agentTypes = useMemo(
-    () => [...new Set(agents.map((a) => a.agentType).filter(Boolean))] as string[],
-    [agents],
-  );
+  const agentTypes = useMemo(() => [...new Set(agents.map((a) => a.agentType).filter(Boolean))] as string[], [agents])
 
   // Group agents under the phase they declared. Anything unphased lands in a
   // trailing group rather than being dropped, so the list always totals up.
   const groups = useMemo(() => {
-    const byPhase = new Map<string, WorkflowAgentView[]>();
-    for (const phase of run?.phases ?? []) byPhase.set(phase.title, []);
-    const loose: WorkflowAgentView[] = [];
+    const byPhase = new Map<string, WorkflowAgentView[]>()
+    for (const phase of run?.phases ?? []) byPhase.set(phase.title, [])
+    const loose: WorkflowAgentView[] = []
     for (const agent of agents) {
-      if (agent.phase && byPhase.has(agent.phase)) byPhase.get(agent.phase)!.push(agent);
-      else if (agent.phase) byPhase.set(agent.phase, [agent]);
-      else loose.push(agent);
+      if (agent.phase && byPhase.has(agent.phase)) byPhase.get(agent.phase)!.push(agent)
+      else if (agent.phase) byPhase.set(agent.phase, [agent])
+      else loose.push(agent)
     }
     // In the order they ran: by each phase's first agent. Declaration order is
     // not enough — a spec continues its run in segments, and a phase first
@@ -535,16 +555,16 @@ export function WorkflowRunDetail({
     // declared ones whenever it happened. Phases with nothing run yet go last,
     // as the steps still to come.
     const firstIndex = (list: WorkflowAgentView[]) =>
-      list.length > 0 ? Math.min(...list.map((a) => a.index)) : Number.POSITIVE_INFINITY;
+      list.length > 0 ? Math.min(...list.map((a) => a.index)) : Number.POSITIVE_INFINITY
     const rows = [...byPhase.entries()]
       .map(([title, list]) => ({ title, agents: list }))
       .sort((a, b) => {
-        const [x, y] = [firstIndex(a.agents), firstIndex(b.agents)];
-        return x === y ? 0 : x < y ? -1 : 1;
-      });
-    if (loose.length > 0) rows.push({ title: '', agents: loose });
-    return rows;
-  }, [run?.phases, agents]);
+        const [x, y] = [firstIndex(a.agents), firstIndex(b.agents)]
+        return x === y ? 0 : x < y ? -1 : 1
+      })
+    if (loose.length > 0) rows.push({ title: '', agents: loose })
+    return rows
+  }, [run?.phases, agents])
 
   // The result lives in the durable row; the stream never carries it (it can be
   // large). Fetch once the run is finished and says it has one.
@@ -563,10 +583,10 @@ export function WorkflowRunDetail({
     return () => {
       cancelled = true
     }
-  }, [run?.runId, run?.hasResult, status]);
+  }, [run?.runId, run?.hasResult, status])
 
-  const now = useNow(!!run && run.endedAt == null);
-  const totalDuration = run ? formatDuration(Math.max(0, (run.endedAt ?? now) - run.startedAt)) : null;
+  const now = useNow(!!run && run.endedAt == null)
+  const totalDuration = run ? formatDuration(Math.max(0, (run.endedAt ?? now) - run.startedAt)) : null
 
   return (
     <div className="group/run">
@@ -603,9 +623,7 @@ export function WorkflowRunDetail({
                 you actually opened. */}
             {!open && <InlineStats agents={agents.length} counts={counts} duration={totalDuration} />}
           </span>
-          {run?.description && (
-            <span className="line-clamp-2 text-xs text-muted-foreground">{run.description}</span>
-          )}
+          {run?.description && <span className="line-clamp-2 text-xs text-muted-foreground">{run.description}</span>}
         </button>
         {status === 'running' && run && (
           <button
@@ -629,9 +647,7 @@ export function WorkflowRunDetail({
           aria-hidden
           className="flex h-6 w-6 shrink-0 items-center justify-center text-muted-foreground/70 transition-colors group-hover/head:text-foreground"
         >
-          <ChevronDownIcon
-            className={cn('h-3.5 w-3.5 transition-transform', open && 'rotate-180')}
-          />
+          <ChevronDownIcon className={cn('h-3.5 w-3.5 transition-transform', open && 'rotate-180')} />
         </div>
       </div>
 
@@ -697,8 +713,8 @@ export function WorkflowRunDetail({
             // agents that are not in it — which is exactly what it looked like.
             .filter((group) => group.agents.length > 0 || (group.title && status === 'running'))
             .map((group, i) => {
-              const done = group.agents.filter((a) => a.state === 'done').length;
-              const active = group.agents.some((a) => a.state === 'running' || a.state === 'queued');
+              const done = group.agents.filter((a) => a.state === 'done').length
+              const active = group.agents.some((a) => a.state === 'running' || a.state === 'queued')
               return (
                 <div key={group.title || `loose-${i}`} className="space-y-1.5">
                   {group.title && (
@@ -723,15 +739,11 @@ export function WorkflowRunDetail({
                   )}
                   <div className="space-y-1 pl-5">
                     {group.agents.map((agent) => (
-                      <AgentRow
-                        key={agent.index}
-                        runId={run?.runId}
-                        agent={agent}
-                      />
+                      <AgentRow key={agent.index} runId={run?.runId} agent={agent} />
                     ))}
                   </div>
                 </div>
-              );
+              )
             })}
 
           {/* Final result — previously only visible in the conversation it reported to. */}
@@ -742,11 +754,11 @@ export function WorkflowRunDetail({
               </div>
               <div className="max-h-80 overflow-y-auto rounded-lg border border-border/40 bg-muted/10 px-3 py-2">
                 <ScopedFileReferences rootPath={null}>
-                {'text' in result ? (
-                  <MarkdownRenderer content={result.text} className="text-xs" />
-                ) : (
-                  <StructuredValue value={result.value} />
-                )}
+                  {'text' in result ? (
+                    <MarkdownRenderer content={result.text} className="text-xs" />
+                  ) : (
+                    <StructuredValue value={result.value} />
+                  )}
                 </ScopedFileReferences>
               </div>
             </div>
@@ -799,16 +811,13 @@ export function WorkflowRunDetail({
         </div>
       )}
     </div>
-  );
+  )
 }
 
-type HandoffProvider = { id: string; label: string };
+type HandoffProvider = { id: string; label: string }
 
 /** The agents a running one can be handed to — one cached query shared by every row. */
 function useHandoffProviders(): HandoffProvider[] {
-  const { data } = useProviders();
-  return useMemo(
-    () => (data ?? []).filter((p) => p.available).map(({ id, label }) => ({ id, label })),
-    [data],
-  );
+  const { data } = useProviders()
+  return useMemo(() => (data ?? []).filter((p) => p.available).map(({ id, label }) => ({ id, label })), [data])
 }

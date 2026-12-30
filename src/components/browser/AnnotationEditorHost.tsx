@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from "react"
-import { createPortal } from "react-dom"
-import { Check, GripVertical, SlidersHorizontal } from "lucide-react"
-import { cn } from "@/lib/utils"
-import { useAnnotationEditorStore } from "@/stores/annotation-editor-store"
-import type { AnnotationEditorRequest } from "@/stores/annotation-editor-store"
-import type { DesignDeclaration, DesignSubmission, DesignText } from "@/types/browser-runtime"
-import { AnnotationDesignPanel } from "./AnnotationDesignPanel"
-import { FormattedMessage, useIntl } from "react-intl"
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { Check, GripVertical, SlidersHorizontal } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { useAnnotationEditorStore } from '@/stores/annotation-editor-store'
+import type { AnnotationEditorRequest } from '@/stores/annotation-editor-store'
+import type { DesignDeclaration, DesignSubmission, DesignText } from '@/types/browser-runtime'
+import { AnnotationDesignPanel } from './AnnotationDesignPanel'
+import { FormattedMessage, useIntl } from 'react-intl'
 
 const WIDTH = 360
 const PILL_HEIGHT = 56
@@ -34,7 +34,7 @@ export function AnnotationEditorHost() {
   const requestRef = useRef(request)
   requestRef.current = request
   const winRef = useRef<Window | null>(null)
-  const [text, setText] = useState("")
+  const [text, setText] = useState('')
   const [panelOpen, setPanelOpen] = useState(false)
   const panelOpenRef = useRef(panelOpen)
   panelOpenRef.current = panelOpen
@@ -69,33 +69,33 @@ export function AnnotationEditorHost() {
     if (winRef.current != null && !winRef.current.closed) return winRef.current
     // A renderer reload can leave the named child alive. An explicit about:blank
     // navigation would discard the portal just after we mounted it in that child.
-    const win = window.open("", "operon-annotation-editor", `popup=yes,width=${WIDTH},height=${PILL_HEIGHT}`)
+    const win = window.open('', 'operon-annotation-editor', `popup=yes,width=${WIDTH},height=${PILL_HEIGHT}`)
     if (win == null) return null
     winRef.current = win
     const doc = win.document
     doc.head.replaceChildren()
     doc.body.replaceChildren()
-    doc.title = "Annotation"
+    doc.title = 'Annotation'
     // Carry the app's styles into the child document so the portaled shadcn
     // components render with the right theme.
     for (const node of document.querySelectorAll('style, link[rel="stylesheet"]')) {
       doc.head.appendChild(node.cloneNode(true))
     }
     doc.documentElement.className = document.documentElement.className
-    Object.assign(doc.documentElement.style, { background: "transparent" })
-    Object.assign(doc.body.style, { margin: "0", overflow: "hidden", background: "transparent" })
-    const root = doc.createElement("div")
+    Object.assign(doc.documentElement.style, { background: 'transparent' })
+    Object.assign(doc.body.style, { margin: '0', overflow: 'hidden', background: 'transparent' })
+    const root = doc.createElement('div')
     doc.body.appendChild(root)
     setMountNode(root)
     // Light dismiss: clicking outside blurs the editor → cancel. Guarded so the
     // focus-bounce on reveal doesn't self-close, skipped while the design panel
     // is open (native pickers steal focus), and ignored when no editor is active.
-    win.addEventListener("blur", () => {
+    win.addEventListener('blur', () => {
       if (!settledRef.current || panelOpenRef.current || requestRef.current == null) return
       requestRef.current.onCancel()
       close()
     })
-    win.addEventListener("beforeunload", () => {
+    win.addEventListener('beforeunload', () => {
       winRef.current = null
       setMountNode(null)
     })
@@ -117,14 +117,16 @@ export function AnnotationEditorHost() {
       return
     }
     // Reset content for the new target (pre-filled when editing an existing pin).
-    setText(request.initialText ?? "")
+    setText(request.initialText ?? '')
     setPanelOpen(false)
     designRef.current = request.initialDesign ?? null
     setHasDesign(request.initialDesign != null)
     win.document.documentElement.className = document.documentElement.className
     // Re-arm the light-dismiss guard so the reveal's focus change isn't a cancel.
     settledRef.current = false
-    const settleTimer = window.setTimeout(() => { settledRef.current = true }, 250)
+    const settleTimer = window.setTimeout(() => {
+      settledRef.current = true
+    }, 250)
     return () => window.clearTimeout(settleTimer)
   }, [request, ensureWindow, close])
 
@@ -137,17 +139,11 @@ export function AnnotationEditorHost() {
     window.electronAPI?.annotationEditor?.show({ x: left, y: top, width: WIDTH, height })
   }, [request, panelOpen, mountNode, computeBounds])
 
-  const onDesignChange = useCallback(
-    (declarations: DesignDeclaration[], designText: DesignText | null) => {
-      designRef.current =
-        declarations.length > 0 || designText != null
-          ? { declarations, text: designText }
-          : null
-      setHasDesign(designRef.current != null)
-      requestRef.current?.onDesignChange(declarations, designText)
-    },
-    []
-  )
+  const onDesignChange = useCallback((declarations: DesignDeclaration[], designText: DesignText | null) => {
+    designRef.current = declarations.length > 0 || designText != null ? { declarations, text: designText } : null
+    setHasDesign(designRef.current != null)
+    requestRef.current?.onDesignChange(declarations, designText)
+  }, [])
 
   if (request == null || mountNode == null) return null
 
@@ -164,10 +160,10 @@ export function AnnotationEditorHost() {
   }
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.nativeEvent.isComposing || e.keyCode === 229) return
-    if (e.key === "Enter" && !e.shiftKey) {
+    if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
       submit()
-    } else if (e.key === "Escape") {
+    } else if (e.key === 'Escape') {
       e.preventDefault()
       cancel()
     }
@@ -180,9 +176,13 @@ export function AnnotationEditorHost() {
       type="button"
       onClick={submit}
       disabled={!canSubmit}
-      title={request.submitLabel ?? intl.formatMessage({ id: "chat.question.submit", defaultMessage: "Submit" })}
-      className={cn("flex h-9 shrink-0 items-center justify-center rounded-full transition hover:opacity-90 disabled:opacity-40",
-        request.submitLabel ? "bg-brand-fill px-3 text-xs font-medium text-brand-fg" : "w-9 bg-foreground text-background")}
+      title={request.submitLabel ?? intl.formatMessage({ id: 'chat.question.submit', defaultMessage: 'Submit' })}
+      className={cn(
+        'flex h-9 shrink-0 items-center justify-center rounded-full transition hover:opacity-90 disabled:opacity-40',
+        request.submitLabel
+          ? 'bg-brand-fill px-3 text-xs font-medium text-brand-fg'
+          : 'w-9 bg-foreground text-background',
+      )}
     >
       {request.submitLabel ?? <Check className="h-4 w-4" />}
     </button>
@@ -192,12 +192,16 @@ export function AnnotationEditorHost() {
       <button
         type="button"
         onClick={() => setPanelOpen((o) => !o)}
-        title={panelOpen ? intl.formatMessage({ id: "browser.annotation.hideStyles", defaultMessage: "Hide style controls" }) : intl.formatMessage({ id: "browser.annotation.adjustStyles", defaultMessage: "Adjust styles" })}
-        className={cn(
-          "flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors",
+        title={
           panelOpen
-            ? "bg-secondary text-secondary-foreground"
-            : "text-muted-foreground hover:bg-row-hover hover:text-foreground"
+            ? intl.formatMessage({ id: 'browser.annotation.hideStyles', defaultMessage: 'Hide style controls' })
+            : intl.formatMessage({ id: 'browser.annotation.adjustStyles', defaultMessage: 'Adjust styles' })
+        }
+        className={cn(
+          'flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors',
+          panelOpen
+            ? 'bg-secondary text-secondary-foreground'
+            : 'text-muted-foreground hover:bg-row-hover hover:text-foreground',
         )}
       >
         <SlidersHorizontal className="h-4 w-4" />
@@ -210,7 +214,11 @@ export function AnnotationEditorHost() {
       value={text}
       onChange={(e) => setText(e.target.value)}
       onKeyDown={onKeyDown}
-      placeholder={request.design != null ? intl.formatMessage({ id: "browser.annotation.describe", defaultMessage: "Describe these changes…" }) : intl.formatMessage({ id: "browser.annotation.addComment", defaultMessage: "Add a comment…" })}
+      placeholder={
+        request.design != null
+          ? intl.formatMessage({ id: 'browser.annotation.describe', defaultMessage: 'Describe these changes…' })
+          : intl.formatMessage({ id: 'browser.annotation.addComment', defaultMessage: 'Add a comment…' })
+      }
       className="min-w-0 flex-1 bg-transparent px-1 text-sm text-foreground outline-none placeholder:text-muted-foreground/70"
     />
   )
@@ -222,10 +230,10 @@ export function AnnotationEditorHost() {
     <div className="h-screen w-screen p-1 text-popover-foreground">
       <div
         className={cn(
-          "bg-popover ring-[1.5px] ring-border/50",
+          'bg-popover ring-[1.5px] ring-border/50',
           panelOpen
-            ? "flex h-full w-full flex-col gap-2 rounded-xl p-2.5"
-            : "flex w-full flex-col rounded-full py-1.5 pl-2.5 pr-1.5"
+            ? 'flex h-full w-full flex-col gap-2 rounded-xl p-2.5'
+            : 'flex w-full flex-col rounded-full py-1.5 pl-2.5 pr-1.5',
         )}
       >
         <div className="flex items-center gap-1.5">
@@ -238,14 +246,12 @@ export function AnnotationEditorHost() {
           <div
             className={
               panelOpen
-                ? "flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border/40 bg-muted/10"
-                : "hidden"
+                ? 'flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border/40 bg-muted/10'
+                : 'hidden'
             }
           >
             <div className="flex items-center gap-1.5 border-b border-border/40 px-2.5 py-1.5">
-              <span className="flex-1 truncate text-xs font-medium text-foreground">
-                {request.targetLabel}
-              </span>
+              <span className="flex-1 truncate text-xs font-medium text-foreground">{request.targetLabel}</span>
               <GripVertical className="h-3.5 w-3.5 text-muted-foreground/70" />
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto p-2">
@@ -272,6 +278,6 @@ export function AnnotationEditorHost() {
         ) : null}
       </div>
     </div>,
-    mountNode
+    mountNode,
   )
 }

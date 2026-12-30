@@ -50,9 +50,7 @@ import {
 const logger = createRuntimeLogger('copilot')
 
 /** Adapt the host's transport-neutral MCP map to the Copilot SDK shape. */
-export function toCopilotMcpServers(
-  servers?: RuntimeMcpServers,
-): Record<string, MCPServerConfig> | undefined {
+export function toCopilotMcpServers(servers?: RuntimeMcpServers): Record<string, MCPServerConfig> | undefined {
   if (!servers || Object.keys(servers).length === 0) return undefined
   const result: Record<string, MCPServerConfig> = {}
   for (const [name, entry] of Object.entries(servers)) {
@@ -78,9 +76,7 @@ export function toCopilotMcpServers(
  * Render a Copilot PermissionRequest as a tool-call for the Normal-mode approval
  * card: a tool name plus the salient detail of the pending action.
  */
-function describePermissionRequest(
-  request: PermissionRequest,
-): { toolName: string; input: Record<string, unknown> } {
+function describePermissionRequest(request: PermissionRequest): { toolName: string; input: Record<string, unknown> } {
   switch (request.kind) {
     case 'shell':
       return { toolName: 'shell', input: { command: request.fullCommandText, intention: request.intention } }
@@ -216,9 +212,22 @@ export class CopilotRuntimeSession implements AgentSession {
     // then the approval request. Gate the mapper so the runtime's duplicate
     // execution_start is dropped while its completion still renders the result.
     this.activeMapper?.gateApprovedTool(toolCallId, toolName, JSON.stringify(input))
-    const toolCall: ToolCallPart = { type: 'tool-call', toolCallId, toolName, input, providerExecuted: true, dynamic: true }
+    const toolCall: ToolCallPart = {
+      type: 'tool-call',
+      toolCallId,
+      toolName,
+      input,
+      providerExecuted: true,
+      dynamic: true,
+    }
     const choices = copilotApprovalChoices(request)
-    emit({ type: 'tool-input-start', id: toolCallId, toolName, providerExecuted: true, dynamic: true } as RuntimeStreamPart)
+    emit({
+      type: 'tool-input-start',
+      id: toolCallId,
+      toolName,
+      providerExecuted: true,
+      dynamic: true,
+    } as RuntimeStreamPart)
     emit(toolCall)
     emit({ type: 'tool-approval-request', approvalId, toolCall, options: choices.options })
 
@@ -318,7 +327,13 @@ export class CopilotRuntimeSession implements AgentSession {
       providerExecuted: true,
       dynamic: true,
     }
-    emit({ type: 'tool-input-start', id: approvalId, toolName, providerExecuted: true, dynamic: true } as RuntimeStreamPart)
+    emit({
+      type: 'tool-input-start',
+      id: approvalId,
+      toolName,
+      providerExecuted: true,
+      dynamic: true,
+    } as RuntimeStreamPart)
     emit(toolCall)
     emit({ type: 'tool-approval-request', approvalId, toolCall })
 
@@ -329,9 +344,7 @@ export class CopilotRuntimeSession implements AgentSession {
     // Finalize the card: a denial here is still a valid user response (decline /
     // keep planning), not a tool failure, so emit a result either way.
     const output =
-      toolName === 'ask_user'
-        ? { answered: decision.type !== 'deny' }
-        : { approved: decision.type !== 'deny' }
+      toolName === 'ask_user' ? { answered: decision.type !== 'deny' } : { approved: decision.type !== 'deny' }
     emit({
       type: 'tool-result',
       toolCallId: approvalId,
@@ -391,7 +404,10 @@ export class CopilotRuntimeSession implements AgentSession {
         }
 
         // Keep the ID in the stream for consumers of message metadata.
-        controller.enqueue({ type: 'message-metadata', metadata: { sessionId: session.sessionId } } as RuntimeStreamPart)
+        controller.enqueue({
+          type: 'message-metadata',
+          metadata: { sessionId: session.sessionId },
+        } as RuntimeStreamPart)
 
         const handler: SessionEventHandler = (event) => {
           if (closed) return
@@ -416,7 +432,10 @@ export class CopilotRuntimeSession implements AgentSession {
         // a conversation that only coordinates, that makes it answer twice; what
         // it may do without asking still follows the selected mode.
         const agentMode = copilotAgentMode(this.modeId)
-        const sendOptions = { prompt, agentMode: this.coordinationOnly && agentMode === 'autopilot' ? 'interactive' as const : agentMode }
+        const sendOptions = {
+          prompt,
+          agentMode: this.coordinationOnly && agentMode === 'autopilot' ? ('interactive' as const) : agentMode,
+        }
 
         // Kick off the turn. send() resolves once the message is queued;
         // completion is driven by the session.idle event handled above. A

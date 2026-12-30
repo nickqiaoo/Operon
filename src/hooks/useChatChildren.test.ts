@@ -10,7 +10,9 @@ vi.mock('sonner', () => ({ toast }))
 vi.mock('@/lib/machine-reachability', () => ({ remoteMachineNow: () => reach.current }))
 vi.mock('@/lib/workspace-nav', () => ({ activateWorkspace: activate }))
 vi.mock('@/stores/editor-store', () => ({
-  useEditorStore: { getState: () => ({ currentWorkspaceId: 1, currentNodeId: null, findChatTab: () => undefined, openChatTab }) },
+  useEditorStore: {
+    getState: () => ({ currentWorkspaceId: 1, currentNodeId: null, findChatTab: () => undefined, openChatTab }),
+  },
 }))
 vi.mock('@/stores/chat-pending-input-store', () => ({ useChatPendingInputStore: vi.fn() }))
 vi.mock('@/stores/external-agents-store', () => ({ useExternalAgentsStore: vi.fn(), isOnNode: vi.fn() }))

@@ -63,7 +63,9 @@ export function createOperonTracing(): TracingProcessor | undefined {
     content,
     shutdownProvider: true,
   })
-  console.log(`[operon] tracing on (content=${content}) → ${process.env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT ?? process.env.OTEL_EXPORTER_OTLP_ENDPOINT ?? 'http://localhost:4318'}`)
+  console.log(
+    `[operon] tracing on (content=${content}) → ${process.env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT ?? process.env.OTEL_EXPORTER_OTLP_ENDPOINT ?? 'http://localhost:4318'}`,
+  )
   return active
 }
 

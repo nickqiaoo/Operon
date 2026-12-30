@@ -22,9 +22,12 @@ export interface StartOpencodeServerOptions {
 /** Own an isolated V2 server and authenticate the client without logging its password. */
 export function startOpencodeServer(options: StartOpencodeServerOptions): Promise<OpencodeServer> {
   const args = ['serve', `--hostname=${options.hostname}`, `--port=${options.port}`]
-  const password = options.env.OPENCODE_PASSWORD || options.env.OPENCODE_SERVER_PASSWORD || randomBytes(32).toString('base64url')
+  const password =
+    options.env.OPENCODE_PASSWORD || options.env.OPENCODE_SERVER_PASSWORD || randomBytes(32).toString('base64url')
   const cli = cliInvocation(options.binary, args, {
-    ...options.env, OPENCODE_SERVER_PASSWORD: password, OPENCODE_CONFIG_CONTENT: JSON.stringify(options.config),
+    ...options.env,
+    OPENCODE_SERVER_PASSWORD: password,
+    OPENCODE_CONFIG_CONTENT: JSON.stringify(options.config),
   })
   const proc = spawn(cli.command, cli.args, { env: cli.env, windowsHide: true })
   const stop = (): void => {
@@ -55,7 +58,11 @@ export function startOpencodeServer(options: StartOpencodeServerOptions): Promis
         if (!url) continue
         settled = true
         clearTimeout(timer)
-        resolve({ url, headers: { Authorization: `Basic ${Buffer.from(`opencode:${password}`).toString('base64')}` }, close: stop })
+        resolve({
+          url,
+          headers: { Authorization: `Basic ${Buffer.from(`opencode:${password}`).toString('base64')}` },
+          close: stop,
+        })
         return
       }
     })

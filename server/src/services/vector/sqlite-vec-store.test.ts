@@ -168,9 +168,7 @@ describe('SqliteVecStore', () => {
 
     const hits = store.search(COLLECTION, vec(0), 15, { scope: ['entities', 'cases'] })
     expect(hits).toHaveLength(15)
-    expect(hits.every((h) => h.fields.scope === 'entities' || h.fields.scope === 'cases')).toBe(
-      true,
-    )
+    expect(hits.every((h) => h.fields.scope === 'entities' || h.fields.scope === 'cases')).toBe(true)
   })
 
   it('combines category and scope as a conjunction', async () => {

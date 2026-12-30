@@ -10,7 +10,7 @@ test.beforeEach(async ({ page }) => {
     const providers: Array<{ id: string; available: boolean }> = await response.json()
     await route.fulfill({
       response,
-      json: providers.map((provider) => provider.id === 'fake' ? { ...provider, available: true } : provider),
+      json: providers.map((provider) => (provider.id === 'fake' ? { ...provider, available: true } : provider)),
     })
   })
   await page.reload()
@@ -84,7 +84,9 @@ test('chat-steer: Enter preserves the draft while a steer is still being sent', 
   await expect(page.getByTestId('chat-submit')).toHaveAttribute('aria-label', 'Stop')
 
   let release!: () => void
-  const gate = new Promise<void>((resolve) => { release = resolve })
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
   let injectionCount = 0
   await page.route('**/api/ai/inject', async (route) => {
     injectionCount += 1

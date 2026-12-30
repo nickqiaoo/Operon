@@ -2,7 +2,10 @@ import { isDeepStrictEqual } from 'node:util'
 import type { ProviderMetadata } from 'ai'
 import type { RuntimeStreamPart } from '@operon/agent-runtime'
 import {
-  UI_MAX_FALLBACK_LENGTH, UI_MAX_PROGRAMS, UI_MAX_SOURCE_LENGTH, UI_PROGRAM_VERSION,
+  UI_MAX_FALLBACK_LENGTH,
+  UI_MAX_PROGRAMS,
+  UI_MAX_SOURCE_LENGTH,
+  UI_PROGRAM_VERSION,
   type UiSnapshot,
 } from '../../../../shared/ui-program.js'
 import { UiCompiler, type compileUi } from './ui-compiler.js'
@@ -28,9 +31,7 @@ class UiText {
   readonly jobs: UiCompiler[] = []
   metadata?: ProviderMetadata
 
-  constructor(
-    private readonly start?: (ordinal: number, fallback: string) => UiCompiler | undefined,
-  ) {}
+  constructor(private readonly start?: (ordinal: number, fallback: string) => UiCompiler | undefined) {}
 
   push(input: string, end = false) {
     let visible = ''
@@ -86,7 +87,10 @@ class UiText {
         const open = /^ {0,3}(`{3,}|~{3,})([^\n]*)/.exec(line)
         if (open && !(open[1][0] === '`' && open[2].includes('`'))) {
           this.fence = { marker: open[1], ui: open[2].trim() === 'ui' }
-          if (this.fence.ui) { this.ordinal++; this.fallback = '' }
+          if (this.fence.ui) {
+            this.ordinal++
+            this.fallback = ''
+          }
         }
       }
     }
@@ -120,7 +124,7 @@ class UiText {
     this.sentMetadata = this.metadata
     const operonUI: UiSnapshot = {
       version: UI_PROGRAM_VERSION,
-      blocks: this.jobs.flatMap(job => job.snapshot ? [job.snapshot] : []),
+      blocks: this.jobs.flatMap((job) => (job.snapshot ? [job.snapshot] : [])),
     }
     return { ...this.metadata, operonUI }
   }
@@ -166,9 +170,15 @@ export class UiReplyStream {
       const text = new UiText((ordinal, fallback) => {
         if (this.stopped || this.remaining <= 0) return
         this.remaining--
-        return new UiCompiler(ordinal, fallback, () => {
-          if (this.texts.get(id) === text) this.emit({ type: 'text-delta', id, text: '', providerMetadata: text.snapshot() })
-        }, this.options.transform)
+        return new UiCompiler(
+          ordinal,
+          fallback,
+          () => {
+            if (this.texts.get(id) === text)
+              this.emit({ type: 'text-delta', id, text: '', providerMetadata: text.snapshot() })
+          },
+          this.options.transform,
+        )
       })
       text.metadata = incoming
       this.texts.set(id, text)
@@ -199,7 +209,8 @@ export class UiReplyStream {
     // Folded snapshots include the last delta as well as text-end. Revoke a
     // partial program there too when it didn't finish before the text did.
     const metadata = text.snapshot()
-    if (text.jobs.some(job => !job.snapshot)) this.emit({ type: 'text-delta', id, text: '', providerMetadata: metadata })
+    if (text.jobs.some((job) => !job.snapshot))
+      this.emit({ type: 'text-delta', id, text: '', providerMetadata: metadata })
     return { ...part, providerMetadata: metadata }
   }
 
@@ -210,7 +221,7 @@ export class UiReplyStream {
     this.stopped = true
     for (const [id, text] of this.texts) {
       text.close()
-      if (text.jobs.some(job => !job.snapshot)) {
+      if (text.jobs.some((job) => !job.snapshot)) {
         this.emit({ type: 'text-delta', id, text: '', providerMetadata: text.snapshot() })
       }
     }

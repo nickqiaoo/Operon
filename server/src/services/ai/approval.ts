@@ -5,8 +5,7 @@ import { getSessionManager } from './state.js'
 import { isHostOnlyApproval, resolveHostApproval } from './host-approval-broker.js'
 import { resolvePendingApproval } from './chat-pending-input.js'
 
-const isObjectRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null
+const isObjectRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 
 const isToolLikePart = (value: unknown): value is Record<string, unknown> => {
   if (!isObjectRecord(value)) return false
@@ -74,11 +73,7 @@ export function applyApprovalResponseToHistory(
     return {
       assistantIndex: messageIndex,
       assistantMessage,
-      nextHistory: [
-        ...dbHistory.slice(0, messageIndex),
-        assistantMessage,
-        ...dbHistory.slice(messageIndex + 1),
-      ],
+      nextHistory: [...dbHistory.slice(0, messageIndex), assistantMessage, ...dbHistory.slice(messageIndex + 1)],
     }
   }
 

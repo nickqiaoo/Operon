@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type UIEvent } from "react"
-import { Loader2 } from "lucide-react"
-import { useIntl } from "react-intl"
-import { cn } from "@/lib/utils"
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type UIEvent } from 'react'
+import { Loader2 } from 'lucide-react'
+import { useIntl } from 'react-intl'
+import { cn } from '@/lib/utils'
 
 /** Pull distance (after damping) that arms a refresh on release. */
 const THRESHOLD = 64
@@ -32,7 +32,15 @@ interface PullToRefreshProps {
  * starts at the top moves the content down with damping. Releasing past
  * {@link THRESHOLD} runs `onRefresh` and holds the spinner until it settles.
  */
-export function PullToRefresh({ onRefresh, children, inert, className, style, onScroll, indicatorTop = "0px" }: PullToRefreshProps) {
+export function PullToRefresh({
+  onRefresh,
+  children,
+  inert,
+  className,
+  style,
+  onScroll,
+  indicatorTop = '0px',
+}: PullToRefreshProps) {
   const intl = useIntl()
   const scrollerRef = useRef<HTMLDivElement>(null)
   const [pull, setPull] = useState(0)
@@ -114,28 +122,32 @@ export function PullToRefresh({ onRefresh, children, inert, className, style, on
         })
     }
 
-    el.addEventListener("touchstart", onStart, { passive: true })
+    el.addEventListener('touchstart', onStart, { passive: true })
     // Not passive: once the pull owns the gesture it has to stop the page scrolling.
-    el.addEventListener("touchmove", onMove, { passive: false })
-    el.addEventListener("touchend", onEnd)
-    el.addEventListener("touchcancel", onEnd)
+    el.addEventListener('touchmove', onMove, { passive: false })
+    el.addEventListener('touchend', onEnd)
+    el.addEventListener('touchcancel', onEnd)
     return () => {
-      el.removeEventListener("touchstart", onStart)
-      el.removeEventListener("touchmove", onMove)
-      el.removeEventListener("touchend", onEnd)
-      el.removeEventListener("touchcancel", onEnd)
+      el.removeEventListener('touchstart', onStart)
+      el.removeEventListener('touchmove', onMove)
+      el.removeEventListener('touchend', onEnd)
+      el.removeEventListener('touchcancel', onEnd)
     }
   }, [])
 
   const progress = Math.min(1, pull / THRESHOLD)
-  const settle = dragging ? undefined : "transform 300ms cubic-bezier(0.32,0.72,0,1)"
+  const settle = dragging ? undefined : 'transform 300ms cubic-bezier(0.32,0.72,0,1)'
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div
         aria-hidden={!refreshing}
-        role={refreshing ? "status" : undefined}
-        aria-label={refreshing ? intl.formatMessage({ id: "mobile.pullToRefresh.refreshing", defaultMessage: "Refreshing…" }) : undefined}
+        role={refreshing ? 'status' : undefined}
+        aria-label={
+          refreshing
+            ? intl.formatMessage({ id: 'mobile.pullToRefresh.refreshing', defaultMessage: 'Refreshing…' })
+            : undefined
+        }
         className="pointer-events-none absolute inset-x-0 z-10 flex justify-center"
         style={{
           top: indicatorTop,
@@ -146,7 +158,7 @@ export function PullToRefresh({ onRefresh, children, inert, className, style, on
       >
         <div className="grid size-8 place-items-center rounded-full border border-border/60 bg-popover text-muted-foreground shadow-card dark:border-border/35">
           <Loader2
-            className={cn("size-4", refreshing && "animate-spin", !refreshing && progress >= 1 && "text-foreground")}
+            className={cn('size-4', refreshing && 'animate-spin', !refreshing && progress >= 1 && 'text-foreground')}
             style={refreshing ? undefined : { transform: `rotate(${progress * 300}deg)` }}
           />
         </div>
@@ -154,7 +166,7 @@ export function PullToRefresh({ onRefresh, children, inert, className, style, on
       <div
         ref={scrollerRef}
         inert={inert}
-        className={cn("min-h-0 flex-1 overflow-y-auto overscroll-y-none", className)}
+        className={cn('min-h-0 flex-1 overflow-y-auto overscroll-y-none', className)}
         style={style}
         onScroll={onScroll}
       >

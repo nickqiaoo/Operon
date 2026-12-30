@@ -61,7 +61,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const requiredString = (value: unknown, field: string): string => {
-  if (typeof value !== 'string' || !value.trim()) throw new Error(`Marketplace field "${field}" must be a non-empty string`)
+  if (typeof value !== 'string' || !value.trim())
+    throw new Error(`Marketplace field "${field}" must be a non-empty string`)
   return value.trim()
 }
 
@@ -80,10 +81,12 @@ function parseEntry(value: unknown, marketUrl: string): RemoteMarketplaceEntry {
   const marketOrigin = new URL(marketUrl).origin
   const artifactUrl = new URL(downloadUrl)
   if (artifactUrl.origin !== marketOrigin) throw new Error(`Marketplace artifact must stay on ${marketOrigin}`)
-  if (marketOrigin.startsWith('https://') && artifactUrl.protocol !== 'https:') throw new Error('Marketplace artifact must use HTTPS')
+  if (marketOrigin.startsWith('https://') && artifactUrl.protocol !== 'https:')
+    throw new Error('Marketplace artifact must use HTTPS')
 
   const size = value.size
-  if (typeof size !== 'number' || !Number.isSafeInteger(size) || size <= 0) throw new Error('Marketplace field "size" must be a positive integer')
+  if (typeof size !== 'number' || !Number.isSafeInteger(size) || size <= 0)
+    throw new Error('Marketplace field "size" must be a positive integer')
   const sha256 = requiredString(value.sha256, 'sha256').toLowerCase()
   if (!/^[a-f0-9]{64}$/.test(sha256)) throw new Error('Marketplace field "sha256" must be a 64-character hex digest')
 
@@ -107,7 +110,12 @@ function parseEntry(value: unknown, marketUrl: string): RemoteMarketplaceEntry {
 }
 
 export function parseMarketplaceIndex(value: unknown, marketUrl = DEFAULT_MARKET_URL): RemoteMarketplaceIndex {
-  if (!isRecord(value) || value.schemaVersion !== 1 || typeof value.generatedAt !== 'string' || !Array.isArray(value.extensions)) {
+  if (
+    !isRecord(value) ||
+    value.schemaVersion !== 1 ||
+    typeof value.generatedAt !== 'string' ||
+    !Array.isArray(value.extensions)
+  ) {
     throw new Error('Unsupported extension marketplace index')
   }
   const extensions = value.extensions.map((entry) => parseEntry(entry, marketUrl))
@@ -151,10 +159,12 @@ export function isOutdated(local: OperonExtensionDTO, entry: RemoteMarketplaceEn
 }
 
 function compatibilityReason(entry: RemoteMarketplaceEntry): string | undefined {
-  if (compareVersions(appPackage.version, entry.minOperonVersion) < 0) return `Requires Operon ${entry.minOperonVersion} or later`
+  if (compareVersions(appPackage.version, entry.minOperonVersion) < 0)
+    return `Requires Operon ${entry.minOperonVersion} or later`
   if (compareVersions(enginePackage.version, entry.engine) < 0) return `Requires operon-agents ${entry.engine} or later`
   const missing = entry.requiresServices.filter((service) => !SUPPORTED_HOST_SERVICES.has(service))
-  if (missing.length > 0) return `Requires unavailable host service${missing.length === 1 ? '' : 's'}: ${missing.join(', ')}`
+  if (missing.length > 0)
+    return `Requires unavailable host service${missing.length === 1 ? '' : 's'}: ${missing.join(', ')}`
   return undefined
 }
 
@@ -202,7 +212,10 @@ export function marketplaceEntryFor(
   }
 }
 
-export async function listMarketplaceExtensions(): Promise<{ generatedAt: string; extensions: ExtensionMarketplaceEntryDTO[] }> {
+export async function listMarketplaceExtensions(): Promise<{
+  generatedAt: string
+  extensions: ExtensionMarketplaceEntryDTO[]
+}> {
   const [marketplace, installed] = await Promise.all([fetchMarketplace(), listExtensions()])
   const installedById = new Map(installed.map((extension) => [extension.id, extension]))
   return {

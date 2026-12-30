@@ -1,4 +1,4 @@
-import type { UIMessage } from 'ai';
+import type { UIMessage } from 'ai'
 
 /**
  * Messages to request when syncing the tail from the server.
@@ -8,7 +8,7 @@ import type { UIMessage } from 'ai';
  * that costs the user their whole scrollback (see the no-overlap path in
  * `mergeServerTail`). It is still a small fraction of a long conversation.
  */
-export const TAIL_SYNC_SIZE = 20;
+export const TAIL_SYNC_SIZE = 20
 
 /**
  * Splices the server's view of the conversation tail onto the list we already have.
@@ -25,12 +25,12 @@ export const TAIL_SYNC_SIZE = 20;
  * lose to the persisted version.
  */
 export function mergeServerTail(current: UIMessage[], tail: UIMessage[]): UIMessage[] {
-  if (tail.length === 0) return current;
-  const anchor = current.findIndex((m) => m.id === tail[0].id);
+  if (tail.length === 0) return current
+  const anchor = current.findIndex((m) => m.id === tail[0].id)
   // No overlap: the server moved further ahead than one page covers. Taking its
   // view wholesale costs the scrollback, but splicing a non-contiguous tail onto
   // ours would leave a silent hole mid-transcript, which is the worse failure —
   // it looks like messages were deleted rather than merely unloaded.
-  if (anchor < 0) return tail;
-  return [...current.slice(0, anchor), ...tail];
+  if (anchor < 0) return tail
+  return [...current.slice(0, anchor), ...tail]
 }

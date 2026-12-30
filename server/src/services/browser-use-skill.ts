@@ -23,9 +23,7 @@ export const BROWSER_USE_SKILL: ManagedSkill = {
   marker: '<!-- OPERON_MANAGED_BROWSER_SKILL -->',
   sourceFile: () => {
     const resourcesPath = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath
-    const packaged = resourcesPath
-      ? path.join(resourcesPath, 'operon-runtime', 'skills', 'browser', 'SKILL.md')
-      : ''
+    const packaged = resourcesPath ? path.join(resourcesPath, 'operon-runtime', 'skills', 'browser', 'SKILL.md') : ''
     if (packaged && existsSync(packaged)) return packaged
     const req = createRequire(import.meta.url)
     return path.join(path.dirname(req.resolve('@operon/browser-use')), 'skill', 'SKILL.md')
@@ -36,15 +34,12 @@ export type BrowserUseSkillInstallOptions = ManagedSkillOptions
 export type BrowserUseSkillInstallResult = ManagedSkillInstallResult
 export type BrowserUseSkillUninstallResult = ManagedSkillUninstallResult
 
-export const installBrowserUseSkill = (
-  options: ManagedSkillOptions = {},
-): Promise<ManagedSkillInstallResult> => installManagedSkill(BROWSER_USE_SKILL, options)
+export const installBrowserUseSkill = (options: ManagedSkillOptions = {}): Promise<ManagedSkillInstallResult> =>
+  installManagedSkill(BROWSER_USE_SKILL, options)
 
 export const uninstallBrowserUseSkill = (
   options: Pick<ManagedSkillOptions, 'homeDir'> = {},
 ): Promise<ManagedSkillUninstallResult> => uninstallManagedSkill(BROWSER_USE_SKILL, options)
 
-export const syncBrowserUseSkill = (
-  enabled: boolean,
-  options: ManagedSkillOptions = {},
-): Promise<void> => syncManagedSkill(BROWSER_USE_SKILL, enabled, options)
+export const syncBrowserUseSkill = (enabled: boolean, options: ManagedSkillOptions = {}): Promise<void> =>
+  syncManagedSkill(BROWSER_USE_SKILL, enabled, options)

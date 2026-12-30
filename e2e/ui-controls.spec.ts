@@ -11,9 +11,7 @@ for (const provider of PROVIDERS) {
       // Must use pressSequentially (not fill) to trigger slash command detection
       await chatInput(page).pressSequentially('/comp')
 
-      await expect(
-        page.getByText('compact').first()
-      ).toBeVisible({ timeout: 5_000 })
+      await expect(page.getByText('compact').first()).toBeVisible({ timeout: 5_000 })
     })
   })
 }

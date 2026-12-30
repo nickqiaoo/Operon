@@ -1,4 +1,4 @@
-import { defineMessages, type MessageDescriptor } from 'react-intl';
+import { defineMessages, type MessageDescriptor } from 'react-intl'
 import {
   BotIcon,
   BracesIcon,
@@ -9,8 +9,8 @@ import {
   SquareKanbanIcon,
   WorkflowIcon,
   type LucideIcon,
-} from 'lucide-react';
-import { displayToolName, readString } from '../toolName';
+} from 'lucide-react'
+import { displayToolName, readString } from '../toolName'
 
 /**
  * Operon's own MCP servers (mounted in server/src/services/mcp-config.ts and, for a
@@ -68,14 +68,14 @@ const m = defineMessages({
   chatList: { id: 'editor.tool.builtin.chatList', defaultMessage: 'List threads' },
   threadSend: { id: 'editor.tool.builtin.threadSend', defaultMessage: 'Message thread' },
   chatUpdate: { id: 'editor.tool.builtin.chatUpdate', defaultMessage: 'Update thread' },
-});
+})
 
 /** `fields`: the args that make a good one-line description, tried in order. Empty
  *  means the row has no description (its args are ids, readable when expanded). */
-type ToolSpec = { label: MessageDescriptor; fields: readonly string[]; script?: boolean };
-type ServerSpec = { icon: LucideIcon; tools: Readonly<Record<string, ToolSpec>> };
+type ToolSpec = { label: MessageDescriptor; fields: readonly string[]; script?: boolean }
+type ServerSpec = { icon: LucideIcon; tools: Readonly<Record<string, ToolSpec>> }
 
-const tool = (label: MessageDescriptor, ...fields: string[]): ToolSpec => ({ label, fields });
+const tool = (label: MessageDescriptor, ...fields: string[]): ToolSpec => ({ label, fields })
 
 const CURRENT_SERVERS: Readonly<Record<string, ServerSpec>> = {
   external_agent: {
@@ -180,7 +180,7 @@ const CURRENT_SERVERS: Readonly<Record<string, ServerSpec>> = {
       update_thread: tool(m.chatUpdate, 'title'),
     },
   },
-};
+}
 
 const SERVERS: Readonly<Record<string, ServerSpec>> = {
   ...CURRENT_SERVERS,
@@ -188,20 +188,20 @@ const SERVERS: Readonly<Record<string, ServerSpec>> = {
   operonrepl: CURRENT_SERVERS.operon_cua_repl,
   // Codex's own Computer Use: the same titled scripts, reporting the same surface.
   cua_repl: CURRENT_SERVERS.operon_cua_repl,
-};
+}
 
 // Longest first, so `external_agent_…` is never read as a server named `external`.
-const SERVER_NAMES = Object.keys(SERVERS).sort((a, b) => b.length - a.length);
+const SERVER_NAMES = Object.keys(SERVERS).sort((a, b) => b.length - a.length)
 
 export type BuiltinTool = {
-  icon: LucideIcon;
+  icon: LucideIcon
   /** Undefined for a tool of a known server that this table does not list yet. */
-  label?: MessageDescriptor;
+  label?: MessageDescriptor
   /** Undefined when the generic description should be used. */
-  fields?: readonly string[];
+  fields?: readonly string[]
   /** Runs a script the model titled: the row is that title, the script stays out of sight. */
-  script?: boolean;
-};
+  script?: boolean
+}
 
 /**
  * Providers spell the same call differently: `mcp__external_agent__external_agent_list`
@@ -209,25 +209,27 @@ export type BuiltinTool = {
  * underscore) and `operon_cua_repl__js` (grok's envelope).
  */
 export function builtinTool(toolName: string): BuiltinTool | undefined {
-  const clean = displayToolName(toolName);
-  const body = clean.startsWith('mcp__') ? clean.slice(5) : clean;
+  const clean = displayToolName(toolName)
+  const body = clean.startsWith('mcp__') ? clean.slice(5) : clean
   for (const server of SERVER_NAMES) {
-    const name = body.startsWith(server + '__') ? body.slice(server.length + 2)
-      : body.startsWith(server + '_') && !clean.startsWith('mcp__') ? body.slice(server.length + 1)
-        : undefined;
-    if (!name) continue;
-    const spec = SERVERS[server];
-    const known = spec.tools[name];
+    const name = body.startsWith(server + '__')
+      ? body.slice(server.length + 2)
+      : body.startsWith(server + '_') && !clean.startsWith('mcp__')
+        ? body.slice(server.length + 1)
+        : undefined
+    if (!name) continue
+    const spec = SERVERS[server]
+    const known = spec.tools[name]
     // OpenCode's joined form needs the tool to be one we list, or `memory_x` from some
     // other server named `memory_…` would be claimed.
-    if (!known && !body.startsWith(server + '__')) continue;
-    return { icon: spec.icon, label: known?.label, fields: known?.fields, script: known?.script };
+    if (!known && !body.startsWith(server + '__')) continue
+    return { icon: spec.icon, label: known?.label, fields: known?.fields, script: known?.script }
   }
-  return undefined;
+  return undefined
 }
 
 /** One-line description from the tool's chosen args. */
 export function describeBuiltinTool(spec: BuiltinTool, args: Record<string, unknown>): string | undefined {
-  if (!spec.fields || spec.fields.length === 0) return undefined;
-  return readString(args, spec.fields)?.replace(/\s+/g, ' ').trim();
+  if (!spec.fields || spec.fields.length === 0) return undefined
+  return readString(args, spec.fields)?.replace(/\s+/g, ' ').trim()
 }

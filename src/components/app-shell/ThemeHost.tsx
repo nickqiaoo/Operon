@@ -1,6 +1,6 @@
-import { memo, useEffect } from "react"
-import { Toaster } from "sonner"
-import { useThemeStore, applyTheme } from "@/stores/theme-store"
+import { memo, useEffect } from 'react'
+import { Toaster } from 'sonner'
+import { useThemeStore, applyTheme } from '@/stores/theme-store'
 
 /**
  * Applies the theme to the document and renders the toaster that follows it.
@@ -18,14 +18,14 @@ export const ThemeHost = memo(function ThemeHost() {
     applyTheme(theme)
 
     // Listen for system theme changes
-    const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)")
+    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
     const handleChange = () => {
-      if (theme === "system") {
-        applyTheme("system")
+      if (theme === 'system') {
+        applyTheme('system')
       }
     }
-    mediaQuery.addEventListener("change", handleChange)
-    return () => mediaQuery.removeEventListener("change", handleChange)
+    mediaQuery.addEventListener('change', handleChange)
+    return () => mediaQuery.removeEventListener('change', handleChange)
   }, [theme, lightUITheme, darkUITheme, lightCustom, darkCustom])
 
   return <Toaster position="bottom-right" closeButton theme={theme} />

@@ -14,8 +14,13 @@ import { forgetComputerUseChatApprovals } from '../services/computer-use-config.
 async function sshEnvironmentForHistory(ref: SshEnvironmentRef | undefined, sessionId: string | undefined) {
   if (!ref) return undefined
   if (sessionId) {
-    const cwd = loadedOperonSession(sessionId)?.workDir
-      ?? (await getOperonHarness().then(harness => harness.sessions.summary(sessionId)).catch(() => undefined))?.workDir
+    const cwd =
+      loadedOperonSession(sessionId)?.workDir ??
+      (
+        await getOperonHarness()
+          .then((harness) => harness.sessions.summary(sessionId))
+          .catch(() => undefined)
+      )?.workDir
     if (cwd) return { ...ref, cwd }
   }
   if (ref.cwd) return ref
@@ -59,7 +64,7 @@ export function chatHistoryRoutes(storage: ChatStorageAdapter & Partial<Pick<Pro
     const parentId =
       ext && !ext.remoteParent && !ext.assistantActivityId && ext.parentChatId > 0
         ? ext.parentChatId
-        : meta?.metadata?.workflowAgent?.parentChatId ?? null
+        : (meta?.metadata?.workflowAgent?.parentChatId ?? null)
     if (parentId == null || parentId <= 0) return {}
     const parent = storage.getChatMeta(parentId)
     if (!parent) return {}
@@ -106,7 +111,9 @@ export function chatHistoryRoutes(storage: ChatStorageAdapter & Partial<Pick<Pro
         return c.json({ error: 'Invalid chat history cursor' }, 400)
       }
       const rows = service.listChats(workspaceId, tp, {
-        excludeCoordinators: true, withRemoteAgents, preview,
+        excludeCoordinators: true,
+        withRemoteAgents,
+        preview,
         limit: pageSize + 1,
         before: match ? { updatedAt, id } : undefined,
       })
@@ -121,7 +128,9 @@ export function chatHistoryRoutes(storage: ChatStorageAdapter & Partial<Pick<Pro
       return c.json({ error: 'Message previews require a limit between 1 and 100' }, 400)
     }
     const result = service.listChats(workspaceId, tp, {
-      excludeCoordinators: true, withRemoteAgents, preview,
+      excludeCoordinators: true,
+      withRemoteAgents,
+      preview,
       limit: Number.isFinite(limit) ? limit : undefined,
       offset: Number.isFinite(offset) ? offset : undefined,
     })
@@ -148,7 +157,7 @@ export function chatHistoryRoutes(storage: ChatStorageAdapter & Partial<Pick<Pro
       // Include chat meta for the first page
       const meta = storage.getChatMeta(chatId)
       return c.json({
-        messages: messages.map((message, i) => known.has(digests[i] ?? '') ? null : message),
+        messages: messages.map((message, i) => (known.has(digests[i] ?? '') ? null : message)),
         digests,
         total: result.total,
         hasMore: result.hasMore,
@@ -188,7 +197,16 @@ export function chatHistoryRoutes(storage: ChatStorageAdapter & Partial<Pick<Pro
 
   // POST /api/chat-history - create a chat, optionally with its first messages
   router.post('/', async (c) => {
-    const { messages = [], tp, title, workspaceId, model, providerId, thinkingLevel, modeId } = await c.req.json<{
+    const {
+      messages = [],
+      tp,
+      title,
+      workspaceId,
+      model,
+      providerId,
+      thinkingLevel,
+      modeId,
+    } = await c.req.json<{
       messages?: unknown[]
       tp?: string
       title?: string
@@ -228,7 +246,8 @@ export function chatHistoryRoutes(storage: ChatStorageAdapter & Partial<Pick<Pro
     if (!Number.isInteger(parentChatId) || (parentChatId as number) <= 0) {
       return c.json({ success: false, error: 'parentChatId must be a positive integer' }, 400)
     }
-    if (storage.coordinators?.storage.getChatScope(parentChatId as number)) return c.json({error:'managed_chat'},409)
+    if (storage.coordinators?.storage.getChatScope(parentChatId as number))
+      return c.json({ error: 'managed_chat' }, 409)
     const parent = storage.getChatMeta(parentChatId as number)
     if (!parent) {
       return c.json({ success: false, error: 'Parent chat not found' }, 404)
@@ -252,9 +271,7 @@ export function chatHistoryRoutes(storage: ChatStorageAdapter & Partial<Pick<Pro
         parentChatId: parentChatId as number,
         // The side chat inherits the parent's runtime selections: a fork that ran
         // on a different model would not share the parent's cached prefix.
-        ...(parent.metadata?.chatRuntimeOptions
-          ? { chatRuntimeOptions: parent.metadata.chatRuntimeOptions }
-          : {}),
+        ...(parent.metadata?.chatRuntimeOptions ? { chatRuntimeOptions: parent.metadata.chatRuntimeOptions } : {}),
       },
     })
 
@@ -264,10 +281,13 @@ export function chatHistoryRoutes(storage: ChatStorageAdapter & Partial<Pick<Pro
   // DELETE /api/chat-history/:chatId - delete chat
   router.delete('/:chatId', (c) => {
     const chatId = parseInt(c.req.param('chatId'), 10)
-    if (storage.coordinators?.storage.getChatScope(chatId)) return c.json({error:'managed_chat'},409)
+    if (storage.coordinators?.storage.getChatScope(chatId)) return c.json({ error: 'managed_chat' }, 409)
     if (storage.coordinators?.owner(chatId)) return c.json({ error: 'coordinator_in_use' }, 409)
-    if (storage.getChatMeta(chatId)?.metadata?.externalAgent?.operationId &&
-      (isChatTurnBusy(chatId) || listPendingApprovals(chatId).length)) return c.json({ error: 'chat_busy' }, 409)
+    if (
+      storage.getChatMeta(chatId)?.metadata?.externalAgent?.operationId &&
+      (isChatTurnBusy(chatId) || listPendingApprovals(chatId).length)
+    )
+      return c.json({ error: 'chat_busy' }, 409)
     const result = service.clearChat(chatId)
     forgetComputerUseChatApprovals(chatId)
     return c.json({ success: result })
@@ -277,6 +297,8 @@ export function chatHistoryRoutes(storage: ChatStorageAdapter & Partial<Pick<Pro
 }
 
 const isStoredChatMessage = (value: unknown): value is StoredChatMessage =>
-  typeof value === 'object' && value !== null &&
-  typeof (value as { id?: unknown }).id === 'string' && (value as { id: string }).id !== '' &&
+  typeof value === 'object' &&
+  value !== null &&
+  typeof (value as { id?: unknown }).id === 'string' &&
+  (value as { id: string }).id !== '' &&
   Array.isArray((value as { parts?: unknown }).parts)

@@ -1,4 +1,4 @@
-import { motionValue } from "motion/react"
+import { motionValue } from 'motion/react'
 
 /**
  * The left sidebar's width as it slides, and its width when open. Written by

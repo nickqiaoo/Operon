@@ -1,10 +1,10 @@
-import { useIntl } from "react-intl"
-import { Hexagon } from "lucide-react"
+import { useIntl } from 'react-intl'
+import { Hexagon } from 'lucide-react'
 
 // The provider logo set already covers every agent Operon drives, so the skill page
 // reuses it rather than shipping a second, drifting copy.
-import { ProviderIcon } from "@/components/editor/components/ModelSelectorPanel"
-import { cn } from "@/lib/utils"
+import { ProviderIcon } from '@/components/editor/components/ModelSelectorPanel'
+import { cn } from '@/lib/utils'
 
 /**
  * Display names for the agent ids the skill installer reports.
@@ -13,16 +13,16 @@ import { cn } from "@/lib/utils"
  * missing here still renders, just with its raw id as the label.
  */
 const AGENT_LABELS: Record<string, string> = {
-  operon: "Operon",
-  claude: "Claude Code",
-  codex: "Codex",
-  cursor: "Cursor",
-  antigravity: "Antigravity",
-  copilot: "GitHub Copilot",
-  kimi: "Kimi",
-  opencode: "OpenCode",
-  grok: "Grok",
-  qoder: "Qoder",
+  operon: 'Operon',
+  claude: 'Claude Code',
+  codex: 'Codex',
+  cursor: 'Cursor',
+  antigravity: 'Antigravity',
+  copilot: 'GitHub Copilot',
+  kimi: 'Kimi',
+  opencode: 'OpenCode',
+  grok: 'Grok',
+  qoder: 'Qoder',
 }
 
 export function agentLabel(id: string): string {
@@ -35,7 +35,7 @@ export function agentLabel(id: string): string {
  * sits in that row without breaking it.
  */
 function AgentIcon({ id, size }: { id: string; size: number }) {
-  if (id === "operon") {
+  if (id === 'operon') {
     return <Hexagon style={{ width: size, height: size }} className="shrink-0 text-muted-foreground" />
   }
   return <ProviderIcon id={id} size={size} />
@@ -65,13 +65,13 @@ export function AgentBadges({
 
   const shown = agents.slice(0, max)
   const overflow = agents.length - shown.length
-  const fullList = agents.map(agentLabel).join(", ")
+  const fullList = agents.map(agentLabel).join(', ')
 
   return (
     <span
-      className={cn("inline-flex shrink-0 items-center gap-1", className)}
+      className={cn('inline-flex shrink-0 items-center gap-1', className)}
       title={intl.formatMessage(
-        { id: "skill.agentsTooltip", defaultMessage: "Available in: {agents}" },
+        { id: 'skill.agentsTooltip', defaultMessage: 'Available in: {agents}' },
         { agents: fullList },
       )}
     >

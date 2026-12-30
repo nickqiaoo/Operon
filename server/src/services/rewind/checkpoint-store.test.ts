@@ -75,5 +75,4 @@ describe('checkpoint-store', () => {
     checkpointStore.save(1, 'msg-a', { snapshotId: 'snap-a2', createdAt: 2 })
     expect(checkpointStore.get(1, 'msg-a')?.endSnapshotId).toBeUndefined()
   })
-
 })

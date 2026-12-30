@@ -14,7 +14,9 @@ describe('builderFoundNothing', () => {
   it('accepts the bare sentinel and a reply that ends with it', () => {
     expect(builderFoundNothing('nothing important left')).toBe(true)
     expect(builderFoundNothing('Nothing important left.\n')).toBe(true)
-    expect(builderFoundNothing('我会核对 404 页面和主题变量，只列出会改变规划的问题。nothing important left')).toBe(true)
+    expect(builderFoundNothing('我会核对 404 页面和主题变量，只列出会改变规划的问题。nothing important left')).toBe(
+      true,
+    )
     expect(builderFoundNothing('“nothing important left”。')).toBe(true)
   })
 
@@ -55,9 +57,20 @@ describe('a spec limited to one agent', () => {
     const build = [{ implementer: 'codex', reviewer: 'codex' }]
     expect(crossFamilyReviewed(build)).toBe(false)
     expect(signoffNext(1, crossFamilyReviewed(build))).not.toMatch(/another model family/)
-    expect(ticketReviewPrompt({ design: '', ticket, report: null, diff: '', stat: '', crossFamily: false })).not.toMatch(/another model family/)
     expect(
-      branchReviewPrompt({ brief: '', design: '', tickets: [ticket], rulings: [], diff: '', stat: '', base: 'main', peerReviewer: false }),
+      ticketReviewPrompt({ design: '', ticket, report: null, diff: '', stat: '', crossFamily: false }),
+    ).not.toMatch(/another model family/)
+    expect(
+      branchReviewPrompt({
+        brief: '',
+        design: '',
+        tickets: [ticket],
+        rulings: [],
+        diff: '',
+        stat: '',
+        base: 'main',
+        peerReviewer: false,
+      }),
     ).not.toMatch(/another model family/)
   })
 
@@ -72,7 +85,16 @@ describe('what the repository already records', () => {
 
   it('reaches the candidates and the lead', () => {
     expect(candidatePrompt('brief', 'g', 'lean', recorded)).toContain('## Already recorded in this repository')
-    const synthesis = synthesisPrompt({ brief: 'b', grounding: 'g', criteria: ['c'], candidates: [], judge: 'j', feedback: null, answers: null, recorded })
+    const synthesis = synthesisPrompt({
+      brief: 'b',
+      grounding: 'g',
+      criteria: ['c'],
+      candidates: [],
+      judge: 'j',
+      feedback: null,
+      answers: null,
+      recorded,
+    })
     expect(synthesis).toContain('0001 Notifications merge by source key')
   })
 

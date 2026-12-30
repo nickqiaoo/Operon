@@ -12,7 +12,10 @@ import {
   unbindOpencodeCaller,
 } from './caller-identity.js'
 
-type BeforeHook = (input: { tool: string; sessionID: string; callID: string }, output: { args: Record<string, unknown> }) => Promise<void>
+type BeforeHook = (
+  input: { tool: string; sessionID: string; callID: string },
+  output: { args: Record<string, unknown> },
+) => Promise<void>
 
 async function loadPlugin(parents: Record<string, string | undefined>, failing = new Set<string>()) {
   const dir = mkdtempSync(path.join(tmpdir(), 'operon-caller-plugin-'))
@@ -33,11 +36,19 @@ async function loadPlugin(parents: Record<string, string | undefined>, failing =
         return { id: sessionID, parentID: parents[sessionID] }
       },
     },
-    tool: { hook: async (name: string, callback: (event: HookEvent) => Promise<void>) => { hooks.set(name, callback) } },
+    tool: {
+      hook: async (name: string, callback: (event: HookEvent) => Promise<void>) => {
+        hooks.set(name, callback)
+      },
+    },
   })
-  const before: BeforeHook = (input, output) => hooks.get('execute.before')!({
-    tool: input.tool, sessionID: input.sessionID, id: input.callID, input: output.args,
-  })
+  const before: BeforeHook = (input, output) =>
+    hooks.get('execute.before')!({
+      tool: input.tool,
+      sessionID: input.sessionID,
+      id: input.callID,
+      input: output.args,
+    })
   return { before, lookups }
 }
 

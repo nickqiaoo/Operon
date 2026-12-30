@@ -28,11 +28,15 @@ describe('customProviderBaseUrl', () => {
   })
 
   it('keeps a path the provider documents', () => {
-    expect(customProviderBaseUrl('openai-completions', 'https://open.bigmodel.cn/api/paas/v4/')).toBe('https://open.bigmodel.cn/api/paas/v4')
+    expect(customProviderBaseUrl('openai-completions', 'https://open.bigmodel.cn/api/paas/v4/')).toBe(
+      'https://open.bigmodel.cn/api/paas/v4',
+    )
   })
 
   it('drops a trailing /v1 for Anthropic, whose client adds /v1/messages', () => {
-    expect(customProviderBaseUrl('anthropic-messages', 'https://api.example.com/anthropic/v1/')).toBe('https://api.example.com/anthropic')
+    expect(customProviderBaseUrl('anthropic-messages', 'https://api.example.com/anthropic/v1/')).toBe(
+      'https://api.example.com/anthropic',
+    )
     expect(customProviderBaseUrl('anthropic-messages', 'https://api.example.com')).toBe('https://api.example.com')
   })
 })

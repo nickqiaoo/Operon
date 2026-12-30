@@ -8,7 +8,9 @@ import type { Project } from '@/stores/project-store'
  */
 export function specSessionWorkspace(project: Project, chat: SpecChatRef | null | undefined) {
   if (!chat) return null
-  return project.workspaces.find((workspace) => workspace.id === chat.workspaceId) ??
+  return (
+    project.workspaces.find((workspace) => workspace.id === chat.workspaceId) ??
     project.workspaces.find((workspace) => chat.cwd != null && workspace.worktreePath === chat.cwd) ??
     null
+  )
 }

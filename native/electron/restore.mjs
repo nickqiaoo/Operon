@@ -16,10 +16,15 @@ if (installed) {
   const temp = mkdtempSync(join(tmpdir(), 'operon-electron-'))
   try {
     const archive = join(temp, artifact.file)
-    execFileSync('wrangler', ['r2', 'object', 'get', `operon-runtime/electron/${pin.version}/${artifact.file}`,
-      '--remote', '--file', archive], { stdio: 'inherit' })
-    execFileSync(process.execPath, [join(import.meta.dirname, 'install.mjs'), arch, archive, artifact.sha256],
-      { cwd: root, stdio: 'inherit' })
+    execFileSync(
+      'wrangler',
+      ['r2', 'object', 'get', `operon-runtime/electron/${pin.version}/${artifact.file}`, '--remote', '--file', archive],
+      { stdio: 'inherit' },
+    )
+    execFileSync(process.execPath, [join(import.meta.dirname, 'install.mjs'), arch, archive, artifact.sha256], {
+      cwd: root,
+      stdio: 'inherit',
+    })
   } finally {
     rmSync(temp, { recursive: true, force: true })
   }

@@ -48,7 +48,7 @@ function childOfCall(block: ToolBlock): string | undefined {
 export function opencodeSubagentTranscriptFrom(messages: readonly SessionMessageInfo[]): OpencodeSubagentTranscript {
   const steps = toolBlocks(messages).map((block): OpencodeSubagentStep => {
     const state = block.state
-    const input = state.status === 'streaming' ? {} : stripOpencodeCallerArg(state.input) as Record<string, unknown>
+    const input = state.status === 'streaming' ? {} : (stripOpencodeCallerArg(state.input) as Record<string, unknown>)
     const base = { toolCallId: block.id, toolName: block.name === 'question' ? 'AskUserQuestion' : block.name, input }
     if (state.status === 'completed') return { ...base, state: 'output-available', output: contentText(state.content) }
     if (state.status === 'error') return { ...base, state: 'output-error', errorText: state.error.message }

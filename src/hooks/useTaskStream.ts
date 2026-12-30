@@ -31,10 +31,14 @@ export function taskChangesProjectTree(task: TaskListItem, projects: readonly Pr
   const previous = workspace?.task ?? project?.specs?.find((entry) => entry.id === task.id)
   if (task.specStage == null && task.workspaceId == null && !previous) return false
   if (!previous) return true
-  return previous.title !== task.title || previous.status !== task.status ||
-    previous.specStage !== task.specStage || previous.parentTaskId !== task.parentTaskId ||
+  return (
+    previous.title !== task.title ||
+    previous.status !== task.status ||
+    previous.specStage !== task.specStage ||
+    previous.parentTaskId !== task.parentTaskId ||
     (previous.archivedAt ?? null) !== (task.archivedAt ?? null) ||
     (workspace?.id ?? null) !== task.workspaceId
+  )
 }
 
 /**

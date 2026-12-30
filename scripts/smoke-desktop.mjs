@@ -10,8 +10,11 @@ const win = process.platform === 'win32'
 const profile = await mkdtemp(join(tmpdir(), 'operon smoke '))
 const home = join(profile, 'operon')
 const token = randomUUID()
-const env = Object.fromEntries(Object.entries(process.env).filter(([name]) =>
-  !/^(PATH$|OPERON_|ELECTRON_|VITE_|NODE_OPTIONS|WIN_CSC_|CSC_|GH_TOKEN|GITHUB_TOKEN)/i.test(name)))
+const env = Object.fromEntries(
+  Object.entries(process.env).filter(
+    ([name]) => !/^(PATH$|OPERON_|ELECTRON_|VITE_|NODE_OPTIONS|WIN_CSC_|CSC_|GH_TOKEN|GITHUB_TOKEN)/i.test(name),
+  ),
+)
 const executablePath = resolve('release', win ? 'win-unpacked/Operon.exe' : 'linux-unpacked/operon')
 let app
 try {
@@ -29,19 +32,27 @@ try {
   app = await _electron.launch({
     executablePath,
     args: [
-      '--user-data-dir=' + join(profile, 'chromium'), '--disable-gpu',
-      ...(!win && process.env.GITHUB_ACTIONS === 'true' && process.argv.includes('--no-sandbox') ? ['--no-sandbox'] : []),
+      '--user-data-dir=' + join(profile, 'chromium'),
+      '--disable-gpu',
+      ...(!win && process.env.GITHUB_ACTIONS === 'true' && process.argv.includes('--no-sandbox')
+        ? ['--no-sandbox']
+        : []),
     ],
     env: {
-      ...env, PATH: bin + delimiter + process.env.PATH,
-      OPERON_HOME: home, OPERON_PACKAGED_SMOKE: '1', OPERON_API_TOKEN: token,
+      ...env,
+      PATH: bin + delimiter + process.env.PATH,
+      OPERON_HOME: home,
+      OPERON_PACKAGED_SMOKE: '1',
+      OPERON_API_TOKEN: token,
     },
     timeout: 90_000,
   })
   const window = await app.firstWindow({ timeout: 90_000 })
   const errors = []
-  window.on('pageerror', error => errors.push(error.message))
-  await window.waitForFunction(() => !!document.querySelector('#root')?.innerText.trim(), undefined, { timeout: 60_000 })
+  window.on('pageerror', (error) => errors.push(error.message))
+  await window.waitForFunction(() => !!document.querySelector('#root')?.innerText.trim(), undefined, {
+    timeout: 60_000,
+  })
   const info = JSON.parse(await readFile(join(home, 'plugin-server.json'), 'utf8'))
   // On Windows Playwright's launcher PID belongs to cmd.exe, not Electron.
   assert.equal(info.pid, await app.evaluate(() => process.pid))
@@ -66,11 +77,14 @@ try {
   const bundledAgents = await app.evaluate(({ app }) => {
     const fs = process.getBuiltinModule('node:fs')
     const path = process.getBuiltinModule('node:path')
-    return ['@anthropic-ai', '@openai', '@github'].flatMap(scope => {
+    return ['@anthropic-ai', '@openai', '@github'].flatMap((scope) => {
       const dir = path.join(app.getAppPath(), 'node_modules', scope)
       if (!fs.existsSync(dir)) return []
-      return fs.readdirSync(dir).filter(name =>
-        /^(?:claude-code|codex)$|^(?:claude-agent-sdk|copilot(?:-sdk)?|codex)-(?:win32|linux)/.test(name))
+      return fs
+        .readdirSync(dir)
+        .filter((name) =>
+          /^(?:claude-code|codex)$|^(?:claude-agent-sdk|copilot(?:-sdk)?|codex)-(?:win32|linux)/.test(name),
+        )
     })
   })
   assert.deepEqual(bundledAgents, [], 'The installer contains a bundled agent CLI')
@@ -80,13 +94,20 @@ try {
     const from = process.getBuiltinModule('node:module').createRequire(path.join(app.getAppPath(), 'package.json'))
     const pty = from(path.join(process.resourcesPath, 'app.asar.unpacked', 'node_modules', '@lydell', 'node-pty'))
     const win = process.platform === 'win32'
-    const child = pty.spawn(win ? 'powershell.exe' : '/bin/sh',
+    const child = pty.spawn(
+      win ? 'powershell.exe' : '/bin/sh',
       win ? ['-NoProfile', '-Command', 'Write-Output operon-terminal-ok'] : ['-c', 'echo operon-terminal-ok'],
-      { cwd: process.env.OPERON_HOME })
+      { cwd: process.env.OPERON_HOME },
+    )
     return await new Promise((resolve, reject) => {
       let data = ''
-      const timer = setTimeout(() => { child.kill(); reject(Error('Terminal did not exit')) }, 15_000)
-      child.onData(chunk => { data += chunk })
+      const timer = setTimeout(() => {
+        child.kill()
+        reject(Error('Terminal did not exit'))
+      }, 15_000)
+      child.onData((chunk) => {
+        data += chunk
+      })
       child.onExit(({ exitCode }) => {
         clearTimeout(timer)
         resolve(exitCode === 0 && data.includes('operon-terminal-ok'))

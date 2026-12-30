@@ -1,6 +1,11 @@
 import { randomUUID } from 'crypto'
 import type { ApprovalHandler, ApprovalRequest, ApprovalResponse, QuestionHandler, QuestionResult } from 'operon-agents'
-import { chooseApprovalOption, type ApprovalOption, type PermissionDecision, type RuntimeStreamPart } from '@operon/agent-runtime'
+import {
+  chooseApprovalOption,
+  type ApprovalOption,
+  type PermissionDecision,
+  type RuntimeStreamPart,
+} from '@operon/agent-runtime'
 import { type OperonStreamMapper, planReviewToolCallPart } from './message-mapper.js'
 
 /**
@@ -63,21 +68,32 @@ function waitForAnswer<T>(
 export function interactiveHandlers(sink: InteractiveSink): { approval: ApprovalHandler; question: QuestionHandler } {
   // Tool approvals: surface a request part, then block until `answerPending`.
   const approval: ApprovalHandler = (request, options) =>
-    waitForAnswer<ApprovalResponse>(sink.approvals, options?.signal ?? sink.signal, { decision: 'cancelled' }, (approvalId) => {
-      // Plan review: re-emit the ExitPlanMode tool-call carrying the plan markdown
-      // (it lives in the approval's display, not the tool args) so PlanRenderer shows it.
-      const planPart = planReviewToolCallPart(request)
-      if (planPart) sink.push(planPart)
-      if (request.environment) {
-        for (const part of sink.mapper.mapApprovalTarget(request)) sink.push(part)
-      }
-      sink.push({
-        type: 'tool-approval-request',
-        approvalId,
-        toolCall: { type: 'tool-call', toolCallId: request.toolCallId, toolName: request.toolName, input: sink.mapper.toolInput(request.toolCallId) ?? {}, dynamic: true },
-        options: operonApprovalOptions(request),
-      } as unknown as RuntimeStreamPart)
-    })
+    waitForAnswer<ApprovalResponse>(
+      sink.approvals,
+      options?.signal ?? sink.signal,
+      { decision: 'cancelled' },
+      (approvalId) => {
+        // Plan review: re-emit the ExitPlanMode tool-call carrying the plan markdown
+        // (it lives in the approval's display, not the tool args) so PlanRenderer shows it.
+        const planPart = planReviewToolCallPart(request)
+        if (planPart) sink.push(planPart)
+        if (request.environment) {
+          for (const part of sink.mapper.mapApprovalTarget(request)) sink.push(part)
+        }
+        sink.push({
+          type: 'tool-approval-request',
+          approvalId,
+          toolCall: {
+            type: 'tool-call',
+            toolCallId: request.toolCallId,
+            toolName: request.toolName,
+            input: sink.mapper.toolInput(request.toolCallId) ?? {},
+            dynamic: true,
+          },
+          options: operonApprovalOptions(request),
+        } as unknown as RuntimeStreamPart)
+      },
+    )
 
   const question: QuestionHandler = (request, options) =>
     waitForAnswer<QuestionResult>(sink.questions, options?.signal ?? sink.signal, null, (approvalId) => {
@@ -128,7 +144,12 @@ const REJECT = 'reject'
 export function operonApprovalOptions(request: Pick<ApprovalRequest, 'approvalRule'>): ApprovalOption[] {
   return [
     { id: ALLOW_ONCE, tone: 'allow', scope: 'once' },
-    { id: ALLOW_SESSION, tone: 'allow', scope: 'session', ...(request.approvalRule ? { rule: request.approvalRule } : {}) },
+    {
+      id: ALLOW_SESSION,
+      tone: 'allow',
+      scope: 'session',
+      ...(request.approvalRule ? { rule: request.approvalRule } : {}),
+    },
     { id: REJECT, tone: 'reject' },
   ]
 }

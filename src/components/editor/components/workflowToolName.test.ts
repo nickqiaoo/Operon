@@ -30,14 +30,12 @@ describe('isWorkflowToolName', () => {
 })
 
 describe('isOperonWorkflowTool', () => {
-  it.each([
-    'OperonWorkflow',
-    'tool-OperonWorkflow',
-    'workflow__OperonWorkflow',
-    'mcp__workflow__OperonWorkflow',
-  ])('claims %s', (name) => {
-    expect(isOperonWorkflowTool(name)).toBe(true)
-  })
+  it.each(['OperonWorkflow', 'tool-OperonWorkflow', 'workflow__OperonWorkflow', 'mcp__workflow__OperonWorkflow'])(
+    'claims %s',
+    (name) => {
+      expect(isOperonWorkflowTool(name)).toBe(true)
+    },
+  )
 
   // Runs made before the rename are still ours. Forgetting the old name would
   // relabel every historical card as the host agent's own tool.

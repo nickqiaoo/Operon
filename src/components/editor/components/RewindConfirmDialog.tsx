@@ -39,7 +39,12 @@ const REASON_MESSAGES = defineMessages({
 /** Files the chat likely changed are checked; the rest wait for the user. */
 const checkedAtFirst = (file: RewindPreviewFile): boolean => !file.doubt && !file.conflict
 
-function FileRow({ file, checked, disabled, onCheckedChange }: {
+function FileRow({
+  file,
+  checked,
+  disabled,
+  onCheckedChange,
+}: {
   file: RewindPreviewFile
   checked: boolean
   disabled: boolean
@@ -48,19 +53,32 @@ function FileRow({ file, checked, disabled, onCheckedChange }: {
   const slash = file.path.lastIndexOf('/')
   return (
     <label className="flex cursor-pointer items-start gap-3 px-3 py-2 hover:bg-row-hover phone:py-3">
-      <Checkbox checked={checked} disabled={disabled} onCheckedChange={onCheckedChange} aria-label={file.path} className="mt-0.5" />
+      <Checkbox
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={onCheckedChange}
+        aria-label={file.path}
+        className="mt-0.5"
+      />
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-baseline gap-2 text-sm" title={file.path}>
           <span className="max-w-full shrink-0 truncate text-foreground">{file.path.slice(slash + 1)}</span>
-          {slash > 0 ? <span className="min-w-0 truncate text-xs text-muted-foreground">{file.path.slice(0, slash)}</span> : null}
+          {slash > 0 ? (
+            <span className="min-w-0 truncate text-xs text-muted-foreground">{file.path.slice(0, slash)}</span>
+          ) : null}
         </span>
         {file.conflict ? (
           <span className="mt-0.5 flex items-start gap-1.5 text-xs text-status-warn">
             <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" />
-            <FormattedMessage id="editor.rewind.pick.conflict" defaultMessage="The same lines were edited again since. Taking this back discards those edits." />
+            <FormattedMessage
+              id="editor.rewind.pick.conflict"
+              defaultMessage="The same lines were edited again since. Taking this back discards those edits."
+            />
           </span>
         ) : file.doubt && !file.likelyOther ? (
-          <span className="mt-0.5 block text-xs text-muted-foreground"><FormattedMessage {...REASON_MESSAGES[file.doubt]} /></span>
+          <span className="mt-0.5 block text-xs text-muted-foreground">
+            <FormattedMessage {...REASON_MESSAGES[file.doubt]} />
+          </span>
         ) : null}
       </span>
       <span className="shrink-0 text-xs leading-5 tabular-nums">
@@ -71,23 +89,46 @@ function FileRow({ file, checked, disabled, onCheckedChange }: {
   )
 }
 
-export function RewindConfirmDialog({ chatId, target, onCancel, onConfirm }: {
+export function RewindConfirmDialog({
+  chatId,
+  target,
+  onCancel,
+  onConfirm,
+}: {
   chatId: number | undefined
   target: RewindTarget | null
   onCancel: () => void
   onConfirm: (selection: RewindSelection) => Promise<void>
 }) {
   return (
-    <Dialog open={target !== null} onOpenChange={(open) => { if (!open) onCancel() }}>
+    <Dialog
+      open={target !== null}
+      onOpenChange={(open) => {
+        if (!open) onCancel()
+      }}
+    >
       <DialogContent>
-        {target ? <RewindPicker key={target.messageId} chatId={chatId} target={target} onCancel={onCancel} onConfirm={onConfirm} /> : null}
+        {target ? (
+          <RewindPicker
+            key={target.messageId}
+            chatId={chatId}
+            target={target}
+            onCancel={onCancel}
+            onConfirm={onConfirm}
+          />
+        ) : null}
       </DialogContent>
     </Dialog>
   )
 }
 
 /** Lists what would be taken back, for the user to pick from. */
-function RewindPicker({ chatId, target: { messageId, mode, cwd }, onCancel, onConfirm }: {
+function RewindPicker({
+  chatId,
+  target: { messageId, mode, cwd },
+  onCancel,
+  onConfirm,
+}: {
   chatId: number | undefined
   target: RewindTarget
   onCancel: () => void
@@ -103,14 +144,15 @@ function RewindPicker({ chatId, target: { messageId, mode, cwd }, onCancel, onCo
   const unlisted = preview.error instanceof ApiError && preview.error.status === 404
   const files = preview.data?.files ?? []
   const isChecked = (file: RewindPreviewFile): boolean => checkedAtFirst(file) !== flipped.has(file.path)
-  const check = (changed: readonly RewindPreviewFile[], checked: boolean) => setFlipped((previous) => {
-    const next = new Set(previous)
-    for (const file of changed) {
-      if (checkedAtFirst(file) === checked) next.delete(file.path)
-      else next.add(file.path)
-    }
-    return next
-  })
+  const check = (changed: readonly RewindPreviewFile[], checked: boolean) =>
+    setFlipped((previous) => {
+      const next = new Set(previous)
+      for (const file of changed) {
+        if (checkedAtFirst(file) === checked) next.delete(file.path)
+        else next.add(file.path)
+      }
+      return next
+    })
   const picked = files.filter(isChecked)
   const own = files.filter((file) => !file.doubt)
   const doubtful = files.filter((file) => file.doubt)
@@ -118,14 +160,25 @@ function RewindPicker({ chatId, target: { messageId, mode, cwd }, onCancel, onCo
 
   const confirm = async () => {
     setWorking(true)
-    await onConfirm(unlisted ? {} : {
-      files: picked.map((file) => file.path),
-      overwrite: picked.filter((file) => file.conflict).map((file) => file.path),
-    })
+    await onConfirm(
+      unlisted
+        ? {}
+        : {
+            files: picked.map((file) => file.path),
+            overwrite: picked.filter((file) => file.conflict).map((file) => file.path),
+          },
+    )
   }
-  const rows = (list: readonly RewindPreviewFile[]) => list.map((file) => (
-    <FileRow key={file.path} file={file} checked={isChecked(file)} disabled={working} onCheckedChange={(checked) => check([file], checked)} />
-  ))
+  const rows = (list: readonly RewindPreviewFile[]) =>
+    list.map((file) => (
+      <FileRow
+        key={file.path}
+        file={file}
+        checked={isChecked(file)}
+        disabled={working}
+        onCheckedChange={(checked) => check([file], checked)}
+      />
+    ))
 
   return (
     <>
@@ -139,16 +192,29 @@ function RewindPicker({ chatId, target: { messageId, mode, cwd }, onCancel, onCo
         </DialogTitle>
         <DialogDescription>
           {mode === 'undo' ? (
-            <FormattedMessage id="editor.rewind.undoDesc" defaultMessage="What this turn changed is taken back out of its files." />
+            <FormattedMessage
+              id="editor.rewind.undoDesc"
+              defaultMessage="What this turn changed is taken back out of its files."
+            />
           ) : (
-            <FormattedMessage id="editor.rewind.rewindDesc" defaultMessage="What this chat changed from this message onward is taken back out of its files." />
+            <FormattedMessage
+              id="editor.rewind.rewindDesc"
+              defaultMessage="What this chat changed from this message onward is taken back out of its files."
+            />
           )}
           <span className="block">
-            <FormattedMessage id="editor.rewind.keeps" defaultMessage="The conversation stays, and you can undo this afterwards." />
+            <FormattedMessage
+              id="editor.rewind.keeps"
+              defaultMessage="The conversation stays, and you can undo this afterwards."
+            />
           </span>
         </DialogDescription>
       </DialogHeader>
-      {unlisted ? null : preview.isPending ? <Loading /> : preview.isError ? <LoadFailed retry={() => void preview.refetch()} /> : files.length === 0 ? (
+      {unlisted ? null : preview.isPending ? (
+        <Loading />
+      ) : preview.isError ? (
+        <LoadFailed retry={() => void preview.refetch()} />
+      ) : files.length === 0 ? (
         <p className="py-4 text-center text-sm text-muted-foreground">
           <FormattedMessage id="editor.rewind.pick.empty" defaultMessage="Nothing left to take back." />
         </p>
@@ -163,7 +229,11 @@ function RewindPicker({ chatId, target: { messageId, mode, cwd }, onCancel, onCo
               aria-label={intl.formatMessage({ id: 'editor.rewind.pick.all', defaultMessage: 'Select all files' })}
             />
             <span className="flex-1">
-              <FormattedMessage id="editor.rewind.pick.count" defaultMessage="{picked} of {total, plural, one {# file} other {# files}} selected" values={{ picked: picked.length, total: files.length }} />
+              <FormattedMessage
+                id="editor.rewind.pick.count"
+                defaultMessage="{picked} of {total, plural, one {# file} other {# files}} selected"
+                values={{ picked: picked.length, total: files.length }}
+              />
             </span>
             <span className="tabular-nums">
               <span className="text-diff-add">+{total('additions')}</span>{' '}
@@ -173,7 +243,11 @@ function RewindPicker({ chatId, target: { messageId, mode, cwd }, onCancel, onCo
           <div className="max-h-[min(20rem,45dvh)] overflow-y-auto">
             {rows(own)}
             {doubtful.length > 0 ? (
-              <div role="group" aria-labelledby={`rewind-doubtful-${messageId}`} className={own.length > 0 ? 'border-t border-border/40' : undefined}>
+              <div
+                role="group"
+                aria-labelledby={`rewind-doubtful-${messageId}`}
+                className={own.length > 0 ? 'border-t border-border/40' : undefined}
+              >
                 <div id={`rewind-doubtful-${messageId}`} className="heading-section px-3 pt-3 pb-1">
                   <FormattedMessage id="editor.rewind.pick.others" defaultMessage="May be from another chat" />
                 </div>
@@ -184,8 +258,16 @@ function RewindPicker({ chatId, target: { messageId, mode, cwd }, onCancel, onCo
         </div>
       )}
       <DialogFooter>
-        <Button size="sm" variant="ghost" className="h-8" onClick={onCancel}><FormattedMessage id="common.cancel" defaultMessage="Cancel" /></Button>
-        <Button size="sm" variant="destructive" className="h-8 gap-1.5" disabled={working || (!unlisted && picked.length === 0)} onClick={() => void confirm()}>
+        <Button size="sm" variant="ghost" className="h-8" onClick={onCancel}>
+          <FormattedMessage id="common.cancel" defaultMessage="Cancel" />
+        </Button>
+        <Button
+          size="sm"
+          variant="destructive"
+          className="h-8 gap-1.5"
+          disabled={working || (!unlisted && picked.length === 0)}
+          onClick={() => void confirm()}
+        >
           {working ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
           {unlisted || picked.length === 0 ? (
             mode === 'undo' ? (
@@ -194,9 +276,17 @@ function RewindPicker({ chatId, target: { messageId, mode, cwd }, onCancel, onCo
               <FormattedMessage id="editor.rewind.confirm" defaultMessage="Rewind" />
             )
           ) : mode === 'undo' ? (
-            <FormattedMessage id="editor.rewind.undoFiles" defaultMessage="Undo {count, plural, one {# file} other {# files}}" values={{ count: picked.length }} />
+            <FormattedMessage
+              id="editor.rewind.undoFiles"
+              defaultMessage="Undo {count, plural, one {# file} other {# files}}"
+              values={{ count: picked.length }}
+            />
           ) : (
-            <FormattedMessage id="editor.rewind.confirmFiles" defaultMessage="Rewind {count, plural, one {# file} other {# files}}" values={{ count: picked.length }} />
+            <FormattedMessage
+              id="editor.rewind.confirmFiles"
+              defaultMessage="Rewind {count, plural, one {# file} other {# files}}"
+              values={{ count: picked.length }}
+            />
           )}
         </Button>
       </DialogFooter>

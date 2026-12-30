@@ -11,27 +11,73 @@ import path from 'node:path'
  *   owns a change no command could have made.
  */
 export type ToolKind =
-  | { kind: 'read' }
-  | { kind: 'edit'; paths: ReadonlySet<string> }
-  | { kind: 'shell' }
-  | { kind: 'other' }
+  { kind: 'read' } | { kind: 'edit'; paths: ReadonlySet<string> } | { kind: 'shell' } | { kind: 'other' }
 
 const READ_TOOLS = new Set([
-  'read', 'read_file', 'view_file', 'grep', 'glob', 'ls', 'list', 'list_dir', 'webfetch', 'websearch', 'web_search', 'web_fetch',
-  'toolsearch', 'todowrite', 'todoread', 'askuserquestion', 'skill', 'exitplanmode', 'enterplanmode',
+  'read',
+  'read_file',
+  'view_file',
+  'grep',
+  'glob',
+  'ls',
+  'list',
+  'list_dir',
+  'webfetch',
+  'websearch',
+  'web_search',
+  'web_fetch',
+  'toolsearch',
+  'todowrite',
+  'todoread',
+  'askuserquestion',
+  'skill',
+  'exitplanmode',
+  'enterplanmode',
 ])
 const EDIT_TOOLS = new Set([
-  'edit', 'write', 'multiedit', 'notebookedit', 'patch', 'apply_patch', 'filechange', 'write_file', 'edit_file', 'create_file',
-  'search_replace', 'str_replace', 'replace', 'delete_file',
+  'edit',
+  'write',
+  'multiedit',
+  'notebookedit',
+  'patch',
+  'apply_patch',
+  'filechange',
+  'write_file',
+  'edit_file',
+  'create_file',
+  'search_replace',
+  'str_replace',
+  'replace',
+  'delete_file',
 ])
 const SHELL_TOOLS = new Set([
-  'bash', 'shell', 'exec', 'exec_command', 'run_command', 'run_terminal_command', 'runcode', 'agent', 'task', 'workflow',
+  'bash',
+  'shell',
+  'exec',
+  'exec_command',
+  'run_command',
+  'run_terminal_command',
+  'runcode',
+  'agent',
+  'task',
+  'workflow',
 ])
 
 // Lowercased with separators removed, so `file_path`, `filePath` and `Path` agree.
 const PATH_KEYS = new Set(['path', 'filepath', 'notebookpath', 'targetfile', 'absolutepath'])
 const CONTENT_KEYS = new Set([
-  'content', 'contents', 'newstring', 'oldstring', 'newstr', 'oldstr', 'newsource', 'edits', 'diff', 'patch', 'codecontent', 'replacementcontent',
+  'content',
+  'contents',
+  'newstring',
+  'oldstring',
+  'newstr',
+  'oldstr',
+  'newsource',
+  'edits',
+  'diff',
+  'patch',
+  'codecontent',
+  'replacementcontent',
 ])
 const COMMAND_KEYS = new Set(['command', 'commandline', 'cmd'])
 const PATCH_FILE = /^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+)$/gm
@@ -91,7 +137,9 @@ export function classifyTool(name: string, input: unknown, cwd: string): ToolKin
   const keys = Object.keys(args).map((key) => key.toLowerCase().replaceAll('_', ''))
   const paths = editedPaths(args)
   // Not one piped into a command, which may do more than apply it.
-  const patch = Object.values(args).some((value) => typeof value === 'string' && value.trimStart().startsWith('*** Begin Patch'))
+  const patch = Object.values(args).some(
+    (value) => typeof value === 'string' && value.trimStart().startsWith('*** Begin Patch'),
+  )
   // ACP agents title a call after its target ("File a.txt"), so the arguments decide.
   if (EDIT_TOOLS.has(tool) || patch || (paths.length > 0 && keys.some((key) => CONTENT_KEYS.has(key)))) {
     const inside = paths.flatMap((file) => withinWorkspace(cwd, file) ?? [])
@@ -107,10 +155,11 @@ export function argumentText(input: unknown): string {
   const visit = (value: unknown): void => {
     if (typeof value === 'string') found.push(value)
     else if (Array.isArray(value)) value.forEach(visit)
-    else if (isRecord(value)) for (const [key, item] of Object.entries(value)) {
-      found.push(key)
-      visit(item)
-    }
+    else if (isRecord(value))
+      for (const [key, item] of Object.entries(value)) {
+        found.push(key)
+        visit(item)
+      }
   }
   visit(argumentsOf(input))
   // `app\.ts` in a sed expression, `my\ file.ts` in a shell.
@@ -150,6 +199,7 @@ export function namesFolderOf(text: string, file: string): boolean {
 export function leftRunning(input: unknown, output: unknown): boolean {
   if (argumentsOf(input).run_in_background === true) return true
   if (isRecord(output) && typeof output.backgroundTaskId === 'string') return true
-  const text = typeof output === 'string' ? output : isRecord(output) && typeof output.output === 'string' ? output.output : ''
+  const text =
+    typeof output === 'string' ? output : isRecord(output) && typeof output.output === 'string' ? output.output : ''
   return /\b(?:running|moved|continues?) (?:in|to) (?:the )?background\b/i.test(text.slice(0, 500))
 }

@@ -1,8 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDeviceKeypair, derivePairingKey, fingerprintPublicKey, open, seal } from '@shared/e2ee/crypto'
 import {
-  base64ToBytes, bytesToBase64, decodeEnvelope, E2EE_PROOF_HEADER, pairingAad, utf8,
-  type RemotePairingQrPayload, type StoredRemotePairing,
+  base64ToBytes,
+  bytesToBase64,
+  decodeEnvelope,
+  E2EE_PROOF_HEADER,
+  pairingAad,
+  utf8,
+  type RemotePairingQrPayload,
+  type StoredRemotePairing,
 } from '@shared/e2ee/protocol'
 import type { LanEndpoint } from '@shared/lan'
 import { pairRemoteNode, parsePairingQr } from './pairing'
@@ -37,9 +43,15 @@ beforeEach(() => {
   vi.stubEnv('VITE_BROKER_URL', broker)
   const values = new Map<string, string>()
   vi.stubGlobal('localStorage', {
-    getItem(key: string) { return values.get(key) ?? null },
-    setItem(key: string, value: string) { values.set(key, value) },
-    removeItem(key: string) { values.delete(key) },
+    getItem(key: string) {
+      return values.get(key) ?? null
+    },
+    setItem(key: string, value: string) {
+      values.set(key, value)
+    },
+    removeItem(key: string) {
+      values.delete(key)
+    },
   })
   vi.stubGlobal('window', { fetch: external, setTimeout, clearTimeout })
   vi.stubGlobal('fetch', external)
@@ -49,10 +61,15 @@ beforeEach(() => {
   native.save.mockReset().mockResolvedValue(undefined)
   resetNetworkRoutes()
   qr = {
-    v: 1, nodeId: id, desktopName: 'Mini', desktopId: crypto.randomUUID(),
+    v: 1,
+    nodeId: id,
+    desktopName: 'Mini',
+    desktopId: crypto.randomUUID(),
     lan: { hosts: [host], port: 47422, pin },
-    nodePublicKey: bytesToBase64(desktop.publicKey), nodeFingerprint: fingerprintPublicKey(desktop.publicKey),
-    pairingId: crypto.randomUUID(), pairingSecret: bytesToBase64(crypto.getRandomValues(new Uint8Array(32))),
+    nodePublicKey: bytesToBase64(desktop.publicKey),
+    nodeFingerprint: fingerprintPublicKey(desktop.publicKey),
+    pairingId: crypto.randomUUID(),
+    pairingSecret: bytesToBase64(crypto.getRandomValues(new Uint8Array(32))),
     expiresAt: Date.now() + 60_000,
   }
 })
@@ -116,7 +133,9 @@ describe('phone pairing', () => {
 
   it('uses a reachable Tailscale address for Auto pairing before Broker', async () => {
     qr = { ...qr, direct, brokerUrl: broker, lan: undefined }
-    external.mockResolvedValueOnce(Response.json({ nodeId: id })).mockResolvedValueOnce(Response.json({ status: 'expired' }))
+    external
+      .mockResolvedValueOnce(Response.json({ nodeId: id }))
+      .mockResolvedValueOnce(Response.json({ status: 'expired' }))
     await expect(pair()).rejects.toThrow('expired')
     expect(external.mock.calls.map(([url]) => url)).toEqual([direct + '/direct/ping', direct + '/api/e2ee/pair/claim'])
   })

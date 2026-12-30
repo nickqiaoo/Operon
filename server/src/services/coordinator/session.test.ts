@@ -3,32 +3,67 @@ import { withStandingAgentInstructions } from '../ai/agent-prompts.js'
 import { operonMcpApprovals } from '../mcp-approval.js'
 import type { McpServersConfig } from '../mcp-config.js'
 import { scopeCoordinatorTools, type CoordinatorProfile } from './runtime.js'
-import { contextNotice, parseSessionState, planSession, scopedSessionOwner, sessionState, type SessionState } from './session.js'
+import {
+  contextNotice,
+  parseSessionState,
+  planSession,
+  scopedSessionOwner,
+  sessionState,
+  type SessionState,
+} from './session.js'
 
 const profile: CoordinatorProfile = {
-  role: 'bot', owner: { kind: 'bot', botId: 3 }, cwd: '/work',
-  turn: { chatId: 42, providerId: 'opencode', messages: [] }, sections: {},
+  role: 'bot',
+  owner: { kind: 'bot', botId: 3 },
+  cwd: '/work',
+  turn: { chatId: 42, providerId: 'opencode', messages: [] },
+  sections: {},
 }
 const mounts = (port = 5111): McpServersConfig => ({
   external_agent: { type: 'http', url: 'http://127.0.0.1:' + port + '/api/external-agent-mcp?token=' + port },
-  schedule: { command: 'schedule' }, workflow: { command: 'workflow' },
-  memory: { command: 'memory' }, visual: { command: 'visual' },
+  schedule: { command: 'schedule' },
+  workflow: { command: 'workflow' },
+  memory: { command: 'memory' },
+  visual: { command: 'visual' },
 })
 
 describe('Coordinator session scope', () => {
   const memory = '<memory.md>\n- [Role](user_role.md) — what the user does\n</memory.md>'
-  const state = (patch: Partial<{ provider: string; cwd: string; instructions: string; sections: Record<string, string> }> = {}) => {
+  const state = (
+    patch: Partial<{ provider: string; cwd: string; instructions: string; sections: Record<string, string> }> = {},
+  ) => {
     const sections = patch.sections ?? { 'memory.md': memory }
-    return sessionState({ provider: 'claude-code', model: 'opus', cwd: '/work', instructions: 'Rules.\n\n' + Object.values(sections).join('\n\n'), sections, ...patch })
+    return sessionState({
+      provider: 'claude-code',
+      model: 'opus',
+      cwd: '/work',
+      instructions: 'Rules.\n\n' + Object.values(sections).join('\n\n'),
+      sections,
+      ...patch,
+    })
   }
-  const plan = (previous: SessionState | 'legacy' | undefined, next: SessionState, sessionId: string | undefined = 's1', texts: Record<string, string> = { 'memory.md': memory }) =>
-    planSession(previous, next, sessionId, texts, 'promoted')
+  const plan = (
+    previous: SessionState | 'legacy' | undefined,
+    next: SessionState,
+    sessionId: string | undefined = 's1',
+    texts: Record<string, string> = { 'memory.md': memory },
+  ) => planSession(previous, next, sessionId, texts, 'promoted')
 
   it('continues the same session when nothing it saw changed', () => {
     expect(plan(state(), state())).toEqual({ kind: 'continue', restart: false })
     // Model, permission mode and effort are not part of the state at all.
-    expect(plan(state(), sessionState({ provider: 'claude-code', model: 'sonnet', cwd: '/work', instructions: 'Rules.\n\n' + memory, sections: { 'memory.md': memory } })))
-      .toEqual({ kind: 'continue', restart: false })
+    expect(
+      plan(
+        state(),
+        sessionState({
+          provider: 'claude-code',
+          model: 'sonnet',
+          cwd: '/work',
+          instructions: 'Rules.\n\n' + memory,
+          sections: { 'memory.md': memory },
+        }),
+      ),
+    ).toEqual({ kind: 'continue', restart: false })
   })
 
   it('tells a resumed session once about a changed section, whole, instead of rebuilding it', () => {
@@ -38,17 +73,24 @@ describe('Coordinator session scope', () => {
     expect(result).toMatchObject({ kind: 'continue', restart: false })
     expect(result.kind === 'continue' && result.notice).toContain('feedback_testing.md')
     // Once saved, the next turn carries nothing.
-    expect(plan(next, state({ sections: { 'memory.md': changed } }), 's1', { 'memory.md': changed })).toEqual({ kind: 'continue', restart: false })
+    expect(plan(next, state({ sections: { 'memory.md': changed } }), 's1', { 'memory.md': changed })).toEqual({
+      kind: 'continue',
+      restart: false,
+    })
     expect(contextNotice([['project instructions', '']])).toContain('project instructions is now empty.')
   })
 
   it('restarts the process but keeps the session when the fixed instructions change', () => {
-    expect(plan(state(), state({ instructions: 'New rules.\n\n' + memory }))).toEqual({ kind: 'continue', restart: true })
+    expect(plan(state(), state({ instructions: 'New rules.\n\n' + memory }))).toEqual({
+      kind: 'continue',
+      restart: true,
+    })
   })
 
   it('hands over when the agent changes, and starts over only when the session cannot follow', () => {
     expect(plan(state(), state({ provider: 'codex' }))).toEqual({
-      kind: 'handoff', from: { provider: 'claude-code', model: 'opus', cwd: '/work', sessionId: 's1' },
+      kind: 'handoff',
+      from: { provider: 'claude-code', model: 'opus', cwd: '/work', sessionId: 's1' },
     })
     expect(plan(state(), state({ cwd: '/elsewhere' }))).toEqual({ kind: 'fresh' })
     expect(planSession(state(), state({ provider: 'codex' }), undefined, {}, 'promoted')).toEqual({ kind: 'fresh' })
@@ -70,11 +112,16 @@ describe('Coordinator session scope', () => {
     scopeCoordinatorTools(profile, home, homeBuiltins)
     expect(Object.keys(home)).toEqual(['external_agent', 'bot_message'])
     // Kept loaded, and allowed without asking.
-    expect(home.bot_message).toMatchObject({ url: expect.stringContaining('scope=bot-message'), alwaysLoadTools: ['send_to_user'] })
+    expect(home.bot_message).toMatchObject({
+      url: expect.stringContaining('scope=bot-message'),
+      alwaysLoadTools: ['send_to_user'],
+    })
     expect(home.bot_message).toMatchObject({ url: expect.stringContaining('chatId=42') })
     for (const provider of ['antigravity', 'claude-code', 'qoder']) {
-      expect(operonMcpApprovals(provider, { servers: home, builtins: homeBuiltins }))
-        .toContainEqual({ server: 'bot_message', tools: ['send_to_user'] })
+      expect(operonMcpApprovals(provider, { servers: home, builtins: homeBuiltins })).toContainEqual({
+        server: 'bot_message',
+        tools: ['send_to_user'],
+      })
     }
     expect(home.external_agent).toMatchObject({ url: expect.stringContaining('chatId=42') })
     const worker = mounts()
@@ -95,7 +142,11 @@ describe('Coordinator session scope', () => {
   })
 
   it('gives a Project main chat on OpenCode a server of its own', () => {
-    const project = { ...profile, role: 'project' as const, owner: { kind: 'project' as const, logicalProjectId: 'p1' } }
+    const project = {
+      ...profile,
+      role: 'project' as const,
+      owner: { kind: 'project' as const, logicalProjectId: 'p1' },
+    }
     const main = mounts()
     scopeCoordinatorTools(project, main)
     expect(main).not.toHaveProperty('external_agent')
@@ -119,11 +170,19 @@ describe('Coordinator session scope', () => {
 describe('Scoped chat session owner', () => {
   it('reads the stored provider and directory', () => {
     const stored = sessionState({ provider: 'claude-code', model: 'opus', cwd: '/channel', sections: {} })
-    expect(scopedSessionOwner(stored, { providerId: 'codex' }, '/now')).toEqual({ provider: 'claude-code', model: 'opus', cwd: '/channel' })
+    expect(scopedSessionOwner(stored, { providerId: 'codex' }, '/now')).toEqual({
+      provider: 'claude-code',
+      model: 'opus',
+      cwd: '/channel',
+    })
   })
 
   it('falls back to the chat row for chats from before the state was kept', () => {
-    expect(scopedSessionOwner(undefined, { providerId: 'codex', model: 'gpt' }, '/now')).toEqual({ provider: 'codex', model: 'gpt', cwd: '/now' })
+    expect(scopedSessionOwner(undefined, { providerId: 'codex', model: 'gpt' }, '/now')).toEqual({
+      provider: 'codex',
+      model: 'gpt',
+      cwd: '/now',
+    })
     expect(scopedSessionOwner('legacy', { providerId: 'codex' }, '/now')).toEqual({ provider: 'codex', cwd: '/now' })
   })
 

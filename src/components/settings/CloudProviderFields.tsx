@@ -30,7 +30,10 @@ const fieldLabels: Record<string, MessageDescriptor> = defineMessages({
   GOOGLE_CLOUD_LOCATION: { id: 'settings.providers.field.googleLocation', defaultMessage: 'Location' },
   GOOGLE_APPLICATION_CREDENTIALS: { id: 'settings.providers.field.googleKeyFile', defaultMessage: 'Key file path' },
   AZURE_OPENAI_BASE_URL: { id: 'settings.providers.field.azureEndpoint', defaultMessage: 'Endpoint' },
-  AZURE_OPENAI_DEPLOYMENT_NAME_MAP: { id: 'settings.providers.field.azureDeployments', defaultMessage: 'Deployment names' },
+  AZURE_OPENAI_DEPLOYMENT_NAME_MAP: {
+    id: 'settings.providers.field.azureDeployments',
+    defaultMessage: 'Deployment names',
+  },
   CLOUDFLARE_ACCOUNT_ID: { id: 'settings.providers.field.cloudflareAccount', defaultMessage: 'Account ID' },
   CLOUDFLARE_GATEWAY_ID: { id: 'settings.providers.field.cloudflareGateway', defaultMessage: 'Gateway ID' },
 })
@@ -43,7 +46,11 @@ const fieldHints: Record<string, MessageDescriptor> = defineMessages({
 })
 
 /** How a cloud provider signs in. Nothing to show when there is only one way. */
-export function CloudAuthMethodSelect({ provider, method, onChange }: {
+export function CloudAuthMethodSelect({
+  provider,
+  method,
+  onChange,
+}: {
   provider: CloudProvider
   method: CloudAuthMethod
   onChange: (methodId: string) => void
@@ -53,24 +60,42 @@ export function CloudAuthMethodSelect({ provider, method, onChange }: {
   const hint = methodHints[method.id]
   return (
     <div className="space-y-1.5">
-      <div className={FIELD_LABEL}><FormattedMessage id="settings.providers.authMethod" defaultMessage="Authentication" /></div>
+      <div className={FIELD_LABEL}>
+        <FormattedMessage id="settings.providers.authMethod" defaultMessage="Authentication" />
+      </div>
       <Select value={method.id} onValueChange={onChange}>
-        <SelectTrigger aria-label={intl.formatMessage({ id: 'settings.providers.authMethod', defaultMessage: 'Authentication' })} size="sm" className="w-full">
+        <SelectTrigger
+          aria-label={intl.formatMessage({ id: 'settings.providers.authMethod', defaultMessage: 'Authentication' })}
+          size="sm"
+          className="w-full"
+        >
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
           {provider.methods.map(({ id }) => {
             const label = methodLabels[id]
-            return <SelectItem key={id} value={id}>{label ? <FormattedMessage {...label} /> : id}</SelectItem>
+            return (
+              <SelectItem key={id} value={id}>
+                {label ? <FormattedMessage {...label} /> : id}
+              </SelectItem>
+            )
           })}
         </SelectContent>
       </Select>
-      {hint && <p className="text-xs text-muted-foreground"><FormattedMessage {...hint} /></p>}
+      {hint && (
+        <p className="text-xs text-muted-foreground">
+          <FormattedMessage {...hint} />
+        </p>
+      )}
     </div>
   )
 }
 
-export function CloudProviderFields({ method, values, onChange }: {
+export function CloudProviderFields({
+  method,
+  values,
+  onChange,
+}: {
   method: CloudAuthMethod
   values: Record<string, string>
   onChange: (env: string, value: string) => void
@@ -89,7 +114,11 @@ export function CloudProviderFields({ method, values, onChange }: {
           className="h-8 font-mono"
           spellCheck={false}
         />
-        {hint && <span className="block text-xs text-muted-foreground"><FormattedMessage {...hint} /></span>}
+        {hint && (
+          <span className="block text-xs text-muted-foreground">
+            <FormattedMessage {...hint} />
+          </span>
+        )}
       </label>
     )
   })

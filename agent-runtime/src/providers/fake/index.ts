@@ -140,14 +140,23 @@ class FakeRuntimeSession implements AgentSession {
     }
   }
 
-  private async sendToUser({ url, headers }: { url: string; headers?: Record<string, string> }, text: string): Promise<void> {
+  private async sendToUser(
+    { url, headers }: { url: string; headers?: Record<string, string> },
+    text: string,
+  ): Promise<void> {
     const response = await fetch(url, {
       method: 'POST',
       headers: { ...headers, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'send_to_user', arguments: { text } } }),
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'send_to_user', arguments: { text } },
+      }),
     })
     const body = await response.text()
-    if (!response.ok || body.includes('"isError":true')) throw new Error(`send_to_user failed: ${response.status} ${body}`)
+    if (!response.ok || body.includes('"isError":true'))
+      throw new Error(`send_to_user failed: ${response.status} ${body}`)
   }
 
   abort(): void {
@@ -235,7 +244,6 @@ class AbortError extends Error {
   }
 }
 
-
 const BUILTIN_DEFAULT_SCRIPT: FakeScript = async function* () {
   yield { type: 'text-start', id: 'fake-1' } as RuntimeStreamPart
   yield { type: 'text-delta', id: 'fake-1', text: 'Hello from fake runtime.' } as RuntimeStreamPart
@@ -278,12 +286,17 @@ export class FakeRuntimeProvider implements RuntimeProviderFactory {
       id: 'fake',
       label: 'Fake',
       logo: 'fake',
-      models: [{
-        id: 'fake-1',
-        name: 'Fake 1',
-        supportedEffortLevels: thinkingLevels.map((level) => level.id),
-      }],
-      modes: [{ id: 'default', name: 'Default' }, { id: 'plan', name: 'Plan' }],
+      models: [
+        {
+          id: 'fake-1',
+          name: 'Fake 1',
+          supportedEffortLevels: thinkingLevels.map((level) => level.id),
+        },
+      ],
+      modes: [
+        { id: 'default', name: 'Default' },
+        { id: 'plan', name: 'Plan' },
+      ],
       thinkingLevels,
       commands: [],
       slashCommands: [

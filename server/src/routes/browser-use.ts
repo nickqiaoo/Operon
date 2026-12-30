@@ -36,7 +36,7 @@ const SESSIONS_DIR = 'browser/sessions'
 /** The key names the browser client's schema uses. */
 const FULL_CDP_KEY = 'full_cdp_access_enabled'
 const RESOURCE_KEYS = ['origins', 'downloads', 'uploads'] as const
-type BrowserResource = typeof RESOURCE_KEYS[number]
+type BrowserResource = (typeof RESOURCE_KEYS)[number]
 const MODE_KEYS = {
   origins: 'approval_mode',
   downloads: 'download_approval_mode',
@@ -45,8 +45,7 @@ const MODE_KEYS = {
 } as const
 type BrowserMode = keyof typeof MODE_KEYS
 
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  v != null && typeof v === 'object' && !Array.isArray(v)
+const isRecord = (v: unknown): v is Record<string, unknown> => v != null && typeof v === 'object' && !Array.isArray(v)
 
 /** Pull `[origins] allowed = [...]` out of a parsed toml object. */
 function readOrigins(doc: unknown, key: 'allowed' | 'denied'): string[] {
@@ -139,9 +138,12 @@ async function sessionFilesWithApprovals(): Promise<string[]> {
   for (const f of files) {
     if (!f.endsWith('.toml')) continue
     const doc = await store.readToml(`${SESSIONS_DIR}/${f}`)
-    if (RESOURCE_KEYS.some((resource) =>
-      readResource(doc, resource, 'allowed').length || readResource(doc, resource, 'denied').length
-    )) out.push(f)
+    if (
+      RESOURCE_KEYS.some(
+        (resource) => readResource(doc, resource, 'allowed').length || readResource(doc, resource, 'denied').length,
+      )
+    )
+      out.push(f)
   }
   return out
 }
@@ -222,7 +224,9 @@ export function browserUseRoutes() {
   /** Edit the same global resource tables that Browser Use reads for both backends. */
   router.post('/approvals/rule', async (c) => {
     const { resource, origin, decision } = await c.req.json<{
-      resource?: unknown; origin?: unknown; decision?: unknown
+      resource?: unknown
+      origin?: unknown
+      decision?: unknown
     }>()
     const normalized = normalizeOrigin(origin)
     if (!isBrowserResource(resource) || normalized == null || (decision !== 'allow' && decision !== 'deny')) {

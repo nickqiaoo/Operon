@@ -59,7 +59,8 @@ export function SpecPanel({
           <div className="text-xs text-destructive">{error}</div>
         ) : (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Loader2 className="h-4 w-4 animate-spin" /> <FormattedMessage id="common.loading" defaultMessage="Loading…" />
+            <Loader2 className="h-4 w-4 animate-spin" />{' '}
+            <FormattedMessage id="common.loading" defaultMessage="Loading…" />
           </div>
         )}
       </section>
@@ -70,7 +71,11 @@ export function SpecPanel({
 }
 
 /** Shared by the board detail and the dedicated Spec page. */
-export function SpecOverview({ spec, onOpenWorkspace, onOpenChat }: {
+export function SpecOverview({
+  spec,
+  onOpenWorkspace,
+  onOpenChat,
+}: {
   spec: SpecView
   onOpenWorkspace?: (workspaceId: number) => void
   onOpenChat?: (chat: SpecChatRef) => void
@@ -79,42 +84,53 @@ export function SpecOverview({ spec, onOpenWorkspace, onOpenChat }: {
 
   return (
     <ScopedFileReferences rootPath={spec.worktreePath}>
-    <section className="space-y-4 border-y border-border/40 py-5">
-      <div className="flex items-start gap-3 px-0.5">
-        <SpecIcon className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" />
-        <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-semibold">OperonSpec</span>
-            <SpecStageBadge stage={spec.run.stage} running={spec.running} />
-          </div>
-          <SpecSeatsLine spec={spec} />
-          {spec.coordinator && (
-            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-              <SpecCoordinatorLine spec={spec} />
+      <section className="space-y-4 border-y border-border/40 py-5">
+        <div className="flex items-start gap-3 px-0.5">
+          <SpecIcon className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" />
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-semibold">OperonSpec</span>
+              <SpecStageBadge stage={spec.run.stage} running={spec.running} />
             </div>
-          )}
-          <SpecBuildSummary spec={spec} />
+            <SpecSeatsLine spec={spec} />
+            {spec.coordinator && (
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                <SpecCoordinatorLine spec={spec} />
+              </div>
+            )}
+            <SpecBuildSummary spec={spec} />
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {spec.running && <SpecStopButton spec={spec} className="h-8 w-8" />}
+            {/* The spec's source conversation is where the user reviews and replies. */}
+            {spec.sourceChat && onOpenChat && (
+              <Button
+                size="sm"
+                variant="secondary"
+                className="h-8 shrink-0 gap-1.5"
+                onClick={() => onOpenChat(spec.sourceChat!)}
+              >
+                <MessageSquareText className="h-3.5 w-3.5" />
+                <FormattedMessage id="spec.panel.openChat" defaultMessage="Open chat" />
+              </Button>
+            )}
+          </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1.5">
-          {spec.running && <SpecStopButton spec={spec} className="h-8 w-8" />}
-          {/* The spec's source conversation is where the user reviews and replies. */}
-          {spec.sourceChat && onOpenChat && (
-            <Button size="sm" variant="secondary" className="h-8 shrink-0 gap-1.5" onClick={() => onOpenChat(spec.sourceChat!)}>
-              <MessageSquareText className="h-3.5 w-3.5" />
-              <FormattedMessage id="spec.panel.openChat" defaultMessage="Open chat" />
-            </Button>
-          )}
-        </div>
-      </div>
 
-      <SpecWorkflow key={spec.taskId} spec={spec} onOpenChat={onOpenChat} onOpenArtifact={setSelectedTab} />
+        <SpecWorkflow key={spec.taskId} spec={spec} onOpenChat={onOpenChat} onOpenArtifact={setSelectedTab} />
 
-      {(spec.run.stage === 'failed' || spec.run.stage === 'stopped') && spec.run.error && (
-        <p className="text-xs text-destructive">{spec.run.error}</p>
-      )}
+        {(spec.run.stage === 'failed' || spec.run.stage === 'stopped') && spec.run.error && (
+          <p className="text-xs text-destructive">{spec.run.error}</p>
+        )}
 
-      <SpecTabs spec={spec} onOpenWorkspace={onOpenWorkspace} onOpenChat={onOpenChat} selectedTab={selectedTab} onSelectTab={setSelectedTab} />
-    </section>
+        <SpecTabs
+          spec={spec}
+          onOpenWorkspace={onOpenWorkspace}
+          onOpenChat={onOpenChat}
+          selectedTab={selectedTab}
+          onSelectTab={setSelectedTab}
+        />
+      </section>
     </ScopedFileReferences>
   )
 }
@@ -199,12 +215,26 @@ function SpecTabs({
           <Doc title={intl.formatMessage({ id: 'spec.doc.judge', defaultMessage: 'Judge' })} content={spec.judge} />
         )}
         {spec.candidates.map((c) => (
-          <ScopedFileReferences key={c.key} rootPath={[...spec.agents].reverse().find((agent) => agent.label.startsWith(`candidate ${c.key} ·`))?.chats?.at(-1)?.cwd ?? null}>
-          <Doc
-            title={<FormattedMessage id="spec.doc.candidate" defaultMessage="Candidate {key} · {provider}" values={{ key: c.key, provider: <ProviderLabel id={c.providerId} /> }} />}
-            content={c.content}
-            collapsed
-          />
+          <ScopedFileReferences
+            key={c.key}
+            rootPath={
+              [...spec.agents]
+                .reverse()
+                .find((agent) => agent.label.startsWith(`candidate ${c.key} ·`))
+                ?.chats?.at(-1)?.cwd ?? null
+            }
+          >
+            <Doc
+              title={
+                <FormattedMessage
+                  id="spec.doc.candidate"
+                  defaultMessage="Candidate {key} · {provider}"
+                  values={{ key: c.key, provider: <ProviderLabel id={c.providerId} /> }}
+                />
+              }
+              content={c.content}
+              collapsed
+            />
           </ScopedFileReferences>
         ))}
       </TabsContent>
@@ -223,7 +253,9 @@ function SpecTabs({
                         id="spec.ticket.blockedBy"
                         defaultMessage="after {keys}"
                         values={{
-                          keys: t.blockedBy.map((k) => (spec.ticketTasks[k] ? `#${spec.ticketTasks[k].number}` : k)).join(', '),
+                          keys: t.blockedBy
+                            .map((k) => (spec.ticketTasks[k] ? `#${spec.ticketTasks[k].number}` : k))
+                            .join(', '),
                         }}
                       />
                     </span>
@@ -271,9 +303,14 @@ function SpecTabs({
       </TabsContent>
 
       <TabsContent value="brief" className="space-y-3">
-        {spec.brief && <Doc title={intl.formatMessage({ id: 'spec.doc.brief', defaultMessage: 'Brief' })} content={spec.brief} />}
+        {spec.brief && (
+          <Doc title={intl.formatMessage({ id: 'spec.doc.brief', defaultMessage: 'Brief' })} content={spec.brief} />
+        )}
         {spec.feedback && (
-          <Doc title={intl.formatMessage({ id: 'spec.doc.feedback', defaultMessage: 'Your feedback' })} content={spec.feedback} />
+          <Doc
+            title={intl.formatMessage({ id: 'spec.doc.feedback', defaultMessage: 'Your feedback' })}
+            content={spec.feedback}
+          />
         )}
         {spec.grounding && (
           <Doc
@@ -336,10 +373,7 @@ function Doc({ title, content, collapsed }: { title?: ReactNode; content: string
     return <article className="overflow-hidden rounded-xl border border-border/40 bg-background/55">{body}</article>
   }
   return (
-    <details
-      open={!collapsed}
-      className="group overflow-hidden rounded-xl border border-border/40 bg-background/55"
-    >
+    <details open={!collapsed} className="group overflow-hidden rounded-xl border border-border/40 bg-background/55">
       <summary className="cursor-pointer select-none border-b border-transparent px-2 py-2.5 md:px-4 text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground group-open:border-border/40">
         {title}
       </summary>

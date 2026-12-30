@@ -1,12 +1,8 @@
-import type { ComposerScope } from "@/stores/composer-scope"
-import { useMemo } from "react"
-import { useIntl } from "react-intl"
-import { MessageSquareText, X } from "lucide-react"
-import {
-  useLineCommentsStore,
-  lineCommentsForWorkspace,
-  formatCommentLocation,
-} from "@/stores/line-comments-store"
+import type { ComposerScope } from '@/stores/composer-scope'
+import { useMemo } from 'react'
+import { useIntl } from 'react-intl'
+import { MessageSquareText, X } from 'lucide-react'
+import { useLineCommentsStore, lineCommentsForWorkspace, formatCommentLocation } from '@/stores/line-comments-store'
 
 /**
  * The chat-side list of queued inline comments. Renders the workspace's line
@@ -18,10 +14,7 @@ export function LineCommentTray({ workspaceId, nodeId }: { workspaceId: Composer
   const intl = useIntl()
   const items = useLineCommentsStore((s) => s.items)
   const remove = useLineCommentsStore((s) => s.remove)
-  const mine = useMemo(
-    () => lineCommentsForWorkspace(items, workspaceId, nodeId),
-    [items, workspaceId, nodeId]
-  )
+  const mine = useMemo(() => lineCommentsForWorkspace(items, workspaceId, nodeId), [items, workspaceId, nodeId])
 
   if (mine.length === 0) return null
 
@@ -39,16 +32,14 @@ export function LineCommentTray({ workspaceId, nodeId }: { workspaceId: Composer
             {getBasename(comment.path)}:{formatCommentLocation(comment)}
           </span>
           {comment.text.trim() ? (
-            <span className="max-w-[160px] truncate text-foreground">
-              {comment.text.trim()}
-            </span>
+            <span className="max-w-[160px] truncate text-foreground">{comment.text.trim()}</span>
           ) : null}
           <button
             type="button"
             onClick={() => remove(comment.id)}
             title={intl.formatMessage({
-              id: "editor.lineComment.remove",
-              defaultMessage: "Remove comment",
+              id: 'editor.lineComment.remove',
+              defaultMessage: 'Remove comment',
             })}
             className="flex h-4 w-4 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-row-hover hover:text-foreground"
           >

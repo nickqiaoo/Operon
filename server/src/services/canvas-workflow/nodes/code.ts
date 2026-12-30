@@ -12,8 +12,7 @@ const DEFAULT_CODE_TIMEOUT_MS = 10_000
  * canvas.
  */
 export const codeNode: NodeExecutorDefinition = {
-  timeoutMs: (node: CanvasNode) =>
-    (node.data as CanvasCodeNodeData).timeoutMs ?? DEFAULT_CODE_TIMEOUT_MS,
+  timeoutMs: (node: CanvasNode) => (node.data as CanvasCodeNodeData).timeoutMs ?? DEFAULT_CODE_TIMEOUT_MS,
 
   execute: async (ctx) => {
     const data = ctx.node.data as CanvasCodeNodeData
@@ -24,8 +23,12 @@ export const codeNode: NodeExecutorDefinition = {
     const context = vm.createContext({
       inputs: ctx.scope,
       console: {
-        log: (...args: unknown[]) => { logs.push(args.map(String).join(' ')) },
-        error: (...args: unknown[]) => { logs.push(args.map(String).join(' ')) },
+        log: (...args: unknown[]) => {
+          logs.push(args.map(String).join(' '))
+        },
+        error: (...args: unknown[]) => {
+          logs.push(args.map(String).join(' '))
+        },
       },
     })
 
@@ -36,7 +39,12 @@ export const codeNode: NodeExecutorDefinition = {
       })
       const timeoutMs = codeNode.timeoutMs!(ctx.node)
       result = script.runInContext(context, { timeout: timeoutMs })
-      if (result !== null && typeof result === 'object' && 'then' in result && typeof (result as PromiseLike<unknown>).then === 'function') {
+      if (
+        result !== null &&
+        typeof result === 'object' &&
+        'then' in result &&
+        typeof (result as PromiseLike<unknown>).then === 'function'
+      ) {
         result = await (result as PromiseLike<unknown>)
       }
     } catch (error) {

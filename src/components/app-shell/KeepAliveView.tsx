@@ -1,6 +1,6 @@
-import { memo, Suspense, type ReactNode } from "react"
-import { cn } from "@/lib/utils"
-import { PageVisibleContext } from "@/lib/page-visibility"
+import { memo, Suspense, type ReactNode } from 'react'
+import { cn } from '@/lib/utils'
+import { PageVisibleContext } from '@/lib/page-visibility'
 
 interface KeepAliveViewProps {
   /** Opened at least once. Until then nothing is rendered. */
@@ -26,12 +26,18 @@ interface KeepAliveViewProps {
  * subscriptions still do. Otherwise every page opened so far renders again on each switch. It is
  * handed the current `children` when it is shown, and once more as it is hidden (`active` props).
  */
-export const KeepAliveView = memo(function KeepAliveView({ mounted, active, visible, children }: KeepAliveViewProps) {
-  if (!mounted) return null
-  return (
-    <div className={cn("flex min-h-0 flex-1 flex-col", !active && "hidden")}>
-      {/* A page's code may still be on its way (lazy-page.ts). */}
-      <PageVisibleContext value={visible}><Suspense>{children}</Suspense></PageVisibleContext>
-    </div>
-  )
-}, (prev, next) => !next.live && !prev.active && !next.active && prev.mounted === next.mounted && prev.visible === next.visible)
+export const KeepAliveView = memo(
+  function KeepAliveView({ mounted, active, visible, children }: KeepAliveViewProps) {
+    if (!mounted) return null
+    return (
+      <div className={cn('flex min-h-0 flex-1 flex-col', !active && 'hidden')}>
+        {/* A page's code may still be on its way (lazy-page.ts). */}
+        <PageVisibleContext value={visible}>
+          <Suspense>{children}</Suspense>
+        </PageVisibleContext>
+      </div>
+    )
+  },
+  (prev, next) =>
+    !next.live && !prev.active && !next.active && prev.mounted === next.mounted && prev.visible === next.visible,
+)

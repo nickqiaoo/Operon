@@ -14,19 +14,19 @@ import { subWorkflowNode } from './subworkflow.js'
 import { approvalNode } from './approval.js'
 
 const registry: Record<CanvasNodeType, NodeExecutorDefinition> = {
-  'input': inputNode,
-  'ai': aiNode,
+  input: inputNode,
+  ai: aiNode,
   'ai-session': aiSessionNode,
-  'shell': shellNode,
-  'template': templateNode,
-  'code': codeNode,
-  'if': ifNode,
-  'http': httpNode,
-  'end': endNode,
-  'iteration': iterationNode,
-  'loop': loopNode,
-  'subworkflow': subWorkflowNode,
-  'approval': approvalNode,
+  shell: shellNode,
+  template: templateNode,
+  code: codeNode,
+  if: ifNode,
+  http: httpNode,
+  end: endNode,
+  iteration: iterationNode,
+  loop: loopNode,
+  subworkflow: subWorkflowNode,
+  approval: approvalNode,
 }
 
 export function getNodeExecutor(type: CanvasNodeType): NodeExecutorDefinition {

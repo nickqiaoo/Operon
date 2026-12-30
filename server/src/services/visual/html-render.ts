@@ -89,7 +89,9 @@ async function readImage(file: string, roots: readonly string[]): Promise<Buffer
     const stat = await fs.stat(real)
     if (!stat.isFile()) return null
     if (stat.size > MAX_IMAGE_BYTES) {
-      throw new HtmlRenderError(`${file} is ${(stat.size / 1024 / 1024).toFixed(1)} MB; images are limited to ${MAX_IMAGE_BYTES / 1024 / 1024} MB.`)
+      throw new HtmlRenderError(
+        `${file} is ${(stat.size / 1024 / 1024).toFixed(1)} MB; images are limited to ${MAX_IMAGE_BYTES / 1024 / 1024} MB.`,
+      )
     }
     const bytes = await fs.readFile(real)
     return isImageBytes(bytes) ? bytes : null
@@ -100,7 +102,10 @@ async function readImage(file: string, roots: readonly string[]): Promise<Buffer
 }
 
 /** Replaces each local image path with a data URL; returns the paths that were not readable images inside `roots`. */
-export async function inlineLocalImages(html: string, roots: readonly string[]): Promise<{ html: string; missing: string[] }> {
+export async function inlineLocalImages(
+  html: string,
+  roots: readonly string[],
+): Promise<{ html: string; missing: string[] }> {
   const references = [...html.matchAll(LOCAL_IMAGE_PATTERN)].map((match) => {
     const value = match[2] ?? match[3]
     const start = (match.index ?? 0) + match[0].indexOf(value)
@@ -116,7 +121,9 @@ export async function inlineLocalImages(html: string, roots: readonly string[]):
     const dataUrl = `data:${IMAGE_MIME_TYPES[ext] ?? 'application/octet-stream'};base64,${bytes.toString('base64')}`
     total += dataUrl.length
     if (total > HTML_RENDER_MAX_PAGE_BYTES) {
-      throw new HtmlRenderError(`With its images inlined the page exceeds ${HTML_RENDER_MAX_PAGE_BYTES / 1024 / 1024} MB. Use smaller images.`)
+      throw new HtmlRenderError(
+        `With its images inlined the page exceeds ${HTML_RENDER_MAX_PAGE_BYTES / 1024 / 1024} MB. Use smaller images.`,
+      )
     }
     dataUrls.set(file, dataUrl)
   }
@@ -134,31 +141,52 @@ export async function inlineLocalImages(html: string, roots: readonly string[]):
 
 /** What publishing and previewing both refuse: a missing or oversized page, and vh units. */
 function checkSource(html: unknown): string {
-  if (typeof html !== 'string' || !html.trim()) throw new HtmlRenderError('html is required: a complete, self-contained HTML document.')
+  if (typeof html !== 'string' || !html.trim())
+    throw new HtmlRenderError('html is required: a complete, self-contained HTML document.')
   if (Buffer.byteLength(html) > HTML_RENDER_MAX_SOURCE_BYTES) {
-    throw new HtmlRenderError(`html is limited to ${HTML_RENDER_MAX_SOURCE_BYTES / 1000} KB. Reference local images by path instead of embedding them.`)
+    throw new HtmlRenderError(
+      `html is limited to ${HTML_RENDER_MAX_SOURCE_BYTES / 1000} KB. Reference local images by path instead of embedding them.`,
+    )
   }
   // A page sized in vh grows with its frame, and the frame grows with the page.
   const vh = VIEWPORT_HEIGHT_UNIT.exec(html)
-  if (vh) throw new HtmlRenderError(`The page uses "${vh[0]}". vh units are not allowed: give elements fixed pixel heights and let content set the page height.`)
+  if (vh)
+    throw new HtmlRenderError(
+      `The page uses "${vh[0]}". vh units are not allowed: give elements fixed pixel heights and let content set the page height.`,
+    )
   return html
 }
 
-export async function publishHtmlRender(input: { html: unknown; title: unknown; height: unknown; cwd?: string }): Promise<HtmlRenderRef> {
+export async function publishHtmlRender(input: {
+  html: unknown
+  title: unknown
+  height: unknown
+  cwd?: string
+}): Promise<HtmlRenderRef> {
   const html = checkSource(input.html)
   const { title, height } = input
   if (typeof title !== 'string' || !title.trim()) throw new HtmlRenderError('title is required.')
-  if (typeof height !== 'number' || !Number.isFinite(height)) throw new HtmlRenderError('height is required, in CSS pixels.')
+  if (typeof height !== 'number' || !Number.isFinite(height))
+    throw new HtmlRenderError('height is required, in CSS pixels.')
 
   const inlined = await inlineLocalImages(html, await imageRoots(input.cwd))
   if (inlined.missing.length > 0) {
-    const hint = input.cwd ? '' : ' Choose a local workspace to include project images, or supply the image data directly.'
-    throw new HtmlRenderError(`These image paths are not readable image files in the workspace or the temp directory: ${inlined.missing.join(', ')}.${hint}`)
+    const hint = input.cwd
+      ? ''
+      : ' Choose a local workspace to include project images, or supply the image data directly.'
+    throw new HtmlRenderError(
+      `These image paths are not readable image files in the workspace or the temp directory: ${inlined.missing.join(', ')}.${hint}`,
+    )
   }
   const name = title.trim().slice(0, HTML_RENDER_MAX_TITLE_LENGTH)
   const stored = putAttachment(Buffer.from(inlined.html), {
     mediaType: 'text/html',
-    filename: `${name.replace(/[\\/:*?"<>|\p{Cc}]+/gu, ' ').trim().slice(0, 120) || 'Page'}.html`,
+    filename: `${
+      name
+        .replace(/[\\/:*?"<>|\p{Cc}]+/gu, ' ')
+        .trim()
+        .slice(0, 120) || 'Page'
+    }.html`,
   })
   return { url: stored.url, title: name, height: clampHtmlRenderHeight(height) }
 }
@@ -171,13 +199,19 @@ export interface HtmlRenderPreview extends Omit<HtmlSnapshot, 'jpeg'> {
 }
 
 /** Renders the page the way the chat will show it, without publishing. Null when this host cannot render. */
-export async function previewHtmlRender(input: { html: unknown; width: unknown; appearance: unknown; cwd?: string }): Promise<HtmlRenderPreview | null> {
+export async function previewHtmlRender(input: {
+  html: unknown
+  width: unknown
+  appearance: unknown
+  cwd?: string
+}): Promise<HtmlRenderPreview | null> {
   const snapshot = getHtmlSnapshotter()
   if (!snapshot) return null
   const html = checkSource(input.html)
-  const width = typeof input.width === 'number' && Number.isFinite(input.width)
-    ? Math.min(HTML_RENDER_PREVIEW_MAX_WIDTH, Math.max(HTML_RENDER_PREVIEW_MIN_WIDTH, Math.round(input.width)))
-    : HTML_RENDER_COLUMN_WIDTH
+  const width =
+    typeof input.width === 'number' && Number.isFinite(input.width)
+      ? Math.min(HTML_RENDER_PREVIEW_MAX_WIDTH, Math.max(HTML_RENDER_PREVIEW_MIN_WIDTH, Math.round(input.width)))
+      : HTML_RENDER_COLUMN_WIDTH
   const theme = HTML_RENDER_DEFAULT_THEMES[input.appearance === 'light' ? 'light' : 'dark']
   const inlined = await inlineLocalImages(html, await imageRoots(input.cwd))
   const shot = await snapshot({

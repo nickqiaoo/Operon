@@ -38,7 +38,12 @@ export function SubtasksSection({ detail, agents }: { detail: TaskDetail; agents
   // Nothing to list yet: one quiet button, not a heading over an empty box.
   if (children.length === 0 && !adding) {
     return (
-      <Button size="sm" variant="ghost" className="-ml-2.5 h-8 gap-1.5 text-muted-foreground phone:min-h-11" onClick={() => setAdding(true)}>
+      <Button
+        size="sm"
+        variant="ghost"
+        className="-ml-2.5 h-8 gap-1.5 text-muted-foreground phone:min-h-11"
+        onClick={() => setAdding(true)}
+      >
         <Plus className="size-3.5" />
         <FormattedMessage id="task.detail.addSubtaskButton" defaultMessage="Add sub-task" />
       </Button>
@@ -76,7 +81,9 @@ export function SubtasksSection({ detail, agents }: { detail: TaskDetail; agents
             <span className="flex-1 text-sm truncate text-foreground/90">{c.title}</span>
             <WaitingOn task={c} siblings={children} />
             <TaskExecutionIndicator task={c} />
-            {(c.conversation || c.assignedAgentId != null) && <TaskAssigneeAvatar task={c} agents={agents} showRunning={false} />}
+            {(c.conversation || c.assignedAgentId != null) && (
+              <TaskAssigneeAvatar task={c} agents={agents} showRunning={false} />
+            )}
           </button>
         ))}
         {adding && (
@@ -94,7 +101,10 @@ export function SubtasksSection({ detail, agents }: { detail: TaskDetail; agents
             onBlur={() => {
               if (!title.trim()) setAdding(false)
             }}
-            placeholder={intl.formatMessage({ id: 'task.detail.subtaskPlaceholder', defaultMessage: 'Sub-task title…' })}
+            placeholder={intl.formatMessage({
+              id: 'task.detail.subtaskPlaceholder',
+              defaultMessage: 'Sub-task title…',
+            })}
             className="h-8 px-2.5"
           />
         )}

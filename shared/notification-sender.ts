@@ -53,5 +53,10 @@ export function botNotificationText(text: string): string {
   const limit = 180
   // Read one more code point even when every character is a surrogate pair.
   const characters = Array.from(plain.slice(0, (limit + 1) * 2))
-  return characters.length > limit ? `${characters.slice(0, limit - 1).join('').trimEnd()}…` : plain
+  return characters.length > limit
+    ? `${characters
+        .slice(0, limit - 1)
+        .join('')
+        .trimEnd()}…`
+    : plain
 }

@@ -1,13 +1,13 @@
 import { useChatApi } from '@/lib/chat-api-context'
-import { useCallback, useEffect, useState } from "react"
-import { FormattedMessage } from "react-intl"
-import { AlertTriangle, Loader2, RefreshCw, Trash2 } from "lucide-react"
-import { Button } from "@/components/ui/button"
-import { DisbandConfirmDialog } from "@/components/editor/agent/DisbandConfirmDialog"
-import { cn } from "@/lib/utils"
-import { useEditorStore } from "@/stores/editor-store"
-import type { PeerMemberStatus, PeersRosterDTO, PeersStatsDTO, PeerTeamDTO } from "@/types/peers"
-import { EmptyState } from "@/components/ui/empty-state"
+import { useCallback, useEffect, useState } from 'react'
+import { FormattedMessage } from 'react-intl'
+import { AlertTriangle, Loader2, RefreshCw, Trash2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { DisbandConfirmDialog } from '@/components/editor/agent/DisbandConfirmDialog'
+import { cn } from '@/lib/utils'
+import { useEditorStore } from '@/stores/editor-store'
+import type { PeerMemberStatus, PeersRosterDTO, PeersStatsDTO, PeerTeamDTO } from '@/types/peers'
+import { EmptyState } from '@/components/ui/empty-state'
 
 /**
  * Teams: the runtime view of the Operon Teams extension, shown under its settings form in
@@ -73,7 +73,10 @@ export function TeamsRosterPanel() {
       {roster && !roster.available && (
         <div className="flex items-center gap-2 text-xs text-status-warn">
           <AlertTriangle className="h-3.5 w-3.5" />
-          <FormattedMessage id="settings.teams.notLoaded" defaultMessage="The Teams extension is not loaded. Load it from the Extensions list to give new conversations the Team tool; settings here are kept for when it is." />
+          <FormattedMessage
+            id="settings.teams.notLoaded"
+            defaultMessage="The Teams extension is not loaded. Load it from the Extensions list to give new conversations the Team tool; settings here are kept for when it is."
+          />
         </div>
       )}
       {error && (
@@ -94,18 +97,34 @@ export function TeamsRosterPanel() {
               />
             </p>
           </div>
-          <Button size="sm" variant="ghost" className="h-7 gap-1.5 text-xs" onClick={() => void loadRoster()} disabled={rosterLoading}>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-7 gap-1.5 text-xs"
+            onClick={() => void loadRoster()}
+            disabled={rosterLoading}
+          >
             {rosterLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
             <FormattedMessage id="settings.teams.refresh" defaultMessage="Refresh" />
           </Button>
         </div>
         {roster?.stats && <TeamUsage stats={roster.stats} />}
         {!roster || roster.teams.length === 0 ? (
-          <EmptyState title={roster && !roster.available ? (
-              <FormattedMessage id="settings.teams.unavailable" defaultMessage="Nothing to show while the extension is not loaded." />
-            ) : (
-              <FormattedMessage id="settings.teams.rosterEmpty" defaultMessage="No teams yet. Ask an Operon chat to form a team and spawn teammates." />
-            )} />
+          <EmptyState
+            title={
+              roster && !roster.available ? (
+                <FormattedMessage
+                  id="settings.teams.unavailable"
+                  defaultMessage="Nothing to show while the extension is not loaded."
+                />
+              ) : (
+                <FormattedMessage
+                  id="settings.teams.rosterEmpty"
+                  defaultMessage="No teams yet. Ask an Operon chat to form a team and spawn teammates."
+                />
+              )
+            }
+          />
         ) : (
           <div className="divide-y divide-border/40">
             {roster.teams.map((team) => (
@@ -114,7 +133,11 @@ export function TeamsRosterPanel() {
                   <span className="font-medium">{team.name}</span>
                   {team.leadStatus && <StatusDot status={team.leadStatus} />}
                   {team.leadChatId != null && (
-                    <button type="button" className="text-[11px] text-muted-foreground underline-offset-2 hover:underline" onClick={() => openChat(team.leadChatId!, team.name)}>
+                    <button
+                      type="button"
+                      className="text-[11px] text-muted-foreground underline-offset-2 hover:underline"
+                      onClick={() => openChat(team.leadChatId!, team.name)}
+                    >
                       <FormattedMessage id="settings.teams.openLead" defaultMessage="Open lead" />
                     </button>
                   )}
@@ -126,7 +149,11 @@ export function TeamsRosterPanel() {
                     disabled={disbanding === team.label}
                     onClick={() => setConfirming(team)}
                   >
-                    {disbanding === team.label ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                    {disbanding === team.label ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Trash2 className="h-3.5 w-3.5" />
+                    )}
                     <FormattedMessage id="settings.teams.disband" defaultMessage="Disband" />
                   </Button>
                 </div>
@@ -137,10 +164,19 @@ export function TeamsRosterPanel() {
                       <StatusDot status={m.status} />
                       <span className="font-medium">{m.name}</span>
                       <span className="text-muted-foreground">{m.typeTitle}</span>
-                      {m.pendingApprovals > 0 && <span className="text-status-warn"><FormattedMessage id="editor.session.needsApproval" defaultMessage="needs approval" /></span>}
+                      {m.pendingApprovals > 0 && (
+                        <span className="text-status-warn">
+                          <FormattedMessage id="editor.session.needsApproval" defaultMessage="needs approval" />
+                        </span>
+                      )}
                       <span className="flex-1" />
                       {m.chatId != null && (
-                        <Button size="sm" variant="ghost" className="h-6 px-2 text-[11px]" onClick={() => openChat(m.chatId!, `${m.name} · ${m.typeTitle}`)}>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-6 px-2 text-[11px]"
+                          onClick={() => openChat(m.chatId!, `${m.name} · ${m.typeTitle}`)}
+                        >
                           <FormattedMessage id="settings.teams.open" defaultMessage="Open" />
                         </Button>
                       )}
@@ -164,20 +200,26 @@ export function TeamsRosterPanel() {
 function TeamUsage({ stats }: { stats: PeersStatsDTO }) {
   return (
     <div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 py-3 text-xs text-muted-foreground">
-      <span className="font-medium"><FormattedMessage id="editor.session.wakes" defaultMessage="Wakes" /></span>
+      <span className="font-medium">
+        <FormattedMessage id="editor.session.wakes" defaultMessage="Wakes" />
+      </span>
       <span>
         {stats.totals.wakes}
-        {stats.budget.maxWakes !== undefined ? ` / ${stats.budget.maxWakes}` : ""}
+        {stats.budget.maxWakes !== undefined ? ` / ${stats.budget.maxWakes}` : ''}
       </span>
-      <span className="font-medium"><FormattedMessage id="editor.session.tokens" defaultMessage="Tokens" /></span>
-      <span>
-        {stats.totals.totalTokens.toLocaleString()}
+      <span className="font-medium">
+        <FormattedMessage id="editor.session.tokens" defaultMessage="Tokens" />
       </span>
-      <span className="font-medium"><FormattedMessage id="settings.teams.messages" defaultMessage="Messages" /></span>
+      <span>{stats.totals.totalTokens.toLocaleString()}</span>
+      <span className="font-medium">
+        <FormattedMessage id="settings.teams.messages" defaultMessage="Messages" />
+      </span>
       <span>{stats.totals.messagesSent}</span>
       {stats.exceeded && (
         <>
-          <span className="font-medium text-status-warn"><FormattedMessage id="schedule.paused" defaultMessage="Paused" /></span>
+          <span className="font-medium text-status-warn">
+            <FormattedMessage id="schedule.paused" defaultMessage="Paused" />
+          </span>
           <span className="text-status-warn">{stats.exceeded}</span>
         </>
       )}
@@ -186,21 +228,21 @@ function TeamUsage({ stats }: { stats: PeersStatsDTO }) {
 }
 
 const STATUS_DOT: Record<PeerMemberStatus, string> = {
-  running: "bg-status-info animate-pulse",
-  idle: "bg-status-ok",
-  parked: "bg-muted-foreground/40",
-  interrupted: "bg-status-warn",
-  error: "bg-status-error",
+  running: 'bg-status-info animate-pulse',
+  idle: 'bg-status-ok',
+  parked: 'bg-muted-foreground/40',
+  interrupted: 'bg-status-warn',
+  error: 'bg-status-error',
 }
 
 function StatusDot({ status }: { status: PeerMemberStatus }) {
-  return <span className={cn("inline-block h-1.5 w-1.5 shrink-0 rounded-full", STATUS_DOT[status])} title={status} />
+  return <span className={cn('inline-block h-1.5 w-1.5 shrink-0 rounded-full', STATUS_DOT[status])} title={status} />
 }
 
 /** Open a chat row as an editor tab (the same path the history popover takes). */
 export function openChat(chatId: number, title: string): void {
   const tabId = `chat:${chatId}`
   const store = useEditorStore.getState()
-  store.openChatTab(tabId, title, undefined, "custom")
+  store.openChatTab(tabId, title, undefined, 'custom')
   store.setTabChatId(tabId, chatId)
 }

@@ -44,7 +44,15 @@ import {
 } from './design-run.js'
 import { ticketDescription, type SpecReview } from './prompts.js'
 import { readRunView } from '../workflow/store.js'
-import { advance, isBuildActive, resumeBuild, settleSpecNotice, startBuild, stopBuild, type BuildStorage } from './build-run.js'
+import {
+  advance,
+  isBuildActive,
+  resumeBuild,
+  settleSpecNotice,
+  startBuild,
+  stopBuild,
+  type BuildStorage,
+} from './build-run.js'
 import { isReviewActive, requestSignoffChanges, reviewSummary } from './review-run.js'
 import { completeTaskAfterHumanReview } from '../channel/agent-orchestrator.js'
 import { isMerging } from '../git.js'
@@ -53,11 +61,18 @@ import { getSpecRoleSettings, usableProviders } from './role-settings.js'
 import { specSeats } from './switch.js'
 import { specChatRef, specChatRefs, type SpecChatStorage } from './chats.js'
 
-
-export type SpecStorage = TaskStorageAdapter & Pick<ProjectStorageAdapter, 'getProject' | 'getWorkspace' | 'createWorkspace'>
+export type SpecStorage = TaskStorageAdapter &
+  Pick<ProjectStorageAdapter, 'getProject' | 'getWorkspace' | 'createWorkspace'>
 
 /** Stages in which a spec is still being designed — a second start in the same chat reuses it. */
-const OPEN_STAGES: readonly SpecStage[] = ['grounding', 'designing', 'awaiting_answers', 'awaiting_design', 'stopped', 'failed']
+const OPEN_STAGES: readonly SpecStage[] = [
+  'grounding',
+  'designing',
+  'awaiting_answers',
+  'awaiting_design',
+  'stopped',
+  'failed',
+]
 
 export class SpecError extends Error {
   constructor(message: string) {
@@ -203,7 +218,12 @@ export async function answerSpecQuestions(storage: BuildStorage, taskId: number,
     '### Answers',
     text,
   ].join('\n')
-  await writeSpecFiles(storage, loc, { [SPEC_FILES.answers]: previous ? `${previous.trimEnd()}\n\n${block}\n` : `${block}\n` }, 'answers')
+  await writeSpecFiles(
+    storage,
+    loc,
+    { [SPEC_FILES.answers]: previous ? `${previous.trimEnd()}\n\n${block}\n` : `${block}\n` },
+    'answers',
+  )
   storage.specRunUpdate(task.id, { stage: 'designing' })
   return launch(storage, task)
 }
@@ -277,7 +297,11 @@ export async function approveSpecDesign(
   await startBuild(
     storage,
     task,
-    ordered.map((ticket, i) => ({ key: ticket.key, taskId: children[i].id, implementer: input.implementers?.[ticket.key] })),
+    ordered.map((ticket, i) => ({
+      key: ticket.key,
+      taskId: children[i].id,
+      implementer: input.implementers?.[ticket.key],
+    })),
   )
   broadcastTask(storage, task.id)
   for (const child of children) broadcastTask(storage, child.id)
@@ -294,7 +318,11 @@ export async function approveSpecDesign(
  * `pending` when merging the default branch in conflicted and the coordinator
  * took it on: the user signs again once the resolution is reviewed.
  */
-export async function signOffSpec(storage: BuildStorage, taskId: number, actor: TaskActor): Promise<{ pending?: string }> {
+export async function signOffSpec(
+  storage: BuildStorage,
+  taskId: number,
+  actor: TaskActor,
+): Promise<{ pending?: string }> {
   const { task, run } = requireSpec(storage, taskId)
   if (run.stage !== 'awaiting_signoff') {
     throw new SpecError(`Spec #${task.number} is not waiting for sign-off (it is ${run.stage})`)
@@ -331,7 +359,9 @@ export async function requestSpecChanges(
     // A half-done merge on the change branch would ride into the ticket's branch.
     const ws = task.workspaceId != null ? storage.getWorkspace(task.workspaceId) : null
     if (run.stage === 'integrating' && ws && (await isMerging(ws.worktreePath))) {
-      throw new SpecError(`The coordinator of #${task.number} is in the middle of a merge; ask it to abort (comment on the spec) first`)
+      throw new SpecError(
+        `The coordinator of #${task.number} is in the middle of a merge; ask it to abort (comment on the spec) first`,
+      )
     }
     const comment = input.comment.trim()
     if (!comment) throw new SpecError('Say what should change')
@@ -347,7 +377,8 @@ export async function requestSpecChanges(
     broadcastTask(storage, task.id)
     return run.workflowRunId ?? ''
   }
-  if (run.designSha != null) throw new SpecError(`Spec #${task.number}'s design is signed; it cannot take design changes now`)
+  if (run.designSha != null)
+    throw new SpecError(`Spec #${task.number}'s design is signed; it cannot take design changes now`)
   if (!['awaiting_design', 'awaiting_answers', 'stopped', 'failed'].includes(run.stage)) {
     throw new SpecError(`Spec #${task.number} cannot take changes while it is ${run.stage}`)
   }
@@ -446,7 +477,11 @@ export async function getSpecView(storage: SpecViewStorage, taskId: number): Pro
   const json = <T>(file: string): T | null => {
     const content = text(file)
     if (content == null) return null
-    try { return JSON.parse(content) as T } catch { return null }
+    try {
+      return JSON.parse(content) as T
+    } catch {
+      return null
+    }
   }
   const brief = text(SPEC_FILES.brief)
   const grounding = text(SPEC_FILES.grounding)
@@ -464,7 +499,11 @@ export async function getSpecView(storage: SpecViewStorage, taskId: number): Pro
     .sort()
     .map((file) => {
       const key = file.slice('candidates/'.length, -3)
-      return { key, providerId: run.config.candidates[key.charCodeAt(0) - 65]?.providerId ?? '?', content: artifacts[file] }
+      return {
+        key,
+        providerId: run.config.candidates[key.charCodeAt(0) - 65]?.providerId ?? '?',
+        content: artifacts[file],
+      }
     })
   return {
     ...base,
@@ -486,7 +525,11 @@ export async function getSpecView(storage: SpecViewStorage, taskId: number): Pro
 }
 
 /** The coordinator with its conversation as a link — the Sessions tab lists it as the spec's working log. */
-function withChat(storage: SpecViewStorage, view: SpecView['coordinator'], workspaceId: number | null): SpecView['coordinator'] {
+function withChat(
+  storage: SpecViewStorage,
+  view: SpecView['coordinator'],
+  workspaceId: number | null,
+): SpecView['coordinator'] {
   return view && view.chatId != null ? { ...view, chat: specChatRef(storage, view.chatId, workspaceId) } : view
 }
 
@@ -544,7 +587,12 @@ function workingTime(agents: readonly SpecAgentRun[]): number {
  * Which subtask each ticket became. The build record names it; specs approved
  * before the build stage have none, and there the title is the link.
  */
-function ticketTasksOf(storage: SpecViewStorage, spec: Task, run: SpecRun, tickets: SpecTicket[] | null): SpecView['ticketTasks'] {
+function ticketTasksOf(
+  storage: SpecViewStorage,
+  spec: Task,
+  run: SpecRun,
+  tickets: SpecTicket[] | null,
+): SpecView['ticketTasks'] {
   if (!tickets) return {}
   const children = storage.taskListChildren(spec.id)
   const out: SpecView['ticketTasks'] = {}

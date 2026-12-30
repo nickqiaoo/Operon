@@ -73,7 +73,7 @@ export function useCliPaths() {
  */
 export function useCliVersion(adapterId: string, info: CliPathInfo | undefined) {
   const api = useChatApi()
-  const resolvedPath = info?.available ? info.resolvedPath ?? '' : ''
+  const resolvedPath = info?.available ? (info.resolvedPath ?? '') : ''
   return useQuery({
     queryKey: settingsKeys.cliVersion(adapterId, resolvedPath),
     queryFn: () => api.cliPathVersionProbe(adapterId),

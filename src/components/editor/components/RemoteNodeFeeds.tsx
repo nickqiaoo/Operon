@@ -71,7 +71,9 @@ function remoteNodeIds(state: ReturnType<typeof useEditorStore.getState>): strin
   const currentKey = workspaceBucketKey(state.currentWorkspaceId, state.currentNodeId)
   const buckets = [
     state.tabs,
-    ...Object.entries(state.workspaceStates).filter(([key]) => key !== currentKey).map(([, bucket]) => bucket.tabs),
+    ...Object.entries(state.workspaceStates)
+      .filter(([key]) => key !== currentKey)
+      .map(([, bucket]) => bucket.tabs),
   ]
   for (const tabs of buckets) for (const tab of tabs) if (tab.nodeId) ids.add(tab.nodeId)
   return [...ids].sort()

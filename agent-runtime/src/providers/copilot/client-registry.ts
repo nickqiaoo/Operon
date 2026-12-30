@@ -39,9 +39,7 @@ function clientKey(options: AcquireCopilotOptions): string {
   return JSON.stringify([options.cliPath, options.cwd, options.env])
 }
 
-export async function acquireCopilotClient(
-  options: AcquireCopilotOptions,
-): Promise<CopilotLease> {
+export async function acquireCopilotClient(options: AcquireCopilotOptions): Promise<CopilotLease> {
   const key = clientKey(options)
   let entry = clients.get(key)
 

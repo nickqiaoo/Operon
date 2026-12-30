@@ -11,15 +11,21 @@ export function supportsWsl(id: string): id is keyof typeof commands {
 
 export function readDistros(bytes: Buffer): string[] {
   // wsl.exe emits UTF-16LE on older Windows versions even over a pipe.
-  const lines = bytes.toString(bytes.includes(0) ? 'utf16le' : 'utf8').split(/\r?\n/).map(s => s.trim())
-  return [...new Set(lines.filter(name => isWslDistro(name) && !/^docker-desktop(-data)?$/i.test(name)))]
+  const lines = bytes
+    .toString(bytes.includes(0) ? 'utf16le' : 'utf8')
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+  return [...new Set(lines.filter((name) => isWslDistro(name) && !/^docker-desktop(-data)?$/i.test(name)))]
 }
 
 export async function installedDistros(): Promise<string[]> {
   if (process.platform !== 'win32') return []
   try {
     const { stdout } = await run(wslExe(), ['--list', '--quiet'], {
-      encoding: 'buffer', windowsHide: true, timeout: 5000, maxBuffer: 64 * 1024,
+      encoding: 'buffer',
+      windowsHide: true,
+      timeout: 5000,
+      maxBuffer: 64 * 1024,
     })
     return readDistros(stdout)
   } catch {
@@ -41,9 +47,11 @@ const lookup = [
 export async function wslCliExists(distro: string, path: string): Promise<boolean> {
   if (!(await installedDistros()).includes(distro)) return false
   try {
-    await run(wslExe(), ['--distribution', distro, '--cd', '~', '--exec', '/bin/sh',
-      '-c', '[ -f "$1" ] && [ -x "$1" ]', 'operon', path],
-      { windowsHide: true, timeout: 15_000, maxBuffer: 64 * 1024 })
+    await run(
+      wslExe(),
+      ['--distribution', distro, '--cd', '~', '--exec', '/bin/sh', '-c', '[ -f "$1" ] && [ -x "$1" ]', 'operon', path],
+      { windowsHide: true, timeout: 15_000, maxBuffer: 64 * 1024 },
+    )
     return true
   } catch {
     return false
@@ -61,8 +69,10 @@ export function readWslCli(distro: string, output: string): string | undefined {
 // start a stopped distribution. No scripts or credentials are installed there.
 export async function discoverWslCli(adapterId: keyof typeof commands, distro: string) {
   if (!(await installedDistros()).includes(distro)) throw new Error('WSL distribution is no longer installed.')
-  const { stdout } = await run(wslExe(), [
-    '--distribution', distro, '--cd', '~', '--exec', '/bin/sh', '-lc', lookup, 'operon', commands[adapterId],
-  ], { windowsHide: true, timeout: 15_000, maxBuffer: 128 * 1024, encoding: 'utf8' })
+  const { stdout } = await run(
+    wslExe(),
+    ['--distribution', distro, '--cd', '~', '--exec', '/bin/sh', '-lc', lookup, 'operon', commands[adapterId]],
+    { windowsHide: true, timeout: 15_000, maxBuffer: 128 * 1024, encoding: 'utf8' },
+  )
   return readWslCli(distro, stdout)
 }

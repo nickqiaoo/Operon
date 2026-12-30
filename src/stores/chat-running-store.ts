@@ -1,5 +1,5 @@
-import { create } from "zustand"
-import { chatKey, replaceNodeEntries, type ChatKey, type ChatRef, type NodeKey } from "@/lib/chat-ref"
+import { create } from 'zustand'
+import { chatKey, replaceNodeEntries, type ChatKey, type ChatRef, type NodeKey } from '@/lib/chat-ref'
 
 export interface RunningTurn {
   botId?: number
@@ -27,7 +27,11 @@ export const useChatRunningStore = create<{
   turns: new Map(),
   sync: (node, snapshot) =>
     set((state) => {
-      const turns = replaceNodeEntries(state.turns, node, snapshot.map(turn => [turn.chatId, turn]))
+      const turns = replaceNodeEntries(
+        state.turns,
+        node,
+        snapshot.map((turn) => [turn.chatId, turn]),
+      )
       return { turns, runningChats: new Set(turns.keys()) }
     }),
   set: (chat, running, turn) =>

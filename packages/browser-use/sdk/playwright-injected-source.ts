@@ -1,5 +1,5 @@
-import { createRequire } from "node:module";
-import path from "node:path";
+import { createRequire } from 'node:module'
+import path from 'node:path'
 
 /**
  * In development the injectedScript is read from the installed playwright-core.
@@ -8,11 +8,11 @@ import path from "node:path";
  * runtime.
  */
 export function loadPlaywrightInjectedSource(): string {
-  const require_ = createRequire(import.meta.url);
-  const pkgDir = path.dirname(require_.resolve("playwright-core/package.json"));
-  const mod = require_(path.join(pkgDir, "lib/generated/injectedScriptSource.js")) as { source?: unknown };
-  if (typeof mod.source !== "string") {
-    throw new Error("playwright-core injectedScriptSource has no `source` string");
+  const require_ = createRequire(import.meta.url)
+  const pkgDir = path.dirname(require_.resolve('playwright-core/package.json'))
+  const mod = require_(path.join(pkgDir, 'lib/generated/injectedScriptSource.js')) as { source?: unknown }
+  if (typeof mod.source !== 'string') {
+    throw new Error('playwright-core injectedScriptSource has no `source` string')
   }
-  return mod.source;
+  return mod.source
 }

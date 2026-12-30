@@ -39,25 +39,38 @@ function isRemote(c: { req: { header(name: string): string | undefined } }): boo
 export function remoteE2EERoutes(): Hono {
   const app = new Hono()
 
-  app.get('/introductions', c => {
+  app.get('/introductions', (c) => {
     if (!approvedDevice(c.req.raw)) return c.json({ error: 'device_required' }, 403)
     return c.json({ peers: trustedPeerIds() })
   })
 
-  app.post('/introductions', async c => {
+  app.post('/introductions', async (c) => {
     const device = approvedDevice(c.req.raw)
     if (!device) return c.json({ error: 'device_required' }, 403)
-    const input = z.object({
-      target: z.string().regex(DELEGATION_NODE_ID), publicKey: z.string().length(44), directOnly: z.boolean(),
-    }).strict().safeParse(await c.req.json())
+    const input = z
+      .object({
+        target: z.string().regex(DELEGATION_NODE_ID),
+        publicKey: z.string().length(44),
+        directOnly: z.boolean(),
+      })
+      .strict()
+      .safeParse(await c.req.json())
     if (!input.success) return c.json({ error: 'invalid_introduction' }, 400)
     const { target, publicKey, directOnly } = input.data
     const peer = trustedPeerKey(target)
     if (!peer) return c.json({ error: 'machine_not_paired' }, 403)
     try {
-      const offer = await delegationRequest<DeviceIntroduction>(target, DEVICE_INTRODUCTION_PATH, {
-        deviceId: device.mobileDeviceId, label: device.mobileLabel || 'Paired device', publicKey, directOnly,
-      }, { signal: AbortSignal.timeout(8000) })
+      const offer = await delegationRequest<DeviceIntroduction>(
+        target,
+        DEVICE_INTRODUCTION_PATH,
+        {
+          deviceId: device.mobileDeviceId,
+          label: device.mobileLabel || 'Paired device',
+          publicKey,
+          directOnly,
+        },
+        { signal: AbortSignal.timeout(8000) },
+      )
       if (offer.nodeId === target && trustedPeerKey(target)?.fingerprint === peer.fingerprint) return c.json(offer)
     } catch {
       // Offline, incompatible or explicitly revoked: leave manual pairing available.
@@ -71,10 +84,13 @@ export function remoteE2EERoutes(): Hono {
     const broker = brokerUsable()
     const lan = ownLanInfo()
     if (!broker && !direct && !lan) {
-      return c.json({
-        error: 'direct_required',
-        message: 'Turn on Local Network or Tailscale in Remote settings to pair a phone without Broker.',
-      }, 409)
+      return c.json(
+        {
+          error: 'direct_required',
+          message: 'Turn on Local Network or Tailscale in Remote settings to pair a phone without Broker.',
+        },
+        409,
+      )
     }
     return c.json({ ...startRemotePairing({ broker }), ...(direct ? { direct } : {}), ...(lan ? { lan } : {}) })
   })
@@ -96,10 +112,12 @@ export function remoteE2EERoutes(): Hono {
       }
       return c.json({ error: 'invalid_introduction' }, 403)
     }
-    return c.json(claimRemotePairing({
-      pairingId: body.pairingId,
-      envelope: decodeEnvelope(JSON.stringify(body.envelope)),
-    }))
+    return c.json(
+      claimRemotePairing({
+        pairingId: body.pairingId,
+        envelope: decodeEnvelope(JSON.stringify(body.envelope)),
+      }),
+    )
   })
 
   app.get('/pair/status/:pairingId', (c) => {
@@ -108,10 +126,12 @@ export function remoteE2EERoutes(): Hono {
     }
     const proof = c.req.header(E2EE_PROOF_HEADER)
     if (!proof) return c.json({ error: 'missing_pairing_proof' }, 400)
-    return c.json(getRemotePairingStatus({
-      pairingId: c.req.param('pairingId'),
-      proof: decodeEnvelope(proof),
-    }))
+    return c.json(
+      getRemotePairingStatus({
+        pairingId: c.req.param('pairingId'),
+        proof: decodeEnvelope(proof),
+      }),
+    )
   })
 
   app.get('/pair/session/:pairingId', (c) => {

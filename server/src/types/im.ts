@@ -1,6 +1,5 @@
 export type IMSource = 'slack' | 'telegram' | 'discord' | string
 
-
 export type IMChannelKind = 'channel' | 'dm'
 
 export type IMSenderKind = 'human' | 'external_bot' | 'self_bot'

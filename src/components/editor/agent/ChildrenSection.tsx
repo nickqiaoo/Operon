@@ -58,7 +58,9 @@ function ChatChildrenList({ agents }: { agents: ChatChild[] }) {
     <>
       {active.length > 0 && (
         <div className={ROWS}>
-          {active.map((child) => <ChildRow key={child.key} child={child} />)}
+          {active.map((child) => (
+            <ChildRow key={child.key} child={child} />
+          ))}
         </div>
       )}
       {finished.length > 0 && (
@@ -70,14 +72,22 @@ function ChatChildrenList({ agents }: { agents: ChatChild[] }) {
                 aria-expanded={finishedOpen}
                 className="relative flex min-w-0 flex-1 cursor-pointer items-center text-left text-xs text-muted-foreground transition-colors hover:text-foreground"
               >
-                <ChevronRight className={cn('absolute -left-4 h-3 w-3 shrink-0 transition-transform', finishedOpen && 'rotate-90')} />
-                <FormattedMessage id="editor.session.agentsFinished" defaultMessage="Finished {count}" values={{ count: finished.length }} />
+                <ChevronRight
+                  className={cn('absolute -left-4 h-3 w-3 shrink-0 transition-transform', finishedOpen && 'rotate-90')}
+                />
+                <FormattedMessage
+                  id="editor.session.agentsFinished"
+                  defaultMessage="Finished {count}"
+                  values={{ count: finished.length }}
+                />
               </button>
             </div>
           )}
           {showFinishedList && (
             <div className={ROWS}>
-              {shownFinished.map((child) => <ChildRow key={child.key} child={child} />)}
+              {shownFinished.map((child) => (
+                <ChildRow key={child.key} child={child} />
+              ))}
               {finished.length > shownFinished.length && (
                 <button
                   onClick={() => setShowAll(true)}
@@ -100,10 +110,13 @@ function ChildRow({ child }: { child: ChatChild }) {
   const reveal = useContext(AgentChatNavigation)
   const nodeId = useChatNodeId()
   const open = () => {
-    if (project?.items.some(item => item.chat.chatId === child.childChatId && item.chat.nodeId === (child.nodeId ?? project.nodeId))) {
+    if (
+      project?.items.some(
+        (item) => item.chat.chatId === child.childChatId && item.chat.nodeId === (child.nodeId ?? project.nodeId),
+      )
+    ) {
       project.open(child.childChatId, child.nodeId)
-    }
-    else void openChildChat(child, reveal)
+    } else void openChildChat(child, reveal)
   }
   const openLabel = intl.formatMessage({ id: 'assistant.coding.openConversation', defaultMessage: 'Open conversation' })
   const model = child.modelId && child.modelId !== 'default' ? child.modelId : undefined
@@ -120,7 +133,9 @@ function ChildRow({ child }: { child: ChatChild }) {
         <RowStatus state={CHILD_STATE[child.state]} />
         <span className="flex min-w-0 flex-1 items-center gap-1.5 text-foreground/85 transition-colors group-hover/row:text-foreground">
           {child.providerId && <ProviderIcon id={child.providerId} size={14} />}
-          <span className={cn('truncate', child.state === 'running' && 'shimmer motion-reduce:shimmer-none')}>{child.title}</span>
+          <span className={cn('truncate', child.state === 'running' && 'shimmer motion-reduce:shimmer-none')}>
+            {child.title}
+          </span>
         </span>
         {modelLabel && (
           <span className="min-w-0 max-w-[42%] shrink-0 truncate text-[11px] text-muted-foreground" title={modelLabel}>

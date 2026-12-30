@@ -33,20 +33,28 @@ it('creates a voice-first chat with the selected workspace and agent settings', 
     body: JSON.stringify({ workspaceId: 1, providerId: 'codex', model: 'test', modeId: 'auto', thinkingLevel: 'high' }),
   })
   expect(await response.json()).toEqual({ success: true, chatId: 23 })
-  expect(createChat).toHaveBeenCalledWith(expect.objectContaining({
-    tp: 'chat', workspaceId: 1, providerId: 'codex', model: 'test', metadata: { modeId: 'auto' }, thinkingLevel: 'high', messages: [],
-  }))
+  expect(createChat).toHaveBeenCalledWith(
+    expect.objectContaining({
+      tp: 'chat',
+      workspaceId: 1,
+      providerId: 'codex',
+      model: 'test',
+      metadata: { modeId: 'auto' },
+      thinkingLevel: 'high',
+      messages: [],
+    }),
+  )
 })
 
 describe('GET /chat-history/:chatId', () => {
-  it.each(['home', 'activity'])('returns only the notification sender of a Bot %s chat', async kind => {
+  it.each(['home', 'activity'])('returns only the notification sender of a Bot %s chat', async (kind) => {
     const bot = { id: 17, name: 'Mira', avatarId: 'fox:hearts' }
     const getAgent = vi.fn(() => ({ ...bot, instructions: 'Private instructions' }))
     const routes = chatHistoryRoutes({
       ...storage,
       getChatMeta: () => ({ ...storage.getChatMeta(7)!, botId: kind === 'activity' ? bot.id : undefined }),
       coordinators: {
-        owner: () => kind === 'home' ? { kind: 'bot', botId: bot.id } : undefined,
+        owner: () => (kind === 'home' ? { kind: 'bot', botId: bot.id } : undefined),
         storage: { getAgent },
       } as unknown as Storage['coordinators'],
     })
@@ -96,7 +104,7 @@ describe('GET /chat-history/:chatId', () => {
       getWorkspace: () => ({ id: 42 }),
     } as unknown as Storage
     const activeRes = await chatHistoryRoutes(activeStorage).request('/7?limit=50')
-    const activeBody = await activeRes.json() as Record<string, unknown>
+    const activeBody = (await activeRes.json()) as Record<string, unknown>
     expect(activeBody.workspaceId).toBe(42)
     expect(activeBody.workspaceRemoved).toBeUndefined()
   })
@@ -135,14 +143,23 @@ describe('GET /chat-history/:chatId', () => {
 describe('GET /chat-history/:chatId with known messages', () => {
   const message = (id: string, text: string) => ({ id, role: 'assistant', parts: [{ type: 'text', text }] })
   const read = async (messages: unknown[], known = '') => {
-    const routes = chatHistoryRoutes({ ...storage, getChatMessages: () => ({ messages, total: messages.length, hasMore: false }) } as unknown as Storage)
-    return await (await routes.request(`/7?limit=20&known=${known}`)).json() as { messages: unknown[]; digests: string[] }
+    const routes = chatHistoryRoutes({
+      ...storage,
+      getChatMessages: () => ({ messages, total: messages.length, hasMore: false }),
+    } as unknown as Storage)
+    return (await (await routes.request(`/7?limit=20&known=${known}`)).json()) as {
+      messages: unknown[]
+      digests: string[]
+    }
   }
 
   it('leaves out the ones the client holds, and sends one that changed', async () => {
     const first = await read([message('a', 'one'), message('b', 'two')])
     expect(first.messages).toEqual([message('a', 'one'), message('b', 'two')])
-    const again = await read([message('a', 'one'), message('b', 'two, longer'), message('c', 'three')], first.digests.join(','))
+    const again = await read(
+      [message('a', 'one'), message('b', 'two, longer'), message('c', 'three')],
+      first.digests.join(','),
+    )
     expect(again.messages).toEqual([null, message('b', 'two, longer'), message('c', 'three')])
     expect(again.digests[0]).toBe(first.digests[0])
     expect(new Set(again.digests).size).toBe(3)
@@ -152,8 +169,9 @@ describe('GET /chat-history/:chatId with known messages', () => {
 describe('GET /chat-history/search', () => {
   it('searches instead of reading "search" as a chat id', async () => {
     const searchChats = vi.fn(() => [{ chatId: 3, title: 'Found' }])
-    const response = await chatHistoryRoutes({ ...storage, searchChats } as unknown as Storage)
-      .request('/search?q=%E5%AD%97%E4%BD%93&limit=10')
+    const response = await chatHistoryRoutes({ ...storage, searchChats } as unknown as Storage).request(
+      '/search?q=%E5%AD%97%E4%BD%93&limit=10',
+    )
     expect(await response.json()).toEqual([{ chatId: 3, title: 'Found' }])
     expect(searchChats).toHaveBeenCalledWith('字体', 10)
   })

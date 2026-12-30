@@ -35,11 +35,20 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-const notify = (key: string) => storage.notificationUpsert({
-  kind: 'task_done', severity: 'info', sourceKey: key, taskId: 1, title: key,
-})
+const notify = (key: string) =>
+  storage.notificationUpsert({
+    kind: 'task_done',
+    severity: 'info',
+    sourceKey: key,
+    taskId: 1,
+    title: key,
+  })
 
-const remaining = () => storage.notificationList({}).map((n) => n.sourceKey).sort()
+const remaining = () =>
+  storage
+    .notificationList({})
+    .map((n) => n.sourceKey)
+    .sort()
 
 describe.skipIf(!sqliteAvailable)('pruning old notifications', () => {
   it('deletes rows read or dismissed before the cutoff, and keeps every unread row', () => {

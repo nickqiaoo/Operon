@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState, type RefObject } from "react"
+import { useLayoutEffect, useState, type RefObject } from 'react'
 
 /**
  * Whether the element is at least `width` px wide, padding included. Renders only

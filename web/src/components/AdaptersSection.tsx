@@ -22,8 +22,13 @@ const ADAPTERS: Adapter[] = [
       en: {
         vendor: 'Built-in',
         description:
-          "Give Operon Agent access to multiple environments in one conversation. Ask it to read code on your Mac and inspect logs on a connected SSH host, with both results in the same thread.",
-        features: ['8+ model providers', 'Multi-environment sessions', 'Skills, MCP and plugins', 'Browser and Computer Use'],
+          'Give Operon Agent access to multiple environments in one conversation. Ask it to read code on your Mac and inspect logs on a connected SSH host, with both results in the same thread.',
+        features: [
+          '8+ model providers',
+          'Multi-environment sessions',
+          'Skills, MCP and plugins',
+          'Browser and Computer Use',
+        ],
       },
       zh: {
         vendor: '内置',
@@ -42,7 +47,12 @@ const ADAPTERS: Adapter[] = [
         vendor: 'Anthropic',
         description:
           'Runs on the Claude Agent SDK with your own subscription. Permission modes, thinking levels, sub-agents, background agents and slash commands all have proper UI, and your 5-hour and weekly usage sits in the sidebar.',
-        features: ['Permission modes incl. auto', 'Sub-agents and background agents', 'Slash commands', 'Live usage limits'],
+        features: [
+          'Permission modes incl. auto',
+          'Sub-agents and background agents',
+          'Slash commands',
+          'Live usage limits',
+        ],
       },
       zh: {
         vendor: 'Anthropic',
@@ -178,7 +188,8 @@ const ADAPTERS: Adapter[] = [
       },
       zh: {
         vendor: '月之暗面',
-        description: '月之暗面出的编程 Agent。支持 Default、Plan、Auto、YOLO 四种模式，能用 /compact 这类斜杠命令，工具调用也是流式显示的。',
+        description:
+          '月之暗面出的编程 Agent。支持 Default、Plan、Auto、YOLO 四种模式，能用 /compact 这类斜杠命令，工具调用也是流式显示的。',
         features: ['Default · Plan · Auto · YOLO', '斜杠命令', '会话恢复', '流式工具调用'],
       },
     },
@@ -231,7 +242,8 @@ export function AdaptersSection() {
         <div className="max-w-2xl">
           <Eyebrow>{t.eyebrow}</Eyebrow>
           <Title>
-            {t.titleA}<Muted>{t.titleB}</Muted>
+            {t.titleA}
+            <Muted>{t.titleB}</Muted>
           </Title>
           <Lead>{t.lead}</Lead>
         </div>
@@ -260,7 +272,9 @@ export function AdaptersSection() {
                 >
                   <MaskIcon src={adapter.icon} size={16} />
                   <span className="text-[14px] whitespace-nowrap">{adapter.name}</span>
-                  <span className="ml-auto hidden text-[12px] text-muted-foreground lg:inline">{adapter.copy[locale].vendor}</span>
+                  <span className="ml-auto hidden text-[12px] text-muted-foreground lg:inline">
+                    {adapter.copy[locale].vendor}
+                  </span>
                 </button>
               )
             })}
@@ -276,7 +290,9 @@ export function AdaptersSection() {
                 <div className="text-[13px] text-muted-foreground">{active.copy[locale].vendor}</div>
               </div>
             </div>
-            <p className="mt-5 max-w-2xl text-[15px] leading-[1.7] text-muted-foreground">{active.copy[locale].description}</p>
+            <p className="mt-5 max-w-2xl text-[15px] leading-[1.7] text-muted-foreground">
+              {active.copy[locale].description}
+            </p>
             <div className="mt-6 grid gap-2 sm:grid-cols-2">
               {active.copy[locale].features.map((feature) => (
                 <div
@@ -297,7 +313,18 @@ export function AdaptersSection() {
 
 function CheckIcon() {
   return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-brand" aria-hidden>
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="shrink-0 text-brand"
+      aria-hidden
+    >
       <polyline points="20 6 9 17 4 12" />
     </svg>
   )

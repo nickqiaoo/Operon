@@ -1,6 +1,6 @@
-import { type NodeProps } from "@xyflow/react"
-import type { CanvasShellNodeData } from "@/types/canvas-workflow"
-import { SimpleNodeCard } from "./SimpleNode"
+import { type NodeProps } from '@xyflow/react'
+import type { CanvasShellNodeData } from '@/types/canvas-workflow'
+import { SimpleNodeCard } from './SimpleNode'
 
 export function ShellNodeComponent({ data, selected }: NodeProps) {
   const nodeData = (data as { nodeData?: CanvasShellNodeData }).nodeData
@@ -9,7 +9,7 @@ export function ShellNodeComponent({ data, selected }: NodeProps) {
       type="shell"
       data={data}
       selected={selected}
-      preview={nodeData?.command?.trim() || "No command set"}
+      preview={nodeData?.command?.trim() || 'No command set'}
       mono
     />
   )

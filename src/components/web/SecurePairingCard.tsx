@@ -16,7 +16,13 @@ interface SecurePairingCardProps {
   backLabel?: string
 }
 
-export function SecurePairingCard({ nodeId, nodeLabel, onPaired, onBack, backLabel = 'Choose another machine' }: SecurePairingCardProps) {
+export function SecurePairingCard({
+  nodeId,
+  nodeLabel,
+  onPaired,
+  onBack,
+  backLabel = 'Choose another machine',
+}: SecurePairingCardProps) {
   const intl = useIntl()
   const [code, setCode] = useState('')
   const [status, setStatus] = useState<'idle' | 'submitting' | 'pending'>('idle')
@@ -28,10 +34,13 @@ export function SecurePairingCard({ nodeId, nodeLabel, onPaired, onBack, backLab
   const scannerRunRef = useRef(0)
   const pairingAbortRef = useRef<AbortController | null>(null)
 
-  useEffect(() => () => {
-    pairingAbortRef.current?.abort()
-    stopScanner()
-  }, [])
+  useEffect(
+    () => () => {
+      pairingAbortRef.current?.abort()
+      stopScanner()
+    },
+    [],
+  )
 
   const submit = async (raw: string) => {
     if (status !== 'idle') return
@@ -131,9 +140,13 @@ export function SecurePairingCard({ nodeId, nodeLabel, onPaired, onBack, backLab
     <div className="flex min-h-screen items-center justify-center bg-background p-6">
       <div className="w-full max-w-sm space-y-5 rounded-xl border border-border/50 bg-muted/10 p-6">
         <div className="flex items-start gap-3">
-          <div className="rounded-lg bg-primary/10 p-2 text-primary"><KeyRound className="h-5 w-5" /></div>
+          <div className="rounded-lg bg-primary/10 p-2 text-primary">
+            <KeyRound className="h-5 w-5" />
+          </div>
           <div>
-            <h1 className="text-sm font-medium"><FormattedMessage id="web.pairing.title" defaultMessage="Securely pair this device" /></h1>
+            <h1 className="text-sm font-medium">
+              <FormattedMessage id="web.pairing.title" defaultMessage="Securely pair this device" />
+            </h1>
             <p className="mt-1 text-xs text-muted-foreground">
               <FormattedMessage
                 id="web.pairing.scanHint"
@@ -157,20 +170,38 @@ export function SecurePairingCard({ nodeId, nodeLabel, onPaired, onBack, backLab
         {status === 'pending' ? (
           <div className="flex items-center gap-3 rounded-lg bg-primary/5 p-4 text-sm">
             <Loader2 className="h-4 w-4 animate-spin text-primary" />
-            <FormattedMessage id="web.pairing.approveHint" defaultMessage="Approve this device on {name} to finish pairing." values={{ name: nodeLabel }} />
+            <FormattedMessage
+              id="web.pairing.approveHint"
+              defaultMessage="Approve this device on {name} to finish pairing."
+              values={{ name: nodeLabel }}
+            />
           </div>
         ) : (
           <div className="space-y-3">
             {!scanning && (
               <Button className="w-full gap-2" onClick={() => void startScanner()} disabled={status !== 'idle'}>
-                <Camera className="h-4 w-4" /> <FormattedMessage id="web.pairing.scan" defaultMessage="Scan pairing QR code" />
+                <Camera className="h-4 w-4" />{' '}
+                <FormattedMessage id="web.pairing.scan" defaultMessage="Scan pairing QR code" />
               </Button>
             )}
             <div className="relative flex items-center py-1 text-[11px] uppercase tracking-wider text-muted-foreground">
-              <span className="h-px flex-1 bg-border/50" /><span className="px-3"><FormattedMessage id="web.pairing.orPaste" defaultMessage="or paste code" /></span><span className="h-px flex-1 bg-border/50" />
+              <span className="h-px flex-1 bg-border/50" />
+              <span className="px-3">
+                <FormattedMessage id="web.pairing.orPaste" defaultMessage="or paste code" />
+              </span>
+              <span className="h-px flex-1 bg-border/50" />
             </div>
-            <Input value={code} onChange={(event) => setCode(event.target.value)} placeholder={intl.formatMessage({ id: 'web.pairing.paste', defaultMessage: 'Paste pairing code' })} />
-            <Button variant="secondary" className="w-full" disabled={!code.trim() || status !== 'idle'} onClick={() => void submit(code)}>
+            <Input
+              value={code}
+              onChange={(event) => setCode(event.target.value)}
+              placeholder={intl.formatMessage({ id: 'web.pairing.paste', defaultMessage: 'Paste pairing code' })}
+            />
+            <Button
+              variant="secondary"
+              className="w-full"
+              disabled={!code.trim() || status !== 'idle'}
+              onClick={() => void submit(code)}
+            >
               {status === 'submitting' && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               <FormattedMessage id="web.pairing.pair" defaultMessage="Pair device" />
             </Button>
@@ -178,10 +209,16 @@ export function SecurePairingCard({ nodeId, nodeLabel, onPaired, onBack, backLab
         )}
 
         {error && <p className="text-xs text-destructive">{error}</p>}
-        <Button variant="ghost" size="sm" onClick={() => {
-          pairingAbortRef.current?.abort()
-          onBack()
-        }}>{backLabel}</Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => {
+            pairingAbortRef.current?.abort()
+            onBack()
+          }}
+        >
+          {backLabel}
+        </Button>
       </div>
     </div>
   )
@@ -190,6 +227,8 @@ export function SecurePairingCard({ nodeId, nodeLabel, onPaired, onBack, backLab
 function deviceLabel(): string {
   const platform = /iPhone|iPad|iPod/i.test(navigator.userAgent)
     ? 'iPhone or iPad'
-    : /Android/i.test(navigator.userAgent) ? 'Android device' : 'Web browser'
+    : /Android/i.test(navigator.userAgent)
+      ? 'Android device'
+      : 'Web browser'
   return `${platform} · ${navigator.platform || 'Operon'}`
 }

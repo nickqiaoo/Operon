@@ -58,23 +58,18 @@ export const WORKFLOW_SKILL: ManagedSkill = {
   marker: '<!-- OPERON_MANAGED_WORKFLOW_SKILL -->',
   sourceFile: () => {
     const resourcesPath = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath
-    const packaged = resourcesPath
-      ? path.join(resourcesPath, 'operon-runtime', 'skills', 'workflow', 'SKILL.md')
-      : ''
+    const packaged = resourcesPath ? path.join(resourcesPath, 'operon-runtime', 'skills', 'workflow', 'SKILL.md') : ''
     if (packaged && existsSync(packaged)) return packaged
     return repoSkillFile()
   },
 }
 
-export const installWorkflowSkill = (
-  options: ManagedSkillOptions = {},
-): Promise<ManagedSkillInstallResult> => installManagedSkill(WORKFLOW_SKILL, options)
+export const installWorkflowSkill = (options: ManagedSkillOptions = {}): Promise<ManagedSkillInstallResult> =>
+  installManagedSkill(WORKFLOW_SKILL, options)
 
 export const uninstallWorkflowSkill = (
   options: Pick<ManagedSkillOptions, 'homeDir'> = {},
 ): Promise<ManagedSkillUninstallResult> => uninstallManagedSkill(WORKFLOW_SKILL, options)
 
-export const syncWorkflowSkill = (
-  enabled: boolean,
-  options: ManagedSkillOptions = {},
-): Promise<void> => syncManagedSkill(WORKFLOW_SKILL, enabled, options)
+export const syncWorkflowSkill = (enabled: boolean, options: ManagedSkillOptions = {}): Promise<void> =>
+  syncManagedSkill(WORKFLOW_SKILL, enabled, options)

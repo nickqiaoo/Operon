@@ -17,14 +17,17 @@ import { shutdown, getSessionManager } from '../src/services/ai/state.js'
 import { isChatTurnBusy } from '../src/services/ai/chat-turn-lifecycle.js'
 import { makeTestApp, type TestApp, registerFakeScript } from './helpers/make-app.js'
 
-vi.mock('../src/services/delegation-transport.js', async original => ({
-  ...await original<typeof import('../src/services/delegation-transport.js')>(), delegationRequest: vi.fn(),
+vi.mock('../src/services/delegation-transport.js', async (original) => ({
+  ...(await original<typeof import('../src/services/delegation-transport.js')>()),
+  delegationRequest: vi.fn(),
 }))
-vi.mock('../src/services/delegation-host.js', async original => ({
-  ...await original<typeof import('../src/services/delegation-host.js')>(), delegationProviderIds: () => ['fake'],
+vi.mock('../src/services/delegation-host.js', async (original) => ({
+  ...(await original<typeof import('../src/services/delegation-host.js')>()),
+  delegationProviderIds: () => ['fake'],
 }))
-vi.mock('../src/services/local-identity.js', async original => ({
-  ...await original<typeof import('../src/services/local-identity.js')>(), selfNodeId: () => 'b'.repeat(32),
+vi.mock('../src/services/local-identity.js', async (original) => ({
+  ...(await original<typeof import('../src/services/local-identity.js')>()),
+  selfNodeId: () => 'b'.repeat(32),
 }))
 
 const studio = 'a'.repeat(32)
@@ -39,11 +42,16 @@ let parent: number
 let lose: string | undefined
 let offline: boolean
 let routes: ReturnType<typeof delegationRoutes>
-const send = (path: string, body?: unknown, from = studio) => routes.request('/coordinator/' + path, {
-  method: body ? 'POST' : 'GET', body: JSON.stringify(body), headers: {
-    [REMOTE_TUNNEL_HEADER]: '1', [DELEGATION_TUNNEL_HEADER]: delegationTunnelToken, [DELEGATION_SOURCE_HEADER]: from,
-  },
-})
+const send = (path: string, body?: unknown, from = studio) =>
+  routes.request('/coordinator/' + path, {
+    method: body ? 'POST' : 'GET',
+    body: JSON.stringify(body),
+    headers: {
+      [REMOTE_TUNNEL_HEADER]: '1',
+      [DELEGATION_TUNNEL_HEADER]: delegationTunnelToken,
+      [DELEGATION_SOURCE_HEADER]: from,
+    },
+  })
 
 beforeEach(async () => {
   home = mkdtempSync(join(tmpdir(), 'project-peer-'))
@@ -53,7 +61,10 @@ beforeEach(async () => {
   app = await makeTestApp()
   const host = new DelegationHost(app.storage)
   host.setAccepting(true)
-  vi.spyOn(host, 'catalog').mockResolvedValue({ workspaces: [], agents: [{ agentType: 'fake', models: [{ id: 'fake-1' }] }] })
+  vi.spyOn(host, 'catalog').mockResolvedValue({
+    workspaces: [],
+    agents: [{ agentType: 'fake', models: [{ id: 'fake-1' }] }],
+  })
   routes = delegationRoutes(host, app.storage.coordinators)
   registerFakeScript('peer', async function* () {
     yield { type: 'start' }
@@ -63,7 +74,12 @@ beforeEach(async () => {
     yield { type: 'finish', finishReason: 'stop', totalUsage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 } }
   })
   logicalProjectId = randomUUID()
-  parent = origin.coordinators.create(studio, { ...fake, logicalProjectId, name: 'Test', instructions: 'Project-only instructions' }).coordinatorRef.chatId
+  parent = origin.coordinators.create(studio, {
+    ...fake,
+    logicalProjectId,
+    name: 'Test',
+    instructions: 'Project-only instructions',
+  }).coordinatorRef.chatId
   offline = false
   lose = undefined
   vi.mocked(delegationRequest).mockImplementation(async (node, path, body) => {
@@ -91,14 +107,27 @@ afterEach(async () => {
 describe('project peer operations', () => {
   it('recovers one allocated thread and one follow-up after lost responses without replaying them', async () => {
     const bot = app.storage.createAgent({ name: 'Alex', provider: 'fake', model: 'fake-1' })
-    const input: DispatchInput = { operationId: randomUUID(), worktree: 'shared', prompt: 'Run tests',
-      place: { kind: 'workspace', nodeId: air, workspaceId: app.workspaceId }, assignee: { kind: 'provider', ...fake } }
+    const input: DispatchInput = {
+      operationId: randomUUID(),
+      worktree: 'shared',
+      prompt: 'Run tests',
+      place: { kind: 'workspace', nodeId: air, workspaceId: app.workspaceId },
+      assignee: { kind: 'provider', ...fake },
+    }
     await expect(service.dispatch(parent, input)).rejects.toThrow('repository not linked')
-    await attach(service.store, studio, logicalProjectId, { kind: 'repository', nodeId: air, id: app.storage.getWorkspace(app.workspaceId)!.projectId }, randomUUID())
-    await expect(service.dispatch(parent, { ...input, assignee: { kind: 'bot', nodeId: air, botId: bot.id } }))
-      .rejects.toMatchObject({ code: 'bot_not_in_project' })
-    await expect(attach(service.store, studio, logicalProjectId, { kind: 'bot', nodeId: air, id: bot.id }, randomUUID()))
-      .rejects.toMatchObject({ code: 'bot_not_in_project' })
+    await attach(
+      service.store,
+      studio,
+      logicalProjectId,
+      { kind: 'repository', nodeId: air, id: app.storage.getWorkspace(app.workspaceId)!.projectId },
+      randomUUID(),
+    )
+    await expect(
+      service.dispatch(parent, { ...input, assignee: { kind: 'bot', nodeId: air, botId: bot.id } }),
+    ).rejects.toMatchObject({ code: 'bot_not_in_project' })
+    await expect(
+      attach(service.store, studio, logicalProjectId, { kind: 'bot', nodeId: air, id: bot.id }, randomUUID()),
+    ).rejects.toMatchObject({ code: 'bot_not_in_project' })
     writeFileSync(join(coordinatorDirectory({ kind: 'project', logicalProjectId }), 'rules.md'), 'Check tests')
     lose = 'dispatch'
     expect(await service.dispatch(parent, input)).toMatchObject({ state: 'uncertain' })
@@ -108,20 +137,32 @@ describe('project peer operations', () => {
     service.store.recoverOperations()
     await reconcile(service.store, studio)
     const result = await service.dispatch(parent, input)
-    expect(result).toMatchObject({ state: 'accepted', chat: { nodeId: air, chatId: parent }, workspaceId: app.workspaceId })
+    expect(result).toMatchObject({
+      state: 'accepted',
+      chat: { nodeId: air, chatId: parent },
+      workspaceId: app.workspaceId,
+    })
     const chat = result.chat!
     await vi.waitFor(() => expect(isChatTurnBusy(chat.chatId)).toBe(false))
     expect(getSessionManager().get(chat.chatId)?.params.cwd).toBe(app.workspaceCwd)
     expect(getSessionManager().get(chat.chatId)?.params.instructions).not.toContain('Project-only instructions')
     expect(getSessionManager().get(chat.chatId)?.params.instructions).toContain('Check tests')
-    expect((await service.workAll(parent)).items).toMatchObject([{ chat, linkId: input.operationId, state: 'completed' }])
+    expect((await service.workAll(parent)).items).toMatchObject([
+      { chat, linkId: input.operationId, state: 'completed' },
+    ])
     expect((await send('operations/' + parent + '/' + input.operationId, undefined, 'c'.repeat(32))).status).toBe(404)
-    const follow = { operationId: randomUUID(), action: 'send' as const, target: chat, linkId: input.operationId, text: 'One more' }
+    const follow = {
+      operationId: randomUUID(),
+      action: 'send' as const,
+      target: chat,
+      linkId: input.operationId,
+      text: 'One more',
+    }
     lose = 'action'
     expect(await service.act(parent, follow)).toMatchObject({ state: 'uncertain' })
     expect(await service.act(parent, follow)).toMatchObject({ state: 'accepted' })
     await vi.waitFor(() => expect(isChatTurnBusy(chat.chatId)).toBe(false))
-    expect(app.storage.getChatEntry(chat.chatId)?.messages.filter(m => m.role === 'user')).toHaveLength(2)
+    expect(app.storage.getChatEntry(chat.chatId)?.messages.filter((m) => m.role === 'user')).toHaveLength(2)
     expect(app.storage.listChatEntries({ tp: 'subagent' })).toHaveLength(1)
     expect(origin.getChatEntry(parent)?.messages).toHaveLength(0)
     offline = true
@@ -151,9 +192,20 @@ describe('project peer operations', () => {
 
   it('gives a thread on another machine no project memory and never asks the host for it', async () => {
     const repository = app.storage.getWorkspace(app.workspaceId)!.projectId
-    await attach(service.store, studio, logicalProjectId, { kind: 'repository', nodeId: air, id: repository }, randomUUID())
-    const result = await service.dispatch(parent, { operationId: randomUUID(), worktree: 'shared', prompt: 'Run tests',
-      place: { kind: 'workspace', nodeId: air, workspaceId: app.workspaceId }, assignee: { kind: 'provider', ...fake } })
+    await attach(
+      service.store,
+      studio,
+      logicalProjectId,
+      { kind: 'repository', nodeId: air, id: repository },
+      randomUUID(),
+    )
+    const result = await service.dispatch(parent, {
+      operationId: randomUUID(),
+      worktree: 'shared',
+      prompt: 'Run tests',
+      place: { kind: 'workspace', nodeId: air, workspaceId: app.workspaceId },
+      assignee: { kind: 'provider', ...fake },
+    })
     expect(result.state).toBe('accepted')
     const chatId = result.chat!.chatId
     await vi.waitFor(() => expect(isChatTurnBusy(chatId)).toBe(false))

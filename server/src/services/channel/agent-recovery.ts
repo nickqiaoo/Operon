@@ -1,8 +1,4 @@
-import type {
-  ScopedChatStorageAdapter,
-  ChannelStorageAdapter,
-  ProjectStorageAdapter,
-} from '../../storage/interface.js'
+import type { ScopedChatStorageAdapter, ChannelStorageAdapter, ProjectStorageAdapter } from '../../storage/interface.js'
 import { planChannelRewake, wakeUpChatForRecovery } from './agent-orchestrator.js'
 import { canWake, streamOfChat, unreadIn } from './session-stream.js'
 
@@ -25,7 +21,10 @@ export function resetAgentSessionsOnStartup(storage: Storage): void {
 
 // Explicit recovery only. Unknown deliveries never appear in unreadIn.
 export async function recoverAgentSessions(storage: Storage): Promise<void> {
-  const bindings = [...storage.listScopedChats({ scopeKind: 'app' }), ...storage.listScopedChats({ scopeKind: 'thread' })]
+  const bindings = [
+    ...storage.listScopedChats({ scopeKind: 'app' }),
+    ...storage.listScopedChats({ scopeKind: 'thread' }),
+  ]
 
   for (const binding of bindings) {
     // Only recover bindings that were previously online

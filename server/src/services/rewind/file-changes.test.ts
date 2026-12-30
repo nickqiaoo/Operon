@@ -80,7 +80,7 @@ describe('takeBack', () => {
     expect(await read('added.txt')).toBeNull()
   })
 
-  it('swaps a file and a directory back, but not over someone else\'s files', async () => {
+  it("swaps a file and a directory back, but not over someone else's files", async () => {
     await write('a', 'file')
     await write('b/inside', 'file')
     await write('c', 'file')

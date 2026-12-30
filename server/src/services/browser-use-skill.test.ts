@@ -52,10 +52,7 @@ describe('installBrowserUseSkill', () => {
   it('requires complete browser documentation before the first interaction', async () => {
     const homeDir = await tempHome()
     await installBrowserUseSkill({ homeDir })
-    const body = await readFile(
-      path.join(homeDir, '.agents/skills/operon-browser-use/SKILL.md'),
-      'utf8',
-    )
+    const body = await readFile(path.join(homeDir, '.agents/skills/operon-browser-use/SKILL.md'), 'utf8')
 
     expect(body).toContain('cua.createBrowserTab("iab"')
     expect(body).toContain('you must read before the first interaction')

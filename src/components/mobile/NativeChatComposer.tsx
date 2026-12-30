@@ -3,8 +3,18 @@ import { useComposerIcons } from './useComposerIcons'
 import { flushSync } from 'react-dom'
 import { useNativeShellOverlayCount } from '@/hooks/useNativeShellOverlay'
 import { usePageVisible } from '@/lib/page-visibility'
-import { NativeComposer, type NativeComposerState, type ComposerMenuItem, type ComposerSuggestion, type ComposerToken } from '@/lib/native-composer'
-import { usePromptInputAttachments, usePromptInputSubmitting, usePromptInputSubmit } from '@/components/ai-elements/prompt-input'
+import {
+  NativeComposer,
+  type NativeComposerState,
+  type ComposerMenuItem,
+  type ComposerSuggestion,
+  type ComposerToken,
+} from '@/lib/native-composer'
+import {
+  usePromptInputAttachments,
+  usePromptInputSubmitting,
+  usePromptInputSubmit,
+} from '@/components/ai-elements/prompt-input'
 
 import { composerThumbnail } from '@/lib/attachment-thumbnails'
 import { ImageViewer } from '@/components/ai-elements/image-viewer'
@@ -74,7 +84,11 @@ function useOwnsEditor(id: string, active: boolean): boolean {
     setClaim(id, true)
     return () => setClaim(id, false)
   }, [id, active])
-  return useSyncExternalStore(subscribeClaims, () => claims[claims.length - 1] === id, () => false)
+  return useSyncExternalStore(
+    subscribeClaims,
+    () => claims[claims.length - 1] === id,
+    () => false,
+  )
 }
 
 /** Re-claims after UIKit dropped a layout; more than this in a row means something else keeps taking it. */
@@ -102,40 +116,54 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
     let disposed = false
     const handles: Awaited<ReturnType<typeof NativeComposer.addListener>>[] = []
     const listen = async () => {
-      handles.push(await NativeComposer.addListener('change', (event) => {
-        if (event.id !== id || disposed) return
-        revision.current = event.revision
-        latest.current.onChange(event.text, event.cursor)
-      }))
-      handles.push(await NativeComposer.addListener('submit', (event) => {
-        if (event.id !== id || disposed || !activeRef.current) return
-        revision.current = event.revision
-        // A send carries the native snapshot, including characters typed since the last draft sync.
-        flushSync(() => latest.current.onChange(event.text, event.cursor))
-        if (event.action === 'stop') latest.current.onStop?.()
-        else if (event.action === 'steer') latest.current.onSteer?.(event.text)
-        else latest.current.onSubmit(event.text)
-      }))
-      handles.push(await NativeComposer.addListener('action', (event) => {
-        if (event.id !== id || disposed || !activeRef.current) return
-        revision.current = event.revision
-        flushSync(() => latest.current.onChange(event.text, event.cursor))
-        latest.current.onAction?.(event.action)
-      }))
-      handles.push(await NativeComposer.addListener('resize', (event) => {
-        if (event.id !== id || disposed) return
-        restingHeight = Math.min(restingHeight ?? event.height, event.height)
-        setHeight(event.height)
-      }))
-      handles.push(await NativeComposer.addListener('files', (event) => {
-        if (event.id !== id || disposed) return
-        void Promise.all(event.files.map(async (file) => {
-          const blob = await (await fetch(file.url)).blob()
-          return new File([blob], file.name, { type: file.type })
-        })).then((files) => {
-          if (!disposed) latest.current.onFiles?.(files)
-        }).catch(console.error)
-      }))
+      handles.push(
+        await NativeComposer.addListener('change', (event) => {
+          if (event.id !== id || disposed) return
+          revision.current = event.revision
+          latest.current.onChange(event.text, event.cursor)
+        }),
+      )
+      handles.push(
+        await NativeComposer.addListener('submit', (event) => {
+          if (event.id !== id || disposed || !activeRef.current) return
+          revision.current = event.revision
+          // A send carries the native snapshot, including characters typed since the last draft sync.
+          flushSync(() => latest.current.onChange(event.text, event.cursor))
+          if (event.action === 'stop') latest.current.onStop?.()
+          else if (event.action === 'steer') latest.current.onSteer?.(event.text)
+          else latest.current.onSubmit(event.text)
+        }),
+      )
+      handles.push(
+        await NativeComposer.addListener('action', (event) => {
+          if (event.id !== id || disposed || !activeRef.current) return
+          revision.current = event.revision
+          flushSync(() => latest.current.onChange(event.text, event.cursor))
+          latest.current.onAction?.(event.action)
+        }),
+      )
+      handles.push(
+        await NativeComposer.addListener('resize', (event) => {
+          if (event.id !== id || disposed) return
+          restingHeight = Math.min(restingHeight ?? event.height, event.height)
+          setHeight(event.height)
+        }),
+      )
+      handles.push(
+        await NativeComposer.addListener('files', (event) => {
+          if (event.id !== id || disposed) return
+          void Promise.all(
+            event.files.map(async (file) => {
+              const blob = await (await fetch(file.url)).blob()
+              return new File([blob], file.name, { type: file.type })
+            }),
+          )
+            .then((files) => {
+              if (!disposed) latest.current.onFiles?.(files)
+            })
+            .catch(console.error)
+        }),
+      )
       if (disposed) handles.forEach((handle) => void handle.remove())
       else setReady(true)
     }
@@ -149,15 +177,26 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
 
   const icons = useComposerIcons(active ? props.icons : undefined)
   const state: NativeComposerState = {
-    id, text: props.value, revision: revision.current,
+    id,
+    text: props.value,
+    revision: revision.current,
     placeholder: props.placeholder ?? 'Message…',
-    disabled: props.disabled ?? false, submitting: props.submitting ?? false,
-    running: props.running ?? false, canSteer: props.canSteer ?? false,
+    disabled: props.disabled ?? false,
+    submitting: props.submitting ?? false,
+    running: props.running ?? false,
+    canSteer: props.canSteer ?? false,
     hasContext: props.hasContext ?? false,
-    mentions: props.mentions ?? [], icons: icons.images,
-    attachments: props.attachments ?? [], skills: props.skills ?? [], quotes: props.quotes ?? [], suggestions: props.suggestions ?? [],
-    menu: props.menu ?? [], menuTitle: props.menuTitle ?? 'Options', allowAttachments: !!props.onFiles,
-    modelTitle: props.modelTitle, contextWindow: props.contextWindow,
+    mentions: props.mentions ?? [],
+    icons: icons.images,
+    attachments: props.attachments ?? [],
+    skills: props.skills ?? [],
+    quotes: props.quotes ?? [],
+    suggestions: props.suggestions ?? [],
+    menu: props.menu ?? [],
+    menuTitle: props.menuTitle ?? 'Options',
+    allowAttachments: !!props.onFiles,
+    modelTitle: props.modelTitle,
+    contextWindow: props.contextWindow,
     keepTextOnSend: props.keepTextOnSend ?? false,
   }
   // Primitive dependency: streaming responses must not send identical menu/config payloads each frame.
@@ -204,8 +243,15 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
           void NativeComposer.hide({ id })
           return
         }
-        const keyboardHeight = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--keyboard-height')) || 0
-        const anchor = { id, x: rect.x, width: rect.width, bottom: window.innerHeight - rect.bottom, keyboardOpen: keyboardHeight > 0 }
+        const keyboardHeight =
+          Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--keyboard-height')) || 0
+        const anchor = {
+          id,
+          x: rect.x,
+          width: rect.width,
+          bottom: window.innerHeight - rect.bottom,
+          keyboardOpen: keyboardHeight > 0,
+        }
         const key = JSON.stringify(anchor)
         if (key === sent) return
         sent = key
@@ -240,8 +286,12 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
     // A sliding panel moves the spacer without resizing it. UIKit lives outside
     // the panel, so its last measured position must follow the settled slide.
     const onTransitionFinish = (event: TransitionEvent) => {
-      if (event.target instanceof Element && event.target.contains(el) &&
-          ['translate', 'transform'].includes(event.propertyName)) measure()
+      if (
+        event.target instanceof Element &&
+        event.target.contains(el) &&
+        ['translate', 'transform'].includes(event.propertyName)
+      )
+        measure()
     }
     document.addEventListener('transitionend', onTransitionFinish)
     document.addEventListener('transitioncancel', onTransitionFinish)
@@ -270,17 +320,24 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
       aria-hidden
       className="transition-[height] duration-200 ease-[cubic-bezier(0,0,0.58,1)] motion-reduce:transition-none"
       style={{ height, width: '100%' }}
-    >{icons.holder}</div>
+    >
+      {icons.holder}
+    </div>
   )
 }
 
 /** Reuses AI Elements' attachment validation, upload and duplicate-submit guard. */
-export function NativePromptComposer(props: Omit<NativeChatComposerProps, 'onSubmit' | 'onFiles' | 'attachments' | 'submitting'>) {
+export function NativePromptComposer(
+  props: Omit<NativeChatComposerProps, 'onSubmit' | 'onFiles' | 'attachments' | 'submitting'>,
+) {
   const attachments = usePromptInputAttachments()
   const submitting = usePromptInputSubmitting()
   const submit = usePromptInputSubmit()
   const [thumbs, setThumbs] = useState<Record<string, string>>({})
-  const imageKey = attachments.files.filter((file) => file.mediaType?.startsWith('image/')).map((file) => `${file.id}\n${file.url}`).join('\n\n')
+  const imageKey = attachments.files
+    .filter((file) => file.mediaType?.startsWith('image/'))
+    .map((file) => `${file.id}\n${file.url}`)
+    .join('\n\n')
   useEffect(() => {
     let cancelled = false
     const images = imageKey ? imageKey.split('\n\n').map((entry) => entry.split('\n') as [string, string]) : []
@@ -290,25 +347,40 @@ export function NativePromptComposer(props: Omit<NativeChatComposerProps, 'onSub
       for (const [id, thumb] of entries) if (thumb) next[id] = thumb
       setThumbs(next)
     })
-    return () => { cancelled = true }
+    return () => {
+      cancelled = true
+    }
   }, [imageKey])
   const [previewId, setPreviewId] = useState<string | null>(null)
   const preview = attachments.files.find((file) => file.id === previewId)
-  return <>
-    <NativeChatComposer
-      {...props}
-      submitting={submitting}
-      onSubmit={submit}
-      onFiles={(files) => attachments.add(files)}
-      attachments={attachments.files.map((file) => ({ id: file.id, title: file.filename ?? 'Attachment', ...(thumbs[file.id] ? { thumbnail: thumbs[file.id] } : {}) }))}
-      onAction={(action) => {
-        if (action.startsWith('preview:attachment:')) setPreviewId(action.slice('preview:attachment:'.length))
-        else if (action.startsWith('attachment:')) attachments.remove(action.slice('attachment:'.length))
-        else props.onAction?.(action)
-      }}
-    />
-    {preview && <Dialog open onOpenChange={(open) => { if (!open) setPreviewId(null) }}>
-      <ImageViewer src={preview.url} filename={preview.filename} />
-    </Dialog>}
-  </>
+  return (
+    <>
+      <NativeChatComposer
+        {...props}
+        submitting={submitting}
+        onSubmit={submit}
+        onFiles={(files) => attachments.add(files)}
+        attachments={attachments.files.map((file) => ({
+          id: file.id,
+          title: file.filename ?? 'Attachment',
+          ...(thumbs[file.id] ? { thumbnail: thumbs[file.id] } : {}),
+        }))}
+        onAction={(action) => {
+          if (action.startsWith('preview:attachment:')) setPreviewId(action.slice('preview:attachment:'.length))
+          else if (action.startsWith('attachment:')) attachments.remove(action.slice('attachment:'.length))
+          else props.onAction?.(action)
+        }}
+      />
+      {preview && (
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setPreviewId(null)
+          }}
+        >
+          <ImageViewer src={preview.url} filename={preview.filename} />
+        </Dialog>
+      )}
+    </>
+  )
 }

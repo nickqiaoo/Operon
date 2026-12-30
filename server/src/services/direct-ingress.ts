@@ -5,9 +5,19 @@ import type { Duplex } from 'node:stream'
 import { DELEGATION_NODE_ID, DIRECT_PING_PATH, MACHINE_PAIR_CLAIM_PATH, type DirectPing } from '@shared/delegations'
 import type { MachineDevice } from '@shared/machine-device'
 import {
-  DELEGATION_PUBLIC_KEY_HEADER, DELEGATION_SOURCE_HEADER, DELEGATION_SOURCE_LABEL_HEADER, DELEGATION_TUNNEL_HEADER,
-  E2EE_DEVICE_HEADER, E2EE_HEADER, E2EE_INNER_CONTENT_TYPE_HEADER, E2EE_KEY_HEADER, E2EE_PROOF_HEADER,
-  E2EE_TIME_HEADER, PAIRING_HEADER, REMOTE_E2EE_VERSION, REMOTE_TUNNEL_HEADER,
+  DELEGATION_PUBLIC_KEY_HEADER,
+  DELEGATION_SOURCE_HEADER,
+  DELEGATION_SOURCE_LABEL_HEADER,
+  DELEGATION_TUNNEL_HEADER,
+  E2EE_DEVICE_HEADER,
+  E2EE_HEADER,
+  E2EE_INNER_CONTENT_TYPE_HEADER,
+  E2EE_KEY_HEADER,
+  E2EE_PROOF_HEADER,
+  E2EE_TIME_HEADER,
+  PAIRING_HEADER,
+  REMOTE_E2EE_VERSION,
+  REMOTE_TUNNEL_HEADER,
 } from '@shared/e2ee/protocol'
 import { API_TOKEN_HEADER } from './api-token.js'
 
@@ -63,20 +73,38 @@ export interface DirectIngressOptions {
 }
 
 /** Every header a caller may not set itself; lowercase, as Node delivers them. */
-const STRIPPED = new Set([
-  REMOTE_TUNNEL_HEADER, API_TOKEN_HEADER, DELEGATION_TUNNEL_HEADER, DELEGATION_SOURCE_HEADER,
-  DELEGATION_PUBLIC_KEY_HEADER, DELEGATION_SOURCE_LABEL_HEADER,
-  // Broker's webhook deliveries (gateway/surfaces/route.ts) are refused here anyway.
-  'x-operon-origin', 'x-operon-route-reason', 'x-operon-actor',
-  'authorization', 'cookie', 'forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto',
-  // Hop-by-hop: the hop to the server is a new connection.
-  'proxy-authorization', 'proxy-connection', 'keep-alive', 'te', 'trailer',
-  // Pairing skips E2EE; it is refused here anyway, and never passed on.
-  PAIRING_HEADER,
-].map((name) => name.toLowerCase()))
+const STRIPPED = new Set(
+  [
+    REMOTE_TUNNEL_HEADER,
+    API_TOKEN_HEADER,
+    DELEGATION_TUNNEL_HEADER,
+    DELEGATION_SOURCE_HEADER,
+    DELEGATION_PUBLIC_KEY_HEADER,
+    DELEGATION_SOURCE_LABEL_HEADER,
+    // Broker's webhook deliveries (gateway/surfaces/route.ts) are refused here anyway.
+    'x-operon-origin',
+    'x-operon-route-reason',
+    'x-operon-actor',
+    'authorization',
+    'cookie',
+    'forwarded',
+    'x-forwarded-for',
+    'x-forwarded-host',
+    'x-forwarded-proto',
+    // Hop-by-hop: the hop to the server is a new connection.
+    'proxy-authorization',
+    'proxy-connection',
+    'keep-alive',
+    'te',
+    'trailer',
+    // Pairing skips E2EE; it is refused here anyway, and never passed on.
+    PAIRING_HEADER,
+  ].map((name) => name.toLowerCase()),
+)
 
 /** What the web client reads off a response (same list as Broker's, broker/main.go). */
-const EXPOSED_HEADERS = 'X-Chat-Id, X-Turn-Id, X-Message-Id, X-Operon-Error-Code, X-Operon-E2EE, X-Operon-E2EE-Context, X-Operon-E2EE-Framing, X-Operon-Inner-Content-Type'
+const EXPOSED_HEADERS =
+  'X-Chat-Id, X-Turn-Id, X-Message-Id, X-Operon-Error-Code, X-Operon-E2EE, X-Operon-E2EE-Context, X-Operon-E2EE-Framing, X-Operon-Inner-Content-Type'
 
 /** Same cadence as Broker's (broker/http_proxy.go), which the other machine's idle limit expects. */
 const SSE_KEEPALIVE_MS = 15_000
@@ -84,16 +112,31 @@ const SSE_KEEPALIVE = Buffer.from(': keepalive\n\n')
 
 type Refusal = { status: number; error: string; message: string }
 /** A machine (`source` stamped) or a paired phone (no stamp, as through Broker). */
-type Admitted = { source: string; label: string | null; pairing?: false } | { source: null; label: null; pairing?: boolean }
+type Admitted =
+  { source: string; label: string | null; pairing?: false } | { source: null; label: null; pairing?: boolean }
 
 /** A phone's pairing claim and status poll, sealed under the code in its QR (routes/remote-e2ee.ts). */
 const PHONE_PAIRING = /^\/api\/e2ee\/pair\/(claim|status\/[^/]+)$/
 
-const LAN_HEADERS = new Set([
-  'accept', 'content-type', 'content-length', 'last-event-id',
-  'connection', 'upgrade', 'sec-websocket-key', 'sec-websocket-version', 'sec-websocket-extensions',
-  E2EE_HEADER, E2EE_DEVICE_HEADER, E2EE_INNER_CONTENT_TYPE_HEADER, E2EE_KEY_HEADER, E2EE_PROOF_HEADER, E2EE_TIME_HEADER,
-].map(name => name.toLowerCase()))
+const LAN_HEADERS = new Set(
+  [
+    'accept',
+    'content-type',
+    'content-length',
+    'last-event-id',
+    'connection',
+    'upgrade',
+    'sec-websocket-key',
+    'sec-websocket-version',
+    'sec-websocket-extensions',
+    E2EE_HEADER,
+    E2EE_DEVICE_HEADER,
+    E2EE_INNER_CONTENT_TYPE_HEADER,
+    E2EE_KEY_HEADER,
+    E2EE_PROOF_HEADER,
+    E2EE_TIME_HEADER,
+  ].map((name) => name.toLowerCase()),
+)
 
 // The path checked here must also be the path the loopback server will see.
 function requestUrl(path: string | undefined): URL | null {
@@ -101,13 +144,25 @@ function requestUrl(path: string | undefined): URL | null {
   try {
     const url = new URL(path, 'http://direct.invalid')
     return url.pathname === path.split('?', 1)[0] ? url : null
-  } catch { return null }
+  } catch {
+    return null
+  }
 }
 
 /** Who a request is from, or why it is refused. */
-function admit(options: DirectIngressOptions, method: string, url: URL, deviceId: string | undefined, pairing: boolean): Admitted | Refusal {
+function admit(
+  options: DirectIngressOptions,
+  method: string,
+  url: URL,
+  deviceId: string | undefined,
+  pairing: boolean,
+): Admitted | Refusal {
   if (!options.e2eeRequired()) {
-    return { status: 503, error: 'direct_unavailable', message: 'Direct connections need end-to-end encryption, which is off on this machine' }
+    return {
+      status: 503,
+      error: 'direct_unavailable',
+      message: 'Direct connections need end-to-end encryption, which is off on this machine',
+    }
   }
   if (!url.pathname.startsWith('/api/')) return { status: 404, error: 'not_found', message: 'Not found' }
   // Broker's own deliveries skip E2EE; they never come through here.
@@ -115,7 +170,11 @@ function admit(options: DirectIngressOptions, method: string, url: URL, deviceId
   if (lower.startsWith('/api/integrations/')) {
     return { status: 403, error: 'forbidden', message: 'Not available directly' }
   }
-  if (pairing && PHONE_PAIRING.test(url.pathname) && (url.pathname.endsWith('/claim') ? method === 'POST' : method === 'GET')) {
+  if (
+    pairing &&
+    PHONE_PAIRING.test(url.pathname) &&
+    (url.pathname.endsWith('/claim') ? method === 'POST' : method === 'GET')
+  ) {
     return { source: null, label: null, pairing: true }
   }
   // Every other pairing route is this machine's own window's.
@@ -123,7 +182,11 @@ function admit(options: DirectIngressOptions, method: string, url: URL, deviceId
     return { status: 403, error: 'forbidden', message: 'Not available directly' }
   }
   if (!deviceId || deviceId === options.selfNodeId()) {
-    return { status: 403, error: 'direct_device_unknown', message: 'Only paired machines and devices can connect directly' }
+    return {
+      status: 403,
+      error: 'direct_device_unknown',
+      message: 'Only paired machines and devices can connect directly',
+    }
   }
   if (DELEGATION_NODE_ID.test(deviceId)) {
     if (options.lan) return { status: 403, error: 'forbidden', message: 'Only phones can use Local Network' }
@@ -131,7 +194,11 @@ function admit(options: DirectIngressOptions, method: string, url: URL, deviceId
     if (peer) return { source: deviceId, label: peer.label }
     // A machine pairing with this one: it says who it is, and the sealed claim must agree.
     if (method === 'POST' && url.pathname === MACHINE_PAIR_CLAIM_PATH) return { source: deviceId, label: null }
-    return { status: 403, error: 'machine_not_paired', message: 'This machine is not paired with the one that sent the request. Pair them in Settings → Remote.' }
+    return {
+      status: 403,
+      error: 'machine_not_paired',
+      message: 'This machine is not paired with the one that sent the request. Pair them in Settings → Remote.',
+    }
   }
   if (options.pairedDevice?.(deviceId)) return { source: null, label: null }
   // Not `e2ee_device_untrusted`: a client drops its pairing on that one, and
@@ -139,12 +206,23 @@ function admit(options: DirectIngressOptions, method: string, url: URL, deviceId
   return { status: 403, error: 'direct_device_unknown', message: 'This device is not paired with this machine' }
 }
 
-function forwardedHeaders(options: DirectIngressOptions, headers: IncomingHttpHeaders, port: number, from: Admitted): Record<string, string | string[]> {
+function forwardedHeaders(
+  options: DirectIngressOptions,
+  headers: IncomingHttpHeaders,
+  port: number,
+  from: Admitted,
+): Record<string, string | string[]> {
   const out: Record<string, string | string[]> = {}
   for (const [name, value] of Object.entries(headers)) {
     if (options.lan && !LAN_HEADERS.has(name)) continue
     // `tailscale-*`: what Tailscale Serve says about the caller, which nothing here reads.
-    if (value === undefined || STRIPPED.has(name) || name.startsWith('x-operon-webhook') || name.startsWith('tailscale-')) continue
+    if (
+      value === undefined ||
+      STRIPPED.has(name) ||
+      name.startsWith('x-operon-webhook') ||
+      name.startsWith('tailscale-')
+    )
+      continue
     out[name] = value
   }
   out.host = `127.0.0.1:${port}`
@@ -161,7 +239,11 @@ function forwardedHeaders(options: DirectIngressOptions, headers: IncomingHttpHe
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
   const text = JSON.stringify(body)
-  res.writeHead(status, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(text), 'cache-control': 'no-store' })
+  res.writeHead(status, {
+    'content-type': 'application/json',
+    'content-length': Buffer.byteLength(text),
+    'cache-control': 'no-store',
+  })
   res.end(text)
 }
 
@@ -211,7 +293,13 @@ function handleRequest(options: DirectIngressOptions, req: IncomingMessage, res:
   if (!port) return sendJson(res, 503, { error: 'starting', message: 'This machine is starting' })
   const pairingHeader = header(req.headers, PAIRING_HEADER)
   // Only the current pairing version is passed on; any other is refused as pairing.
-  const admitted = admit(options, req.method ?? 'GET', url, header(req.headers, E2EE_DEVICE_HEADER), pairingHeader !== undefined)
+  const admitted = admit(
+    options,
+    req.method ?? 'GET',
+    url,
+    header(req.headers, E2EE_DEVICE_HEADER),
+    pairingHeader !== undefined,
+  )
   if (!('error' in admitted) && admitted.pairing && pairingHeader !== 'v1') {
     return sendJson(res, 400, { error: 'pairing_version', message: 'Update Operon on this device' })
   }
@@ -286,25 +374,40 @@ function handleRequest(options: DirectIngressOptions, req: IncomingMessage, res:
 function refuseUpgrade(socket: Duplex, status: number, body: unknown): void {
   const text = JSON.stringify(body)
   const reason = http.STATUS_CODES[status] ?? 'Error'
-  socket.end(`HTTP/1.1 ${status} ${reason}\r\ncontent-type: application/json\r\ncontent-length: ${Buffer.byteLength(text)}\r\nconnection: close\r\n\r\n${text}`)
+  socket.end(
+    `HTTP/1.1 ${status} ${reason}\r\ncontent-type: application/json\r\ncontent-length: ${Buffer.byteLength(text)}\r\nconnection: close\r\n\r\n${text}`,
+  )
 }
 
 function handleUpgrade(options: DirectIngressOptions, req: IncomingMessage, socket: Duplex, head: Buffer): void {
   const url = requestUrl(req.url)
   if (!url) return refuseUpgrade(socket, 400, { error: 'bad_request' })
-  if (options.lan && (req.headers.origin || req.method !== 'GET' || req.headers.upgrade?.toLowerCase() !== 'websocket'
-    || url.pathname !== '/api/terminal/ws' || url.searchParams.get('e2ee') !== REMOTE_E2EE_VERSION)) {
+  if (
+    options.lan &&
+    (req.headers.origin ||
+      req.method !== 'GET' ||
+      req.headers.upgrade?.toLowerCase() !== 'websocket' ||
+      url.pathname !== '/api/terminal/ws' ||
+      url.searchParams.get('e2ee') !== REMOTE_E2EE_VERSION)
+  ) {
     return refuseUpgrade(socket, 403, { error: 'forbidden' })
   }
   const port = options.localPort()
   if (!port) return refuseUpgrade(socket, 503, { error: 'starting' })
   // A browser cannot set headers on a WebSocket, so the terminal names its
   // device in the query (routes/terminal.ts checks it against the keys).
-  const admitted = admit(options, req.method ?? 'GET', url, url.searchParams.get('deviceId') ?? undefined, header(req.headers, PAIRING_HEADER) !== undefined)
+  const admitted = admit(
+    options,
+    req.method ?? 'GET',
+    url,
+    url.searchParams.get('deviceId') ?? undefined,
+    header(req.headers, PAIRING_HEADER) !== undefined,
+  )
   if (!('error' in admitted) && (admitted.pairing || (admitted.source && !options.trustedPeer(admitted.source)))) {
     return refuseUpgrade(socket, 403, { error: 'forbidden' })
   }
-  if ('error' in admitted) return refuseUpgrade(socket, admitted.status, { error: admitted.error, message: admitted.message })
+  if ('error' in admitted)
+    return refuseUpgrade(socket, admitted.status, { error: admitted.error, message: admitted.message })
 
   const headers = forwardedHeaders(options, req.headers, port, admitted)
   const lines = [`${req.method ?? 'GET'} ${req.url} HTTP/1.1`]

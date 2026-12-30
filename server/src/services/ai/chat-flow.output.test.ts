@@ -36,20 +36,25 @@ async function collect(stream: ReadableStream<UIMessageChunk>): Promise<UIMessag
 }
 
 describe('runChatTurn with its output already on the way', () => {
-  beforeEach(() => { saved.messages = [] })
+  beforeEach(() => {
+    saved.messages = []
+  })
 
   it('publishes the reply to the chat turn stream and saves it', async () => {
-    const turn = await runChatTurn({ chatId: 7001, messages: [] }, {
-      output: parts(
-        part({ type: 'start' }),
-        part({ type: 'start-step', request: {}, warnings: [] }),
-        part({ type: 'text-start', id: 't1' }),
-        part({ type: 'text-delta', id: 't1', text: 'Done.' }),
-        part({ type: 'text-end', id: 't1' }),
-        part({ type: 'finish-step', finishReason: 'stop', usage: {} }),
-        part({ type: 'finish', finishReason: 'stop', totalUsage: {} }),
-      ),
-    })
+    const turn = await runChatTurn(
+      { chatId: 7001, messages: [] },
+      {
+        output: parts(
+          part({ type: 'start' }),
+          part({ type: 'start-step', request: {}, warnings: [] }),
+          part({ type: 'text-start', id: 't1' }),
+          part({ type: 'text-delta', id: 't1', text: 'Done.' }),
+          part({ type: 'text-end', id: 't1' }),
+          part({ type: 'finish-step', finishReason: 'stop', usage: {} }),
+          part({ type: 'finish', finishReason: 'stop', totalUsage: {} }),
+        ),
+      },
+    )
     // Registered like any turn: a tab attaching now finds this stream.
     expect(getChatTurnStream(7001)).toBe(turn.stream)
     const chunks = collect(turn.stream.subscribe())
@@ -70,9 +75,12 @@ describe('runChatTurn with its output already on the way', () => {
   })
 
   it('saves the error text when the model call failed before any output', async () => {
-    const turn = await runChatTurn({ chatId: 7003, messages: [] }, {
-      output: parts(part({ type: 'start' }), part({ type: 'error', error: new Error('rate limited') })),
-    })
+    const turn = await runChatTurn(
+      { chatId: 7003, messages: [] },
+      {
+        output: parts(part({ type: 'start' }), part({ type: 'error', error: new Error('rate limited') })),
+      },
+    )
     const finished = await turn.ended
     expect(finished.status).toBe('failed')
     expect(JSON.stringify(finished.message?.parts)).toContain('Error: rate limited')

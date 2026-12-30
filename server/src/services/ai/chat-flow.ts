@@ -10,8 +10,14 @@ import { withReports, type Delivery } from '../coordinator/inbox.js'
 import { heartbeatMessage } from '../coordinator/heartbeat-result.js'
 import { coordinatorInbox, coordinatorLifecycle } from '../coordinator/lifecycle.js'
 import {
-  acceptCoordinatorTurn, checkCoordinatorSend, claimCoordinatorTurn, closeCoordinatorTurn, coordinatorReplyMetadata,
-  failCoordinatorStart, settleCoordinatorTurn, silentReport,
+  acceptCoordinatorTurn,
+  checkCoordinatorSend,
+  claimCoordinatorTurn,
+  closeCoordinatorTurn,
+  coordinatorReplyMetadata,
+  failCoordinatorStart,
+  settleCoordinatorTurn,
+  silentReport,
 } from '../coordinator/turn.js'
 import type { ReportSource } from '../../storage/coordinator-wakes.js'
 import { helpedThread, projectThread, resumeThread, silentPeerTurn, threadRoster } from '../coordinator/thread-peers.js'
@@ -19,21 +25,46 @@ import { threadMessageOf } from '../../../../shared/thread-message.js'
 import { withStandingAgentInstructions } from './agent-prompts.js'
 import { rememberSessionCli } from '../cli-path-config.js'
 import { COORDINATOR_DISABLED_TOOLS, DELEGATION_TOOLS, FILE_TOOLS, type HostSessionOptions } from './session-options.js'
-import { contextNotice, parseSessionState, planSession, recentConversation, scopedSessionOwner, sectionHash, sessionState, withContextNotice, withRecentConversation, type HandoffSource } from '../coordinator/session.js'
-import { HANDOFF_TOOL, providerLabel, withHandoffContext, withHandoffStep, writeHandoff, type HandoffResult } from '../coordinator/handoff.js'
+import {
+  contextNotice,
+  parseSessionState,
+  planSession,
+  recentConversation,
+  scopedSessionOwner,
+  sectionHash,
+  sessionState,
+  withContextNotice,
+  withRecentConversation,
+  type HandoffSource,
+} from '../coordinator/session.js'
+import {
+  HANDOFF_TOOL,
+  providerLabel,
+  withHandoffContext,
+  withHandoffStep,
+  writeHandoff,
+  type HandoffResult,
+} from '../coordinator/handoff.js'
 import { memoryStamp } from '../coordinator/memory.js'
-import { coordinatorDirectory, channelCwd, prepareCoordinatorTurn, scopeCoordinatorTools } from '../coordinator/runtime.js'
+import {
+  coordinatorDirectory,
+  channelCwd,
+  prepareCoordinatorTurn,
+  scopeCoordinatorTools,
+} from '../coordinator/runtime.js'
 import { preparePluginAppMounts } from '../operon-runtime/plugin-mcp.js'
 import { chatEnvironments, clearPendingEnvironments, guardEnvironmentChange } from '../chat-environments.js'
 import { randomUUID } from 'crypto'
 import { existsSync } from 'fs'
+import { convertToModelMessages, isToolUIPart, createUIMessageStreamResponse, type UIMessage } from 'ai'
 import {
-  convertToModelMessages,
-  isToolUIPart,
-  createUIMessageStreamResponse,
-  type UIMessage,
-} from 'ai'
-import { getSessionManager, getProjectStorage, getChatHistoryService, getChatStorage, getAgentFinishCallback, getNotificationStorage } from './state.js'
+  getSessionManager,
+  getProjectStorage,
+  getChatHistoryService,
+  getChatStorage,
+  getAgentFinishCallback,
+  getNotificationStorage,
+} from './state.js'
 import { quietUntil } from '../quiet-hours.js'
 import { notify } from '../notification-service.js'
 import { observePendingInputPart, clearPendingApprovals } from './chat-pending-input.js'
@@ -45,14 +76,16 @@ import { ensurePluginsLoaded } from '../operon-runtime/plugins.js'
 import { additionalSshRefs, sshProfile } from '../ssh-environments.js'
 import { TASKBOARD_CHAT_HINT } from '../agent-comm/task-board-hint.js'
 import type { ChatMetadata } from '../../types/chat.js'
-import type {
-  AiChatRequest,
-  ChatRecordState,
-  AssistantContinuationState,
-  StartChatOptions,
-} from './types.js'
+import type { AiChatRequest, ChatRecordState, AssistantContinuationState, StartChatOptions } from './types.js'
 import { notifyTypedInput, pendingVoiceSave, withVoiceBackground } from '../voice/background.js'
-import { extractAssistantText, replySnippet, latestUserInput, mergeConsecutiveSameRole, normalizeUiMessagesFileAttachments, withoutUiPrograms } from './message-utils.js'
+import {
+  extractAssistantText,
+  replySnippet,
+  latestUserInput,
+  mergeConsecutiveSameRole,
+  normalizeUiMessagesFileAttachments,
+  withoutUiPrograms,
+} from './message-utils.js'
 import {
   resolveProviderId,
   findLatestUserMessage,
@@ -81,11 +114,7 @@ import { ChunkFold } from './turn-stream-fold.js'
 import { TurnStream } from './turn-stream.js'
 import { linkChunkImages } from '../chat-images.js'
 import { recordUsageSample } from '../analytics/cache-monitor.js'
-import {
-  isUserFacingRuntimeError,
-  type AgentSession,
-  type RuntimeStreamPart,
-} from '@operon/agent-runtime'
+import { isUserFacingRuntimeError, type AgentSession, type RuntimeStreamPart } from '@operon/agent-runtime'
 import {
   beginChatTurn,
   markChatTurnReady,
@@ -142,9 +171,14 @@ async function startChat(
   // Environments still to declare: a new chat's selection, or what a chat created ahead of its first
   // turn asked for. A chat with a session keeps them in the session's declaration instead.
   const pendingEnvironments = existingChat
-    ? (existingChat.sessionId ? [] : existingChat.metadata?.additionalSshEnvironments ?? [])
+    ? existingChat.sessionId
+      ? []
+      : (existingChat.metadata?.additionalSshEnvironments ?? [])
     : undefined
-  const providerId = (storedSshId || pendingEnvironments?.length) && payload.providerId === undefined ? 'custom' : resolveProviderId(payload)
+  const providerId =
+    (storedSshId || pendingEnvironments?.length) && payload.providerId === undefined
+      ? 'custom'
+      : resolveProviderId(payload)
   if (payload.chatId && payload.sshEnvironmentId !== undefined && payload.sshEnvironmentId !== storedSshId) {
     throw new Error('The execution environment is fixed after the first message.')
   }
@@ -152,9 +186,12 @@ async function startChat(
   if (sshId !== undefined && (typeof sshId !== 'string' || providerId !== 'custom')) {
     throw new Error('SSH environments are available for Operon chats.')
   }
-  const additional = pendingEnvironments ?? (payload.chatId ? [] : additionalSshRefs(payload.additionalSshEnvironmentIds, sshId, payload.localEnvironmentCwd))
+  const additional =
+    pendingEnvironments ??
+    (payload.chatId ? [] : additionalSshRefs(payload.additionalSshEnvironmentIds, sshId, payload.localEnvironmentCwd))
   if (additional.length && providerId !== 'custom') throw new Error('SSH environments are available for Operon chats.')
-  const sshEnvironment = sshId === undefined ? undefined : sshProfile(existingChat?.metadata?.sshEnvironment ?? { id: sshId, name: '' })
+  const sshEnvironment =
+    sshId === undefined ? undefined : sshProfile(existingChat?.metadata?.sshEnvironment ?? { id: sshId, name: '' })
   if (sshEnvironment && existingChat) payload = { ...payload, workspaceId: existingChat.workspaceId }
   const latestPayloadMessage = normalizedMessages[normalizedMessages.length - 1]
   const latestUserMessage = findLatestUserMessage(normalizedMessages)
@@ -165,10 +202,7 @@ async function startChat(
   // An assistant-last request (e.g. a declined Codex plan) continues that
   // message for every provider. The SDK seeds assembly with its existing parts;
   // the stream id and persistence target must identify the same message.
-  if (
-    chatHistoryService && (payload.chatId ?? 0) > 0 &&
-    latestPayloadMessage?.role === 'assistant'
-  ) {
+  if (chatHistoryService && (payload.chatId ?? 0) > 0 && latestPayloadMessage?.role === 'assistant') {
     const dbEntry = chatHistoryService.getChat(payload.chatId!)
     const dbHistory = normalizeUiMessagesFileAttachments(dbEntry.messages as UIMessage[])
     const meta = existingChat
@@ -188,7 +222,12 @@ async function startChat(
       sessionId: existingChat?.sessionId,
     }
   } else if (!chatRecord && normalizedMessages.length > 0) {
-    chatRecord = prepareChatRecord(payload, rawMessages, sshEnvironment && { id: sshEnvironment.id, name: sshEnvironment.name }, additional)
+    chatRecord = prepareChatRecord(
+      payload,
+      rawMessages,
+      sshEnvironment && { id: sshEnvironment.id, name: sshEnvironment.name },
+      additional,
+    )
   } else if (!chatRecord) {
     chatRecord = {
       chatId: payload.chatId ?? 0,
@@ -204,13 +243,13 @@ async function startChat(
   // With an SSH root, MCP clients still run on this machine: in an attached local directory, else
   // the chat's workspace.
   const hostWorkspace = sshEnvironment
-    ? (existingChat?.sessionId ? await chatEnvironments(existingChat) : additional).find(ref => ref.id === 'local')?.cwd
-      ?? (payload.workspaceId ? getProjectStorage()?.getWorkspace(payload.workspaceId)?.worktreePath : undefined)
+    ? ((existingChat?.sessionId ? await chatEnvironments(existingChat) : additional).find((ref) => ref.id === 'local')
+        ?.cwd ??
+      (payload.workspaceId ? getProjectStorage()?.getWorkspace(payload.workspaceId)?.worktreePath : undefined))
     : undefined
   const scope = store?.storage?.getChatScope?.(chatId)
-  const channelDirectory = store && (scope?.scopeKind === 'app' || scope?.scopeKind === 'thread')
-    ? channelCwd(store, scope)
-    : undefined
+  const channelDirectory =
+    store && (scope?.scopeKind === 'app' || scope?.scopeKind === 'thread') ? channelCwd(store, scope) : undefined
   let imDirectory: string | undefined
   if (options.imConnectionId && scope && (scope.scopeKind === 'telegram' || scope.scopeKind === 'slack')) {
     const root = coordinatorDirectory({ kind: 'bot', botId: scope.agentId })
@@ -220,7 +259,14 @@ async function startChat(
   }
   // The conversation beside a pull request on the Code Review page.
   const review = existingChat?.metadata?.codeReview
-  const cwd = (review && reviewDirectory(chatId)) ?? channelDirectory ?? imDirectory ?? sshEnvironment?.cwd ?? workflowAgentCwd(workflowAgent) ?? profile?.cwd ?? resolveWorkspaceCwd(payload.workspaceId)
+  const cwd =
+    (review && reviewDirectory(chatId)) ??
+    channelDirectory ??
+    imDirectory ??
+    sshEnvironment?.cwd ??
+    workflowAgentCwd(workflowAgent) ??
+    profile?.cwd ??
+    resolveWorkspaceCwd(payload.workspaceId)
   // Backfill the spec source chat with the server-assigned chatId. The route
   // sets agentId/projectId but leaves sourceChatId unset because a new chat's
   // first message has no chatId yet; chatRecord.chatId is the real id even on
@@ -240,30 +286,48 @@ async function startChat(
   // not by the optional agent-communication context. Plain chats, cron jobs and
   // canvases still have a chatId and must receive their own persistent kernel.
   const thread = store && chatId > 0 && !workflowAgent ? projectThread(store, chatId) : undefined
-  const mcpContext = chatId > 0
-    ? { ...payload.agentContext, chatId, cwd: sshEnvironment ? hostWorkspace : cwd,
-        ...((thread || (store && !workflowAgent && helpedThread(store, chatId))) && { projectThread: true }) }
-    : payload.agentContext
+  const mcpContext =
+    chatId > 0
+      ? {
+          ...payload.agentContext,
+          chatId,
+          cwd: sshEnvironment ? hostWorkspace : cwd,
+          ...((thread || (store && !workflowAgent && helpedThread(store, chatId))) && { projectThread: true }),
+        }
+      : payload.agentContext
   // Plugin MCP servers are merged in from the plugin store, which must be loaded first.
   await ensurePluginsLoaded().catch((error) => console.error('[plugins] load failed:', error))
   if (!workflowAgent && providerId !== 'custom') await preparePluginAppMounts()
   // Workflow sub-agents retain their existing tool set.
-  const mounts = imDirectory || workflowAgent ? undefined : review ? resolveReviewMcp(providerId, chatId) : resolveSessionMcp(providerId, mcpContext)
+  const mounts =
+    imDirectory || workflowAgent
+      ? undefined
+      : review
+        ? resolveReviewMcp(providerId, chatId)
+        : resolveSessionMcp(providerId, mcpContext)
   const mcpServers = imDirectory ? {} : mounts?.servers
   if (profile && mcpServers) scopeCoordinatorTools(profile, mcpServers, mounts?.builtins)
   const mcpAutoApprove = mounts && operonMcpApprovals(providerId, mounts)
   // Taskboard hint for a direct workspace chat (sourceChatId set), part of the session's
   // instructions. sourceChatId is resolved above, before the session exists, so the hint is
   // there from message #1 and never changes the session's params afterwards.
-  const instructions = review ? reviewInstructions(review.url) : payload.agentContext?.sourceChatId != null
-    ? [payload.instructions?.trim(), TASKBOARD_CHAT_HINT].filter(Boolean).join('\n\n')
-    : profile?.role === 'thread' && !profile.isolatedTrigger ? withExternalAgentChildInstructions(payload.instructions) : payload.instructions
+  const instructions = review
+    ? reviewInstructions(review.url)
+    : payload.agentContext?.sourceChatId != null
+      ? [payload.instructions?.trim(), TASKBOARD_CHAT_HINT].filter(Boolean).join('\n\n')
+      : profile?.role === 'thread' && !profile.isolatedTrigger
+        ? withExternalAgentChildInstructions(payload.instructions)
+        : payload.instructions
   // Codex's approveForMe reviewer judges each MCP call and can't tell the host
   // from an outside destination; our own servers skip it (see OPERON_OWN_MCP_SERVERS).
   // Codex only: the options block is part of the session key for every provider.
-  const approvedMcpServers = providerId === 'codex' && mcpServers
-    ? [...OPERON_OWN_MCP_SERVERS.filter((name) => mcpServers[name] && mcpServers[name] === mounts?.builtins[name]), ...((profile?.canReportProgress || profile?.heartbeat) && mcpServers.bot_progress ? ['bot_progress'] : [])]
-    : []
+  const approvedMcpServers =
+    providerId === 'codex' && mcpServers
+      ? [
+          ...OPERON_OWN_MCP_SERVERS.filter((name) => mcpServers[name] && mcpServers[name] === mounts?.builtins[name]),
+          ...((profile?.canReportProgress || profile?.heartbeat) && mcpServers.bot_progress ? ['bot_progress'] : []),
+        ]
+      : []
   // A review reads what strangers wrote: it gets no shell and no files for that text to reach.
   const coordinationOnly = botHome || profile?.isolatedTrigger || !!imDirectory || !!review
   const sessionOptions: HostSessionOptions = {
@@ -283,21 +347,43 @@ async function startChat(
     mcpServers,
     ...(mcpAutoApprove && { mcpAutoApprove }),
     ...((profile || imDirectory || review) && { privateMemory: true }),
-    instructions: profile && providerId === 'custom' && !coordinationOnly ? withStandingAgentInstructions(instructions, true) : instructions,
+    instructions:
+      profile && providerId === 'custom' && !coordinationOnly
+        ? withStandingAgentInstructions(instructions, true)
+        : instructions,
     ...(sshEnvironment || additional.length || (providerId === 'custom' && chatId > 0)
       ? {
           operon: {
             ...((profile || imDirectory || review) && { standingPrompts: false as const }),
-            ...(coordinationOnly ? { disabledTools: botHome ? COORDINATOR_DISABLED_TOOLS.filter(tool => !FILE_TOOLS.has(tool)) : COORDINATOR_DISABLED_TOOLS }
-              : profile?.role === 'worker' ? { disabledTools: DELEGATION_TOOLS } : {}),
-            ...(sshEnvironment || additional.length ? { sshEnvironment, additionalSshEnvironments: additional, hostWorkspace } : {}),
+            ...(coordinationOnly
+              ? {
+                  disabledTools: botHome
+                    ? COORDINATOR_DISABLED_TOOLS.filter((tool) => !FILE_TOOLS.has(tool))
+                    : COORDINATOR_DISABLED_TOOLS,
+                }
+              : profile?.role === 'worker'
+                ? { disabledTools: DELEGATION_TOOLS }
+                : {}),
+            ...(sshEnvironment || additional.length
+              ? { sshEnvironment, additionalSshEnvironments: additional, hostWorkspace }
+              : {}),
             ...(providerId === 'custom' && chatId > 0 ? { chatId } : {}),
           },
         }
       : {}),
     ...(coordinationOnly && providerId === 'codex'
-      ? { codex: { approvedMcpServers: review ? ['code_review'] : profile?.isolatedTrigger || imDirectory ? [] : ['external_agent', BOT_MESSAGE_SERVER] } }
-      : approvedMcpServers.length > 0 ? { codex: { approvedMcpServers } } : {}),
+      ? {
+          codex: {
+            approvedMcpServers: review
+              ? ['code_review']
+              : profile?.isolatedTrigger || imDirectory
+                ? []
+                : ['external_agent', BOT_MESSAGE_SERVER],
+          },
+        }
+      : approvedMcpServers.length > 0
+        ? { codex: { approvedMcpServers } }
+        : {}),
     ...(chatId > 0 ? { opencode: { callerTag: String(chatId) } } : {}),
     ...(profile?.role === 'side' && profile.owner.kind === 'bot' ? {} : resolveForkSource(chatId)),
   }
@@ -327,12 +413,23 @@ async function startChat(
       // Every trigger runs in a session of its own.
       await dropSession()
     } else {
-      const next = sessionState({ provider: providerId, model: payload.modelId, cwd, instructions: sessionOptions.instructions, sections: profile.sections })
-      const plan = planSession(parseSessionState(store.sessionState(chatId)), next, chatRecord.sessionId, profile.sections,
+      const next = sessionState({
+        provider: providerId,
+        model: payload.modelId,
+        cwd,
+        instructions: sessionOptions.instructions,
+        sections: profile.sections,
+      })
+      const plan = planSession(
+        parseSessionState(store.sessionState(chatId)),
+        next,
+        chatRecord.sessionId,
+        profile.sections,
         // A side chat is never promoted: a session id without state there is an old fork.
         profile.role !== 'side'
           ? `This conversation has just become a ${profile.owner.kind} conversation in Operon. Your standing instructions changed with it; follow the current ones from now on.`
-          : undefined)
+          : undefined,
+      )
       if (plan.kind === 'fresh') {
         // A promoted chat can still have a live process in the repository it left.
         const live = sessionManager.get(chatId)
@@ -380,9 +477,14 @@ async function startChat(
   const memoryBefore = profile?.memoryDir && memoryStamp(profile.memoryDir)
   const session = await sessionManager.getOrCreate(chatId, providerId, sessionOptions)
   const request = sessionManager.startRequest(chatId, requestId)
-  const saveSessionId = createSessionIdSaver(chatId, chatRecord.sessionId,
+  const saveSessionId = createSessionIdSaver(
+    chatId,
+    chatRecord.sessionId,
     () => sessionManager.get(chatId) === session && session.activeRequest === request,
-    id => { if (session.cliPath) rememberSessionCli(providerId, id, session.cliPath) })
+    (id) => {
+      if (session.cliPath) rememberSessionCli(providerId, id, session.cliPath)
+    },
+  )
   saveSessionId(session.runtime.id)
 
   if (clientSignal) {
@@ -393,9 +495,10 @@ async function startChat(
 
   // Every provider keeps its own session history (Operon's own `custom` agent
   // included), so a turn hands the runtime only its latest user message.
-  const messages = normalizedMessages.length > 0
-    ? mergeConsecutiveSameRole(await convertToModelMessages(withoutUiPrograms(normalizedMessages)))
-    : []
+  const messages =
+    normalizedMessages.length > 0
+      ? mergeConsecutiveSameRole(await convertToModelMessages(withoutUiPrograms(normalizedMessages)))
+      : []
   const checkpointMessageUid = await captureCheckpointIfNeeded({
     chatId,
     cwd,
@@ -421,7 +524,11 @@ async function startChat(
   })
 
   // Turns other surfaces wait on (triggers, delegated threads, IM) record a committed outcome.
-  const commitsTurn = !!(options.triggerNotification || existingChat?.metadata?.externalAgent || requestId.startsWith('im:'))
+  const commitsTurn = !!(
+    options.triggerNotification ||
+    existingChat?.metadata?.externalAgent ||
+    requestId.startsWith('im:')
+  )
   const persistResponseMessage = async (responseMessage: UIMessage): Promise<void> => {
     try {
       if (chatHistoryService && chatId > 0) {
@@ -429,28 +536,48 @@ async function startChat(
         // the assembled message; without this a failed model call saves only the
         // user's prompt and looks like the model never responded.
         const toPersist: UIMessage =
-          turnError && !request.abortController.signal.aborted &&
-            !(botSpeaks ? extractAssistantText(responseMessage) : hasCheckpointContent(responseMessage))
-            ? { ...responseMessage, parts: [...responseMessage.parts, { type: 'text', text: `Error: ${turnError}`,
-                ...(botSpeaks && { providerMetadata: SENT_TEXT_METADATA }) }] }
+          turnError &&
+          !request.abortController.signal.aborted &&
+          !(botSpeaks ? extractAssistantText(responseMessage) : hasCheckpointContent(responseMessage))
+            ? {
+                ...responseMessage,
+                parts: [
+                  ...responseMessage.parts,
+                  {
+                    type: 'text',
+                    text: `Error: ${turnError}`,
+                    ...(botSpeaks && { providerMetadata: SENT_TEXT_METADATA }),
+                  },
+                ],
+              }
             : responseMessage
         const persist = () => {
           const cancelled = request.abortController.signal.aborted
           const silent = silentReport(delivery, toPersist) || (botReport && (cancelled || !!turnError))
           if (silent) resultMessage = undefined
           // Checkpoints never carry acknowledgements, even on interactive turns.
-          const reply = delivery && !cancelled && !turnError
-            ? mergeAssistantMetadata(toPersist, coordinatorReplyMetadata(delivery, requestId, profile))
-            : toPersist
+          const reply =
+            delivery && !cancelled && !turnError
+              ? mergeAssistantMetadata(toPersist, coordinatorReplyMetadata(delivery, requestId, profile))
+              : toPersist
           if (!silent && hasPersistableAssistantMessage(mergeAssistantMetadata(reply, options?.assistantMetadata))) {
             const result = replyWriter.save(reply)
             if (!result.saved) turnError = 'Failed to save the assistant response'
           }
-          if (commitsTurn) commitChatTurn({ chatId, turnId: requestId,
-            prompt: latestUserMessage, message: toPersist, error: turnError ?? undefined,
-            status: cancelled ? 'cancelled' : turnError ? 'failed' : 'completed' })
-          settleCoordinatorTurn(coordinatorInbox(store), { delivery, reportSource: options.reportSource },
-            { requestId, message: toPersist, cancelled, error: turnError, prompt: latestUserMessage })
+          if (commitsTurn)
+            commitChatTurn({
+              chatId,
+              turnId: requestId,
+              prompt: latestUserMessage,
+              message: toPersist,
+              error: turnError ?? undefined,
+              status: cancelled ? 'cancelled' : turnError ? 'failed' : 'completed',
+            })
+          settleCoordinatorTurn(
+            coordinatorInbox(store),
+            { delivery, reportSource: options.reportSource },
+            { requestId, message: toPersist, cancelled, error: turnError, prompt: latestUserMessage },
+          )
         }
         // A committed turn or a settled report must land in the same write as the reply.
         if (store && (commitsTurn || delivery || options.reportSource)) store.write(persist)
@@ -486,29 +613,40 @@ async function startChat(
   if (checkpointEnabled) beginAssistantMessage(chatId, assistantMessageId)
   stream.messageId = assistantMessageId
   const input = latestUserInput(messages)
-  const autoNotice = (latestUserMessage?.metadata as { externalAgentResults?: unknown } | undefined)?.externalAgentResults
-    || threadMessageOf(latestUserMessage)
-  const user = options.userFacing && !autoNotice && latestPayloadMessage?.role === 'user' ? latestUserMessage : undefined
+  const autoNotice =
+    (latestUserMessage?.metadata as { externalAgentResults?: unknown } | undefined)?.externalAgentResults ||
+    threadMessageOf(latestUserMessage)
+  const user =
+    options.userFacing && !autoNotice && latestPayloadMessage?.role === 'user' ? latestUserMessage : undefined
   const background = user && chatId > 0 ? withVoiceBackground(getChatStorage(), chatId, user.id, input) : undefined
   let awaitingInput = Boolean(user)
-  const providerInput = user && botHome ? withBotClock(background?.input ?? input) : background?.input ?? input
+  const providerInput = user && botHome ? withBotClock(background?.input ?? input) : (background?.input ?? input)
   let lastTool: string | undefined
   try {
     const scope = store?.storage?.getChatScope?.(chatId)
     if (scope?.closedAt != null || scope?.metadata?.waitingForStop) throw new Error('Chat suspended')
     checkCoordinatorSend(store, coordinatorInbox(store), {
-      delivery, profile, chatId, operationId: existingChat?.metadata?.externalAgent?.operationId,
+      delivery,
+      profile,
+      chatId,
+      operationId: existingChat?.metadata?.externalAgent?.operationId,
       triggerNotification: !!options.triggerNotification,
     })
     options.beforeSend?.()
   } catch (error) {
-    sessionManager.finishRequest(chatId,requestId)
+    sessionManager.finishRequest(chatId, requestId)
     throw error
   }
-  const turnInput = withContextNotice(withRecentConversation(delivery ? withReports(providerInput, delivery, botHome) : providerInput, history), notice)
+  const turnInput = withContextNotice(
+    withRecentConversation(delivery ? withReports(providerInput, delivery, botHome) : providerInput, history),
+    notice,
+  )
   const agentSession = handoff
-    ? withHandoffStep(session.runtime, handoff.from, handoff.run, (input, result) => result.note
-      ? withHandoffContext(input, handoff!.from, result.note) : withRecentConversation(input, result.history))
+    ? withHandoffStep(session.runtime, handoff.from, handoff.run, (input, result) =>
+        result.note
+          ? withHandoffContext(input, handoff!.from, result.note)
+          : withRecentConversation(input, result.history),
+      )
     : session.runtime
   const turnSession = botSpeaks ? withBotSpeech(agentSession, chatId, { showErrors: !botReport }) : agentSession
   const unsubscribeSessionId = session.runtime.onSessionId?.(saveSessionId)
@@ -524,8 +662,12 @@ async function startChat(
       if (pendingReport) pendingReport.add(chunk)
       else stream.publish(chunk)
       const source = options.reportSource
-      if (source?.linkId && !source.remoteParent && (chunk.type === 'tool-input-start' || chunk.type === 'tool-input-available') &&
-          chunk.toolName !== lastTool) {
+      if (
+        source?.linkId &&
+        !source.remoteParent &&
+        (chunk.type === 'tool-input-start' || chunk.type === 'tool-input-available') &&
+        chunk.toolName !== lastTool
+      ) {
         lastTool = chunk.toolName
         store?.publish({ type: 'work-changed', coordinatorChatId: source.parent })
       }
@@ -535,8 +677,9 @@ async function startChat(
       if (checkpointMessageUid) ChangeJournal.observePart(chatId, part)
       if (part.type === 'error' || part.type === 'abort') awaitingInput = false
       // The handoff step runs before the new agent has the turn.
-      const taken = !['start', 'start-step', 'message-metadata', 'error', 'abort'].includes(part.type)
-        && !('toolName' in part && part.toolName === HANDOFF_TOOL)
+      const taken =
+        !['start', 'start-step', 'message-metadata', 'error', 'abort'].includes(part.type) &&
+        !('toolName' in part && part.toolName === HANDOFF_TOOL)
       if (taken && commitState) {
         commitState()
         commitState = undefined
@@ -549,7 +692,8 @@ async function startChat(
       if (part.type === 'error') turnError = 'error' in part ? String(part.error) : 'Agent execution failed'
       if (part.type === 'tool-approval-request' && (botReport || isUnattendedWorker(existingChat))) {
         const denied = sessionManager.resolvePermission(chatId, part.approvalId, {
-          type: 'deny', reason: 'Nobody is watching. Skip this step and continue without it.',
+          type: 'deny',
+          reason: 'Nobody is watching. Skip this step and continue without it.',
         })
         if (!denied) request.abortController.abort()
         return
@@ -600,12 +744,18 @@ async function startChat(
         const storage = getNotificationStorage()
         const text = botReplyText(resultMessage)
         if (storage && text) {
-          const urgent = delivery.batch.some(w => w.report.worker === 'heartbeat' && w.report.urgent)
+          const urgent = delivery.batch.some((w) => w.report.worker === 'heartbeat' && w.report.urgent)
           const bot = store.storage.getAgent(profile.owner.botId)
           notify(storage, {
-            kind: 'bot_message', severity: 'info', chatId, agentId: profile.owner.botId, sourceKey: `chat:${chatId}`,
-            title: bot?.name || 'Bot', icon: notificationIcon(bot ?? undefined),
-            body: botNotificationText(text), push: urgent || !quietUntil(store, chatId),
+            kind: 'bot_message',
+            severity: 'info',
+            chatId,
+            agentId: profile.owner.botId,
+            sourceKey: `chat:${chatId}`,
+            title: bot?.name || 'Bot',
+            icon: notificationIcon(bot ?? undefined),
+            body: botNotificationText(text),
+            push: urgent || !quietUntil(store, chatId),
           })
         }
       }
@@ -629,8 +779,9 @@ async function startChat(
       if (checkpointMessageUid) {
         await captureTurnEndSnapshot({ chatId, cwd, messageUid: checkpointMessageUid })
         if (store && options.reportSource?.linkId) {
-          await recordChanges(store, options.reportSource.linkId, chatId, requestId, cwd, checkpointMessageUid)
-            .catch(error => console.warn('[project] Unable to read turn changes', error))
+          await recordChanges(store, options.reportSource.linkId, chatId, requestId, cwd, checkpointMessageUid).catch(
+            (error) => console.warn('[project] Unable to read turn changes', error),
+          )
         }
       }
     })
@@ -645,7 +796,11 @@ async function startChat(
     completion: (): ChatTurnFinished => ({
       chatId,
       turnId: requestId,
-      status: request.abortController.signal.aborted ? 'cancelled' as const : turnError ? 'failed' as const : 'completed' as const,
+      status: request.abortController.signal.aborted
+        ? ('cancelled' as const)
+        : turnError
+          ? ('failed' as const)
+          : ('completed' as const),
       message: resultMessage,
       prompt: latestUserMessage,
       error: turnError,
@@ -659,9 +814,15 @@ async function startChat(
 function closeInterruptedApprovals(message: UIMessage): UIMessage {
   return {
     ...message,
-    parts: message.parts.map(part => isToolUIPart(part) && part.state === 'approval-requested'
-      ? { ...part, state: 'output-denied', approval: { ...part.approval, approved: false, reason: 'Turn interrupted' } }
-      : part),
+    parts: message.parts.map((part) =>
+      isToolUIPart(part) && part.state === 'approval-requested'
+        ? {
+            ...part,
+            state: 'output-denied',
+            approval: { ...part.approval, approved: false, reason: 'Turn interrupted' },
+          }
+        : part,
+    ),
   }
 }
 
@@ -691,8 +852,12 @@ function startOutputTurn(
     close: async () => undefined,
     respond: () => false,
   }
-  const writer = createReplyWriter({ chatId, modelId: payload.modelId, providerId: payload.providerId,
-    assistantMetadata: options.assistantMetadata })
+  const writer = createReplyWriter({
+    chatId,
+    modelId: payload.modelId,
+    providerId: payload.providerId,
+    assistantMetadata: options.assistantMetadata,
+  })
   let resultMessage: UIMessage | undefined
   let turnError: string | undefined
   let aborted = false
@@ -757,7 +922,8 @@ function startOutputTurn(
     completion: (): ChatTurnFinished => ({
       chatId,
       turnId: requestId,
-      status: aborted || signal.aborted ? 'cancelled' as const : turnError ? 'failed' as const : 'completed' as const,
+      status:
+        aborted || signal.aborted ? ('cancelled' as const) : turnError ? ('failed' as const) : ('completed' as const),
       message: resultMessage,
       error: turnError,
     }),
@@ -917,11 +1083,13 @@ function withChatLaunchContext(payload: AiChatRequest): AiChatRequest {
   const stored = payload.chatId ? getChatStorage()?.getChatMeta(payload.chatId) : undefined
   const existingSession = payload.chatId ? getSessionManager().get(payload.chatId) : undefined
   const context = existingSession ? chatContexts.get(existingSession) : undefined
-  if (context) payload = { ...payload,
-    agentContext: payload.agentContext ?? context.agentContext,
-    instructions: payload.instructions ?? context.instructions,
-    env: payload.env ?? context.env,
-  }
+  if (context)
+    payload = {
+      ...payload,
+      agentContext: payload.agentContext ?? context.agentContext,
+      instructions: payload.instructions ?? context.instructions,
+      env: payload.env ?? context.env,
+    }
   // A workflow sub-agent's chat keeps what it ran on when a person picks it up
   // (the tab sends `tp: 'subagent'` for every agent conversation). What the
   // tab sends is not used: until its catalog loads it can hold a stand-in
@@ -929,14 +1097,27 @@ function withChatLaunchContext(payload: AiChatRequest): AiChatRequest {
   // (`/cc/dynamic-set` → `rememberChatTurnSettings`), so it is what is read
   // here, for the tab's turns and for the ones its parent starts alike.
   if (stored?.tp === 'workflow-agent') {
-    payload = { ...payload, providerId: stored.providerId, modelId: stored.model,
-      modeId: stored.metadata?.modeId, thinkingLevel: stored.thinkingLevel, tp: 'workflow-agent' }
+    payload = {
+      ...payload,
+      providerId: stored.providerId,
+      modelId: stored.model,
+      modeId: stored.metadata?.modeId,
+      thinkingLevel: stored.thinkingLevel,
+      tp: 'workflow-agent',
+    }
   }
   if (stored?.metadata?.externalAgent) {
-    payload = { ...payload, providerId: stored.providerId, modelId: stored.model,
-      modeId: stored.metadata.modeId, workspaceId: stored.workspaceId,
-      thinkingLevel: stored.thinkingLevel, agentContext: undefined, tp: 'subagent',
-      instructions: withExternalAgentChildInstructions(payload.instructions) }
+    payload = {
+      ...payload,
+      providerId: stored.providerId,
+      modelId: stored.model,
+      modeId: stored.metadata.modeId,
+      workspaceId: stored.workspaceId,
+      thinkingLevel: stored.thinkingLevel,
+      agentContext: undefined,
+      tp: 'subagent',
+      instructions: withExternalAgentChildInstructions(payload.instructions),
+    }
   }
   return payload
 }
@@ -971,21 +1152,32 @@ export function notifyChatReply(turn: ChatTurnFinished, workspaceId?: number, ba
   const botId = owner?.kind === 'bot' ? owner.botId : meta?.botId
   if (botId != null) {
     const text = turn.status === 'completed' && botReplyText(message)
-    if (text) notify(storage, {
-      // An activity still opens its own chat. Only a home reply routes to the Bot page.
-      kind: owner?.kind === 'bot' ? 'bot_message' : 'chat_complete',
-      severity: 'info', sourceKey, chatId, agentId: botId, workspaceId,
-      title: store?.storage.getAgent(botId)?.name || 'Bot',
-      body: botNotificationText(text), push: false,
-    })
+    if (text)
+      notify(storage, {
+        // An activity still opens its own chat. Only a home reply routes to the Bot page.
+        kind: owner?.kind === 'bot' ? 'bot_message' : 'chat_complete',
+        severity: 'info',
+        sourceKey,
+        chatId,
+        agentId: botId,
+        workspaceId,
+        title: store?.storage.getAgent(botId)?.name || 'Bot',
+        body: botNotificationText(text),
+        push: false,
+      })
     return
   }
   notify(storage, {
-    kind: 'chat_complete', severity: 'info', sourceKey, chatId,
+    kind: 'chat_complete',
+    severity: 'info',
+    sourceKey,
+    chatId,
     workspaceId: workspaceId ?? null,
     title: meta?.title?.trim() || 'Workspace chat',
-    body: backgroundFallback && message ? replySnippet(message) ?? backgroundFallback
-      : finalReplySnippet(chatId) ?? 'Agent finished responding',
+    body:
+      backgroundFallback && message
+        ? (replySnippet(message) ?? backgroundFallback)
+        : (finalReplySnippet(chatId) ?? 'Agent finished responding'),
   })
 }
 
@@ -1004,17 +1196,24 @@ export async function runChatTurn(payload: AiChatRequest, options: ChatTurnOptio
   payload = { ...payload, requestId: payload.requestId ?? randomUUID() }
   const requestId = payload.requestId!
   const last = payload.messages.at(-1)
-  if (options.userFacing && payload.chatId && last?.role === 'user' &&
-    (last.metadata as { source?: string } | undefined)?.source !== 'voice') {
+  if (
+    options.userFacing &&
+    payload.chatId &&
+    last?.role === 'user' &&
+    (last.metadata as { source?: string } | undefined)?.source !== 'voice'
+  ) {
     const saving = pendingVoiceSave(payload.chatId)
     if (saving) await saving
   }
   // A coordinator can be reconfigured between turns. Do not let a second user
   // POST replace its session while the first turn or a report is still saving.
   const storage = payload.chatId && options.admission === 'reject' ? getChatStorage() : undefined
-  const managed = payload.chatId && storage?.coordinators &&
-    (storage.coordinators.owner(payload.chatId) || storage.getChatMeta(payload.chatId)?.metadata?.externalAgent?.operationId)
-  const admission = managed ? 'idle-only' : options.admission ?? 'force'
+  const managed =
+    payload.chatId &&
+    storage?.coordinators &&
+    (storage.coordinators.owner(payload.chatId) ||
+      storage.getChatMeta(payload.chatId)?.metadata?.externalAgent?.operationId)
+  const admission = managed ? 'idle-only' : (options.admission ?? 'force')
   // Exists before the turn is announced, so a surface that attaches the moment
   // it hears of the turn finds its stream. A turn kept off screen (compact's
   // summary, about to replace the transcript) still streams into one, just not
@@ -1028,14 +1227,24 @@ export async function runChatTurn(payload: AiChatRequest, options: ChatTurnOptio
       throw new Error('Archived Assistant chats are read-only')
     }
     const scope = getChatStorage()?.coordinators?.storage?.getChatScope?.(payload.chatId)
-    if (scope?.metadata?.waitingForStop) throw new Error('Waiting for previous agents to stop. Retry reset to check again.')
-    if (scope && options.userFacing && (scope.scopeKind==='slack' || scope.scopeKind==='telegram') &&
-        (!options.imConnectionId || options.imConnectionId!==scope.imProviderInstanceId))
+    if (scope?.metadata?.waitingForStop)
+      throw new Error('Waiting for previous agents to stop. Retry reset to check again.')
+    if (
+      scope &&
+      options.userFacing &&
+      (scope.scopeKind === 'slack' || scope.scopeKind === 'telegram') &&
+      (!options.imConnectionId || options.imConnectionId !== scope.imProviderInstanceId)
+    )
       throw new Error('This chat requires a paired connection')
-    if (scope?.closedAt != null || (scope && options.userFacing && !options.beforeSend && !options.imConnectionId)) throw new Error('Managed chat requires its own entry point')
+    if (scope?.closedAt != null || (scope && options.userFacing && !options.beforeSend && !options.imConnectionId))
+      throw new Error('Managed chat requires its own entry point')
     guardEnvironmentChange(payload.chatId)
     const running = admission === 'idle-only' && getSessionManager().get(payload.chatId)?.activeRequest != null
-    if (running || !beginChatTurn(payload.chatId, requestId, { admission, stream: registered, userText: options.userText })) throw new ChatBusyError()
+    if (
+      running ||
+      !beginChatTurn(payload.chatId, requestId, { admission, stream: registered, userText: options.userText })
+    )
+      throw new ChatBusyError()
     resumeThread(getChatStorage()?.coordinators, payload.chatId, last)
   }
 
@@ -1057,7 +1266,8 @@ export async function runChatTurn(payload: AiChatRequest, options: ChatTurnOptio
     if (inbox && payload.chatId) {
       const reports = claimCoordinatorTurn(inbox, payload.chatId, requestId, {
         delivery: options.coordinatorDelivery,
-        claimForUser: !!options.userFacing && !options.beforeSend && last?.role === 'user' && !options.skipUserMessagePersistence,
+        claimForUser:
+          !!options.userFacing && !options.beforeSend && last?.role === 'user' && !options.skipUserMessagePersistence,
         skipPersistence: options.skipUserMessagePersistence,
       })
       options = { ...options, coordinatorDelivery: reports.delivery, reportSource: reports.reportSource }
@@ -1068,19 +1278,33 @@ export async function runChatTurn(payload: AiChatRequest, options: ChatTurnOptio
   } catch (err) {
     stream.end()
     release()
-    failCoordinatorStart(inbox, { delivery: options.coordinatorDelivery, reportSource: options.reportSource },
-      requestId, controller.signal.aborted, err)
+    failCoordinatorStart(
+      inbox,
+      { delivery: options.coordinatorDelivery, reportSource: options.reportSource },
+      requestId,
+      controller.signal.aborted,
+      err,
+    )
     if (payload.chatId) {
       getSessionManager().finishRequest(payload.chatId, requestId)
-      emitChatTurnFinished({ chatId: payload.chatId, turnId: requestId,
-        status: controller.signal.aborted ? 'cancelled' : 'failed', prompt: findLatestUserMessage(payload.messages),
-        error: err instanceof Error ? err.message : String(err) })
+      emitChatTurnFinished({
+        chatId: payload.chatId,
+        turnId: requestId,
+        status: controller.signal.aborted ? 'cancelled' : 'failed',
+        prompt: findLatestUserMessage(payload.messages),
+        error: err instanceof Error ? err.message : String(err),
+      })
     }
     throw err
   }
   // A follow-up the user sends from the tab reuses this turn's MCP context and
   // instructions (see withChatLaunchContext).
-  if (ctx.session) chatContexts.set(ctx.session, { agentContext: payload.agentContext, instructions: payload.instructions, env: payload.env })
+  if (ctx.session)
+    chatContexts.set(ctx.session, {
+      agentContext: payload.agentContext,
+      instructions: payload.instructions,
+      env: payload.env,
+    })
   // A new chat's id is only known now.
   if (!payload.chatId && ctx.chatId > 0) {
     beginChatTurn(ctx.chatId, ctx.requestId, { admission: 'force', stream: registered })
@@ -1146,7 +1370,9 @@ export async function handleChat(
       notifyInbox: true,
       admission: options?.onlyIfIdle ? 'idle-only' : 'reject',
       signal: clientSignal,
-      onChatRecord: (chatId) => { createdChatId = chatId },
+      onChatRecord: (chatId) => {
+        createdChatId = chatId
+      },
     })
     return turnStreamResponse(turn.stream, { chatId: turn.chatId })
   } catch (err) {

@@ -74,10 +74,15 @@ describe('MCP App host', () => {
       config: { transport: 'http', url: 'http://127.0.0.1:3100/api/canvas-workflow-mcp' },
     }
     await callCatalogTool(builtin, 'show', {}, undefined, 7)
-    expect(callTool).toHaveBeenLastCalledWith(expect.anything(), 'show', {}, {
-      session: 7,
-      meta: { [OPERON_SESSION_META]: 7 },
-    })
+    expect(callTool).toHaveBeenLastCalledWith(
+      expect.anything(),
+      'show',
+      {},
+      {
+        session: 7,
+        meta: { [OPERON_SESSION_META]: 7 },
+      },
+    )
   })
   it('grants allowLoopback only to local stdio servers declaring loopbackNetwork permission', async () => {
     const withPermission = await readApp(server, 'ui://app/tool')

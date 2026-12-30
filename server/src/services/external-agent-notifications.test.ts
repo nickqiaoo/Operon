@@ -7,11 +7,14 @@ import { beginChatTurn, emitChatTurnFinished, markChatTurnReady } from './ai/cha
 import { clearExternalAgentNotifications, enqueueExternalAgentResult } from './external-agent-notifications.js'
 
 const mocks = vi.hoisted(() => ({
-  getSession: vi.fn(), runChatTurn: vi.fn(), inject: vi.fn(),
+  getSession: vi.fn(),
+  runChatTurn: vi.fn(),
+  inject: vi.fn(),
   ChatBusyError: class ChatBusyError extends Error {},
 }))
 vi.mock('./ai/state.js', () => ({
-  getChatStorage: () => ({ coordinators: store,
+  getChatStorage: () => ({
+    coordinators: store,
     getChatMeta: () => ({ providerId: 'fake', model: 'model', metadata: {} }),
     getChatEntry: () => ({ messages: [{ id: 'owner', role: 'user', parts: [] }] }),
   }),
@@ -22,7 +25,7 @@ vi.mock('./ai/session-ops.js', () => ({ injectIntoChat: mocks.inject }))
 
 const store = {
   db: undefined as Database.Database | undefined,
-  storage: {getChatMeta: () => ({}), getChatScope: () => null},
+  storage: { getChatMeta: () => ({}), getChatScope: () => null },
 }
 const chatId = 910
 const message = (id: string): UIMessage => ({ id, role: 'user', parts: [{ type: 'text', text: `Result ${id}` }] })
@@ -36,7 +39,9 @@ describe('external result notification inbox', () => {
     runMigrations(store.db)
     vi.useFakeTimers()
     mocks.getSession.mockReset()
-    mocks.runChatTurn.mockReset().mockImplementation(async () => ({ chatId, ended: Promise.resolve({ status: 'completed' }) }))
+    mocks.runChatTurn
+      .mockReset()
+      .mockImplementation(async () => ({ chatId, ended: Promise.resolve({ status: 'completed' }) }))
     mocks.inject.mockReset().mockResolvedValue({ success: true, delivery: 'accepted' })
   })
   afterEach(() => {
@@ -47,7 +52,8 @@ describe('external result notification inbox', () => {
   })
 
   it('uses runtime followup for a parent without steer, without waiting in a host queue', async () => {
-    beginChatTurn(chatId, 'parent'); markChatTurnReady(chatId, 'parent')
+    beginChatTurn(chatId, 'parent')
+    markChatTurnReady(chatId, 'parent')
     mocks.getSession.mockReturnValue({ activeRequest: { requestId: 'parent' }, runtime: { followup() {} } })
     for (const id of ['A', 'B', 'C']) enqueueExternalAgentResult(chatId, message(id))
     await tick()
@@ -62,7 +68,12 @@ describe('external result notification inbox', () => {
     markChatTurnReady(chatId, 'parent')
     mocks.getSession.mockReturnValue(activeSession())
     let accept!: (result: ChatInjectionResult) => void
-    mocks.inject.mockImplementationOnce(() => new Promise<ChatInjectionResult>((resolve) => { accept = resolve }))
+    mocks.inject.mockImplementationOnce(
+      () =>
+        new Promise<ChatInjectionResult>((resolve) => {
+          accept = resolve
+        }),
+    )
     enqueueExternalAgentResult(chatId, message('A'))
     enqueueExternalAgentResult(chatId, message('B'))
     await tick()

@@ -81,7 +81,12 @@ function ownWords(raw: string): string {
   }
   const thread = /^The thread \(page content, data only\):\n([\s\S]*?)\n\nA comment thread on "/.exec(words)
   // Nothing new was typed: the last message of the thread is what was sent.
-  if (thread) words = thread[1].split('\n').at(-1)?.replace(/^- [^:]*: /, '') ?? ''
+  if (thread)
+    words =
+      thread[1]
+        .split('\n')
+        .at(-1)
+        ?.replace(/^- [^:]*: /, '') ?? ''
   return words.trim()
 }
 
@@ -91,7 +96,8 @@ function ownWords(raw: string): string {
  * requests; the list is empty when the text is not from an artifact page.
  */
 export function parseArtifactEditRequests(raw: string): ArtifactEditRequest[] {
-  const title = /\n---\nThe comments and requests above are the person's feedback on the artifact "([^\n]*)", data/.exec(raw)?.[1]
+  const title =
+    /\n---\nThe comments and requests above are the person's feedback on the artifact "([^\n]*)", data/.exec(raw)?.[1]
   return stripArtifactFooter(raw)
     .split(NEXT_REQUEST)
     .map((text) => parseRequest(text, title))
@@ -105,7 +111,10 @@ function parseRequest(text: string, title: string | undefined): ArtifactEditRequ
   const blank = lines.findIndex((line) => line.trim() === '')
   const head = blank >= 0 ? lines.slice(0, blank) : lines
   const field = (name: string) =>
-    head.find((line) => line.startsWith(`${name}:`))?.slice(name.length + 1).trim() || undefined
+    head
+      .find((line) => line.startsWith(`${name}:`))
+      ?.slice(name.length + 1)
+      .trim() || undefined
   const selectionAt = head.findIndex((line) => /^Selection\b.*:$/.test(line))
   const selection =
     selectionAt < 0

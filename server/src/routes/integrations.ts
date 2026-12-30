@@ -11,18 +11,10 @@ import {
   setLinearAppConfig,
   setLinearDelegationConfig,
 } from '../services/integration-config.js'
-import {
-  createLinearIssue,
-  fetchLinearTeamDetails,
-  fetchLinearTeams,
-} from '../services/integrations/linear-app.js'
+import { createLinearIssue, fetchLinearTeamDetails, fetchLinearTeams } from '../services/integrations/linear-app.js'
 import { parseGithubRemote } from '../services/integrations/github.js'
 import { PrRequestError, prepareBranchForPr } from '../services/integrations/github-pr.js'
-import {
-  getGhStatus,
-  ghPrCreate,
-  ghPrForBranch,
-} from '../services/integrations/gh-cli.js'
+import { getGhStatus, ghPrCreate, ghPrForBranch } from '../services/integrations/gh-cli.js'
 import {
   BrokerError,
   fetchIntegrationsStatus,
@@ -97,7 +89,10 @@ function errorMessage(err: unknown, fallback: string): string {
   return err instanceof Error && err.message ? err.message : fallback
 }
 
-function brokerErrorResponse(err: unknown): { body: { error: string; code?: string }; status: 400 | 401 | 403 | 409 | 500 | 502 } {
+function brokerErrorResponse(err: unknown): {
+  body: { error: string; code?: string }
+  status: 400 | 401 | 403 | 409 | 500 | 502
+} {
   if (err instanceof BrokerError) {
     const status =
       err.status === 401 ? 401 : err.status === 403 ? 403 : err.status === 409 ? 409 : err.status >= 500 ? 502 : 400
@@ -105,7 +100,6 @@ function brokerErrorResponse(err: unknown): { body: { error: string; code?: stri
   }
   return { body: { error: errorMessage(err, 'Request failed') }, status: 500 }
 }
-
 
 interface CreatePrBody {
   repoPath?: string
@@ -118,7 +112,12 @@ interface CreatePrBody {
 }
 
 export function integrationsRoutes(
-  storage: ProjectStorageAdapter & TaskStorageAdapter & ChannelStorageAdapter & NotificationStorageAdapter & ScopedChatStorageAdapter & Pick<ChatStorageAdapter, 'coordinators'>,
+  storage: ProjectStorageAdapter &
+    TaskStorageAdapter &
+    ChannelStorageAdapter &
+    NotificationStorageAdapter &
+    ScopedChatStorageAdapter &
+    Pick<ChatStorageAdapter, 'coordinators'>,
 ) {
   const router = new Hono()
 
@@ -243,7 +242,13 @@ export function integrationsRoutes(
 
   // Which projects the App covers, by their origin remote.
   router.get('/github/app/coverage', async (c) => {
-    const out: Array<{ projectId: number; name: string; repo: string | null; covered: boolean; installationId: number | null }> = []
+    const out: Array<{
+      projectId: number
+      name: string
+      repo: string | null
+      covered: boolean
+      installationId: number | null
+    }> = []
     for (const p of storage.listProjects()) {
       const repo = await repoOfProject(p.rootPath)
       let installationId: number | null = null
@@ -435,7 +440,9 @@ export function integrationsRoutes(
   })
 
   router.post('/github/create-pr', async (c) => {
-    const body = await c.req.json<CreatePrBody & { title?: string; body?: string; draft?: boolean; thread?: ThreadPrSource }>()
+    const body = await c.req.json<
+      CreatePrBody & { title?: string; body?: string; draft?: boolean; thread?: ThreadPrSource }
+    >()
     const { title, baseBranch, branchName } = body
     if (!body.repoPath || !title || !baseBranch || !branchName) {
       return c.json({ error: 'repoPath, title, branchName, baseBranch are required' }, 400)
@@ -456,7 +463,13 @@ export function integrationsRoutes(
         const node = selfNodeId()
         const link = store?.wakes.thread(node, thread.chatId)
         const ws = store?.storage.getChatMeta(thread.chatId)?.workspaceId
-        if (!store || !link || link.linkId !== thread.linkId || !ws || storage.getWorkspace(ws)?.worktreePath !== body.repoPath) {
+        if (
+          !store ||
+          !link ||
+          link.linkId !== thread.linkId ||
+          !ws ||
+          storage.getWorkspace(ws)?.worktreePath !== body.repoPath
+        ) {
           return c.json({ error: 'Thread workspace unavailable' }, 403)
         }
         if (link.nodeId === node) {
@@ -465,9 +478,15 @@ export function integrationsRoutes(
         }
         const changes = threadDelivery(store, thread.linkId, thread.chatId, false).changes
         const cp = CheckpointStore.get(thread.chatId, thread.messageUid)
-        if (!changes || changes.messageUid !== thread.messageUid || !cp?.endSnapshotId || cp.overlapped ||
-            branchName === baseBranch || await gitService.getCurrentBranch(body.repoPath) !== branchName ||
-            await RewindService.capture(body.repoPath) !== cp.endSnapshotId) {
+        if (
+          !changes ||
+          changes.messageUid !== thread.messageUid ||
+          !cp?.endSnapshotId ||
+          cp.overlapped ||
+          branchName === baseBranch ||
+          (await gitService.getCurrentBranch(body.repoPath)) !== branchName ||
+          (await RewindService.capture(body.repoPath)) !== cp.endSnapshotId
+        ) {
           return c.json({ error: 'Workspace changed. Review the current branch before creating a PR.' }, 409)
         }
       }
@@ -490,12 +509,18 @@ export function integrationsRoutes(
 
       if (store && thread) {
         // The PR already exists. Never suggest retrying creation if saving its link fails.
-        try { recordCreatedPull(store, thread.linkId, parent, pr.url) }
-        catch (error) { console.warn('[project] Unable to save created PR', error) }
+        try {
+          recordCreatedPull(store, thread.linkId, parent, pr.url)
+        } catch (error) {
+          console.warn('[project] Unable to save created PR', error)
+        }
       }
       return c.json({ pr })
     } catch (err) {
-      return c.json({ error: errorMessage(err, 'Failed to create PR') }, err instanceof PrRequestError ? err.status : 500)
+      return c.json(
+        { error: errorMessage(err, 'Failed to create PR') },
+        err instanceof PrRequestError ? err.status : 500,
+      )
     }
   })
 
@@ -516,7 +541,10 @@ export function integrationsRoutes(
       const compareUrl = `https://github.com/${owner}/${repo}/compare/${encodeURIComponent(baseBranch)}...${encodeURIComponent(branchName)}?expand=1`
       return c.json({ compareUrl })
     } catch (err) {
-      return c.json({ error: errorMessage(err, 'Failed to push branch') }, err instanceof PrRequestError ? err.status : 500)
+      return c.json(
+        { error: errorMessage(err, 'Failed to push branch') },
+        err instanceof PrRequestError ? err.status : 500,
+      )
     }
   })
 

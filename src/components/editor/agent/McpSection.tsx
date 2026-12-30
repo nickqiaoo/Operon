@@ -1,12 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import {
-  AlertTriangle,
-  ChevronRight,
-  Loader2,
-  Power,
-  PowerOff,
-  RefreshCw,
-} from 'lucide-react'
+import { AlertTriangle, ChevronRight, Loader2, Power, PowerOff, RefreshCw } from 'lucide-react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { cn } from '@/lib/utils'
 import { McpIcon } from '@/components/icons/McpIcon'
@@ -22,11 +15,7 @@ import { type Resource, StateRow } from './section-state'
 // section would show the same error, so we swap the whole body for one message.
 
 export function isMcpProblem(server: McpServerDTO): boolean {
-  return (
-    server.status === 'failed' ||
-    server.status === 'needs-auth' ||
-    server.status === 'needs-client-registration'
-  )
+  return server.status === 'failed' || server.status === 'needs-auth' || server.status === 'needs-client-registration'
 }
 
 // ── MCP ──────────────────────────────────────────────────────────────────────
@@ -119,7 +108,10 @@ export function McpSection({
 const MCP_STATUS_LABEL: Record<McpServerDTO['status'], { id: string; defaultMessage: string }> = {
   connected: { id: 'editor.session.mcpStatus.connected', defaultMessage: 'Connected' },
   'needs-auth': { id: 'editor.session.mcpStatus.needsAuth', defaultMessage: 'Needs auth' },
-  'needs-client-registration': { id: 'editor.session.mcpStatus.needsRegistration', defaultMessage: 'Needs registration' },
+  'needs-client-registration': {
+    id: 'editor.session.mcpStatus.needsRegistration',
+    defaultMessage: 'Needs registration',
+  },
   failed: { id: 'editor.session.mcpStatus.failed', defaultMessage: 'Failed' },
   pending: { id: 'editor.session.mcpStatus.pending', defaultMessage: 'Connecting' },
   disabled: { id: 'editor.session.mcpStatus.disabled', defaultMessage: 'Disabled' },
@@ -178,9 +170,7 @@ function McpRow({
   const [open, setOpen] = useState(false)
   const { tools, error: toolsError } = useMcpTools(chatId, server.name, open)
   const needsAttention =
-    server.status === 'failed' ||
-    server.status === 'needs-auth' ||
-    server.status === 'needs-client-registration'
+    server.status === 'failed' || server.status === 'needs-auth' || server.status === 'needs-client-registration'
   return (
     // `group` so the row's controls can stay hidden until you point at it. Six copies
     // of the same refresh icon down the right edge read as decoration, not as buttons,
@@ -221,18 +211,33 @@ function McpRow({
               <IconButton
                 onClick={onReconnect}
                 disabled={server.status === 'disabled' || server.status === 'pending'}
-                label={intl.formatMessage({ id: 'editor.session.reconnect', defaultMessage: 'Reconnect {name}' }, { name: server.name })}
+                label={intl.formatMessage(
+                  { id: 'editor.session.reconnect', defaultMessage: 'Reconnect {name}' },
+                  { name: server.name },
+                )}
               >
                 <RefreshCw className="h-3 w-3" />
               </IconButton>
             ) : null}
             {canToggle ? (
               server.status === 'disabled' ? (
-                <IconButton onClick={() => onToggle(true)} label={intl.formatMessage({ id: 'editor.session.enable', defaultMessage: 'Enable {name}' }, { name: server.name })}>
+                <IconButton
+                  onClick={() => onToggle(true)}
+                  label={intl.formatMessage(
+                    { id: 'editor.session.enable', defaultMessage: 'Enable {name}' },
+                    { name: server.name },
+                  )}
+                >
                   <Power className="h-3 w-3" />
                 </IconButton>
               ) : (
-                <IconButton onClick={() => onToggle(false)} label={intl.formatMessage({ id: 'editor.session.disable', defaultMessage: 'Disable {name}' }, { name: server.name })}>
+                <IconButton
+                  onClick={() => onToggle(false)}
+                  label={intl.formatMessage(
+                    { id: 'editor.session.disable', defaultMessage: 'Disable {name}' },
+                    { name: server.name },
+                  )}
+                >
                   <PowerOff className="h-3 w-3" />
                 </IconButton>
               )
@@ -251,7 +256,9 @@ function McpRow({
               <FormattedMessage id="editor.session.loadingTools" defaultMessage="Loading tools…" />
             </div>
           ) : tools.length === 0 ? (
-            <div className="py-0.5 text-[11px] text-muted-foreground"><FormattedMessage id="editor.session.noTools" defaultMessage="No tools." /></div>
+            <div className="py-0.5 text-[11px] text-muted-foreground">
+              <FormattedMessage id="editor.session.noTools" defaultMessage="No tools." />
+            </div>
           ) : (
             tools.map((t) => (
               <div key={t.name} className="flex items-baseline gap-2 py-px" title={t.description}>

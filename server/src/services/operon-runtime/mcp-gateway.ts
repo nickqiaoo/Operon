@@ -1,9 +1,4 @@
-import {
-  catalogTools,
-  callCatalogTool,
-  invalidateServerCatalog,
-  toolAllowed,
-} from '../mcp-apps/host.js'
+import { catalogTools, callCatalogTool, invalidateServerCatalog, toolAllowed } from '../mcp-apps/host.js'
 import { appResourceUri, toolVisible } from '../../../../shared/mcp-apps.js'
 import type { MCPTool, MCPToolResult } from 'operon-agents/mcp'
 import { createRuntimeLogger } from '@operon/agent-runtime'
@@ -22,7 +17,7 @@ export class GatewayNeedsAuthError extends Error {
   constructor(server: PluginMcpServerExport) {
     super(
       `${server.server} (${server.pluginName} plugin) is not connected. Sign in to it in Operon → Plugins (sidebar). ` +
-      'Its tools usually appear in this conversation right after; otherwise start a new conversation.',
+        'Its tools usually appear in this conversation right after; otherwise start a new conversation.',
     )
     this.name = 'GatewayNeedsAuthError'
   }
@@ -44,7 +39,9 @@ export function gatewaySignedOut(server: PluginMcpServerExport): boolean {
 export function gatewayNeedsAuth(server: PluginMcpServerExport): boolean {
   // Checked before connecting on purpose: an unauthorized connect would make the OAuth provider
   // start its own browser flow, which from a background agent session is just noise.
-  return server.requiresOAuth && (server.config.url === undefined || !hasMcpTokens(server.runtimeName, server.config.url))
+  return (
+    server.requiresOAuth && (server.config.url === undefined || !hasMcpTokens(server.runtimeName, server.config.url))
+  )
 }
 
 export async function gatewayListTools(server: PluginMcpServerExport): Promise<MCPTool[]> {

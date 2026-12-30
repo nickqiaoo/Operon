@@ -5,7 +5,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { WebSocketServer, type WebSocket } from 'ws'
-import type { OpenArtifactsHostAction, OpenArtifactsHostResult, OpenArtifactsView } from '../../../../shared/open-artifacts.js'
+import type {
+  OpenArtifactsHostAction,
+  OpenArtifactsHostResult,
+  OpenArtifactsView,
+} from '../../../../shared/open-artifacts.js'
 import { OpenArtifactsHarness, cleanWakeText } from './harness.js'
 import {
   OPEN_ARTIFACTS_NO_WINDOW,
@@ -50,7 +54,10 @@ describe('built-in open-artifacts upstream transforms', () => {
     expect(callerChatId(undefined)).toBeUndefined()
     // Codex names its own thread; that must not become a second session.
     expect(
-      withCaller({ name: 'Artifact', _meta: { threadId: 't', sessionId: 'x' } }, { session: 'operon-app-1', workspace: '/repo' }),
+      withCaller(
+        { name: 'Artifact', _meta: { threadId: 't', sessionId: 'x' } },
+        { session: 'operon-app-1', workspace: '/repo' },
+      ),
     ).toEqual({ name: 'Artifact', _meta: { threadId: 't', sessionId: 'operon-app-1', workspace: '/repo' } })
   })
 
@@ -151,12 +158,20 @@ describe('built-in open-artifacts upstream transforms', () => {
       )
       const stop = vi.fn()
       const okFetch = (async () => ({ ok: true, body: { cancel: async () => {} } })) as unknown as typeof fetch
-      const badFetch = (async () => ({ ok: false, status: 404, body: { cancel: async () => {} } })) as unknown as typeof fetch
+      const badFetch = (async () => ({
+        ok: false,
+        status: 404,
+        body: { cancel: async () => {} },
+      })) as unknown as typeof fetch
 
-      expect(await stopStaleDaemonIfNeeded('open-artifacts.mjs', { OPEN_ARTIFACTS_HOME: dir }, okFetch, stop)).toBe(false)
+      expect(await stopStaleDaemonIfNeeded('open-artifacts.mjs', { OPEN_ARTIFACTS_HOME: dir }, okFetch, stop)).toBe(
+        false,
+      )
       expect(stop).not.toHaveBeenCalled()
 
-      expect(await stopStaleDaemonIfNeeded('open-artifacts.mjs', { OPEN_ARTIFACTS_HOME: dir }, badFetch, stop)).toBe(true)
+      expect(await stopStaleDaemonIfNeeded('open-artifacts.mjs', { OPEN_ARTIFACTS_HOME: dir }, badFetch, stop)).toBe(
+        true,
+      )
       expect(stop).toHaveBeenCalledTimes(1)
     } finally {
       await rm(dir, { recursive: true, force: true })
@@ -271,7 +286,8 @@ type Rpc = { id?: number; method?: string; params?: Record<string, unknown>; res
 
 /** A stand-in for the Open Artifacts daemon: its HTTP API and its `/__harness` socket. */
 async function fakeDaemon(home: string) {
-  const artifacts: Record<string, { empty?: boolean; type?: string; title?: string; root?: string; owner?: string }> = {}
+  const artifacts: Record<string, { empty?: boolean; type?: string; title?: string; root?: string; owner?: string }> =
+    {}
   const calls: Rpc[] = []
   const posts: Array<{ route: string; body: Record<string, unknown> }> = []
   const contexts: Record<string, Record<string, unknown>> = {}
@@ -390,7 +406,10 @@ describe('built-in OpenArtifactsHarness', () => {
     await vi.waitFor(() => expect(daemon!.sent('session.attach')).toHaveLength(1))
     daemon.drop()
     await vi.waitFor(() => expect(daemon!.sent('session.attach')).toHaveLength(2))
-    expect(daemon.sent('session.attach').map((params) => params.session)).toEqual(['operon-app-test', 'operon-app-test'])
+    expect(daemon.sent('session.attach').map((params) => params.session)).toEqual([
+      'operon-app-test',
+      'operon-app-test',
+    ])
   })
 
   it('is one session with no chat picker, named in the interface language', async () => {
@@ -532,7 +551,17 @@ describe('built-in OpenArtifactsHarness', () => {
     await mkdir(join(home, 'doc/tabs'), { recursive: true })
     await writeFile(
       join(home, 'doc/tabs/t1.json'),
-      JSON.stringify({ blocks: [{ id: 'b1', inline: [{ id: 'i', text: 'Hello ' }, { id: 'j', text: 'world' }] }] }),
+      JSON.stringify({
+        blocks: [
+          {
+            id: 'b1',
+            inline: [
+              { id: 'i', text: 'Hello ' },
+              { id: 'j', text: 'world' },
+            ],
+          },
+        ],
+      }),
     )
     daemon.artifacts.art_1 = { type: 'docs', title: 'Notes', root: home, empty: true }
     const h = start()

@@ -1,12 +1,12 @@
-import { useLayoutEffect, useRef } from "react"
-import App from "./App"
-import { MobileApp } from "./components/mobile/MobileApp"
-import { useIsMobile } from "./hooks/useIsMobile"
-import { useNativeStatusBar } from "./hooks/useNativeStatusBar"
-import { useApplyCodeFont } from "./stores/code-font-store"
-import { useApplyUIFont } from "./stores/ui-font-store"
-import { nativePlatform } from "./lib/native"
-import { ConfirmDialogHost } from "./components/ui/confirm-dialog"
+import { useLayoutEffect, useRef } from 'react'
+import App from './App'
+import { MobileApp } from './components/mobile/MobileApp'
+import { useIsMobile } from './hooks/useIsMobile'
+import { useNativeStatusBar } from './hooks/useNativeStatusBar'
+import { useApplyCodeFont } from './stores/code-font-store'
+import { useApplyUIFont } from './stores/ui-font-store'
+import { nativePlatform } from './lib/native'
+import { ConfirmDialogHost } from './components/ui/confirm-dialog'
 
 /**
  * Top-level shell selector. The phone shell is intentionally gated to the
@@ -20,18 +20,14 @@ export default function Root() {
   useApplyCodeFont()
   useApplyUIFont()
   const wasMobile = useRef(isMobile)
-  const resumeWorkbench = nativePlatform() === "ios" && !wasMobile.current
+  const resumeWorkbench = nativePlatform() === 'ios' && !wasMobile.current
   useLayoutEffect(() => {
     wasMobile.current = isMobile
   }, [isMobile])
 
   return (
     <>
-      {__APP_TARGET__ === "web" && isMobile ? (
-        <MobileApp resumeWorkbench={resumeWorkbench} />
-      ) : (
-        <App />
-      )}
+      {__APP_TARGET__ === 'web' && isMobile ? <MobileApp resumeWorkbench={resumeWorkbench} /> : <App />}
       <ConfirmDialogHost />
     </>
   )

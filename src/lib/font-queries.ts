@@ -1,10 +1,10 @@
-import { queryOptions } from "@tanstack/react-query"
-import { filterMonospace, loadSystemFontFamilies } from "./system-fonts"
+import { queryOptions } from '@tanstack/react-query'
+import { filterMonospace, loadSystemFontFamilies } from './system-fonts'
 
 export const fontKeys = {
-  all: ["fonts"] as const,
-  system: () => [...fontKeys.all, "system"] as const,
-  monospace: () => [...fontKeys.all, "monospace"] as const,
+  all: ['fonts'] as const,
+  system: () => [...fontKeys.all, 'system'] as const,
+  monospace: () => [...fontKeys.all, 'monospace'] as const,
 }
 
 // Read again when a picker opens after a minute, so a font installed meanwhile shows up.

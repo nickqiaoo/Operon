@@ -60,7 +60,8 @@ function version(): string {
   if (typeof __OPERON_VERSION__ === 'string') return __OPERON_VERSION__
   try {
     const here = path.dirname(fileURLToPath(import.meta.url))
-    return (JSON.parse(fs.readFileSync(path.resolve(here, '../../package.json'), 'utf-8')) as { version: string }).version
+    return (JSON.parse(fs.readFileSync(path.resolve(here, '../../package.json'), 'utf-8')) as { version: string })
+      .version
   } catch {
     return 'dev'
   }
@@ -72,9 +73,14 @@ function localNode(): { base: string; token?: string } {
   const home = getOperonHome()
   let info: { url?: string; port?: number }
   try {
-    info = JSON.parse(fs.readFileSync(path.join(home, 'plugin-server.json'), 'utf-8')) as { url?: string; port?: number }
+    info = JSON.parse(fs.readFileSync(path.join(home, 'plugin-server.json'), 'utf-8')) as {
+      url?: string
+      port?: number
+    }
   } catch {
-    throw new CliError('operon is not running on this machine. Start it with `operon service install` (or `operon serve`).')
+    throw new CliError(
+      'operon is not running on this machine. Start it with `operon service install` (or `operon serve`).',
+    )
   }
   let token: string | undefined
   try {
@@ -91,7 +97,10 @@ async function call<T>(method: 'GET' | 'POST' | 'DELETE', route: string, body?: 
   try {
     response = await fetch(`${base}/api${route}`, {
       method,
-      headers: { ...(token ? { 'x-operon-token': token } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      headers: {
+        ...(token ? { 'x-operon-token': token } : {}),
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
+      },
       body: body ? JSON.stringify(body) : undefined,
     })
   } catch {
@@ -99,7 +108,11 @@ async function call<T>(method: 'GET' | 'POST' | 'DELETE', route: string, body?: 
   }
   const text = await response.text()
   let parsed: unknown
-  try { parsed = JSON.parse(text) } catch { parsed = undefined }
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    parsed = undefined
+  }
   if (!response.ok) {
     const error = parsed as { message?: string; error?: string } | undefined
     throw new CliError(error?.message ?? error?.error ?? `Request failed (HTTP ${response.status})`)
@@ -107,10 +120,20 @@ async function call<T>(method: 'GET' | 'POST' | 'DELETE', route: string, body?: 
   return parsed as T
 }
 
-interface Peer { nodeId: string; label?: string; fingerprint?: string; status?: 'trusted' | 'revoked' }
+interface Peer {
+  nodeId: string
+  label?: string
+  fingerprint?: string
+  status?: 'trusted' | 'revoked'
+}
 interface Account {
-  signedIn: boolean; running: boolean; online?: boolean
-  userId?: string; nodeId?: string; label?: string; acceptingOtherMachines: boolean
+  signedIn: boolean
+  running: boolean
+  online?: boolean
+  userId?: string
+  nodeId?: string
+  label?: string
+  acceptingOtherMachines: boolean
 }
 
 function flag(args: string[], name: string): string | undefined {
@@ -139,9 +162,11 @@ const pairedMachines = async (): Promise<Peer[]> =>
 async function reportPaired(peer: Peer | undefined): Promise<void> {
   console.log(`✓ Paired with "${peer?.label ?? peer?.nodeId}"`)
   const { enabled } = await call<{ enabled: boolean }>('GET', '/delegations/local/settings')
-  console.log(enabled
-    ? 'Your other machines can open this one. Stop that with `operon remote access off`.'
-    : 'Access to this machine is off. Let your other machines in with `operon remote access on`.')
+  console.log(
+    enabled
+      ? 'Your other machines can open this one. Stop that with `operon remote access off`.'
+      : 'Access to this machine is off. Let your other machines in with `operon remote access on`.',
+  )
 }
 
 /** A reinstalled machine keeps its name, so a name can match several: those need the id. */
@@ -149,7 +174,9 @@ function findMachine(peers: Peer[], wanted: string): Peer {
   const byId = wanted.length >= 6 ? peers.filter((peer) => peer.nodeId.startsWith(wanted.toLowerCase())) : []
   const matches = byId.length ? byId : peers.filter((peer) => peer.label?.toLowerCase() === wanted.toLowerCase())
   if (matches.length === 1) return matches[0]
-  const list = (matches.length ? matches : peers).map((peer) => `  ${peer.nodeId}  ${peer.label ?? '(unnamed)'}`).join('\n')
+  const list = (matches.length ? matches : peers)
+    .map((peer) => `  ${peer.nodeId}  ${peer.label ?? '(unnamed)'}`)
+    .join('\n')
   if (matches.length) throw new CliError(`Several paired machines match "${wanted}". Use the id:\n${list}`)
   throw new CliError(`No paired machine is called "${wanted}".${list ? ` Paired:\n${list}` : ''}`)
 }
@@ -160,9 +187,16 @@ async function nodeCommand(args: string[]): Promise<void> {
     case 'join': {
       const label = flag(rest, '--label')
       const code = rest.join('')
-      if (!code) throw new CliError('Usage: operon node join <code>  (get one on a signed-in machine: Settings → Remote → Add a server)')
+      if (!code)
+        throw new CliError(
+          'Usage: operon node join <code>  (get one on a signed-in machine: Settings → Remote → Add a server)',
+        )
       console.log('Joining…')
-      const result = await call<{ nodeId: string; label: string; peer: Peer }>('POST', '/delegations/local/enroll/join', { code, label })
+      const result = await call<{ nodeId: string; label: string; peer: Peer }>(
+        'POST',
+        '/delegations/local/enroll/join',
+        { code, label },
+      )
       console.log(`✓ Signed in as "${result.label}" (${result.nodeId})`)
       console.log(`✓ Paired with "${result.peer.label ?? result.peer.nodeId}"`)
       console.log('Other machines of the account can now open this one.')
@@ -180,7 +214,10 @@ async function nodeCommand(args: string[]): Promise<void> {
       console.log('Waiting… (Ctrl-C to cancel)')
       for (;;) {
         await new Promise((resolve) => setTimeout(resolve, 2_000))
-        const status = await call<{ status: 'waiting' | 'paired' | 'expired'; peer?: Peer }>('GET', '/delegations/local/pair/code')
+        const status = await call<{ status: 'waiting' | 'paired' | 'expired'; peer?: Peer }>(
+          'GET',
+          '/delegations/local/pair/code',
+        )
         if (status.status === 'paired') {
           await reportPaired(status.peer)
           return
@@ -212,9 +249,11 @@ async function nodeCommand(args: string[]): Promise<void> {
     }
     case 'logout': {
       const { revoked } = await call<{ revoked: boolean }>('POST', '/delegations/local/account/leave')
-      console.log(revoked
-        ? '✓ Signed out. This machine is off the account.'
-        : 'Signed out locally, but Broker could not be reached: remove this machine from another machine\'s Settings → Remote.')
+      console.log(
+        revoked
+          ? '✓ Signed out. This machine is off the account.'
+          : "Signed out locally, but Broker could not be reached: remove this machine from another machine's Settings → Remote.",
+      )
       return
     }
     default:
@@ -228,12 +267,18 @@ async function remoteCommand(args: string[]): Promise<void> {
   const yes = args.includes('--yes')
   const [what, state, ...extra] = args.filter((arg) => arg !== '--yes')
   if (what !== undefined) {
-    if (!['access', 'broker', 'lan', 'tailscale'].includes(what) || (state !== 'on' && state !== 'off') || extra.length) throw new CliError(usage)
+    if (!['access', 'broker', 'lan', 'tailscale'].includes(what) || (state !== 'on' && state !== 'off') || extra.length)
+      throw new CliError(usage)
     const on = state === 'on'
     if (what === 'broker' && !on && !yes) {
-      if (!process.stdin.isTTY) throw new CliError('Turning Broker off can cut off the devices you use this machine from. Add --yes to do it anyway.')
-      console.log('Without Broker, only direct connections (local network, Tailscale) reach this machine, and it sends no notifications.')
-      if (!await confirm('Turn Broker off? [y/N] ')) {
+      if (!process.stdin.isTTY)
+        throw new CliError(
+          'Turning Broker off can cut off the devices you use this machine from. Add --yes to do it anyway.',
+        )
+      console.log(
+        'Without Broker, only direct connections (local network, Tailscale) reach this machine, and it sends no notifications.',
+      )
+      if (!(await confirm('Turn Broker off? [y/N] '))) {
         console.log('Nothing changed.')
         return
       }
@@ -245,9 +290,14 @@ async function remoteCommand(args: string[]): Promise<void> {
     call<{ enabled: boolean }>('GET', '/delegations/local/settings'),
     call<DirectLinkStatus>('GET', '/delegations/local/direct'),
   ])
-  const line = (name: string, on: boolean, detail?: string) => console.log(`${name.padEnd(33)}${on ? 'on' : 'off'}${on && detail ? `  ${detail}` : ''}`)
+  const line = (name: string, on: boolean, detail?: string) =>
+    console.log(`${name.padEnd(33)}${on ? 'on' : 'off'}${on && detail ? `  ${detail}` : ''}`)
   line('Access from your other machines', access.enabled)
-  line('Broker', link.broker.enabled, link.broker.signedIn ? undefined : '(not signed in: run `operon node join <code>`)')
+  line(
+    'Broker',
+    link.broker.enabled,
+    link.broker.signedIn ? undefined : '(not signed in: run `operon node join <code>`)',
+  )
   line('Local network', link.lan?.enabled ?? false, link.lan?.error ?? link.lan?.addresses.join(', '))
   line('Tailscale', link.enabled, link.error ?? link.address)
 }
@@ -261,7 +311,9 @@ async function deviceCommand(args: string[]): Promise<void> {
     if (!paired.length) console.log('No paired browsers or phones.')
     for (const device of paired) {
       const seen = device.lastSeenAt ? `last seen ${new Date(device.lastSeenAt).toLocaleString()}` : 'never seen'
-      console.log(`${String(device.id).padEnd(5)}${JSON.stringify(device.mobileLabel ?? device.mobileDeviceId)}  ${seen}`)
+      console.log(
+        `${String(device.id).padEnd(5)}${JSON.stringify(device.mobileLabel ?? device.mobileDeviceId)}  ${seen}`,
+      )
     }
     return
   }
@@ -269,7 +321,9 @@ async function deviceCommand(args: string[]): Promise<void> {
     const device = (await devices()).find((item) => String(item.id) === value)
     if (!device) throw new CliError(`No paired device has the id ${value}. See \`operon device list\`.`)
     await call('DELETE', `/e2ee/devices/${device.id}`)
-    console.log(`✓ Removed ${JSON.stringify(device.mobileLabel ?? device.mobileDeviceId)} from this machine. Remove it on your other machines separately.`)
+    console.log(
+      `✓ Removed ${JSON.stringify(device.mobileLabel ?? device.mobileDeviceId)} from this machine. Remove it on your other machines separately.`,
+    )
     return
   }
   throw new CliError('Usage: operon device pair | list | remove <id>')
@@ -280,12 +334,17 @@ async function pairDevice(): Promise<void> {
   const code = await call<RemotePairingQrPayload>('POST', '/e2ee/pair/start')
   const session = `/e2ee/pair/session/${encodeURIComponent(code.pairingId)}`
   const expired = 'The pairing code expired. Run `operon device pair` again.'
-  console.log('Select this machine in Operon, then paste the full code into "Paste pairing code" and select "Pair device":\n')
+  console.log(
+    'Select this machine in Operon, then paste the full code into "Paste pairing code" and select "Pair device":\n',
+  )
   console.log(JSON.stringify(code))
   console.log('\nWaiting for the device to request approval… (Ctrl-C to stop)')
 
   for (;;) {
-    const { status, pairing } = await call<Pick<RemotePairingStatus, 'status'> & { pairing?: MobilePairingSummary }>('GET', session)
+    const { status, pairing } = await call<Pick<RemotePairingStatus, 'status'> & { pairing?: MobilePairingSummary }>(
+      'GET',
+      session,
+    )
     if (status === 'expired') throw new CliError(expired)
     if (status === 'rejected') throw new CliError('The device pairing request was rejected.')
     if (status === 'confirmed') {
@@ -297,7 +356,10 @@ async function pairDevice(): Promise<void> {
       let approved: boolean
       try {
         const signal = AbortSignal.timeout(Math.max(0, code.expiresAt - Date.now()))
-        approved = await confirm(`Approve ${device} (${pairing.mobileFingerprint}) on this machine and trusted machines that allow access? [y/N] `, signal)
+        approved = await confirm(
+          `Approve ${device} (${pairing.mobileFingerprint}) on this machine and trusted machines that allow access? [y/N] `,
+          signal,
+        )
       } catch (error) {
         if (error instanceof Error && error.name === 'AbortError') throw new CliError(expired)
         throw error
@@ -316,9 +378,12 @@ async function pairDevice(): Promise<void> {
 }
 
 async function addProject(directory: string): Promise<void> {
-  const git = (...args: string[]) => execFileSync('git', args, {
-    cwd: directory, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
-  })
+  const git = (...args: string[]) =>
+    execFileSync('git', args, {
+      cwd: directory,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
   let rootPath: string
   let worktreePath: string
   let branchName: string
@@ -329,13 +394,17 @@ async function addProject(directory: string): Promise<void> {
     branchName = git('branch', '--show-current').trim()
   } catch (error) {
     const failure = error as NodeJS.ErrnoException & { stderr?: string }
-    throw new CliError(`Could not read Git checkout at ${JSON.stringify(directory)}: ${failure.stderr?.trim() || failure.message}`)
+    throw new CliError(
+      `Could not read Git checkout at ${JSON.stringify(directory)}: ${failure.stderr?.trim() || failure.message}`,
+    )
   }
   const { project, workspace } = await call<{ project: Project; workspace: Workspace }>('POST', '/projects/import', {
     project: { name: path.basename(rootPath), rootPath },
     workspace: { name: branchName || path.basename(worktreePath), branchName: branchName || 'detached', worktreePath },
   })
-  console.log(`✓ Project ${JSON.stringify(project.name)} (${project.id}), workspace ${JSON.stringify(workspace.name)} (${workspace.id})`)
+  console.log(
+    `✓ Project ${JSON.stringify(project.name)} (${project.id}), workspace ${JSON.stringify(workspace.name)} (${workspace.id})`,
+  )
 }
 
 // ── Running as a service ────────────────────────────────────────────────────
@@ -348,13 +417,16 @@ function unitPath(): string {
 /** Shows a tool's own output; only a missing tool is an error (`systemctl status` exits non-zero for a stopped unit). */
 function run(command: string, args: string[]): void {
   if (spawnSync(command, args, { stdio: 'inherit' }).error) {
-    throw new CliError(`${command} is not available. Without systemd, run \`operon serve\` under your own process manager.`)
+    throw new CliError(
+      `${command} is not available. Without systemd, run \`operon serve\` under your own process manager.`,
+    )
   }
 }
 
 function systemctl(...args: string[]): void {
   const result = spawnSync('systemctl', ['--user', ...args], { stdio: 'inherit' })
-  if (result.error) throw new CliError('systemctl is not available. Run `operon serve` under your own process manager instead.')
+  if (result.error)
+    throw new CliError('systemctl is not available. Run `operon serve` under your own process manager instead.')
   if (result.status !== 0) throw new CliError(`systemctl --user ${args.join(' ')} failed`)
 }
 
@@ -388,7 +460,8 @@ WantedBy=default.target
 }
 
 function serviceCommand(args: string[]): void {
-  if (process.platform !== 'linux') throw new CliError('`operon service` manages a systemd service and only works on Linux.')
+  if (process.platform !== 'linux')
+    throw new CliError('`operon service` manages a systemd service and only works on Linux.')
   const [sub] = args
   switch (sub) {
     case 'install': {
@@ -405,7 +478,9 @@ function serviceCommand(args: string[]): void {
         console.warn(`  Fix it with: sudo loginctl enable-linger ${os.userInfo().username}`)
       }
       console.log(`✓ Installed and started (${file})`)
-      console.log('Next: `operon node join <code>` — get the code on a signed-in machine: Settings → Remote → Add a server.')
+      console.log(
+        'Next: `operon node join <code>` — get the code on a signed-in machine: Settings → Remote → Add a server.',
+      )
       return
     }
     case 'uninstall': {

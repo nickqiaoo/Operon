@@ -1,6 +1,6 @@
-import { memo, type ReactNode } from 'react';
-import { FormattedMessage, useIntl } from 'react-intl';
-import { AlertCircle, Check, LoaderCircle, RotateCcw, TextQuote, X } from 'lucide-react';
+import { memo, type ReactNode } from 'react'
+import { FormattedMessage, useIntl } from 'react-intl'
+import { AlertCircle, Check, LoaderCircle, RotateCcw, TextQuote, X } from 'lucide-react'
 import {
   Queue,
   QueueItem,
@@ -9,28 +9,33 @@ import {
   QueueItemContent,
   QueueItemDescription,
   QueueItemIndicator,
-} from '@/components/ai-elements/queue';
-import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
-import type { LiveSteerItem, SteerControl } from './steer-message';
+} from '@/components/ai-elements/queue'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
+import type { LiveSteerItem, SteerControl } from './steer-message'
 
 type SteerTrayProps = {
-  children?: ReactNode;
-  items: readonly LiveSteerItem[];
-  canRetry: boolean;
+  children?: ReactNode
+  items: readonly LiveSteerItem[]
+  canRetry: boolean
   /** What this agent can still do with a message it has not read. */
-  canWithdraw: boolean;
-  canSendNow: boolean;
-  onControl: (localId: string, action: SteerControl) => void;
-  onRetry: (localId: string) => void;
-  onDismiss: (localId: string) => void;
-};
+  canWithdraw: boolean
+  canSendNow: boolean
+  onControl: (localId: string, action: SteerControl) => void
+  onRetry: (localId: string) => void
+  onDismiss: (localId: string) => void
+}
 
-function SteerControlButton({ action, item, children, onControl }: {
-  action: SteerControl;
-  item: LiveSteerItem;
-  children: ReactNode;
-  onControl: SteerTrayProps['onControl'];
+function SteerControlButton({
+  action,
+  item,
+  children,
+  onControl,
+}: {
+  action: SteerControl
+  item: LiveSteerItem
+  children: ReactNode
+  onControl: SteerTrayProps['onControl']
 }) {
   return (
     <Button
@@ -44,14 +49,21 @@ function SteerControlButton({ action, item, children, onControl }: {
     >
       {children}
     </Button>
-  );
+  )
 }
 
 export const SteerTray = memo(function SteerTray({
-  children, items, canRetry, canWithdraw, canSendNow, onControl, onRetry, onDismiss,
+  children,
+  items,
+  canRetry,
+  canWithdraw,
+  canSendNow,
+  onControl,
+  onRetry,
+  onDismiss,
 }: SteerTrayProps) {
-  const intl = useIntl();
-  if (!children && items.length === 0) return null;
+  const intl = useIntl()
+  if (!children && items.length === 0) return null
 
   return (
     // A strip tucked onto the composer's top edge, a little narrower than it:
@@ -85,20 +97,25 @@ export const SteerTray = memo(function SteerTray({
                 <FormattedMessage id="editor.selectedText.quoteChip" defaultMessage="Quote" />
               </span>
             )}
-            {item.text || (!item.quotes?.length && (
-              <FormattedMessage
-                id="editor.steer.attachmentsOnly"
-                defaultMessage="{count, plural, one {# attachment} other {# attachments}}"
-                values={{ count: (item.files?.length ?? 0) + (item.textFiles?.length ?? 0) }}
-              />
-            ))}
+            {item.text ||
+              (!item.quotes?.length && (
+                <FormattedMessage
+                  id="editor.steer.attachmentsOnly"
+                  defaultMessage="{count, plural, one {# attachment} other {# attachments}}"
+                  values={{ count: (item.files?.length ?? 0) + (item.textFiles?.length ?? 0) }}
+                />
+              ))}
           </QueueItemContent>
-          <QueueItemDescription className={cn('ml-auto shrink-0 text-xs', item.status === 'failed' && 'text-status-error')}>
+          <QueueItemDescription
+            className={cn('ml-auto shrink-0 text-xs', item.status === 'failed' && 'text-status-error')}
+          >
             {item.status === 'sending' ? (
               <FormattedMessage id="editor.steer.sending" defaultMessage="Sending…" />
             ) : item.status === 'sent' ? (
               // Next to "Send now" it would contradict itself; the check mark says it.
-              canWithdraw || canSendNow ? null : <FormattedMessage id="editor.steer.sent" defaultMessage="Sent" />
+              canWithdraw || canSendNow ? null : (
+                <FormattedMessage id="editor.steer.sent" defaultMessage="Sent" />
+              )
             ) : item.status === 'unknown' ? (
               <FormattedMessage id="editor.steer.unknown" defaultMessage="Delivery unknown" />
             ) : (
@@ -142,5 +159,5 @@ export const SteerTray = memo(function SteerTray({
         </QueueItem>
       ))}
     </Queue>
-  );
-});
+  )
+})

@@ -2,20 +2,38 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorkActionInput, WorkActionReceipt, WorkItem } from '@shared/coordinators'
 
 const coordinatorAction = vi.fn<(chatId: number, input: WorkActionInput) => Promise<WorkActionReceipt>>()
-vi.mock('./api', () => ({ api: { coordinatorAction: (chatId: number, input: WorkActionInput) => coordinatorAction(chatId, input) } }))
+vi.mock('./api', () => ({
+  api: { coordinatorAction: (chatId: number, input: WorkActionInput) => coordinatorAction(chatId, input) },
+}))
 
 const { ApiError } = await import('./api-client')
 const { queryClient } = await import('./query-client')
 const {
-  availableWorkActions, dismissWorkAction, performWorkAction, retryWorkAction, useWorkActionsStore, workItemKey,
+  availableWorkActions,
+  dismissWorkAction,
+  performWorkAction,
+  retryWorkAction,
+  useWorkActionsStore,
+  workItemKey,
 } = await import('./coordinator-actions')
 
 const item = (over: Partial<WorkItem> = {}): WorkItem => ({
-  chat: { nodeId: 'n', chatId: 5 }, title: 'Fix it', state: 'working', observedAt: 0,
-  allowed: ['inspect', 'send', 'stop'], sources: [], turnId: 't1', linkId: 'link-1', ...over,
+  chat: { nodeId: 'n', chatId: 5 },
+  title: 'Fix it',
+  state: 'working',
+  observedAt: 0,
+  allowed: ['inspect', 'send', 'stop'],
+  sources: [],
+  turnId: 't1',
+  linkId: 'link-1',
+  ...over,
 })
 const receipt = (input: WorkActionInput, over: Partial<WorkActionReceipt> = {}): WorkActionReceipt => ({
-  operationId: input.operationId, chat: input.target, state: 'accepted', requestId: 'r', ...over,
+  operationId: input.operationId,
+  chat: input.target,
+  state: 'accepted',
+  requestId: 'r',
+  ...over,
 })
 const pendingOf = (w: WorkItem) => useWorkActionsStore.getState().pending[workItemKey(99, w)]
 
@@ -41,7 +59,12 @@ describe('work actions', () => {
     expect(outcome.kind).toBe('accepted')
     const [chatId, input] = coordinatorAction.mock.calls[0]
     expect(chatId).toBe(99)
-    expect(input).toMatchObject({ action: 'stop', expectedTurnId: 't1', linkId: 'link-1', target: { nodeId: 'n', chatId: 5 } })
+    expect(input).toMatchObject({
+      action: 'stop',
+      expectedTurnId: 't1',
+      linkId: 'link-1',
+      target: { nodeId: 'n', chatId: 5 },
+    })
     expect(pendingOf(item())).toBeUndefined()
   })
 
@@ -54,7 +77,12 @@ describe('work actions', () => {
 
   it('sends one request however often it is clicked', async () => {
     let answer!: (r: WorkActionReceipt) => void
-    coordinatorAction.mockImplementation((_, input) => new Promise((resolve) => { answer = () => resolve(receipt(input)) }))
+    coordinatorAction.mockImplementation(
+      (_, input) =>
+        new Promise((resolve) => {
+          answer = () => resolve(receipt(input))
+        }),
+    )
     const first = performWorkAction(99, item(), { action: 'stop' })
     const second = await performWorkAction(99, item(), { action: 'stop' })
     expect(second.kind).toBe('busy')
@@ -101,7 +129,9 @@ describe('work actions', () => {
   })
 
   it('reports a failed receipt with its code and lets a new action through', async () => {
-    coordinatorAction.mockImplementationOnce(async (_, input) => receipt(input, { state: 'failed', code: 'not_running' }))
+    coordinatorAction.mockImplementationOnce(async (_, input) =>
+      receipt(input, { state: 'failed', code: 'not_running' }),
+    )
     expect(await performWorkAction(99, item(), { action: 'stop' })).toEqual({ kind: 'failed', code: 'not_running' })
     coordinatorAction.mockImplementation(async (_, input) => receipt(input))
     expect((await performWorkAction(99, item(), { action: 'send', text: 'x' })).kind).toBe('accepted')

@@ -154,9 +154,7 @@ function foldRunViews(runIds: readonly string[]): WorkflowRunView[] {
     }
   }
 
-  return runIds
-    .map((runId) => viewCache.get(runId))
-    .filter((view): view is WorkflowRunView => view !== undefined)
+  return runIds.map((runId) => viewCache.get(runId)).filter((view): view is WorkflowRunView => view !== undefined)
 }
 
 /**

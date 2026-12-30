@@ -100,7 +100,11 @@ export class UplinkStream {
   private waiters: Array<() => void> = []
   private readonly ac = new AbortController()
 
-  constructor(readonly id: string, window: number, private readonly onQueued: () => void) {
+  constructor(
+    readonly id: string,
+    window: number,
+    private readonly onQueued: () => void,
+  ) {
     this.credit = window
     this.signal = this.ac.signal
   }
@@ -209,11 +213,14 @@ export class UplinkStream {
       } else {
         const pieces = encodeBytes(part)
         if (pieces.length === 0) pieces.push({ data: '' })
-        pieces.forEach((piece, i) => frames.push({
-          t: 'ws-msg', ...piece,
-          ...(item.bin ? { bin: true } : {}),
-          ...(!whole || i < pieces.length - 1 ? { more: true } : {}),
-        }))
+        pieces.forEach((piece, i) =>
+          frames.push({
+            t: 'ws-msg',
+            ...piece,
+            ...(item.bin ? { bin: true } : {}),
+            ...(!whole || i < pieces.length - 1 ? { more: true } : {}),
+          }),
+        )
       }
       room -= part.length
       bytes += part.length

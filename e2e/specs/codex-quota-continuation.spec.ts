@@ -9,16 +9,23 @@ test('a saved Codex quota continuation appears once as a notice inside the reply
   const notice = 'Operon switched Codex accounts and sent “continue” automatically.'
   const created = await page.request.post(`${server}/api/chat-history`, {
     data: {
-      title, workspaceId, tp: 'chat', providerId: 'codex',
+      title,
+      workspaceId,
+      tp: 'chat',
+      providerId: 'codex',
       messages: [
         { id: 'u', role: 'user', parts: [{ type: 'text', text: 'Run the local check' }] },
-        { id: 'a', role: 'assistant', parts: [
-          { type: 'step-start' },
-          { type: 'text', text: 'Already done.', state: 'done' },
-          { type: 'data-injected-input', id: 'switch', data: { id: 'switch', text: notice, notice: true } },
-          { type: 'step-start' },
-          { type: 'text', text: 'Continued locally.', state: 'done' },
-        ] },
+        {
+          id: 'a',
+          role: 'assistant',
+          parts: [
+            { type: 'step-start' },
+            { type: 'text', text: 'Already done.', state: 'done' },
+            { type: 'data-injected-input', id: 'switch', data: { id: 'switch', text: notice, notice: true } },
+            { type: 'step-start' },
+            { type: 'text', text: 'Continued locally.', state: 'done' },
+          ],
+        },
       ],
     },
   })

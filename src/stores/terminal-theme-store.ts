@@ -1,9 +1,6 @@
-import { create } from "zustand"
-import { persist } from "zustand/middleware"
-import {
-  DEFAULT_DARK_TERMINAL_THEME,
-  DEFAULT_LIGHT_TERMINAL_THEME,
-} from "@/lib/terminal-themes"
+import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
+import { DEFAULT_DARK_TERMINAL_THEME, DEFAULT_LIGHT_TERMINAL_THEME } from '@/lib/terminal-themes'
 
 interface TerminalThemeStore {
   /** Terminal theme id used while the app is in light mode. */
@@ -23,7 +20,7 @@ export const useTerminalThemeStore = create<TerminalThemeStore>()(
       setDarkTheme: (darkTheme) => set({ darkTheme }),
     }),
     {
-      name: "operon-terminal-theme",
+      name: 'operon-terminal-theme',
     },
   ),
 )

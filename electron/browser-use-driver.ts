@@ -190,8 +190,14 @@ function askRenderer<T>(action: string, payload: unknown): Promise<T> {
       reject(new Error(`Renderer did not answer "${action}" in ${RENDERER_REQ_TIMEOUT_MS}ms`))
     }, RENDERER_REQ_TIMEOUT_MS)
     pendingReqs.set(id, {
-      resolve: (v) => { clearTimeout(timer); resolve(v as T) },
-      reject: (e) => { clearTimeout(timer); reject(e) },
+      resolve: (v) => {
+        clearTimeout(timer)
+        resolve(v as T)
+      },
+      reject: (e) => {
+        clearTimeout(timer)
+        reject(e)
+      },
     })
     win.webContents.send('browser-use:request', { id, action, payload })
   })
@@ -276,10 +282,13 @@ export function openPageLinksInTabs(guest: WebContents): void {
     const now = Date.now()
     if (now - gestureAt < GESTURE_MS) return true
     const frame = guest.focusedFrame
-    return frame != null && frame !== guest.mainFrame
-      && frame.origin === originOf(details.referrer.url)
-      && frame.origin !== originOf(guest.getURL())
-      && now - openedAt >= FRAME_POPUP_INTERVAL_MS
+    return (
+      frame != null &&
+      frame !== guest.mainFrame &&
+      frame.origin === originOf(details.referrer.url) &&
+      frame.origin !== originOf(guest.getURL()) &&
+      now - openedAt >= FRAME_POPUP_INTERVAL_MS
+    )
   }
   guest.setWindowOpenHandler((details) => {
     if (canOpenInTab(details.url, guest.getURL()) && wanted(details)) {
@@ -310,12 +319,14 @@ async function openTabFromPage(guest: WebContents, details: HandlerDetails): Pro
   const { postBody } = details
   const boundary = postBody?.boundary ? `; boundary=${postBody.boundary}` : ''
   // Rejects for a download and for a page that fails to load, which the tab shows.
-  await resolveWebContents(tabId).loadURL(details.url, {
-    httpReferrer: details.referrer,
-    ...(postBody
-      ? { postData: postBody.data, extraHeaders: `content-type: ${postBody.contentType}${boundary}` }
-      : {}),
-  }).catch(() => {})
+  await resolveWebContents(tabId)
+    .loadURL(details.url, {
+      httpReferrer: details.referrer,
+      ...(postBody
+        ? { postData: postBody.data, extraHeaders: `content-type: ${postBody.contentType}${boundary}` }
+        : {}),
+    })
+    .catch(() => {})
 }
 
 function closeEmptyTab(tabId: number): void {
@@ -412,7 +423,7 @@ export function createElectronCdpDriver(): CdpDriver {
       // reloads still emit the navigation events the SDK is waiting for.
       if (method === 'Page.reload' && !sessionId) {
         const options = (params ?? {}) as Record<string, unknown>
-        const unsupported = Object.keys(options).find(key => key !== 'ignoreCache')
+        const unsupported = Object.keys(options).find((key) => key !== 'ignoreCache')
         if (unsupported !== undefined) throw new Error(`Unsupported in-app Page.reload option: ${unsupported}`)
         if (options.ignoreCache === true) wc.reloadIgnoringCache()
         else wc.reload()
@@ -428,11 +439,7 @@ export function createElectronCdpDriver(): CdpDriver {
       }
       // The third argument, sessionId, targets a child target such as an OOPIF or
       // cross-origin iframe. Pass undefined for the top-level tab.
-      return await wc.debugger.sendCommand(
-        method,
-        (params ?? {}) as Record<string, unknown>,
-        sessionId,
-      )
+      return await wc.debugger.sendCommand(method, (params ?? {}) as Record<string, unknown>, sessionId)
     },
 
     async setCaptureSurface(tabId, size) {
@@ -498,10 +505,9 @@ export function createElectronCdpDriver(): CdpDriver {
       // from getTitle() and getURL().
       // id directly uses the numeric webContents.id; only the model-facing SDK
       // converts it to a string (see the file header contract notes).
-      const presentation = await askRenderer<{ activeInstanceIds: string[] }>(
-        'getTabPresentation',
-        {},
-      ).catch(() => ({ activeInstanceIds: [] }))
+      const presentation = await askRenderer<{ activeInstanceIds: string[] }>('getTabPresentation', {}).catch(() => ({
+        activeInstanceIds: [],
+      }))
       const activeInstanceIds = new Set(presentation.activeInstanceIds)
       const tabs: BrowserUseTab[] = []
       for (const [instanceId, entry] of tabRegistry) {

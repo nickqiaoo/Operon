@@ -2,11 +2,7 @@ import { appExtensionDir, isAppExtensionRoot } from './app-extension-path.js'
 import { canvasPluginId, installCanvasAssets, isManagedCanvas } from './builtin-canvas.js'
 import { creatorPluginId } from '../../../../shared/app-creator.js'
 import { installCreatorAssets, isManagedCreator } from './builtin-creator.js'
-import {
-  installOpenArtifactsAssets,
-  isManagedOpenArtifacts,
-  openArtifactsPluginId,
-} from './builtin-open-artifacts.js'
+import { installOpenArtifactsAssets, isManagedOpenArtifacts, openArtifactsPluginId } from './builtin-open-artifacts.js'
 import { nativePluginConfig } from './plugin-mcp.js'
 import { pluginLogo } from './plugin-logo.js'
 import { invalidateServerCatalog, resetAppConnections } from '../mcp-apps/host.js'
@@ -695,9 +691,7 @@ export async function reloadPlugins(): Promise<void> {
  * plugin id listed by several registries shows once — the earliest registry wins, so Operon's own
  * marketplace can override an upstream entry.
  */
-export async function browseMarketplaces(
-  explicitSource?: string,
-): Promise<{
+export async function browseMarketplaces(explicitSource?: string): Promise<{
   sources: string[]
   entries: OperonMarketplaceEntryDTO[]
   errors: Array<{ source: string; message: string }>

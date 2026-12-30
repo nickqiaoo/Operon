@@ -128,94 +128,98 @@ export default defineConfig({
       // SWs can't register). It kicks in for the production build.
       devOptions: { enabled: false },
     }),
-    ...(skipElectron ? [] : [electron({
-      main: {
-        entry: 'electron/main.ts',
-        onstart: restartDevElectron,
-        vite: {
-          define: {
-            __ENABLE_MEMORY__: enableMemory,
-          },
-          // The top-level `resolve.alias` only applies to the renderer build.
-          // Main bundles `server/`, which shares tool-name contracts with the UI
-          // via `@shared/*` — without this the main build fails to resolve them
-          // and silently keeps serving the last bundle that built.
-          resolve: {
-            alias: {
-              '@shared': path.resolve(__dirname, './shared'),
-            },
-          },
-          build: {
-            outDir: 'dist-electron',
-            rollupOptions: {
-              // Only externalize packages with native addons / wasm / vendor binaries,
-              // plus CJS packages that use __dirname (breaks when bundled into ESM).
-              external: (id) => {
-                if (id.startsWith('node:')) return true
-                // Let Rollup inline JSON imports (ESM can't import JSON without attributes)
-                if (id.endsWith('/package.json')) return false
-                const nativeModules = [
-                  'esbuild',
-                  'better-sqlite3',
-                  'sharp',
-                  '@anthropic-ai/claude-agent-sdk',
-                  // Locates its own files through import.meta.url.
-                  '@qoder-ai/qoder-agent-sdk',
-                  '@grpc/grpc-js',
-                  'keytar',
-                  'node-llama-cpp',
-                  'tree-sitter-bash',
-                  'web-tree-sitter',
-                  'sqlite-vec',
-                  '@lydell/node-pty',
-                  'ws',
-                  'bufferutil',
-                  'utf-8-validate',
-                  // In-process agent framework (workspace link). Pulls native
-                  // deps (ssh2 -> cpu-features/cpufeatures.node) that can't be
-                  // bundled; resolve at runtime via the symlinked dist instead.
-                  'operon-agents',
-                  'operon-agents-core',
-                  // Loads its QuickJS WebAssembly module from its own package directory.
-                  'operon-code-mode',
-                ]
-                return nativeModules.some(m => id === m || id.startsWith(m + '/'))
-              },
-              output: {
-                manualChunks(id) {
-                  return createVendorChunkName(id)
+    ...(skipElectron
+      ? []
+      : [
+          electron({
+            main: {
+              entry: 'electron/main.ts',
+              onstart: restartDevElectron,
+              vite: {
+                define: {
+                  __ENABLE_MEMORY__: enableMemory,
+                },
+                // The top-level `resolve.alias` only applies to the renderer build.
+                // Main bundles `server/`, which shares tool-name contracts with the UI
+                // via `@shared/*` — without this the main build fails to resolve them
+                // and silently keeps serving the last bundle that built.
+                resolve: {
+                  alias: {
+                    '@shared': path.resolve(__dirname, './shared'),
+                  },
+                },
+                build: {
+                  outDir: 'dist-electron',
+                  rollupOptions: {
+                    // Only externalize packages with native addons / wasm / vendor binaries,
+                    // plus CJS packages that use __dirname (breaks when bundled into ESM).
+                    external: (id) => {
+                      if (id.startsWith('node:')) return true
+                      // Let Rollup inline JSON imports (ESM can't import JSON without attributes)
+                      if (id.endsWith('/package.json')) return false
+                      const nativeModules = [
+                        'esbuild',
+                        'better-sqlite3',
+                        'sharp',
+                        '@anthropic-ai/claude-agent-sdk',
+                        // Locates its own files through import.meta.url.
+                        '@qoder-ai/qoder-agent-sdk',
+                        '@grpc/grpc-js',
+                        'keytar',
+                        'node-llama-cpp',
+                        'tree-sitter-bash',
+                        'web-tree-sitter',
+                        'sqlite-vec',
+                        '@lydell/node-pty',
+                        'ws',
+                        'bufferutil',
+                        'utf-8-validate',
+                        // In-process agent framework (workspace link). Pulls native
+                        // deps (ssh2 -> cpu-features/cpufeatures.node) that can't be
+                        // bundled; resolve at runtime via the symlinked dist instead.
+                        'operon-agents',
+                        'operon-agents-core',
+                        // Loads its QuickJS WebAssembly module from its own package directory.
+                        'operon-code-mode',
+                      ]
+                      return nativeModules.some((m) => id === m || id.startsWith(m + '/'))
+                    },
+                    output: {
+                      manualChunks(id) {
+                        return createVendorChunkName(id)
+                      },
+                    },
+                    onwarn: warnUnlessKnown,
+                  },
                 },
               },
-              onwarn: warnUnlessKnown,
-            }
-          }
-        }
-      },
-      preload: {
-        onstart: onDevPreloadBuild,
-        // Object input → one output per key: preload.mjs + webview-preload.mjs.
-        // webview-preload is injected into the browser sidebar's <webview>
-        // guests (see electron/main.ts will-attach-webview).
-        input: {
-          preload: 'electron/preload.ts',
-          'webview-preload': 'electron/webview-preload.ts',
-          'mcp-app-preload': 'electron/mcp-app-preload.ts',
-        },
-        vite: {
-          build: {
-            outDir: 'dist-electron',
-            rollupOptions: {
-              output: {
-                // The simple plugin defaults this to true (preloads are
-                // single-file), which forbids multiple inputs. Our two preloads
-                // share no runtime code, so disabling it just emits two files.
-                inlineDynamicImports: false,
+            },
+            preload: {
+              onstart: onDevPreloadBuild,
+              // Object input → one output per key: preload.mjs + webview-preload.mjs.
+              // webview-preload is injected into the browser sidebar's <webview>
+              // guests (see electron/main.ts will-attach-webview).
+              input: {
+                preload: 'electron/preload.ts',
+                'webview-preload': 'electron/webview-preload.ts',
+                'mcp-app-preload': 'electron/mcp-app-preload.ts',
+              },
+              vite: {
+                build: {
+                  outDir: 'dist-electron',
+                  rollupOptions: {
+                    output: {
+                      // The simple plugin defaults this to true (preloads are
+                      // single-file), which forbids multiple inputs. Our two preloads
+                      // share no runtime code, so disabling it just emits two files.
+                      inlineDynamicImports: false,
+                    },
+                  },
+                },
               },
             },
-          }
-        }
-      },
-    })]),
+          }),
+        ]),
   ],
   resolve: {
     alias: [
@@ -223,7 +227,7 @@ export default defineConfig({
       { find: '@shared', replacement: path.resolve(__dirname, './shared') },
       { find: /^pdfjs-dist$/, replacement: 'pdfjs-dist/legacy/build/pdf.mjs' },
       { find: 'pdfjs-dist/web/pdf_viewer.mjs', replacement: 'pdfjs-dist/legacy/web/pdf_viewer.mjs' },
-    ]
+    ],
   },
   // Pin dep-scan to the real entry so the optimizer never crawls build output
   // (dist/, dist-web/) — a stale dist/index.html would otherwise drag in the
@@ -251,5 +255,5 @@ export default defineConfig({
     watch: {
       ignored: ['**/.build/**', '**/e2e/**', '**/test-results/**', '**/playwright-report/**', '.claude'],
     },
-  }
+  },
 })

@@ -17,7 +17,9 @@ test('SubAgent renders parent Agent task with child step count', async ({ page }
   await waitForStreamIdle(page)
 
   // One TraceLine: the task title, with the child step count as its description.
-  await expect(page.getByRole('button', { name: 'Investigate the failing test 2 steps' })).toBeVisible({ timeout: 10_000 })
+  await expect(page.getByRole('button', { name: 'Investigate the failing test 2 steps' })).toBeVisible({
+    timeout: 10_000,
+  })
 })
 
 test('SubAgent expands to reveal child tool calls', async ({ page }) => {

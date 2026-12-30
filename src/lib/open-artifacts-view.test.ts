@@ -5,7 +5,11 @@ import { describeContextBlock } from './context-blocks'
 import { describeArtifactView } from './open-artifacts-view'
 
 const intl = createIntl({ locale: 'en' })
-const view = (type: string, context: Record<string, unknown>, more: Partial<OpenArtifactsView> = {}): OpenArtifactsView => ({
+const view = (
+  type: string,
+  context: Record<string, unknown>,
+  more: Partial<OpenArtifactsView> = {},
+): OpenArtifactsView => ({
   url: 'open-artifacts://artifact/art_1',
   title: 'From bug report to review',
   type,
@@ -13,7 +17,15 @@ const view = (type: string, context: Record<string, unknown>, more: Partial<Open
   context,
   ...more,
 })
-const slide = { mode: 'edit', slideId: 'cover', slideIndex: 1, slideCount: 3, slideTitle: 'Where’s the fix?', selected: [] as string[], edits: 0 }
+const slide = {
+  mode: 'edit',
+  slideId: 'cover',
+  slideIndex: 1,
+  slideCount: 3,
+  slideTitle: 'Where’s the fix?',
+  selected: [] as string[],
+  edits: 0,
+}
 
 it('names the slide on screen until something on it is selected', () => {
   const idle = describeArtifactView(view('slides', slide), intl)
@@ -23,13 +35,20 @@ it('names the slide on screen until something on it is selected', () => {
   expect(idle.text).not.toContain('Selected')
 
   const picked = describeArtifactView(
-    view('slides', { ...slide, selected: ['e0/1'], selection: [{ id: 'e0/1', kind: 'text', label: 'Where’s the fix?' }] }),
+    view('slides', {
+      ...slide,
+      selected: ['e0/1'],
+      selection: [{ id: 'e0/1', kind: 'text', label: 'Where’s the fix?' }],
+    }),
     intl,
   )
   expect(picked.label).toBe('Slide 1 · “Where’s the fix?”')
   expect(picked.text).toContain('- text "Where’s the fix?" (id e0/1)')
 
-  const several = describeArtifactView(view('slides', { ...slide, selectedSlides: ['a', 'b'], selectedCount: 24 }), intl)
+  const several = describeArtifactView(
+    view('slides', { ...slide, selectedSlides: ['a', 'b'], selectedCount: 24 }),
+    intl,
+  )
   expect(several.label).toBe('Slide 1 · 24 items selected')
   expect(several.text).toContain('Selected (2 of 24):')
 })
@@ -48,7 +67,12 @@ it('quotes a document’s words, and tells a selection from the cursor', () => {
 it('does not change while the person only saves, scrolls or edits elsewhere', () => {
   const board = { viewport: { x: 0 }, claim: 'a', edits: 1, dirty: true, selected: ['n1'], page: 'p1' }
   const before = describeArtifactView(view('whiteboard', board), intl)
-  expect(describeArtifactView(view('whiteboard', { ...board, viewport: { x: 9 }, claim: 'b', edits: 2, dirty: false }), intl)).toEqual(before)
+  expect(
+    describeArtifactView(
+      view('whiteboard', { ...board, viewport: { x: 9 }, claim: 'b', edits: 2, dirty: false }),
+      intl,
+    ),
+  ).toEqual(before)
   expect(before.label).toBe('From bug report to review · 1 item selected')
   expect(before.text).toContain('Page state: {"page":"p1"}')
 })

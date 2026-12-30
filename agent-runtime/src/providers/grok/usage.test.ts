@@ -6,7 +6,11 @@ describe('parseGrokBilling', () => {
   const billing = {
     config: {
       creditUsagePercent: 100,
-      currentPeriod: { type: 'USAGE_PERIOD_TYPE_WEEKLY', start: '2026-12-05T02:47:36.075407+00:00', end: '2026-12-12T02:47:36.075407+00:00' },
+      currentPeriod: {
+        type: 'USAGE_PERIOD_TYPE_WEEKLY',
+        start: '2026-12-05T02:47:36.075407+00:00',
+        end: '2026-12-12T02:47:36.075407+00:00',
+      },
       onDemandCap: { val: 0 },
       onDemandUsed: { val: 0 },
       prepaidBalance: { val: 0 },
@@ -18,12 +22,14 @@ describe('parseGrokBilling', () => {
   it('reads the plan budget as a weekly bucket with its reset and the tier', () => {
     expect(parseGrokBilling(billing)).toEqual({
       plan: 'SuperGrok Lite',
-      buckets: [{
-        group: 'Grok',
-        label: 'Weekly limit remaining',
-        remainingPercent: 0,
-        resetsAt: Date.parse('2026-12-12T02:47:36.075Z'),
-      }],
+      buckets: [
+        {
+          group: 'Grok',
+          label: 'Weekly limit remaining',
+          remainingPercent: 0,
+          resetsAt: Date.parse('2026-12-12T02:47:36.075Z'),
+        },
+      ],
     })
   })
 
@@ -34,12 +40,14 @@ describe('parseGrokBilling', () => {
       onDemandUsed: { val: 0 },
     }
     const report = parseGrokBilling({ ...billing, config })
-    expect(report?.buckets).toEqual([{
-      group: 'Grok',
-      label: 'Weekly limit remaining',
-      remainingPercent: 100,
-      resetsAt: Date.parse(config.currentPeriod.end),
-    }])
+    expect(report?.buckets).toEqual([
+      {
+        group: 'Grok',
+        label: 'Weekly limit remaining',
+        remainingPercent: 100,
+        resetsAt: Date.parse(config.currentPeriod.end),
+      },
+    ])
     expect(parseGrokBilling({ ...billing, config: { ...config, creditUsagePercent: 0 } })).toEqual(report)
   })
 

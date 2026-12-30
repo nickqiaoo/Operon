@@ -5,12 +5,12 @@
  */
 export function normalizeUrl(input: string): string {
   const trimmed = input.trim()
-  if (trimmed.length === 0) return ""
-  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) || trimmed.startsWith("about:")) return trimmed
+  if (trimmed.length === 0) return ''
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) || trimmed.startsWith('about:')) return trimmed
   if (/\s/.test(trimmed) || !looksLikeAddress(trimmed)) {
     return `https://www.google.com/search?q=${encodeURIComponent(trimmed)}`
   }
-  return `${isLocalHost(trimmed) ? "http" : "https"}://${trimmed}`
+  return `${isLocalHost(trimmed) ? 'http' : 'https'}://${trimmed}`
 }
 
 const isLocalHost = (input: string): boolean =>
@@ -18,9 +18,43 @@ const isLocalHost = (input: string): boolean =>
 
 // The common ones, so "notes.md" reads as a file and "example.com" as a site.
 const KNOWN_TLDS = new Set([
-  "com", "org", "net", "io", "dev", "ai", "app", "co", "cn", "top", "me", "so", "gg",
-  "xyz", "edu", "gov", "info", "tech", "site", "cc", "tv", "us", "uk", "jp", "de", "fr",
-  "page", "sh", "run", "cloud", "link", "fm", "im", "ly", "to", "vercel", "pages",
+  'com',
+  'org',
+  'net',
+  'io',
+  'dev',
+  'ai',
+  'app',
+  'co',
+  'cn',
+  'top',
+  'me',
+  'so',
+  'gg',
+  'xyz',
+  'edu',
+  'gov',
+  'info',
+  'tech',
+  'site',
+  'cc',
+  'tv',
+  'us',
+  'uk',
+  'jp',
+  'de',
+  'fr',
+  'page',
+  'sh',
+  'run',
+  'cloud',
+  'link',
+  'fm',
+  'im',
+  'ly',
+  'to',
+  'vercel',
+  'pages',
 ])
 
 /**
@@ -30,17 +64,17 @@ const KNOWN_TLDS = new Set([
 export function looksLikeAddress(input: string): boolean {
   const trimmed = input.trim()
   if (trimmed.length === 0 || /\s/.test(trimmed)) return false
-  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) || trimmed.startsWith("about:")) return true
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) || trimmed.startsWith('about:')) return true
   if (isLocalHost(trimmed)) return true
   if (/^\d{1,3}(\.\d{1,3}){3}(:\d+)?(\/|$)/.test(trimmed)) return true
   const host = /^([\w-]+(?:\.[\w-]+)+)(:\d+)?(\/.*)?$/.exec(trimmed)
   if (host == null) return false
   if (host[2] != null || host[3] != null) return true
-  const tld = host[1].split(".").pop()?.toLowerCase() ?? ""
+  const tld = host[1].split('.').pop()?.toLowerCase() ?? ''
   return KNOWN_TLDS.has(tld)
 }
 
 /** How the address bar shows a page at rest: no scheme, no lone trailing slash. */
 export function displayUrl(url: string): string {
-  return url.replace(/^https?:\/\//i, "").replace(/^([^/?#]+)\/$/, "$1")
+  return url.replace(/^https?:\/\//i, '').replace(/^([^/?#]+)\/$/, '$1')
 }

@@ -15,7 +15,8 @@ const SERVER_CHASSIS = new Set([17, 23, 25, 28, 29])
 /** SMBIOS chassis types: desktop / workstation / mini-PC form factors. */
 const DESKTOP_CHASSIS = new Set([3, 4, 5, 6, 7, 13, 15, 16, 35, 36])
 
-const CLOUD_OR_VM_VENDOR = /amazon|ec2|alibaba|aliyun|tencent|google|digitalocean|hetzner|vultr|linode|oracle|openstack|qemu|kvm|xen|vmware|virtualbox|bochs|bhyve|parallels/i
+const CLOUD_OR_VM_VENDOR =
+  /amazon|ec2|alibaba|aliyun|tencent|google|digitalocean|hetzner|vultr|linode|oracle|openstack|qemu|kvm|xen|vmware|virtualbox|bochs|bhyve|parallels/i
 
 let cachedPromise: Promise<MachineDevice> | null = null
 let cachedDevice: MachineDevice | undefined
@@ -212,15 +213,13 @@ async function detectLinuxDevice(): Promise<MachineDevice> {
     readTrimmed('/sys/class/dmi/id/product_name'),
     readdir('/sys/class/power_supply').catch(() => []),
   ])
-  const inContainer = dockerEnv || containerEnv || Boolean(cgroup && /docker|kubepods|containerd|lxc|podman/i.test(cgroup))
+  const inContainer =
+    dockerEnv || containerEnv || Boolean(cgroup && /docker|kubepods|containerd|lxc|podman/i.test(cgroup))
   const chassisNum = chassisRaw ? Number.parseInt(chassisRaw, 10) : Number.NaN
   const chassisType = Number.isFinite(chassisNum) ? chassisNum : undefined
   const hasBattery = powerEntries.some((entry) => /^BAT/i.test(entry))
   const hasDesktopSession = Boolean(
-    process.env.DISPLAY ||
-    process.env.WAYLAND_DISPLAY ||
-    process.env.XDG_CURRENT_DESKTOP ||
-    process.versions.electron,
+    process.env.DISPLAY || process.env.WAYLAND_DISPLAY || process.env.XDG_CURRENT_DESKTOP || process.versions.electron,
   )
   return classifyLinuxDevice({ inContainer, chassisType, vendor, productName, hasBattery, hasDesktopSession })
 }
@@ -233,7 +232,9 @@ async function detectWindowsDevice(): Promise<MachineDevice> {
       '$bat = Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue',
       '[pscustomobject]@{ productType = $os.ProductType; chassisTypes = @($enc.ChassisTypes); hasBattery = ($null -ne $bat) } | ConvertTo-Json -Compress',
     ].join('; ')
-    const { stdout } = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { timeout: 3_000 })
+    const { stdout } = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
+      timeout: 3_000,
+    })
     const parsed = JSON.parse(stdout.trim()) as { productType?: unknown; chassisTypes?: unknown; hasBattery?: unknown }
     const chassisTypes = Array.isArray(parsed.chassisTypes)
       ? parsed.chassisTypes.filter((v): v is number => typeof v === 'number')

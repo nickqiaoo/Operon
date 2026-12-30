@@ -8,9 +8,8 @@ const devProcess: NodeJS.Process & {
   operonElectronRestart?: Promise<void>
 } = process
 
-export const devElectronPackage = process.platform === 'darwin'
-  ? pathToFileURL('native/electron/dev.mjs').href
-  : undefined
+export const devElectronPackage =
+  process.platform === 'darwin' ? pathToFileURL('native/electron/dev.mjs').href : undefined
 
 async function replaceElectron(): Promise<void> {
   const child = devProcess.electronApp
@@ -35,9 +34,11 @@ async function replaceElectron(): Promise<void> {
 
 export function restartDevElectron(): Promise<void> {
   // Keep the pending restart on the Vite process, including across config reloads.
-  return devProcess.operonElectronRestart ??= replaceElectron()
+  return (devProcess.operonElectronRestart ??= replaceElectron()
     .catch((error: unknown) => console.error('[dev] Electron restart failed:', error))
-    .finally(() => { delete devProcess.operonElectronRestart })
+    .finally(() => {
+      delete devProcess.operonElectronRestart
+    }))
 }
 
 export function onDevPreloadBuild({ reload }: { reload: () => void }): void | Promise<void> {

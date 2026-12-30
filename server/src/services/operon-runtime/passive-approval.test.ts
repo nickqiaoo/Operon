@@ -6,7 +6,10 @@ import { fauxAssistantMessage, fauxProvider, fauxToolCall } from '@earendil-work
 import { createHarness, createModelManager, type Harness } from 'operon-agents'
 import type { RuntimeStreamPart } from '@operon/agent-runtime'
 
-const captured = vi.hoisted(() => ({ parts: [] as RuntimeStreamPart[], onPart: undefined as ((part: RuntimeStreamPart) => void) | undefined }))
+const captured = vi.hoisted(() => ({
+  parts: [] as RuntimeStreamPart[],
+  onPart: undefined as ((part: RuntimeStreamPart) => void) | undefined,
+}))
 
 vi.mock('../ai/state.js', () => ({
   getChatStorage: () => ({ findChatBySessionId: () => ({ id: 42, tp: 'chat', model: 'faux' }) }),
@@ -53,7 +56,11 @@ async function openSession() {
   return { handle, session }
 }
 
-type ApprovalPart = { type: 'tool-approval-request'; approvalId: string; toolCall: { toolName: string; input: unknown } }
+type ApprovalPart = {
+  type: 'tool-approval-request'
+  approvalId: string
+  toolCall: { toolName: string; input: unknown }
+}
 
 /**
  * A run nobody in operon started (here: `prompt` straight on the harness session, as a finished
@@ -65,7 +72,9 @@ describe('approval in a turn operon did not start', () => {
   it('is asked on the passive turn and answered through resolvePassiveApproval', async () => {
     const { handle, session } = await openSession()
     handle.setResponses([
-      fauxAssistantMessage(fauxToolCall('Bash', { command: 'git push', description: 'Push' }), { stopReason: 'toolUse' }),
+      fauxAssistantMessage(fauxToolCall('Bash', { command: 'git push', description: 'Push' }), {
+        stopReason: 'toolUse',
+      }),
       fauxAssistantMessage('skipped', { stopReason: 'stop' }),
     ])
     captured.onPart = (part) => {
@@ -81,13 +90,18 @@ describe('approval in a turn operon did not start', () => {
     expect(await session.pendingInterruptions()).toEqual([])
     const requests = captured.parts.filter((p) => p.type === 'tool-approval-request') as unknown as ApprovalPart[]
     expect(requests).toHaveLength(1)
-    expect(requests[0]?.toolCall).toMatchObject({ toolName: 'Bash', input: { command: 'git push', description: 'Push' } })
+    expect(requests[0]?.toolCall).toMatchObject({
+      toolName: 'Bash',
+      input: { command: 'git push', description: 'Push' },
+    })
   })
 
   it('does not answer an id from another chat', async () => {
     const { handle, session } = await openSession()
     handle.setResponses([
-      fauxAssistantMessage(fauxToolCall('Bash', { command: 'git push', description: 'Push' }), { stopReason: 'toolUse' }),
+      fauxAssistantMessage(fauxToolCall('Bash', { command: 'git push', description: 'Push' }), {
+        stopReason: 'toolUse',
+      }),
       fauxAssistantMessage('skipped', { stopReason: 'stop' }),
     ])
     captured.onPart = (part) => {

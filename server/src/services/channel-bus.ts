@@ -1,12 +1,22 @@
 import { EventEmitter } from 'node:events'
-import type { AgentSessionStatus, ChannelMessage, ChannelThreadView, ChannelUnread, WaitingSession } from '../types/channel.js'
+import type {
+  AgentSessionStatus,
+  ChannelMessage,
+  ChannelThreadView,
+  ChannelUnread,
+  WaitingSession,
+} from '../types/channel.js'
 import type { TaskListItem } from '../types/task.js'
 import type { Notification, UnreadCounts } from '../types/notification.js'
 import type { ChannelStorageAdapter } from '../storage/interface.js'
 import type { ScopedChat } from '../types/scoped-chat.js'
 
 export type ChannelEvent =
-  | { type: 'channel_message'; data: ChannelMessage; threadRoot?: Pick<ChannelMessage, 'id' | 'replyCount' | 'lastReplyAt'> }
+  | {
+      type: 'channel_message'
+      data: ChannelMessage
+      threadRoot?: Pick<ChannelMessage, 'id' | 'replyCount' | 'lastReplyAt'>
+    }
   | { type: 'message_updated'; data: ChannelMessage }
   /** A thread's owner, reported status/summary or running sessions changed. */
   | { type: 'thread_updated'; data: ChannelThreadView }
@@ -41,7 +51,10 @@ export function emitChannelEvent(channelId: number, event: ChannelEvent): void {
  * An agent's message is unread for the person: the channel's new counts go out on
  * the (always-open) inbox stream, so the sidebar updates for channels not on screen.
  */
-export function publishChannelMessage(storage: Pick<ChannelStorageAdapter, 'getChannelMessage' | 'getChannelUnread'>, message: ChannelMessage) {
+export function publishChannelMessage(
+  storage: Pick<ChannelStorageAdapter, 'getChannelMessage' | 'getChannelUnread'>,
+  message: ChannelMessage,
+) {
   const root = message.threadRootId == null ? null : storage.getChannelMessage(message.threadRootId)
   const threadRoot = root ? { id: root.id, replyCount: root.replyCount, lastReplyAt: root.lastReplyAt } : undefined
   const payload = { message, ...(threadRoot ? { threadRoot } : {}) }
@@ -65,16 +78,19 @@ export function registerChannelAttention(fn: ChannelAttention): void {
  * Send one channel's current unread to every client: after a new message or a
  * read, an approval appearing or answered, or a thread's status changing.
  */
-export function publishChannelUnread(storage: Pick<ChannelStorageAdapter, 'getChannelUnread'>, channelId: number): void {
+export function publishChannelUnread(
+  storage: Pick<ChannelStorageAdapter, 'getChannelUnread'>,
+  channelId: number,
+): void {
   const unread = storage.getChannelUnread(channelId)
   if (!unread) return
-  emitInboxEvent({ type: 'channel_unread', unread: channelAttention ? { ...unread, attention: channelAttention(channelId, unread) } : unread })
+  emitInboxEvent({
+    type: 'channel_unread',
+    unread: channelAttention ? { ...unread, attention: channelAttention(channelId, unread) } : unread,
+  })
 }
 
-export function onChannelEvent(
-  channelId: number,
-  handler: (event: ChannelEvent) => void
-): () => void {
+export function onChannelEvent(channelId: number, handler: (event: ChannelEvent) => void): () => void {
   const key = `channel:${channelId}`
   bus.on(key, handler)
   return () => bus.off(key, handler)
@@ -84,10 +100,7 @@ export function emitProjectEvent(projectId: number, event: ProjectEvent): void {
   bus.emit(`project:${projectId}`, event)
 }
 
-export function onProjectEvent(
-  projectId: number,
-  handler: (event: ProjectEvent) => void
-): () => void {
+export function onProjectEvent(projectId: number, handler: (event: ProjectEvent) => void): () => void {
   const key = `project:${projectId}`
   bus.on(key, handler)
   return () => bus.off(key, handler)
@@ -105,10 +118,7 @@ export function emitTaskEvent(projectId: number, event: TaskEvent): void {
 }
 
 /** `projectId: null` subscribes to every project's tasks. */
-export function onTaskEvent(
-  projectId: number | null,
-  handler: (event: TaskEvent) => void
-): () => void {
+export function onTaskEvent(projectId: number | null, handler: (event: TaskEvent) => void): () => void {
   const key = projectId == null ? 'tasks:*' : `tasks:${projectId}`
   bus.on(key, handler)
   return () => bus.off(key, handler)

@@ -8,7 +8,14 @@ import { isChatTurnBusy } from '../services/ai/chat-turn-lifecycle.js'
 import { handleSessionCleanup } from '../services/ai.js'
 import { GithubError, StalePullError } from '../services/code-review/gh.js'
 import {
-  listPulls, readChanges, readFileVersions, readPull, readThreads, reviewerChoices, searchPulls, writePull,
+  listPulls,
+  readChanges,
+  readFileVersions,
+  readPull,
+  readThreads,
+  reviewerChoices,
+  searchPulls,
+  writePull,
 } from '../services/code-review/pulls.js'
 import { findReviewChat, openReviewChat, readReviewReport } from '../services/code-review/chat.js'
 
@@ -20,7 +27,10 @@ const pullLink = z.string().transform((value, ctx) => {
   return z.NEVER
 })
 const sha = z.string().regex(/^[0-9a-f]{40}$/)
-const repoPath = z.string().min(1).refine((value) => !value.split('/').includes('..'))
+const repoPath = z
+  .string()
+  .min(1)
+  .refine((value) => !value.split('/').includes('..'))
 const side = z.enum(['LEFT', 'RIGHT'])
 const line = z.number().int().positive()
 const body = z.string().trim().max(65_536)
@@ -31,7 +41,11 @@ const write = z.discriminatedUnion('action', [
   z.object({ action: z.literal('reply'), url: pullLink, threadId: z.string().min(1), body: body.min(1) }),
   z.object({ action: z.literal('resolve'), url: pullLink, threadId: z.string().min(1), resolved: z.boolean() }),
   z.object({
-    action: z.literal('review'), url: pullLink, head: sha, event: z.enum(['APPROVE', 'REQUEST_CHANGES', 'COMMENT']), body,
+    action: z.literal('review'),
+    url: pullLink,
+    head: sha,
+    event: z.enum(['APPROVE', 'REQUEST_CHANGES', 'COMMENT']),
+    body,
     comments: z.array(z.object({ path: repoPath, line, startLine: line.optional(), side, body: body.min(1) })).max(500),
   }),
   z.object({ action: z.literal('request-review'), url: pullLink, login: z.string().regex(/^[\w-]+$/) }),
@@ -62,17 +76,30 @@ export function codeReviewRoutes(storage: ChatStorageAdapter) {
     return c.json(await getGhStatus())
   })
 
-  router.get('/pulls', async (c) => c.json(await listPulls(z.enum(PULL_GROUPS).parse(c.req.query('group')), limit.parse(c.req.query('limit')))))
-  router.get('/search', async (c) => c.json(await searchPulls((c.req.query('q') ?? '').slice(0, 200), limit.parse(c.req.query('limit')))))
+  router.get('/pulls', async (c) =>
+    c.json(await listPulls(z.enum(PULL_GROUPS).parse(c.req.query('group')), limit.parse(c.req.query('limit')))),
+  )
+  router.get('/search', async (c) =>
+    c.json(await searchPulls((c.req.query('q') ?? '').slice(0, 200), limit.parse(c.req.query('limit')))),
+  )
   router.get('/pull', async (c) => c.json(await readPull(urlOf(c))))
   router.get('/threads', async (c) => c.json({ threads: await readThreads(urlOf(c)) }))
   router.get('/files', async (c) => c.json(await readChanges(urlOf(c))))
-  router.get('/reviewers', async (c) => c.json({ people: await reviewerChoices(urlOf(c), (c.req.query('q') ?? '').slice(0, 100)) }))
+  router.get('/reviewers', async (c) =>
+    c.json({ people: await reviewerChoices(urlOf(c), (c.req.query('q') ?? '').slice(0, 100)) }),
+  )
 
-  router.get('/file', async (c) => c.json(await readFileVersions(urlOf(c), {
-    path: repoPath.parse(c.req.query('path')), previousPath: repoPath.optional().parse(c.req.query('previousPath')),
-    status: c.req.query('status') ?? 'M', head: sha.parse(c.req.query('head')), base: sha.parse(c.req.query('base')),
-  })))
+  router.get('/file', async (c) =>
+    c.json(
+      await readFileVersions(urlOf(c), {
+        path: repoPath.parse(c.req.query('path')),
+        previousPath: repoPath.optional().parse(c.req.query('previousPath')),
+        status: c.req.query('status') ?? 'M',
+        head: sha.parse(c.req.query('head')),
+        base: sha.parse(c.req.query('base')),
+      }),
+    ),
+  )
 
   router.post('/write', async (c) => {
     await writePull(write.parse(await c.req.json()) satisfies PullWrite)
@@ -84,7 +111,9 @@ export function codeReviewRoutes(storage: ChatStorageAdapter) {
   router.get('/chats', (c) => c.json({ chats: storage.listReviewChats() }))
 
   router.post('/chats', async (c) => {
-    const input = z.object({ url: pullLink, title: z.string().min(1).max(300), providerId: z.string().min(1) }).parse(await c.req.json())
+    const input = z
+      .object({ url: pullLink, title: z.string().min(1).max(300), providerId: z.string().min(1) })
+      .parse(await c.req.json())
     return c.json(openReviewChat(storage, input))
   })
 

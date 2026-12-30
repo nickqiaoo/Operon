@@ -4,7 +4,13 @@
 export { initAiService, getSessionManager, registerAgentFinishCallback, shutdown } from './ai/state.js'
 
 // Types
-export type { AiChatRequest, CompactRequest, PermissionOutcome, PermissionOutcomeKind, StartChatOptions } from './ai/types.js'
+export type {
+  AiChatRequest,
+  CompactRequest,
+  PermissionOutcome,
+  PermissionOutcomeKind,
+  StartChatOptions,
+} from './ai/types.js'
 
 // Message utilities
 export { mergeConsecutiveSameRole } from './ai/message-utils.js'
@@ -24,7 +30,14 @@ export { listChatPromptSuggestions, subscribePromptSuggestions } from './ai/chat
 export { getSubagentTranscript } from './ai/background-events.js'
 
 // Rewind / Checkpoints
-export { previewRewind, rewindToCheckpoint, undoRewind, listCheckpoints, getTurnDiffs, getTurnFileDiffs } from './ai/rewind.js'
+export {
+  previewRewind,
+  rewindToCheckpoint,
+  undoRewind,
+  listCheckpoints,
+  getTurnDiffs,
+  getTurnFileDiffs,
+} from './ai/rewind.js'
 
 // Session / Agent operations
 export {
@@ -58,13 +71,17 @@ export {
 
 // Provider queries
 export { getProviders, getProviderModels } from './ai/providers.js'
-export {
-  invalidateProviderModels,
-  warmAllProviders,
-} from './ai/provider-models-cache.js'
+export { invalidateProviderModels, warmAllProviders } from './ai/provider-models-cache.js'
 
 // Chat flow
-export { runChatTurn, handleChat, turnStreamResponse, ChatBusyError, type ChatTurn, type ChatTurnOptions } from './ai/chat-flow.js'
+export {
+  runChatTurn,
+  handleChat,
+  turnStreamResponse,
+  ChatBusyError,
+  type ChatTurn,
+  type ChatTurnOptions,
+} from './ai/chat-flow.js'
 
 // Chat turns: what each chat is doing, and the stream of its reply
 export {

@@ -19,13 +19,19 @@ type ScrollHarness = {
   cleanup: () => void
 }
 declare global {
-  interface Window { __conversationScrollTest?: ScrollHarness; __conversationScrollDelayHistory?: boolean }
+  interface Window {
+    __conversationScrollTest?: ScrollHarness
+    __conversationScrollDelayHistory?: boolean
+  }
 }
 const harness = readFileSync(new URL('./scroll/harness.js', import.meta.url), 'utf8')
 const viewport = (page: Page) => page.locator('#conversation-scroll-test [data-conversation-scroller]')
-const gap = (page: Page) => viewport(page).evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)
-const top = (page: Page) => viewport(page).evaluate(el => el.scrollTop)
-const frames = (page: Page) => page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+const gap = (page: Page) => viewport(page).evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)
+const top = (page: Page) => viewport(page).evaluate((el) => el.scrollTop)
+const frames = (page: Page) =>
+  page.evaluate(
+    () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+  )
 async function readEarlier(page: Page) {
   await viewport(page).hover()
   await page.mouse.wheel(0, -650)
@@ -34,7 +40,7 @@ async function readEarlier(page: Page) {
 }
 
 async function readingPoint(page: Page) {
-  return viewport(page).evaluate(el => {
+  return viewport(page).evaluate((el) => {
     const view = el.getBoundingClientRect()
     for (const row of el.querySelectorAll<HTMLElement>('[data-message-id]')) {
       const box = row.getBoundingClientRect()
@@ -48,25 +54,40 @@ async function readingPoint(page: Page) {
 
 async function expectReadingPoint(page: Page, point: { id: string; offset: number }) {
   await frames(page)
-  await expect.poll(() => page.locator(`#conversation-scroll-test [data-message-id="${point.id}"]`).evaluate(
-    (row, offset) => Math.abs(row.getBoundingClientRect().top - row.closest('[data-conversation-scroller]')!.getBoundingClientRect().top - offset),
-    point.offset,
-  )).toBeLessThanOrEqual(2)
+  await expect
+    .poll(() =>
+      page
+        .locator(`#conversation-scroll-test [data-message-id="${point.id}"]`)
+        .evaluate(
+          (row, offset) =>
+            Math.abs(
+              row.getBoundingClientRect().top -
+                row.closest('[data-conversation-scroller]')!.getBoundingClientRect().top -
+                offset,
+            ),
+          point.offset,
+        ),
+    )
+    .toBeLessThanOrEqual(2)
 }
 
 async function expectTurnNearTop(page: Page, id: string) {
   const row = page.locator(`#conversation-scroll-test [data-message-id="${id}"]`)
   await expect(row).toBeAttached()
-  await expect.poll(async () => {
-    const rowTop = await row.evaluate(el => el.getBoundingClientRect().top)
-    const viewTop = await viewport(page).evaluate(el => el.getBoundingClientRect().top)
-    return rowTop - viewTop
-  }).toBeGreaterThanOrEqual(0)
-  await expect.poll(async () => {
-    const rowTop = await row.evaluate(el => el.getBoundingClientRect().top)
-    const viewTop = await viewport(page).evaluate(el => el.getBoundingClientRect().top)
-    return rowTop - viewTop
-  }).toBeLessThanOrEqual(128)
+  await expect
+    .poll(async () => {
+      const rowTop = await row.evaluate((el) => el.getBoundingClientRect().top)
+      const viewTop = await viewport(page).evaluate((el) => el.getBoundingClientRect().top)
+      return rowTop - viewTop
+    })
+    .toBeGreaterThanOrEqual(0)
+  await expect
+    .poll(async () => {
+      const rowTop = await row.evaluate((el) => el.getBoundingClientRect().top)
+      const viewTop = await viewport(page).evaluate((el) => el.getBoundingClientRect().top)
+      return rowTop - viewTop
+    })
+    .toBeLessThanOrEqual(128)
 }
 
 test.describe('Conversation scroll regression', () => {
@@ -86,17 +107,22 @@ test.describe('Conversation scroll regression', () => {
     await expect.poll(() => gap(page)).toBeLessThanOrEqual(2)
   })
 
-  test('lets the first upward wheel escape and preserves reading position during streaming', async ({ appPage: page }) => {
+  test('lets the first upward wheel escape and preserves reading position during streaming', async ({
+    appPage: page,
+  }) => {
     await readEarlier(page)
     const before = await top(page)
     await page.evaluate(() => window.__conversationScrollTest!.grow(500))
     await frames(page)
-    expect(Math.abs(await top(page) - before)).toBeLessThanOrEqual(2)
+    expect(Math.abs((await top(page)) - before)).toBeLessThanOrEqual(2)
   })
 
   test('jump to latest resumes following subsequent content', async ({ appPage: page }) => {
     await readEarlier(page)
-    await page.locator('#conversation-scroll-test').getByRole('button', { name: 'Scroll to bottom', exact: true }).click()
+    await page
+      .locator('#conversation-scroll-test')
+      .getByRole('button', { name: 'Scroll to bottom', exact: true })
+      .click()
     await expect.poll(() => gap(page)).toBeLessThanOrEqual(2)
     await page.evaluate(() => window.__conversationScrollTest!.grow(250))
     await expect.poll(() => gap(page)).toBeLessThanOrEqual(2)
@@ -104,39 +130,48 @@ test.describe('Conversation scroll regression', () => {
 
   test('keeps the visible message stable when older history is prepended', async ({ appPage: page }) => {
     await readEarlier(page)
-    const before = await page.locator('#conversation-scroll-test [data-message-id="row-19"]').evaluate(el => el.getBoundingClientRect().top)
+    const before = await page
+      .locator('#conversation-scroll-test [data-message-id="row-19"]')
+      .evaluate((el) => el.getBoundingClientRect().top)
     await page.evaluate(() => window.__conversationScrollTest!.prepend())
     await frames(page)
-    const after = await page.locator('#conversation-scroll-test [data-message-id="row-19"]').evaluate(el => el.getBoundingClientRect().top)
+    const after = await page
+      .locator('#conversation-scroll-test [data-message-id="row-19"]')
+      .evaluate((el) => el.getBoundingClientRect().top)
     expect(Math.abs(after - before)).toBeLessThanOrEqual(2)
   })
 
   test('follows viewport resize at the bottom but leaves a reader in place', async ({ appPage: page }) => {
-    await page.locator('#conversation-scroll-test').evaluate(el => { el.style.height = '300px' })
+    await page.locator('#conversation-scroll-test').evaluate((el) => {
+      el.style.height = '300px'
+    })
     await expect.poll(() => gap(page)).toBeLessThanOrEqual(2)
     await readEarlier(page)
     const before = await top(page)
-    await page.locator('#conversation-scroll-test').evaluate(el => { el.style.height = '380px'; el.style.width = '420px' })
+    await page.locator('#conversation-scroll-test').evaluate((el) => {
+      el.style.height = '380px'
+      el.style.width = '420px'
+    })
     await frames(page)
-    expect(Math.abs(await top(page) - before)).toBeLessThanOrEqual(2)
+    expect(Math.abs((await top(page)) - before)).toBeLessThanOrEqual(2)
   })
 
   test('expanding details does not pull the reader to the bottom', async ({ appPage: page }) => {
     const before = await top(page)
     await page.locator('#conversation-scroll-test').getByRole('button', { name: 'Expand details', exact: true }).click()
     await expect.poll(() => gap(page)).toBeGreaterThan(400)
-    expect(Math.abs(await top(page) - before)).toBeLessThanOrEqual(2)
+    expect(Math.abs((await top(page)) - before)).toBeLessThanOrEqual(2)
   })
 
   test('pins a following viewport before resize paint', async ({ appPage: page }) => {
-    const gaps = await viewport(page).evaluate(async el => {
+    const gaps = await viewport(page).evaluate(async (el) => {
       const samples: number[] = []
       const observer = new ResizeObserver(() => samples.push(el.scrollHeight - el.clientHeight - el.scrollTop))
       observer.observe(el)
       const host = document.querySelector<HTMLElement>('#conversation-scroll-test')!
       for (const height of [300, 440, 280, 500]) {
         host.style.height = `${height}px`
-        await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+        await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
       }
       observer.disconnect()
       return samples
@@ -147,23 +182,27 @@ test.describe('Conversation scroll regression', () => {
 
   test('preserves the first message when history arrives at scroll offset zero', async ({ appPage: page }) => {
     await readEarlier(page)
-    await viewport(page).evaluate(el => { el.scrollTop = 0 })
+    await viewport(page).evaluate((el) => {
+      el.scrollTop = 0
+    })
     await frames(page)
     const row = page.locator('#conversation-scroll-test [data-message-id="row-0"]')
-    const before = await row.evaluate(el => el.getBoundingClientRect().top)
+    const before = await row.evaluate((el) => el.getBoundingClientRect().top)
     await page.evaluate(() => window.__conversationScrollTest!.prepend())
     await frames(page)
-    expect(Math.abs(await row.evaluate(el => el.getBoundingClientRect().top) - before)).toBeLessThanOrEqual(2)
+    expect(Math.abs((await row.evaluate((el) => el.getBoundingClientRect().top)) - before)).toBeLessThanOrEqual(2)
   })
 
   test('touch scrolling releases following before the next streamed chunk', async ({ appPage: page }) => {
     await viewport(page).dispatchEvent('touchmove')
-    await viewport(page).evaluate(el => { el.scrollTop -= 500 })
+    await viewport(page).evaluate((el) => {
+      el.scrollTop -= 500
+    })
     await expect.poll(() => gap(page)).toBeGreaterThan(300)
     const before = await top(page)
     await page.evaluate(() => window.__conversationScrollTest!.grow(500))
     await frames(page)
-    expect(Math.abs(await top(page) - before)).toBeLessThanOrEqual(2)
+    expect(Math.abs((await top(page)) - before)).toBeLessThanOrEqual(2)
   })
 
   test('keyboard scrolling releases following before streamed growth', async ({ appPage: page }) => {
@@ -171,26 +210,32 @@ test.describe('Conversation scroll regression', () => {
     await page.keyboard.press('PageUp')
     await expect.poll(() => gap(page)).toBeGreaterThan(100)
     // PageUp scrolls smoothly; wait for the gesture to finish before growing.
-    await expect.poll(async () => {
-      const before = await top(page)
-      await frames(page)
-      return Math.abs(await top(page) - before)
-    }).toBeLessThanOrEqual(2)
+    await expect
+      .poll(async () => {
+        const before = await top(page)
+        await frames(page)
+        return Math.abs((await top(page)) - before)
+      })
+      .toBeLessThanOrEqual(2)
     const before = await top(page)
     await page.evaluate(() => window.__conversationScrollTest!.grow(500))
     await frames(page)
-    expect(Math.abs(await top(page) - before)).toBeLessThanOrEqual(2)
+    expect(Math.abs((await top(page)) - before)).toBeLessThanOrEqual(2)
   })
 
   test('resizing preserves the position of a newly anchored short turn', async ({ appPage: page }) => {
     await page.evaluate(() => window.__conversationScrollTest!.anchor())
     await expectTurnNearTop(page, 'anchored')
     const row = page.locator('#conversation-scroll-test [data-message-id="anchored"]')
-    const before = await row.evaluate(el => el.getBoundingClientRect().top)
+    const before = await row.evaluate((el) => el.getBoundingClientRect().top)
     for (const height of [300, 500]) {
-      await page.locator('#conversation-scroll-test').evaluate((el, height) => { el.style.height = `${height}px` }, height)
+      await page.locator('#conversation-scroll-test').evaluate((el, height) => {
+        el.style.height = `${height}px`
+      }, height)
       await frames(page)
-      await expect.poll(async () => Math.abs(await row.evaluate(el => el.getBoundingClientRect().top) - before)).toBeLessThanOrEqual(2)
+      await expect
+        .poll(async () => Math.abs((await row.evaluate((el) => el.getBoundingClientRect().top)) - before))
+        .toBeLessThanOrEqual(2)
     }
   })
 
@@ -200,7 +245,7 @@ test.describe('Conversation scroll regression', () => {
     const before = await top(page)
     await page.locator('#conversation-scroll-test').getByRole('button', { name: 'Expand details', exact: true }).click()
     await frames(page)
-    expect(Math.abs(await top(page) - before)).toBeLessThanOrEqual(2)
+    expect(Math.abs((await top(page)) - before)).toBeLessThanOrEqual(2)
   })
 
   test('toggling details inside a short anchored turn keeps the turn in place', async ({ appPage: page }) => {
@@ -208,16 +253,18 @@ test.describe('Conversation scroll regression', () => {
     await page.evaluate(() => window.__conversationScrollTest!.anchor())
     await expectTurnNearTop(page, 'anchored')
     const row = page.locator('#conversation-scroll-test [data-message-id="anchored"]')
-    const before = await row.evaluate(el => el.getBoundingClientRect().top)
-    const toggle = page.locator('#conversation-scroll-test').getByRole('button', { name: 'Expand details', exact: true })
+    const before = await row.evaluate((el) => el.getBoundingClientRect().top)
+    const toggle = page
+      .locator('#conversation-scroll-test')
+      .getByRole('button', { name: 'Expand details', exact: true })
     for (let i = 0; i < 2; i++) {
       await toggle.click()
       await frames(page)
-      expect(Math.abs(await row.evaluate(el => el.getBoundingClientRect().top) - before)).toBeLessThanOrEqual(2)
+      expect(Math.abs((await row.evaluate((el) => el.getBoundingClientRect().top)) - before)).toBeLessThanOrEqual(2)
       // The disclosure pause restores following after 400ms; that must not move the turn either.
       await page.waitForTimeout(500)
       await frames(page)
-      expect(Math.abs(await row.evaluate(el => el.getBoundingClientRect().top) - before)).toBeLessThanOrEqual(2)
+      expect(Math.abs((await row.evaluate((el) => el.getBoundingClientRect().top)) - before)).toBeLessThanOrEqual(2)
     }
   })
 
@@ -225,7 +272,9 @@ test.describe('Conversation scroll regression', () => {
     await page.evaluate(() => window.__conversationScrollTest!.expandBy(80))
     await page.evaluate(() => window.__conversationScrollTest!.anchor())
     await expectTurnNearTop(page, 'anchored')
-    const toggle = page.locator('#conversation-scroll-test').getByRole('button', { name: 'Expand details', exact: true })
+    const toggle = page
+      .locator('#conversation-scroll-test')
+      .getByRole('button', { name: 'Expand details', exact: true })
     await toggle.click()
     await page.waitForTimeout(500)
     // Sample after every other ResizeObserver: the value painted that frame. The
@@ -249,31 +298,35 @@ test.describe('Conversation scroll regression', () => {
       return w.__foldSamples
     })
     expect(samples.length).toBeGreaterThan(1)
-    expect(Math.max(...samples.map(s => Math.abs(s - samples[0])))).toBeLessThanOrEqual(2)
+    expect(Math.max(...samples.map((s) => Math.abs(s - samples[0])))).toBeLessThanOrEqual(2)
   })
 
-  test('a short anchored turn follows once streamed output fills its spacer after a toggle', async ({ appPage: page }) => {
+  test('a short anchored turn follows once streamed output fills its spacer after a toggle', async ({
+    appPage: page,
+  }) => {
     await page.evaluate(() => window.__conversationScrollTest!.expandBy(80))
     await page.evaluate(() => window.__conversationScrollTest!.anchor())
     await expectTurnNearTop(page, 'anchored')
     const row = page.locator('#conversation-scroll-test [data-message-id="anchored"]')
-    const before = await row.evaluate(el => el.getBoundingClientRect().top)
+    const before = await row.evaluate((el) => el.getBoundingClientRect().top)
     await page.locator('#conversation-scroll-test').getByRole('button', { name: 'Expand details', exact: true }).click()
     await page.waitForTimeout(500)
     // Still inside the spacer: the turn stays put.
     await page.evaluate(() => window.__conversationScrollTest!.grow(40))
     await frames(page)
-    expect(Math.abs(await row.evaluate(el => el.getBoundingClientRect().top) - before)).toBeLessThanOrEqual(2)
+    expect(Math.abs((await row.evaluate((el) => el.getBoundingClientRect().top)) - before)).toBeLessThanOrEqual(2)
     // Past the spacer: follow, and keep following.
     await page.evaluate(() => window.__conversationScrollTest!.grow(800))
     await expect.poll(() => gap(page)).toBeLessThanOrEqual(2)
     for (const pixels of [60, 60, 200]) {
-      await page.evaluate(px => window.__conversationScrollTest!.grow(px), pixels)
+      await page.evaluate((px) => window.__conversationScrollTest!.grow(px), pixels)
       await expect.poll(() => gap(page)).toBeLessThanOrEqual(2)
     }
   })
 
-  test('a short anchored turn follows once streamed output fills its spacer in small chunks', async ({ appPage: page }) => {
+  test('a short anchored turn follows once streamed output fills its spacer in small chunks', async ({
+    appPage: page,
+  }) => {
     await page.evaluate(() => window.__conversationScrollTest!.anchor())
     await expectTurnNearTop(page, 'anchored')
     // Token-sized growth across the spacer boundary, one frame apart.
@@ -304,14 +357,14 @@ test.describe('Conversation scroll regression', () => {
     await page.evaluate(() => window.__conversationScrollTest!.anchor())
     await expectTurnNearTop(page, 'anchored')
     const row = page.locator('#conversation-scroll-test [data-message-id="anchored"]')
-    const before = await row.evaluate(el => el.getBoundingClientRect().top)
+    const before = await row.evaluate((el) => el.getBoundingClientRect().top)
     await viewport(page).hover()
     await page.mouse.wheel(0, 200)
     await frames(page)
     for (const pixels of [40, 40]) {
-      await page.evaluate(px => window.__conversationScrollTest!.grow(px), pixels)
+      await page.evaluate((px) => window.__conversationScrollTest!.grow(px), pixels)
       await frames(page)
-      expect(Math.abs(await row.evaluate(el => el.getBoundingClientRect().top) - before)).toBeLessThanOrEqual(2)
+      expect(Math.abs((await row.evaluate((el) => el.getBoundingClientRect().top)) - before)).toBeLessThanOrEqual(2)
     }
     await page.evaluate(() => window.__conversationScrollTest!.grow(800))
     await expect.poll(() => gap(page)).toBeLessThanOrEqual(2)
@@ -321,7 +374,7 @@ test.describe('Conversation scroll regression', () => {
 
   test('a scroll event measured after unseen growth does not release following', async ({ appPage: page }) => {
     // A streamed chunk can land between the follow scroll and its scroll event.
-    await viewport(page).evaluate(el => {
+    await viewport(page).evaluate((el) => {
       const last = el.querySelector<HTMLElement>('[data-message-id="row-24"]')!
       last.style.height = `${last.offsetHeight + 300}px`
       el.dispatchEvent(new Event('scroll'))
@@ -332,7 +385,9 @@ test.describe('Conversation scroll regression', () => {
     await expect.poll(() => gap(page)).toBeLessThanOrEqual(2)
   })
 
-  test('sending after scrolling upward within a short turn preserves the reading position', async ({ appPage: page }) => {
+  test('sending after scrolling upward within a short turn preserves the reading position', async ({
+    appPage: page,
+  }) => {
     await page.evaluate(() => window.__conversationScrollTest!.anchor())
     await expectTurnNearTop(page, 'anchored')
     await viewport(page).hover()
@@ -344,7 +399,10 @@ test.describe('Conversation scroll regression', () => {
     await expectReadingPoint(page, point)
     await page.evaluate(() => window.__conversationScrollTest!.grow(500))
     await expectReadingPoint(page, point)
-    await page.locator('#conversation-scroll-test').getByRole('button', { name: 'Scroll to bottom', exact: true }).click()
+    await page
+      .locator('#conversation-scroll-test')
+      .getByRole('button', { name: 'Scroll to bottom', exact: true })
+      .click()
     await expect.poll(() => gap(page)).toBeLessThanOrEqual(2)
     await page.evaluate(() => window.__conversationScrollTest!.grow(150))
     await expect.poll(() => gap(page)).toBeLessThanOrEqual(2)
@@ -355,7 +413,7 @@ test.describe('Conversation scroll regression', () => {
     await paragraph.hover()
     await page.mouse.down()
     try {
-      await paragraph.evaluate(el => {
+      await paragraph.evaluate((el) => {
         const range = document.createRange()
         range.setStart(el.firstChild!, 0)
         range.setEnd(el.firstChild!, 7)
@@ -367,7 +425,7 @@ test.describe('Conversation scroll regression', () => {
       await page.evaluate(() => window.__conversationScrollTest!.grow(500))
       await frames(page)
       await frames(page)
-      expect(Math.abs(await top(page) - before)).toBeLessThanOrEqual(2)
+      expect(Math.abs((await top(page)) - before)).toBeLessThanOrEqual(2)
     } finally {
       await page.mouse.up()
     }
@@ -381,7 +439,7 @@ test.describe('Conversation scroll regression', () => {
     await paragraph.hover()
     await page.mouse.down()
     try {
-      await paragraph.evaluate(el => {
+      await paragraph.evaluate((el) => {
         const range = document.createRange()
         range.selectNodeContents(el)
         window.getSelection()!.removeAllRanges()
@@ -392,7 +450,7 @@ test.describe('Conversation scroll regression', () => {
       await page.evaluate(() => window.__conversationScrollTest!.grow(600))
       await frames(page)
       await frames(page)
-      expect(Math.abs(await top(page) - before)).toBeLessThanOrEqual(2)
+      expect(Math.abs((await top(page)) - before)).toBeLessThanOrEqual(2)
     } finally {
       await page.mouse.up()
     }
@@ -409,7 +467,7 @@ test.describe('Conversation scroll regression', () => {
     await page.mouse.down()
     let before = 0
     try {
-      await paragraph.evaluate(el => {
+      await paragraph.evaluate((el) => {
         const range = document.createRange()
         range.selectNodeContents(el)
         window.getSelection()!.removeAllRanges()
@@ -419,7 +477,9 @@ test.describe('Conversation scroll regression', () => {
       await page.evaluate(() => window.__conversationScrollTest!.grow(600))
       await frames(page)
       await viewport(page).dispatchEvent('wheel', { deltaY: -200 })
-      await viewport(page).evaluate(el => { el.scrollTop -= 200 })
+      await viewport(page).evaluate((el) => {
+        el.scrollTop -= 200
+      })
       await frames(page)
       before = await top(page)
     } finally {
@@ -427,7 +487,7 @@ test.describe('Conversation scroll regression', () => {
     }
     await page.evaluate(() => window.__conversationScrollTest!.grow(150))
     await frames(page)
-    expect(Math.abs(await top(page) - before)).toBeLessThanOrEqual(2)
+    expect(Math.abs((await top(page)) - before)).toBeLessThanOrEqual(2)
     expect(await gap(page)).toBeGreaterThan(300)
   })
 })
@@ -450,9 +510,12 @@ test.describe('Assistant history integration', () => {
     const before = await top(page)
     await page.evaluate(() => window.__conversationScrollTest!.grow(500))
     await frames(page)
-    expect(Math.abs(await top(page) - before)).toBeLessThanOrEqual(2)
+    expect(Math.abs((await top(page)) - before)).toBeLessThanOrEqual(2)
     for (const id of ['assistant-row-40', 'assistant-row-0', 'assistant-row--20']) {
-      await viewport(page).evaluate(el => { el.scrollTop = 0; el.dispatchEvent(new Event('scroll')) })
+      await viewport(page).evaluate((el) => {
+        el.scrollTop = 0
+        el.dispatchEvent(new Event('scroll'))
+      })
       await expect(page.locator(`#conversation-scroll-test [data-message-id="${id}"]`)).toBeAttached()
       await frames(page)
     }
@@ -504,7 +567,10 @@ test.describe('Assistant phone tab switches', () => {
       await page.evaluate(() => window.__conversationScrollTest!.switchTab())
       await frames(page)
       await expect.poll(() => gap(page)).toBeLessThanOrEqual(2)
-      await expect(page.locator('#conversation-scroll-test [data-slot="message-scroller-button"]')).toHaveAttribute('data-active', 'false')
+      await expect(page.locator('#conversation-scroll-test [data-slot="message-scroller-button"]')).toHaveAttribute(
+        'data-active',
+        'false',
+      )
     }
   })
 
@@ -537,7 +603,9 @@ test.describe('Main transcript integration', () => {
     await expectTurnNearTop(page, 'main-row-50')
   })
 
-  test('sending while reading history preserves the visible message during the new reply', async ({ appPage: page }) => {
+  test('sending while reading history preserves the visible message during the new reply', async ({
+    appPage: page,
+  }) => {
     await readEarlier(page)
     const point = await readingPoint(page)
     await page.evaluate(() => window.__conversationScrollTest!.append())
@@ -547,10 +615,19 @@ test.describe('Main transcript integration', () => {
     await expectReadingPoint(page, point)
     await page.evaluate(() => window.__conversationScrollTest!.grow(500))
     await expectReadingPoint(page, point)
-    await expect(page.locator('#conversation-scroll-test [data-message-id="main-row-50"]')).toHaveAttribute('data-scroll-anchor', 'false')
-    await page.locator('#conversation-scroll-test').getByRole('button', { name: 'Scroll to bottom', exact: true }).click()
+    await expect(page.locator('#conversation-scroll-test [data-message-id="main-row-50"]')).toHaveAttribute(
+      'data-scroll-anchor',
+      'false',
+    )
+    await page
+      .locator('#conversation-scroll-test')
+      .getByRole('button', { name: 'Scroll to bottom', exact: true })
+      .click()
     await expect.poll(() => gap(page)).toBeLessThanOrEqual(2)
-    await expect(page.locator('#conversation-scroll-test [data-message-id="main-row-50"]')).toHaveAttribute('data-scroll-anchor', 'false')
+    await expect(page.locator('#conversation-scroll-test [data-message-id="main-row-50"]')).toHaveAttribute(
+      'data-scroll-anchor',
+      'false',
+    )
     await page.evaluate(() => window.__conversationScrollTest!.append())
     await expectTurnNearTop(page, 'main-row-52')
   })
@@ -575,21 +652,27 @@ test.describe('Main transcript integration', () => {
     await expect.poll(() => gap(page)).toBeLessThanOrEqual(2)
   })
 
-  test('a new turn keeps its position when the mobile composer or keyboard changes bottom padding', async ({ appPage: page }) => {
+  test('a new turn keeps its position when the mobile composer or keyboard changes bottom padding', async ({
+    appPage: page,
+  }) => {
     await page.evaluate(() => window.__conversationScrollTest!.append())
     await expectTurnNearTop(page, 'main-row-50')
     const row = page.locator('#conversation-scroll-test [data-message-id="main-row-50"]')
-    const before = await row.evaluate(el => el.getBoundingClientRect().top)
+    const before = await row.evaluate((el) => el.getBoundingClientRect().top)
     for (const padding of [240, 16]) {
-      await page.locator('#conversation-scroll-test [data-testid="message-list"]').evaluate((el, padding) => { el.style.paddingBottom = `${padding}px` }, padding)
+      await page.locator('#conversation-scroll-test [data-testid="message-list"]').evaluate((el, padding) => {
+        el.style.paddingBottom = `${padding}px`
+      }, padding)
       await frames(page)
-      expect(Math.abs(await row.evaluate(el => el.getBoundingClientRect().top) - before)).toBeLessThanOrEqual(2)
+      expect(Math.abs((await row.evaluate((el) => el.getBoundingClientRect().top)) - before)).toBeLessThanOrEqual(2)
     }
   })
 
   test('a following transcript stays at the bottom when panel width reflows markdown', async ({ appPage: page }) => {
     for (const width of [520, 1000]) {
-      await page.locator('#conversation-scroll-test').evaluate((el, width) => { el.style.width = `${width}px` }, width)
+      await page.locator('#conversation-scroll-test').evaluate((el, width) => {
+        el.style.width = `${width}px`
+      }, width)
       await frames(page)
       await expect.poll(() => gap(page)).toBeLessThanOrEqual(2)
     }
@@ -599,45 +682,52 @@ test.describe('Main transcript integration', () => {
     const rail = page.locator('#conversation-scroll-test [data-testid="chat-navigator"]')
     await rail.getByRole('button', { name: 'Question 10: verify navigation and history.', exact: true }).click()
     const row = page.locator('#conversation-scroll-test [data-message-id="main-row-10"]')
-    const padding = await page.locator('#conversation-scroll-test [data-testid="message-list"]').evaluate(
-      el => Number.parseFloat(getComputedStyle(el).paddingBlockStart),
-    )
-    await expect.poll(async () => {
-      const rowTop = await row.evaluate(el => el.getBoundingClientRect().top)
-      const viewTop = await viewport(page).evaluate(el => el.getBoundingClientRect().top)
-      return Math.abs(rowTop - viewTop - padding - 12)
-    }).toBeLessThanOrEqual(2)
-    const before = await row.evaluate(el => el.getBoundingClientRect().top)
+    const padding = await page
+      .locator('#conversation-scroll-test [data-testid="message-list"]')
+      .evaluate((el) => Number.parseFloat(getComputedStyle(el).paddingBlockStart))
+    await expect
+      .poll(async () => {
+        const rowTop = await row.evaluate((el) => el.getBoundingClientRect().top)
+        const viewTop = await viewport(page).evaluate((el) => el.getBoundingClientRect().top)
+        return Math.abs(rowTop - viewTop - padding - 12)
+      })
+      .toBeLessThanOrEqual(2)
+    const before = await row.evaluate((el) => el.getBoundingClientRect().top)
     await page.evaluate(() => window.__conversationScrollTest!.grow(500))
     await frames(page)
-    expect(Math.abs(await row.evaluate(el => el.getBoundingClientRect().top) - before)).toBeLessThanOrEqual(2)
+    expect(Math.abs((await row.evaluate((el) => el.getBoundingClientRect().top)) - before)).toBeLessThanOrEqual(2)
     expect(await gap(page)).toBeGreaterThan(300)
   })
 
   test('deferred history rows keep the reading position while mounting', async ({ appPage: page }) => {
     await readEarlier(page)
     const row = page.locator('#conversation-scroll-test [data-message-id="main-row-46"]')
-    const before = await row.evaluate(el => el.getBoundingClientRect().top)
+    const before = await row.evaluate((el) => el.getBoundingClientRect().top)
     await page.evaluate(() => window.__conversationScrollTest!.prepend())
     await expect(page.locator('#conversation-scroll-test [data-message-id="main-row--8"]')).toBeAttached()
     await frames(page)
-    expect(Math.abs(await row.evaluate(el => el.getBoundingClientRect().top) - before)).toBeLessThanOrEqual(2)
+    expect(Math.abs((await row.evaluate((el) => el.getBoundingClientRect().top)) - before)).toBeLessThanOrEqual(2)
   })
 
   // The scroller holds a jump's row while the rows around it settle; the
   // reader's next gesture must end that hold rather than be pulled back.
   test('a fresh wheel gesture ends the hold on a navigator jump', async ({ appPage: page }) => {
-    await page.locator('#conversation-scroll-test [data-testid="chat-navigator"]')
+    await page
+      .locator('#conversation-scroll-test [data-testid="chat-navigator"]')
       .getByRole('button', { name: 'Question 10: verify navigation and history.', exact: true })
-      .evaluate(el => {
+      .evaluate((el) => {
         el.click()
         const viewport = document.querySelector<HTMLElement>('#conversation-scroll-test [data-conversation-scroller]')!
         viewport.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: -300 }))
         viewport.scrollTop -= 300
       })
     await frames(page)
-    const offset = await page.locator('#conversation-scroll-test [data-message-id="main-row-10"]').evaluate(el =>
-      el.getBoundingClientRect().top - el.closest('[data-conversation-scroller]')!.getBoundingClientRect().top)
+    const offset = await page
+      .locator('#conversation-scroll-test [data-message-id="main-row-10"]')
+      .evaluate(
+        (el) =>
+          el.getBoundingClientRect().top - el.closest('[data-conversation-scroller]')!.getBoundingClientRect().top,
+      )
     expect(offset).toBeGreaterThan(200)
   })
 })

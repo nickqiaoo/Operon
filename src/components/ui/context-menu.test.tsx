@@ -19,12 +19,18 @@ afterEach(async () => {
 
 it('opens at the pointer, runs an item and closes', async () => {
   const remove = vi.fn()
-  await act(async () => root.render(
-    <ContextMenu menu={<DropdownMenuItem onSelect={remove}>Delete</DropdownMenuItem>}><button>Row</button></ContextMenu>,
-  ))
+  await act(async () =>
+    root.render(
+      <ContextMenu menu={<DropdownMenuItem onSelect={remove}>Delete</DropdownMenuItem>}>
+        <button>Row</button>
+      </ContextMenu>,
+    ),
+  )
   expect(screen.queryByRole('menuitem')).toBeNull()
   const row = screen.getByText('Row')
-  await act(async () => { expect(fireEvent.contextMenu(row, { clientX: 40, clientY: 60 })).toBe(false) })
+  await act(async () => {
+    expect(fireEvent.contextMenu(row, { clientX: 40, clientY: 60 })).toBe(false)
+  })
   const anchor = document.querySelector<HTMLElement>('body > span.size-0')!
   expect([anchor.style.left, anchor.style.top]).toEqual(['40px', '60px'])
   expect(row.parentElement!.hasAttribute('data-open')).toBe(true)

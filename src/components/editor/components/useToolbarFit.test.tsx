@@ -11,7 +11,15 @@ let resize: ((width: number) => void) | undefined
  * A toolbar whose content needs `need(level)` pixels at each fold level, in a
  * toolbar `width` wide. jsdom has no layout, so the widths are stubbed.
  */
-function Toolbar({ need, content, onLevel }: { need: (level: number) => number; content: string; onLevel: (level: number) => void }) {
+function Toolbar({
+  need,
+  content,
+  onLevel,
+}: {
+  need: (level: number) => number
+  content: string
+  onLevel: (level: number) => void
+}) {
   const ref = useRef<HTMLDivElement>(null)
   const level = useToolbarFit(ref, content)
   onLevel(level)
@@ -20,17 +28,32 @@ function Toolbar({ need, content, onLevel }: { need: (level: number) => number; 
 
 function setup(width: { current: number }) {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
-  vi.stubGlobal('ResizeObserver', class {
-    constructor(private readonly cb: ResizeObserverCallback) {
-      resize = (next) => { width.current = next; this.cb([{ contentRect: { width: next } } as ResizeObserverEntry], this as unknown as ResizeObserver) }
-    }
-    observe() { resize?.(width.current) }
-    disconnect() {}
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(private readonly cb: ResizeObserverCallback) {
+        resize = (next) => {
+          width.current = next
+          this.cb([{ contentRect: { width: next } } as ResizeObserverEntry], this as unknown as ResizeObserver)
+        }
+      }
+      observe() {
+        resize?.(width.current)
+      }
+      disconnect() {}
+    },
+  )
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+    configurable: true,
+    get() {
+      return width.current
+    },
   })
-  Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get() { return width.current } })
   Object.defineProperty(HTMLElement.prototype, 'scrollWidth', {
     configurable: true,
-    get(this: HTMLElement) { return Number(this.dataset.need ?? 0) },
+    get(this: HTMLElement) {
+      return Number(this.dataset.need ?? 0)
+    },
   })
 }
 
@@ -93,7 +116,15 @@ it('re-renders only when a resize crosses a fold, not on every frame of a slide'
   let renders = 0
   act(() => {
     root = createRoot(host)
-    root.render(<Toolbar need={need} content="a" onLevel={() => { renders++ }} />)
+    root.render(
+      <Toolbar
+        need={need}
+        content="a"
+        onLevel={() => {
+          renders++
+        }}
+      />,
+    )
   })
   const settled = renders
   // A panel sliding open narrows the toolbar 2px a frame, 600 → 400.

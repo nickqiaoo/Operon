@@ -10,24 +10,31 @@ it('uses PATH added after the gh module was loaded', async () => {
 
   try {
     const gh = join(dir, 'gh')
-    await writeFile(gh, `#!/bin/sh
+    await writeFile(
+      gh,
+      `#!/bin/sh
 case "$1 $2" in
   "auth token") printf 'test-token' ;;
   "pr create") printf 'https://github.com/example/repo/pull/42\\n' ;;
   "pr list") printf '[{"number":42,"url":"https://github.com/example/repo/pull/42","title":"Example","isDraft":false}]' ;;
   *) exit 1 ;;
 esac
-`)
+`,
+    )
     await chmod(gh, 0o755)
     process.env.PATH = dir
 
     expect(await getGhStatus()).toEqual({ isInstalled: true, isAuthenticated: true })
-    expect((await ghPrCreate(dir, {
-      headBranch: 'feature',
-      baseBranch: 'main',
-      title: 'Example',
-      body: '',
-    })).number).toBe(42)
+    expect(
+      (
+        await ghPrCreate(dir, {
+          headBranch: 'feature',
+          baseBranch: 'main',
+          title: 'Example',
+          body: '',
+        })
+      ).number,
+    ).toBe(42)
     expect((await ghPrForBranch(dir, 'feature'))?.number).toBe(42)
   } finally {
     if (originalPath === undefined) delete process.env.PATH
@@ -40,8 +47,15 @@ it('summarizes a PR list: checks passed / failed / pending, review decision, aut
   const dir = await mkdtemp(join(tmpdir(), 'operon-gh-list-'))
   const originalPath = process.env.PATH
   const pr = {
-    number: 7, title: 'Add subtract', url: 'https://github.com/o/r/pull/7', state: 'OPEN', isDraft: false,
-    headRefName: 'subtract', baseRefName: 'main', author: { login: 'nick' }, updatedAt: '2026-10-14T00:00:00Z',
+    number: 7,
+    title: 'Add subtract',
+    url: 'https://github.com/o/r/pull/7',
+    state: 'OPEN',
+    isDraft: false,
+    headRefName: 'subtract',
+    baseRefName: 'main',
+    author: { login: 'nick' },
+    updatedAt: '2026-10-14T00:00:00Z',
     reviewDecision: 'CHANGES_REQUESTED',
     statusCheckRollup: [
       { name: 'lint', status: 'COMPLETED', conclusion: 'SUCCESS' },
@@ -58,9 +72,17 @@ it('summarizes a PR list: checks passed / failed / pending, review decision, aut
     const { ghPrList } = await import('./gh-cli.js')
     expect(await ghPrList(dir)).toEqual([
       {
-        number: 7, title: 'Add subtract', url: 'https://github.com/o/r/pull/7', state: 'OPEN', isDraft: false,
-        headRefName: 'subtract', baseRefName: 'main', author: 'nick', updatedAt: '2026-10-14T00:00:00Z',
-        reviewDecision: 'CHANGES_REQUESTED', checks: { passed: 2, failed: ['test'], pending: 1 },
+        number: 7,
+        title: 'Add subtract',
+        url: 'https://github.com/o/r/pull/7',
+        state: 'OPEN',
+        isDraft: false,
+        headRefName: 'subtract',
+        baseRefName: 'main',
+        author: 'nick',
+        updatedAt: '2026-10-14T00:00:00Z',
+        reviewDecision: 'CHANGES_REQUESTED',
+        checks: { passed: 2, failed: ['test'], pending: 1 },
       },
     ])
   } finally {
@@ -75,13 +97,16 @@ it('keeps CI, review summaries, discussion and inline comments separate', async 
   const originalPath = process.env.PATH
   try {
     const gh = join(dir, 'gh')
-    await writeFile(gh, `#!/bin/sh
+    await writeFile(
+      gh,
+      `#!/bin/sh
 case "$1" in
   pr) printf '%s' '{"state":"OPEN","comments":[{"author":{"login":"ana"},"body":"Question"}],"reviews":[{"state":"COMMENTED","body":"Review"}],"statusCheckRollup":[{"name":"build","conclusion":"FAILURE","status":"COMPLETED"}]}' ;;
   api) printf '%s' '[{"user":{"login":"lee"},"path":"src/app.ts","line":42,"body":"Check here"}]' ;;
   *) exit 1 ;;
 esac
-`)
+`,
+    )
     await chmod(gh, 0o755)
     process.env.PATH = dir
     const { readProjectPull } = await import('./gh-cli.js')

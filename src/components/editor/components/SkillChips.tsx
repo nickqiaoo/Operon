@@ -1,15 +1,15 @@
-import { X } from 'lucide-react';
-import { useIntl } from 'react-intl';
-import { SkillIcon } from '@/components/icons/SkillIcon';
+import { X } from 'lucide-react'
+import { useIntl } from 'react-intl'
+import { SkillIcon } from '@/components/icons/SkillIcon'
 
 interface SkillChipsProps {
-  skills: { name: string }[];
-  onRemove: (name: string) => void;
+  skills: { name: string }[]
+  onRemove: (name: string) => void
 }
 
 export function SkillChips({ skills, onRemove }: SkillChipsProps) {
-  const intl = useIntl();
-  if (skills.length === 0) return null;
+  const intl = useIntl()
+  if (skills.length === 0) return null
 
   return (
     <>
@@ -23,7 +23,10 @@ export function SkillChips({ skills, onRemove }: SkillChipsProps) {
           <button
             type="button"
             onClick={() => onRemove(skill.name)}
-            aria-label={intl.formatMessage({ id: 'common.removeNamed', defaultMessage: 'Remove {name}' }, { name: skill.name })}
+            aria-label={intl.formatMessage(
+              { id: 'common.removeNamed', defaultMessage: 'Remove {name}' },
+              { name: skill.name },
+            )}
             className="flex size-4 shrink-0 items-center justify-center rounded text-status-info/55 transition-colors hover:bg-status-info/15 hover:text-status-info"
           >
             <X className="size-3" />
@@ -31,5 +34,5 @@ export function SkillChips({ skills, onRemove }: SkillChipsProps) {
         </span>
       ))}
     </>
-  );
+  )
 }

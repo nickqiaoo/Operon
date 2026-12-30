@@ -10,7 +10,10 @@ describe('confirmLocal', () => {
   it('swaps the local copy for the saved one when the POST answers first', () => {
     const local = localMessage(1, null, 'hi', [])
     const list = confirmLocal([saved(5, 'before'), local], saved(9, 'hi'), local.id)
-    expect(list.map((m) => [m.id, m.localState])).toEqual([[5, undefined], [9, undefined]])
+    expect(list.map((m) => [m.id, m.localState])).toEqual([
+      [5, undefined],
+      [9, undefined],
+    ])
   })
 
   it('drops the local copy when the stream delivers the saved one first, and the late POST adds nothing', () => {

@@ -28,21 +28,13 @@ export type TaskboardToolName = (typeof TASKBOARD_TOOLS)[keyof typeof TASKBOARD_
  * The renderer still recognises them so scrolling back through old conversations
  * keeps working. Retired names only, never new ones.
  */
-export const LEGACY_TASK_CREATING_TOOLS = [
-  'create_task',
-  'promote_to_task',
-  'create_spec_task',
-  'spec_start',
-] as const
+export const LEGACY_TASK_CREATING_TOOLS = ['create_task', 'promote_to_task', 'create_spec_task', 'spec_start'] as const
 
 /**
  * Tools whose successful result announces a newly created task. The renderer
  * turns those calls into a card that links to the task's detail page.
  */
-export const TASK_CREATING_TOOLS: readonly string[] = [
-  TASKBOARD_TOOLS.createProjectTask,
-  ...LEGACY_TASK_CREATING_TOOLS,
-]
+export const TASK_CREATING_TOOLS: readonly string[] = [TASKBOARD_TOOLS.createProjectTask, ...LEGACY_TASK_CREATING_TOOLS]
 
 /**
  * Machine-readable payload a task-creating tool puts in the MCP result's

@@ -50,15 +50,23 @@ export function useGoal({ dbChatId, messages, supported, isGenerating, sendGoalM
       pursuitStartIndexRef.current = messagesLenRef.current
       revisionRef.current += 1
     }
-    if (!supported) { setGoal(null); return }
+    if (!supported) {
+      setGoal(null)
+      return
+    }
     if (!dbChatId || isGenerating) return
     let cancelled = false
     const revision = revisionRef.current
-    void api.aiGetGoal(dbChatId).then((res) => {
-      if (cancelled || !res.success || revision !== revisionRef.current || controlPendingRef.current) return
-      setGoal(res.goal ?? null)
-    }).catch(() => {})
-    return () => { cancelled = true }
+    void api
+      .aiGetGoal(dbChatId)
+      .then((res) => {
+        if (cancelled || !res.success || revision !== revisionRef.current || controlPendingRef.current) return
+        setGoal(res.goal ?? null)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
   }, [dbChatId, supported, isGenerating])
 
   // Also consume the final metadata flush after isGenerating becomes false.
@@ -76,50 +84,59 @@ export function useGoal({ dbChatId, messages, supported, isGenerating, sendGoalM
     setGoal(latest)
   }, [messages, supported, isGenerating])
 
-  const startGoal = useCallback((objective: string) => {
-    const trimmed = objective.trim()
-    if (!trimmed || !supported || isGenerating || controlPendingRef.current) return false
-    if (trimmed.length > 4000) {
-      toast.error('Keep the goal within 4,000 characters.')
-      return false
-    }
-    revisionRef.current += 1
-    pursuitStartIndexRef.current = messagesLenRef.current
-    setGoal({ objective: trimmed, status: 'active' })
-    const chatId = dbChatId
-    void sendGoalMessage(trimmed).catch((error: unknown) => {
-      if (chatRef.current !== chatId && chatId !== undefined) return
-      setGoal((current) => current ? { ...current, status: 'paused' } : null)
-      toast.error(error instanceof Error ? error.message : 'Could not start the goal. Try again.')
-    })
-    return true
-  }, [dbChatId, isGenerating, sendGoalMessage, supported])
-
-  const controlGoal = useCallback(async (action: 'pause' | 'clear') => {
-    if (!dbChatId || controlPendingRef.current) return
-    controlPendingRef.current = true
-    setPending(true)
-    revisionRef.current += 1
-    try {
-      const result: { success: boolean; error?: string; goal?: CodexGoal | null } = action === 'clear'
-        ? await api.aiClearGoal(dbChatId)
-        : await api.aiSetGoalStatus(dbChatId, 'paused')
-      if (!result.success) throw new Error(result.error || 'Could not update the goal. Try again.')
-      if (chatRef.current !== dbChatId) return
-      // Ignore the old stream's last active snapshot after this user action.
+  const startGoal = useCallback(
+    (objective: string) => {
+      const trimmed = objective.trim()
+      if (!trimmed || !supported || isGenerating || controlPendingRef.current) return false
+      if (trimmed.length > 4000) {
+        toast.error('Keep the goal within 4,000 characters.')
+        return false
+      }
+      revisionRef.current += 1
       pursuitStartIndexRef.current = messagesLenRef.current
-      setGoal(action === 'clear' ? null : result.goal ?? null)
-      stop()
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not update the goal. Try again.')
-    } finally {
-      controlPendingRef.current = false
-      setPending(false)
-    }
-  }, [dbChatId, stop])
+      setGoal({ objective: trimmed, status: 'active' })
+      const chatId = dbChatId
+      void sendGoalMessage(trimmed).catch((error: unknown) => {
+        if (chatRef.current !== chatId && chatId !== undefined) return
+        setGoal((current) => (current ? { ...current, status: 'paused' } : null))
+        toast.error(error instanceof Error ? error.message : 'Could not start the goal. Try again.')
+      })
+      return true
+    },
+    [dbChatId, isGenerating, sendGoalMessage, supported],
+  )
 
-  const clearGoal = useCallback(() => { void controlGoal('clear') }, [controlGoal])
-  const pauseGoal = useCallback(() => { void controlGoal('pause') }, [controlGoal])
+  const controlGoal = useCallback(
+    async (action: 'pause' | 'clear') => {
+      if (!dbChatId || controlPendingRef.current) return
+      controlPendingRef.current = true
+      setPending(true)
+      revisionRef.current += 1
+      try {
+        const result: { success: boolean; error?: string; goal?: CodexGoal | null } =
+          action === 'clear' ? await api.aiClearGoal(dbChatId) : await api.aiSetGoalStatus(dbChatId, 'paused')
+        if (!result.success) throw new Error(result.error || 'Could not update the goal. Try again.')
+        if (chatRef.current !== dbChatId) return
+        // Ignore the old stream's last active snapshot after this user action.
+        pursuitStartIndexRef.current = messagesLenRef.current
+        setGoal(action === 'clear' ? null : (result.goal ?? null))
+        stop()
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : 'Could not update the goal. Try again.')
+      } finally {
+        controlPendingRef.current = false
+        setPending(false)
+      }
+    },
+    [dbChatId, stop],
+  )
+
+  const clearGoal = useCallback(() => {
+    void controlGoal('clear')
+  }, [controlGoal])
+  const pauseGoal = useCallback(() => {
+    void controlGoal('pause')
+  }, [controlGoal])
   const resumeGoal = useCallback(() => {
     if (goalRef.current) startGoal(goalRef.current.objective)
   }, [startGoal])

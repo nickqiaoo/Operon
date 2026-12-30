@@ -59,7 +59,9 @@ const inputListeners = new Set<(chat: ChatRef, item: PendingInputSummary) => voi
 
 export function onNewPendingInput(listener: (chat: ChatRef, item: PendingInputSummary) => void) {
   inputListeners.add(listener)
-  return () => { inputListeners.delete(listener) }
+  return () => {
+    inputListeners.delete(listener)
+  }
 }
 
 interface Subscriber {
@@ -115,56 +117,60 @@ function ensureStream(node: NodeState): void {
   const key = nodeKeyOf(node.nodeId)
   const { nodeId } = node
   const ref = (chatId: number): ChatRef => (nodeId ? { nodeId, chatId } : { chatId })
-  node.subscription = subscribeEvents<Frame>('chat-status', {
-    onEvent: (frame) => {
-      if (frame.type === 'sync') {
-        useChatPendingInputStore.getState().sync(key, frame.pendingInput)
-        useChatBackgroundTaskStore.getState().sync(key, frame.backgroundTasks)
-        useChatPromptSuggestionStore.getState().sync(key, frame.promptSuggestions)
-        const next = new Map<number, ChatTurnStatus>()
-        for (const status of frame.turns) next.set(status.chatId, status)
-        const previous = node.activeByChat
-        node.activeByChat = next
-        useChatRunningStore.getState().sync(key, frame.turns)
-        // A reconnect's sync is also the recovery path: tell every subscriber
-        // where its chat stands now, including the ones whose turn ended while
-        // the stream was down (present before, absent now → idle).
-        const touched = new Set<number>([...previous.keys(), ...next.keys(), ...node.subscribers.keys()])
-        for (const chatId of touched) deliver(node, statusFor(node, chatId))
-        return
-      }
-      if (frame.type === 'pending-input') {
-        const chat = ref(frame.chatId)
-        const store = useChatPendingInputStore.getState()
-        const previous = store.pendingByChat.get(chatKey(chat))
-        store.set(chat, frame.pending)
-        for (const item of frame.pending) {
-          if (previous?.some(p => p.approvalId === item.approvalId)) continue
-          for (const listener of inputListeners) listener(chat, item)
+  node.subscription = subscribeEvents<Frame>(
+    'chat-status',
+    {
+      onEvent: (frame) => {
+        if (frame.type === 'sync') {
+          useChatPendingInputStore.getState().sync(key, frame.pendingInput)
+          useChatBackgroundTaskStore.getState().sync(key, frame.backgroundTasks)
+          useChatPromptSuggestionStore.getState().sync(key, frame.promptSuggestions)
+          const next = new Map<number, ChatTurnStatus>()
+          for (const status of frame.turns) next.set(status.chatId, status)
+          const previous = node.activeByChat
+          node.activeByChat = next
+          useChatRunningStore.getState().sync(key, frame.turns)
+          // A reconnect's sync is also the recovery path: tell every subscriber
+          // where its chat stands now, including the ones whose turn ended while
+          // the stream was down (present before, absent now → idle).
+          const touched = new Set<number>([...previous.keys(), ...next.keys(), ...node.subscribers.keys()])
+          for (const chatId of touched) deliver(node, statusFor(node, chatId))
+          return
         }
-        return
-      }
-      if (frame.type === 'background-tasks') {
-        useChatBackgroundTaskStore.getState().set(ref(frame.chatId), frame.tasks)
-        return
-      }
-      if (frame.type === 'prompt-suggestion') {
-        useChatPromptSuggestionStore.getState().set(ref(frame.chatId), frame.text)
-        return
-      }
-      if (frame.type !== 'turn') return
-      const { status } = frame
-      if (status.active) node.activeByChat.set(status.chatId, status)
-      else node.activeByChat.delete(status.chatId)
-      useChatRunningStore.getState().set(ref(status.chatId), status.active, status)
-      deliver(node, status)
+        if (frame.type === 'pending-input') {
+          const chat = ref(frame.chatId)
+          const store = useChatPendingInputStore.getState()
+          const previous = store.pendingByChat.get(chatKey(chat))
+          store.set(chat, frame.pending)
+          for (const item of frame.pending) {
+            if (previous?.some((p) => p.approvalId === item.approvalId)) continue
+            for (const listener of inputListeners) listener(chat, item)
+          }
+          return
+        }
+        if (frame.type === 'background-tasks') {
+          useChatBackgroundTaskStore.getState().set(ref(frame.chatId), frame.tasks)
+          return
+        }
+        if (frame.type === 'prompt-suggestion') {
+          useChatPromptSuggestionStore.getState().set(ref(frame.chatId), frame.text)
+          return
+        }
+        if (frame.type !== 'turn') return
+        const { status } = frame
+        if (status.active) node.activeByChat.set(status.chatId, status)
+        else node.activeByChat.delete(status.chatId)
+        useChatRunningStore.getState().set(ref(status.chatId), status.active, status)
+        deliver(node, status)
+      },
+      onError: () => {
+        for (const targets of node.subscribers.values()) {
+          for (const subscriber of targets) subscriber.onError?.()
+        }
+      },
     },
-    onError: () => {
-      for (const targets of node.subscribers.values()) {
-        for (const subscriber of targets) subscriber.onError?.()
-      }
-    },
-  }, nodeId)
+    nodeId,
+  )
 }
 
 function releaseStream(node: NodeState): void {

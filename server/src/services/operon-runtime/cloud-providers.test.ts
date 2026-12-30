@@ -6,16 +6,39 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StorageAdapter } from '../../storage/interface.js'
 import {
-  fetchProviderModels, initProviderConfigService, isProviderUsable, normalizeProviderConfig, setProviderConfig,
+  fetchProviderModels,
+  initProviderConfigService,
+  isProviderUsable,
+  normalizeProviderConfig,
+  setProviderConfig,
   type ProviderConfig,
 } from '../provider-config.js'
 import { modelManager, resolveModel, syncModelProvider } from './resolve-model.js'
 
 const AMBIENT = [
-  'AWS_PROFILE', 'AWS_REGION', 'AWS_DEFAULT_REGION', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN',
-  'AWS_BEARER_TOKEN_BEDROCK', 'GOOGLE_CLOUD_API_KEY', 'GOOGLE_CLOUD_PROJECT', 'GCLOUD_PROJECT', 'GOOGLE_CLOUD_LOCATION',
-  'GOOGLE_APPLICATION_CREDENTIALS', 'AZURE_OPENAI_BASE_URL', 'AZURE_OPENAI_RESOURCE_NAME', 'AZURE_OPENAI_API_VERSION',
-  'CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_GATEWAY_ID', 'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'all_proxy',
+  'AWS_PROFILE',
+  'AWS_REGION',
+  'AWS_DEFAULT_REGION',
+  'AWS_ACCESS_KEY_ID',
+  'AWS_SECRET_ACCESS_KEY',
+  'AWS_SESSION_TOKEN',
+  'AWS_BEARER_TOKEN_BEDROCK',
+  'GOOGLE_CLOUD_API_KEY',
+  'GOOGLE_CLOUD_PROJECT',
+  'GCLOUD_PROJECT',
+  'GOOGLE_CLOUD_LOCATION',
+  'GOOGLE_APPLICATION_CREDENTIALS',
+  'AZURE_OPENAI_BASE_URL',
+  'AZURE_OPENAI_RESOURCE_NAME',
+  'AZURE_OPENAI_API_VERSION',
+  'CLOUDFLARE_ACCOUNT_ID',
+  'CLOUDFLARE_GATEWAY_ID',
+  'HTTP_PROXY',
+  'HTTPS_PROXY',
+  'ALL_PROXY',
+  'http_proxy',
+  'https_proxy',
+  'all_proxy',
 ]
 
 beforeEach(() => {
@@ -23,7 +46,9 @@ beforeEach(() => {
   const kv = new Map<string, unknown>()
   initProviderConfigService({
     get: (key: string) => kv.get(key),
-    set: (key: string, value: unknown) => { kv.set(key, value) },
+    set: (key: string, value: unknown) => {
+      kv.set(key, value)
+    },
   } as unknown as StorageAdapter)
 })
 
@@ -38,7 +63,9 @@ function configure(providerId: string, config: ProviderConfig): void {
 }
 
 function ask(modelId: string) {
-  return resolveModel(modelId).complete({ messages: [{ role: 'user', content: [{ type: 'text', text: 'hi' }], timestamp: 0 }] })
+  return resolveModel(modelId).complete({
+    messages: [{ role: 'user', content: [{ type: 'text', text: 'hi' }], timestamp: 0 }],
+  })
 }
 
 /** The request a model makes, for the providers that go through fetch. */
@@ -46,7 +73,10 @@ async function requestOf(modelId: string): Promise<Request> {
   const seen: Request[] = []
   vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
     seen.push(new Request(input, init))
-    return new Response('{"error":{"message":"stub"}}', { status: 400, headers: { 'content-type': 'application/json' } })
+    return new Response('{"error":{"message":"stub"}}', {
+      status: 400,
+      headers: { 'content-type': 'application/json' },
+    })
   })
   await ask(modelId)
   expect(seen[0]).toBeDefined()
@@ -73,7 +103,9 @@ async function bedrockAuthorization(config: ProviderConfig): Promise<string | un
 
 describe('Amazon Bedrock', () => {
   it('signs in with a Bedrock API key', async () => {
-    expect(await bedrockAuthorization({ apiKey: 'bedrock-key', env: { AWS_REGION: 'eu-west-1' } })).toBe('Bearer bedrock-key')
+    expect(await bedrockAuthorization({ apiKey: 'bedrock-key', env: { AWS_REGION: 'eu-west-1' } })).toBe(
+      'Bearer bedrock-key',
+    )
   })
 
   it('signs requests with the profile, for the chosen region', async () => {
@@ -122,7 +154,10 @@ describe('Azure', () => {
   it('goes to the resource, under the mapped deployment name', async () => {
     configure('azure', {
       apiKey: 'azure-key',
-      env: { AZURE_OPENAI_BASE_URL: 'https://res.openai.azure.com', AZURE_OPENAI_DEPLOYMENT_NAME_MAP: 'chat-latest=my-deployment' },
+      env: {
+        AZURE_OPENAI_BASE_URL: 'https://res.openai.azure.com',
+        AZURE_OPENAI_DEPLOYMENT_NAME_MAP: 'chat-latest=my-deployment',
+      },
     })
     const request = await requestOf('azure/chat-latest')
     expect(request.url).toMatch(/^https:\/\/res\.openai\.azure\.com\/openai\/v1\/responses/)
@@ -140,7 +175,10 @@ describe('Cloudflare', () => {
   })
 
   it('signs in to AI Gateway with its own header', async () => {
-    configure('cloudflare-ai-gateway', { apiKey: 'cf-key', env: { CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_GATEWAY_ID: 'gw' } })
+    configure('cloudflare-ai-gateway', {
+      apiKey: 'cf-key',
+      env: { CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_GATEWAY_ID: 'gw' },
+    })
     const request = await requestOf('cloudflare-ai-gateway/claude-fable-5')
     expect(request.url).toMatch(/^https:\/\/gateway\.ai\.cloudflare\.com\/v1\/acct\/gw\/anthropic\/v1\/messages/)
     expect(request.headers.get('cf-aig-authorization')).toBe('Bearer cf-key')
@@ -151,24 +189,46 @@ describe('cloud provider settings', () => {
   it('is usable once the chosen method has everything it requires', () => {
     expect(isProviderUsable('amazon-bedrock', { apiKey: 'k' })).toBe(false)
     expect(isProviderUsable('amazon-bedrock', { apiKey: 'k', env: { AWS_REGION: 'us-east-1' } })).toBe(true)
-    expect(isProviderUsable('amazon-bedrock', { authMethod: 'aws-profile', env: { AWS_PROFILE: 'dev', AWS_REGION: 'us-east-1' } })).toBe(true)
+    expect(
+      isProviderUsable('amazon-bedrock', {
+        authMethod: 'aws-profile',
+        env: { AWS_PROFILE: 'dev', AWS_REGION: 'us-east-1' },
+      }),
+    ).toBe(true)
     expect(isProviderUsable('google-vertex', { authMethod: 'adc', env: { GOOGLE_CLOUD_PROJECT: 'p' } })).toBe(false)
-    expect(isProviderUsable('azure', { apiKey: 'k', env: { AZURE_OPENAI_BASE_URL: 'https://res.openai.azure.com' } })).toBe(true)
+    expect(
+      isProviderUsable('azure', { apiKey: 'k', env: { AZURE_OPENAI_BASE_URL: 'https://res.openai.azure.com' } }),
+    ).toBe(true)
   })
 
   it('keeps only what the chosen method uses', () => {
-    expect(normalizeProviderConfig('amazon-bedrock', {
-      apiKey: 'k', enabled: true, authMethod: 'aws-profile', env: { AWS_PROFILE: ' dev ', AWS_REGION: 'us-east-1', PATH: '/evil' },
-    })).toEqual({
-      apiKey: undefined, baseUrl: undefined, enabled: true, authMethod: 'aws-profile', env: { AWS_PROFILE: 'dev', AWS_REGION: 'us-east-1' },
+    expect(
+      normalizeProviderConfig('amazon-bedrock', {
+        apiKey: 'k',
+        enabled: true,
+        authMethod: 'aws-profile',
+        env: { AWS_PROFILE: ' dev ', AWS_REGION: 'us-east-1', PATH: '/evil' },
+      }),
+    ).toEqual({
+      apiKey: undefined,
+      baseUrl: undefined,
+      enabled: true,
+      authMethod: 'aws-profile',
+      env: { AWS_PROFILE: 'dev', AWS_REGION: 'us-east-1' },
     })
-    expect(normalizeProviderConfig('openai', { apiKey: 'k', authMethod: 'x', env: { A: 'b' } })).not.toHaveProperty('env.A')
+    expect(normalizeProviderConfig('openai', { apiKey: 'k', authMethod: 'x', env: { A: 'b' } })).not.toHaveProperty(
+      'env.A',
+    )
   })
 
   it('lists the catalog, even behind another address, and says when setup is incomplete', async () => {
     const fetch = vi.fn()
     vi.stubGlobal('fetch', fetch)
-    const models = await fetchProviderModels('amazon-bedrock', { apiKey: 'k', baseUrl: 'https://vpce.example.com', env: { AWS_REGION: 'us-east-1' } })
+    const models = await fetchProviderModels('amazon-bedrock', {
+      apiKey: 'k',
+      baseUrl: 'https://vpce.example.com',
+      env: { AWS_REGION: 'us-east-1' },
+    })
     expect(models.map((model) => model.id)).toContain('us.anthropic.claude-opus-5-5')
     expect(fetch).not.toHaveBeenCalled()
     await expect(fetchProviderModels('amazon-bedrock', { apiKey: 'k' })).rejects.toThrow('not fully configured')

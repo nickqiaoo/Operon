@@ -19,7 +19,8 @@ import { chatKey, type ChatRef } from './chat-ref'
  */
 export const agentSessionKeys = {
   all: ['agent-session'] as const,
-  session: (providerId: string | undefined, chat: ChatRef) => ['agent-session', providerId ?? 'none', chatKey(chat)] as const,
+  session: (providerId: string | undefined, chat: ChatRef) =>
+    ['agent-session', providerId ?? 'none', chatKey(chat)] as const,
   section: (providerId: string | undefined, chat: ChatRef, section: AgentSessionSection) =>
     ['agent-session', providerId ?? 'none', chatKey(chat), section] as const,
   taskOutput: (providerId: string | undefined, chat: ChatRef, taskId: string) =>
@@ -106,7 +107,10 @@ export interface SessionResource<T> {
 }
 
 /** The slice of query state a `SessionResource` is folded from. */
-type ResourceQueryState = Pick<UseQueryResult<unknown>, 'data' | 'error' | 'status' | 'fetchStatus' | 'errorUpdateCount'>
+type ResourceQueryState = Pick<
+  UseQueryResult<unknown>,
+  'data' | 'error' | 'status' | 'fetchStatus' | 'errorUpdateCount'
+>
 
 /**
  * Fold query state into the panel's read-out, holding the last error across
@@ -249,7 +253,10 @@ export function useAgentSessionState({
       intervalMs: MCP_POLL_MS,
     }),
     tasks: useSessionSection(providerId, id, 'tasks', agent.tasksList, { enabled: full, intervalMs: pollMs }),
-    subagents: useSessionSection(providerId, id, 'subagents', agent.subagentsList, { enabled: full, intervalMs: pollMs }),
+    subagents: useSessionSection(providerId, id, 'subagents', agent.subagentsList, {
+      enabled: full,
+      intervalMs: pollMs,
+    }),
     skills: useSessionSection(providerId, id, 'skills', agent.skillsList, { enabled: full, intervalMs: 0 }),
     cron: useSessionSection(providerId, id, 'cron', agent.cronList, { enabled: full, intervalMs: 0 }),
     extensions: useSessionSection(providerId, id, 'extensions', agent.extensionsList, { enabled: full, intervalMs: 0 }),

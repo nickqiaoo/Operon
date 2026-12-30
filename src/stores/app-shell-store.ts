@@ -1,7 +1,7 @@
-import { create } from "zustand"
-import { persist } from "zustand/middleware"
-import { useSessionPanelStore } from "./session-panel-store"
-import type { MainView } from "./navigation-store"
+import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
+import { useSessionPanelStore } from './session-panel-store'
+import type { MainView } from './navigation-store'
 import {
   BOTTOM_PANEL_DEFAULT_HEIGHT,
   BOT_PANEL_DEFAULT_WIDTH,
@@ -9,20 +9,20 @@ import {
   RIGHT_PANEL_AUTO_CLOSE_BELOW,
   RIGHT_PANEL_DEFAULT_WIDTH,
   STORAGE_KEY,
-} from "@/components/app-shell/constants"
+} from '@/components/app-shell/constants'
 
 /** The sidebar's project tree belongs to the workspace views. */
-export const isWorkspaceView = (main: MainView) => main.kind === "workbench" || main.kind === "spec"
+export const isWorkspaceView = (main: MainView) => main.kind === 'workbench' || main.kind === 'spec'
 
 /** The Channels page. */
-export const isChannelsView = (main: MainView) => main.kind === "board" && main.view === "channels"
+export const isChannelsView = (main: MainView) => main.kind === 'board' && main.view === 'channels'
 
 /**
  * Whether the sidebar is out. It is one column — the app's destinations on top,
  * the project tree below — on every view; collapsed, nothing of it is left
  * but the toggle (and a New chat button beside it) at the window's corner.
  */
-export const sidebarShown = (shell: Pick<AppShellState, "sidebarCollapsed">) => !shell.sidebarCollapsed
+export const sidebarShown = (shell: Pick<AppShellState, 'sidebarCollapsed'>) => !shell.sidebarCollapsed
 
 interface AppShellState {
   /** Open state of the panels in the live workspace; see `switchPanelWorkspace`. */
@@ -170,7 +170,10 @@ export const useAppShellStore = create<AppShellState & AppShellActions>()(
         const { [workspaceKey]: restored, ...parked } = state.panelsOpenByWorkspace
         const { rightPanelOpen: right, bottomPanelOpen: bottom } = state
         set({
-          panelsOpenByWorkspace: right || bottom || leaving.startsWith("coordinator/") ? { ...parked, [leaving]: { right, bottom } } : parked,
+          panelsOpenByWorkspace:
+            right || bottom || leaving.startsWith('coordinator/')
+              ? { ...parked, [leaving]: { right, bottom } }
+              : parked,
           panelWorkspaceKey: workspaceKey,
           rightPanelExpanded: false,
           bottomPanelOpen: restored?.bottom ?? false,
@@ -180,14 +183,12 @@ export const useAppShellStore = create<AppShellState & AppShellActions>()(
       },
       setBottomPanelOpen: (bottomPanelOpen) => set({ bottomPanelOpen }),
       toggleRightPanel: () => get().setRightPanelOpen(!get().rightPanelOpen),
-      toggleBottomPanel: () =>
-        set((s) => ({ bottomPanelOpen: !s.bottomPanelOpen })),
+      toggleBottomPanel: () => set((s) => ({ bottomPanelOpen: !s.bottomPanelOpen })),
       setBotPanelWidth: (botPanelWidth) => set({ botPanelWidth }),
       setCoordinatorPanelWidth: (coordinatorPanelWidth) => set({ coordinatorPanelWidth }),
       setRightPanelWidth: (rightPanelWidth) => set({ rightPanelWidth }),
       setBottomPanelHeight: (bottomPanelHeight) => set({ bottomPanelHeight }),
-      toggleRightPanelExpanded: () =>
-        set((s) => ({ rightPanelExpanded: !s.rightPanelExpanded })),
+      toggleRightPanelExpanded: () => set((s) => ({ rightPanelExpanded: !s.rightPanelExpanded })),
       toggleWorkspaceTree: (tabId) =>
         set((s) => ({
           workspaceTreeHidden: {
@@ -199,8 +200,7 @@ export const useAppShellStore = create<AppShellState & AppShellActions>()(
         set((s) => {
           const current = s.workspacePreviewHistory[tabId]
           if (current != null && current.entries[current.index] === path) return {}
-          const kept =
-            current == null ? [] : current.entries.slice(0, current.index + 1)
+          const kept = current == null ? [] : current.entries.slice(0, current.index + 1)
           const entries = [...kept, path].slice(-MAX_WORKSPACE_PREVIEW_HISTORY)
           return {
             workspacePreviewHistory: {
@@ -224,8 +224,7 @@ export const useAppShellStore = create<AppShellState & AppShellActions>()(
         return path
       },
       setSidebarFocus: (sidebarFocus) => set({ sidebarFocus }),
-      setSkipSideChatCloseConfirm: (skipSideChatCloseConfirm) =>
-        set({ skipSideChatCloseConfirm }),
+      setSkipSideChatCloseConfirm: (skipSideChatCloseConfirm) => set({ skipSideChatCloseConfirm }),
       setSidebarCollapsed: (sidebarCollapsed) => set({ sidebarCollapsed }),
       toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
     }),
@@ -237,10 +236,12 @@ export const useAppShellStore = create<AppShellState & AppShellActions>()(
       migrate: (persisted, version) => {
         if (persisted == null) return persisted as never
         const state = persisted as Record<string, unknown>
-        if (version < 1 || (
-          version < 2 && typeof state.rightPanelWidth === "number" &&
-          state.rightPanelWidth < RIGHT_PANEL_AUTO_CLOSE_BELOW
-        )) {
+        if (
+          version < 1 ||
+          (version < 2 &&
+            typeof state.rightPanelWidth === 'number' &&
+            state.rightPanelWidth < RIGHT_PANEL_AUTO_CLOSE_BELOW)
+        ) {
           return { ...state, rightPanelWidth: RIGHT_PANEL_DEFAULT_WIDTH } as never
         }
         return state as never
@@ -257,8 +258,8 @@ export const useAppShellStore = create<AppShellState & AppShellActions>()(
         skipSideChatCloseConfirm: s.skipSideChatCloseConfirm,
         sidebarFocus: s.sidebarFocus,
       }),
-    }
-  )
+    },
+  ),
 )
 
 /** `sidebarShown`, live. */

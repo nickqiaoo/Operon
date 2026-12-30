@@ -2,7 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TaskDetail } from '@/types/task'
 
 const mocks = vi.hoisted(() => ({
-  taskSetArchived: vi.fn(), taskList: vi.fn(), taskGet: vi.fn(), setWorkspaceTaskArchived: vi.fn(),
+  taskSetArchived: vi.fn(),
+  taskList: vi.fn(),
+  taskGet: vi.fn(),
+  setWorkspaceTaskArchived: vi.fn(),
 }))
 vi.mock('@/lib/api', () => ({ api: mocks }))
 vi.mock('@/lib/analytics', () => ({ trackEvent: vi.fn() }))
@@ -14,11 +17,33 @@ import { useTaskStore } from './task-store'
 
 function task(id: number, parentTaskId: number | null = null, archivedAt: number | null = null): TaskDetail {
   return {
-    id, projectId: 1, number: id, title: `Task ${id}`, description: '', attachments: [], workspaceMode: 'new', pullRequest: null, status: 'todo', priority: 0,
-    assignedAgentId: null, parentTaskId, sourceChannelId: null, sourceMessageId: null,
-    branchName: null, workspaceId: null, executionChatId: null, specStage: null, blockedBy: null,
-    createdBy: 'human', archivedAt, createdAt: 0, updatedAt: 0,
-    labels: [], activity: [], children: [], surfaces: [],
+    id,
+    projectId: 1,
+    number: id,
+    title: `Task ${id}`,
+    description: '',
+    attachments: [],
+    workspaceMode: 'new',
+    pullRequest: null,
+    status: 'todo',
+    priority: 0,
+    assignedAgentId: null,
+    parentTaskId,
+    sourceChannelId: null,
+    sourceMessageId: null,
+    branchName: null,
+    workspaceId: null,
+    executionChatId: null,
+    specStage: null,
+    blockedBy: null,
+    createdBy: 'human',
+    archivedAt,
+    createdAt: 0,
+    updatedAt: 0,
+    labels: [],
+    activity: [],
+    children: [],
+    surfaces: [],
   }
 }
 
@@ -40,13 +65,18 @@ describe('task archive responses', () => {
   it('finishes the entire cascade when an older server returns only task', async () => {
     const savedParent = task(1, null, 100)
     mocks.taskSetArchived.mockResolvedValue({ task: savedParent })
-    mocks.taskList.mockResolvedValueOnce({ tasks: [savedParent, task(2, 1), task(3, 2), task(4)] })
+    mocks.taskList
+      .mockResolvedValueOnce({ tasks: [savedParent, task(2, 1), task(3, 2), task(4)] })
       .mockResolvedValueOnce({ tasks: [savedParent, task(2, 1, 101), task(3, 2, 102), task(4)] })
     mocks.taskGet.mockResolvedValue({ task: { ...savedParent, children: [task(2, 1, 101)] } })
 
     await useTaskStore.getState().setArchived(1, true)
 
-    expect(mocks.taskSetArchived.mock.calls).toEqual([[1, true], [2, true], [3, true]])
+    expect(mocks.taskSetArchived.mock.calls).toEqual([
+      [1, true],
+      [2, true],
+      [3, true],
+    ])
     expect(mocks.taskList).toHaveBeenCalledWith(1, { includeArchived: true })
     expect(useTaskStore.getState().tasks.map((t) => t.archivedAt)).toEqual([100, 101, 102, null])
     expect(useTaskStore.getState().detail?.children[0].archivedAt).toBe(101)

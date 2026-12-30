@@ -11,11 +11,7 @@
 // worktree, or a workspace shared with the person) is the person's call, made on
 // the proposal card, so it cannot be guessed past in a prompt.
 
-import type {
-  ChannelStorageAdapter,
-  NotificationStorageAdapter,
-  TaskStorageAdapter,
-} from '../storage/interface.js'
+import type { ChannelStorageAdapter, NotificationStorageAdapter, TaskStorageAdapter } from '../storage/interface.js'
 import type {
   SubtaskProposalItem,
   SubtaskProposalMeta,
@@ -35,7 +31,10 @@ export const MAX_PROPOSAL_ITEMS = 10
 const PROPOSAL_EVENT = 'subtasks.proposed'
 
 export class SubtaskProposalError extends Error {
-  constructor(message: string, readonly status: 400 | 404 | 409 = 400) {
+  constructor(
+    message: string,
+    readonly status: 400 | 404 | 409 = 400,
+  ) {
     super(message)
   }
 }
@@ -84,7 +83,10 @@ export function proposeSubtasks(
     throw new SubtaskProposalError('A spec and its tickets are split by the spec itself, not by proposals.', 409)
   }
   if (projectOfTask(task)) {
-    throw new SubtaskProposalError(`Task #${task.number} is on a Project. The Project's main conversation splits and dispatches its cards.`, 409)
+    throw new SubtaskProposalError(
+      `Task #${task.number} is on a Project. The Project's main conversation splits and dispatches its cards.`,
+      409,
+    )
   }
   const pending = storage.taskListActivity(task.id).find((a) => proposalMeta(a)?.state === 'pending')
   if (pending) {
@@ -95,7 +97,8 @@ export function proposeSubtasks(
   }
   const items = input.filter((i) => i.title.trim())
   if (items.length === 0) throw new SubtaskProposalError('Propose at least one sub-task with a title.')
-  if (items.length > MAX_PROPOSAL_ITEMS) throw new SubtaskProposalError(`Propose at most ${MAX_PROPOSAL_ITEMS} sub-tasks at a time.`)
+  if (items.length > MAX_PROPOSAL_ITEMS)
+    throw new SubtaskProposalError(`Propose at most ${MAX_PROPOSAL_ITEMS} sub-tasks at a time.`)
 
   const unknownAssignees: string[] = []
   const proposed: SubtaskProposalItem[] = items.map((item) => {
@@ -159,7 +162,8 @@ export async function confirmSubtaskProposal(
   if (input.length > MAX_PROPOSAL_ITEMS) throw new SubtaskProposalError(`At most ${MAX_PROPOSAL_ITEMS} sub-tasks.`)
   for (const item of input) {
     if (!item.title.trim()) throw new SubtaskProposalError('Every sub-task needs a title.')
-    if (!storage.getAgent(item.assignedAgentId)) throw new SubtaskProposalError(`Agent ${item.assignedAgentId} not found`)
+    if (!storage.getAgent(item.assignedAgentId))
+      throw new SubtaskProposalError(`Agent ${item.assignedAgentId} not found`)
     if (item.workspaceMode !== 'new' && item.workspaceMode !== 'shared') {
       throw new SubtaskProposalError('Choose a workspace for every sub-task.')
     }
@@ -196,7 +200,12 @@ export async function confirmSubtaskProposal(
     }
     results.push(result)
   }
-  storage.taskUpdateActivityMeta(task.id, activityId, { ...meta, state: 'confirmed', items: results, resolvedAt: Date.now() })
+  storage.taskUpdateActivityMeta(task.id, activityId, {
+    ...meta,
+    state: 'confirmed',
+    items: results,
+    resolvedAt: Date.now(),
+  })
   storage.taskAppendActivity(task.id, {
     kind: 'system',
     actorType: 'human',
@@ -279,7 +288,13 @@ export function reportSubtaskStatus(storage: Storage, before: Task, after: Task)
     actorType: 'system',
     actorName: 'system',
     body: `sub-task #${after.number} moved to ${after.status}`,
-    meta: { event: 'subtask.status', subtaskId: after.id, subtaskNumber: after.number, from: before.status, to: after.status },
+    meta: {
+      event: 'subtask.status',
+      subtaskId: after.id,
+      subtaskNumber: after.number,
+      from: before.status,
+      to: after.status,
+    },
   })
   broadcastTask(storage, parent.id)
   // A person who marked it done (or dropped it) already knows; the agent hears of it when it next reads the task.
@@ -309,18 +324,25 @@ export function reportSubtaskStatus(storage: Storage, before: Task, after: Task)
  * hide that it waits on the person. Their reply sends it back to the task.
  */
 export function reportParentDescription(storage: Storage, before: Task, after: Task): void {
-  if (before.description.trim() === after.description.trim() || after.specStage != null || after.archivedAt != null) return
+  if (before.description.trim() === after.description.trim() || after.specStage != null || after.archivedAt != null)
+    return
   for (const child of storage.taskListChildren(after.id)) {
     if (child.executionChatId == null || child.archivedAt != null) continue
-    if (child.status !== 'in_progress' && !(child.status === 'needs_input' && isAutoNeedsInput(storage, child.id))) continue
+    if (child.status !== 'in_progress' && !(child.status === 'needs_input' && isAutoNeedsInput(storage, child.id)))
+      continue
     // A card's own conversation has no board tools: it is sent the text, and its reply is posted for it.
     const conversation = storage.taskGetByConversation(child.executionChatId) != null
     void wakeTaskChat(
       child.executionChatId,
       `[The description of parent task #${after.number} changed]\n` +
-        (conversation ? `It now reads:\n\n${after.description.trim() || '(no description)'}\n\n` : `Read it with get_project_task(task: ${child.number}). `) +
+        (conversation
+          ? `It now reads:\n\n${after.description.trim() || '(no description)'}\n\n`
+          : `Read it with get_project_task(task: ${child.number}). `) +
         `If it changes anything you have done or plan to do for ` +
-        `#${child.number}, adjust your work and say what changed` + (conversation ? '. Otherwise carry on.' : ' with comment_project_task. Otherwise carry on; no comment is needed.'),
+        `#${child.number}, adjust your work and say what changed` +
+        (conversation
+          ? '. Otherwise carry on.'
+          : ' with comment_project_task. Otherwise carry on; no comment is needed.'),
     ).catch((err) => console.warn(`[Subtasks] waking task #${child.number} failed:`, err))
   }
 }

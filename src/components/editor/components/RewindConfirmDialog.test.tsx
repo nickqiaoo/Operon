@@ -12,14 +12,29 @@ import { TurnDiffCard } from './TurnDiffCard'
 
 let root: Root
 const onConfirm = vi.fn(async () => {})
-const show = (node: React.ReactNode) => act(async () => root.render(
-  <QueryClientProvider client={new QueryClient()}><IntlProvider locale="en">{node}</IntlProvider></QueryClientProvider>,
-))
-const open = () => show(
-  <RewindConfirmDialog chatId={1} target={{ messageId: 'm1', mode: 'undo', cwd: '/repo' }} onCancel={() => {}} onConfirm={onConfirm} />,
-)
-const click = (element: HTMLElement) => act(async () => { fireEvent.click(element) })
-const checked = () => screen.getAllByRole('checkbox').map((box) => `${box.getAttribute('aria-label')}:${box.getAttribute('aria-checked')}`)
+const show = (node: React.ReactNode) =>
+  act(async () =>
+    root.render(
+      <QueryClientProvider client={new QueryClient()}>
+        <IntlProvider locale="en">{node}</IntlProvider>
+      </QueryClientProvider>,
+    ),
+  )
+const open = () =>
+  show(
+    <RewindConfirmDialog
+      chatId={1}
+      target={{ messageId: 'm1', mode: 'undo', cwd: '/repo' }}
+      onCancel={() => {}}
+      onConfirm={onConfirm}
+    />,
+  )
+const click = (element: HTMLElement) =>
+  act(async () => {
+    fireEvent.click(element)
+  })
+const checked = () =>
+  screen.getAllByRole('checkbox').map((box) => `${box.getAttribute('aria-label')}:${box.getAttribute('aria-checked')}`)
 
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -32,12 +47,14 @@ afterEach(async () => {
   onConfirm.mockClear()
 })
 
-it('starts with this chat\'s own files checked and takes back exactly what is checked', async () => {
-  vi.spyOn(api, 'aiRewindPreview').mockResolvedValue({ files: [
-    { path: 'src/mine.ts', status: 'M', additions: 3, deletions: 1 },
-    { path: 'src/theirs.ts', status: 'M', additions: 5, deletions: 0, doubt: 'concurrent-turn', likelyOther: true },
-    { path: 'edited.ts', status: 'M', additions: 2, deletions: 0, conflict: true },
-  ] })
+it("starts with this chat's own files checked and takes back exactly what is checked", async () => {
+  vi.spyOn(api, 'aiRewindPreview').mockResolvedValue({
+    files: [
+      { path: 'src/mine.ts', status: 'M', additions: 3, deletions: 1 },
+      { path: 'src/theirs.ts', status: 'M', additions: 5, deletions: 0, doubt: 'concurrent-turn', likelyOther: true },
+      { path: 'edited.ts', status: 'M', additions: 2, deletions: 0, conflict: true },
+    ],
+  })
   await open()
   await screen.findByRole('checkbox', { name: 'src/mine.ts' })
   expect(checked()).toEqual(['Select all files:mixed', 'src/mine.ts:true', 'edited.ts:false', 'src/theirs.ts:false'])
@@ -53,10 +70,12 @@ it('starts with this chat\'s own files checked and takes back exactly what is ch
 })
 
 it('selects all and none', async () => {
-  vi.spyOn(api, 'aiRewindPreview').mockResolvedValue({ files: [
-    { path: 'a.ts', status: 'M', additions: 1, deletions: 0 },
-    { path: 'b.ts', status: 'M', additions: 1, deletions: 0, doubt: 'background' },
-  ] })
+  vi.spyOn(api, 'aiRewindPreview').mockResolvedValue({
+    files: [
+      { path: 'a.ts', status: 'M', additions: 1, deletions: 0 },
+      { path: 'b.ts', status: 'M', additions: 1, deletions: 0, doubt: 'background' },
+    ],
+  })
   await open()
   const all = await screen.findByRole('checkbox', { name: 'Select all files' })
   await click(all)
@@ -74,11 +93,15 @@ it('falls back to asking afterwards on a server that cannot list the files', asy
   expect(onConfirm).toHaveBeenCalledWith({})
 })
 
-it('keeps files that are likely another chat\'s out of the card\'s count', async () => {
-  await show(<TurnDiffCard files={[
-    { path: 'mine.ts', status: 'M', additions: 3, deletions: 1 },
-    { path: 'theirs.ts', status: 'M', additions: 40, deletions: 0, uncertain: true, likelyOther: true },
-  ]} />)
+it("keeps files that are likely another chat's out of the card's count", async () => {
+  await show(
+    <TurnDiffCard
+      files={[
+        { path: 'mine.ts', status: 'M', additions: 3, deletions: 1 },
+        { path: 'theirs.ts', status: 'M', additions: 40, deletions: 0, uncertain: true, likelyOther: true },
+      ]}
+    />,
+  )
   expect(screen.getByText('Edited 1 file')).toBeTruthy()
   expect(screen.queryByText('theirs.ts')).toBeNull()
   expect(screen.queryByText(/warning sign/)).toBeNull()

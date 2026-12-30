@@ -49,7 +49,9 @@ export async function sendFormattedMessage(
         text,
         entities: entities as typeof msg.entities,
         ...(options.messageThreadId ? { message_thread_id: options.messageThreadId } : {}),
-        ...(options.replyToMessageId && !lastMessageId ? { reply_parameters: { message_id: options.replyToMessageId } } : {}),
+        ...(options.replyToMessageId && !lastMessageId
+          ? { reply_parameters: { message_id: options.replyToMessageId } }
+          : {}),
       })
       lastMessageId = result.message_id
       return result
@@ -132,12 +134,7 @@ export async function sendToolNotification(
   return result.message_id
 }
 
-export async function updateToolNotification(
-  bot: Bot,
-  chatId: number,
-  messageId: number,
-  text: string,
-): Promise<void> {
+export async function updateToolNotification(bot: Bot, chatId: number, messageId: number, text: string): Promise<void> {
   await bot.api.editMessageText({
     chat_id: chatId,
     message_id: messageId,

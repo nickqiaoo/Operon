@@ -1,9 +1,7 @@
 import type { PullPolicy, ThreadDelivery } from './project-delivery'
 import type { BotAvatarId } from './bot-avatars.js'
 
-export type CoordinatorOwner =
-  | { kind: 'project'; logicalProjectId: string }
-  | { kind: 'bot'; botId: number }
+export type CoordinatorOwner = { kind: 'project'; logicalProjectId: string } | { kind: 'bot'; botId: number }
 
 export interface BotScheduleInput {
   id?: number
@@ -24,8 +22,8 @@ export interface BotSchedule extends BotScheduleInput {
   error?: string
   running: boolean
 }
-export type BotScheduleAction = { action: 'save'; input: BotScheduleInput }
-  | { action: 'run' | 'delete'; id: number; revision: number }
+export type BotScheduleAction =
+  { action: 'save'; input: BotScheduleInput } | { action: 'run' | 'delete'; id: number; revision: number }
 
 export interface BotQuietHours {
   enabled: boolean

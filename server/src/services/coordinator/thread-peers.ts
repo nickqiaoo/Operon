@@ -35,7 +35,11 @@ export interface ProjectThread {
 const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
 
 /** The chat as a thread of a project here, or undefined when it cannot talk to others. */
-export function projectThread(store: CoordinatorStore, chatId: number, nodeId = selfNodeId()): ProjectThread | undefined {
+export function projectThread(
+  store: CoordinatorStore,
+  chatId: number,
+  nodeId = selfNodeId(),
+): ProjectThread | undefined {
   const link = store.wakes.thread(nodeId, chatId)
   if (!link || link.nodeId !== nodeId) return
   const meta = store.storage.getChatMeta(chatId)
@@ -43,14 +47,29 @@ export function projectThread(store: CoordinatorStore, chatId: number, nodeId = 
   const bound = chatBinding(meta)
   if (bound.kind === 'thread') {
     if (link.origin !== 'dispatched' || bound.binding.remoteParent || bound.binding.parentChatId !== link.parent) return
-  } else if (bound.kind !== 'none' || link.origin !== 'manual' || meta.tp !== 'chat' ||
-      meta.metadata?.workflowAgent || meta.metadata?.assistantSpec) return
+  } else if (
+    bound.kind !== 'none' ||
+    link.origin !== 'manual' ||
+    meta.tp !== 'chat' ||
+    meta.metadata?.workflowAgent ||
+    meta.metadata?.assistantSpec
+  )
+    return
   const owner = store.owner(link.parent)
-  if (owner?.kind !== 'project' || owner.logicalProjectId !== link.projectId || store.get(nodeId, link.projectId).archived) return
+  if (
+    owner?.kind !== 'project' ||
+    owner.logicalProjectId !== link.projectId ||
+    store.get(nodeId, link.projectId).archived
+  )
+    return
   const binding = bound.kind === 'thread' ? bound.binding : undefined
   const bot = binding?.botId != null ? store.storage.getAgent(binding.botId)?.name : undefined
   return {
-    chatId, linkId: link.linkId, projectId: link.projectId, parent: link.parent, meta,
+    chatId,
+    linkId: link.linkId,
+    projectId: link.projectId,
+    parent: link.parent,
+    meta,
     title: oneLine(binding?.description || meta.title || 'Conversation'),
     agent: bot || (meta.providerId ? providerLabel(meta.providerId) : 'Agent'),
   }
@@ -60,7 +79,11 @@ export function projectThread(store: CoordinatorStore, chatId: number, nodeId = 
  * The thread that started this chat as its helper, to review its card for example.
  * A helper reads the project's board as that thread does and talks to nobody.
  */
-export function helpedThread(store: CoordinatorStore, chatId: number, nodeId = selfNodeId()): ProjectThread | undefined {
+export function helpedThread(
+  store: CoordinatorStore,
+  chatId: number,
+  nodeId = selfNodeId(),
+): ProjectThread | undefined {
   const bound = chatBinding(store.storage.getChatMeta(chatId))
   if (bound.kind !== 'thread' || bound.binding.operationId || bound.binding.remoteParent) return
   return projectThread(store, bound.binding.parentChatId, nodeId)
@@ -68,9 +91,13 @@ export function helpedThread(store: CoordinatorStore, chatId: number, nodeId = s
 
 /** The project's other threads, in the order they joined it. */
 export function threadPeers(store: CoordinatorStore, self: ProjectThread, nodeId = selfNodeId()): ProjectThread[] {
-  return store.get(nodeId, self.projectId).links.flatMap(({ target }) =>
-    target.kind === 'chat' && target.nodeId === nodeId && target.id !== self.chatId
-      ? projectThread(store, target.id, nodeId) ?? [] : [])
+  return store
+    .get(nodeId, self.projectId)
+    .links.flatMap(({ target }) =>
+      target.kind === 'chat' && target.nodeId === nodeId && target.id !== self.chatId
+        ? (projectThread(store, target.id, nodeId) ?? [])
+        : [],
+    )
 }
 
 /**
@@ -86,7 +113,7 @@ export function threadRoster(store: CoordinatorStore, self: ProjectThread, nodeI
   const older = peers.length - MAX_ROSTER
   return [
     'Other threads working on this project:',
-    ...peers.slice(-MAX_ROSTER).map(peer => `- ${JSON.stringify(peer.title)} (${peer.agent})`),
+    ...peers.slice(-MAX_ROSTER).map((peer) => `- ${JSON.stringify(peer.title)} (${peer.agent})`),
     ...(older > 0 ? [`- and ${older} older, in project_thread_list`] : []),
     'Ask them about their part when the code does not answer it. Threads may have started since: check project_thread_list before deciding there is nobody to ask.',
   ].join('\n')
@@ -109,7 +136,8 @@ export function threadPlace(store: CoordinatorStore, { chatId, meta, projectId }
 export function pauseThread(store: CoordinatorStore | undefined, chatId: number) {
   if (!store || !store.wakes.thread(selfNodeId(), chatId)) return
   const meta = store.storage.getChatMeta(chatId)
-  if (meta && !meta.metadata?.peerPaused) store.storage.updateChatMetadata(chatId, { ...meta.metadata, peerPaused: true })
+  if (meta && !meta.metadata?.peerPaused)
+    store.storage.updateChatMetadata(chatId, { ...meta.metadata, peerPaused: true })
 }
 
 /** The user or the main chat spoke to it again. */
@@ -123,10 +151,17 @@ export function resumeThread(store: CoordinatorStore | undefined, chatId: number
 
 /** Written by the user or the project's main chat, rather than a peer or a sub-agent's result. */
 export function fromPerson(message: UIMessage) {
-  return !threadMessageOf(message) && !(message.metadata as { externalAgentResults?: unknown } | undefined)?.externalAgentResults
+  return (
+    !threadMessageOf(message) &&
+    !(message.metadata as { externalAgentResults?: unknown } | undefined)?.externalAgentResults
+  )
 }
 
 /** A turn another thread's message started, that ended well with nothing to say: it only answered. */
 export function silentPeerTurn(turn: Pick<ChatTurnFinished, 'status' | 'prompt' | 'message'>) {
-  return turn.status === 'completed' && !!threadMessageOf(turn.prompt) && !(turn.message && extractAssistantText(turn.message))
+  return (
+    turn.status === 'completed' &&
+    !!threadMessageOf(turn.prompt) &&
+    !(turn.message && extractAssistantText(turn.message))
+  )
 }

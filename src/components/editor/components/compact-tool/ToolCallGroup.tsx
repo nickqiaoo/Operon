@@ -1,7 +1,7 @@
-import type { UIMessage } from 'ai';
-import { useContext, useState, type ReactNode } from 'react';
-import { FormattedMessage } from 'react-intl';
-import { ListTreeIcon } from 'lucide-react';
+import type { UIMessage } from 'ai'
+import { useContext, useState, type ReactNode } from 'react'
+import { FormattedMessage } from 'react-intl'
+import { ListTreeIcon } from 'lucide-react'
 import {
   Trace,
   TraceCollapsible,
@@ -11,51 +11,51 @@ import {
   TraceIcon,
   TraceLine,
   TraceTitle,
-} from '@/components/ui/trace';
-import { Reasoning, ReasoningContent, ReasoningTrigger } from '@/components/ai-elements/reasoning';
-import type { ConfirmationProps } from '@/components/ai-elements/confirmation';
-import type { ToolPart } from '@/components/ai-elements/tool';
-import { isToolPart } from '../toolParentUtils';
-import type { ToolPartLike } from '../toolName';
-import { normalizeToolState } from '../toolState';
-import { ToolReviewContext } from '../tool-review-context';
-import { buildToolGroupSummary } from './buildToolGroupSummary';
-import { CompactToolCall } from './CompactToolCall';
-import type { PermissionDecide } from '../permission-utils';
-import { isCodeProgramTool } from '../codeProgram';
-import { TodoWriteRenderer, isTodoWriteTool } from '../TodoWriteRenderer';
-import { ImageReadRenderer } from '../ImageReadRenderer';
-import { ReadImagesRow, toolImagesOf, uniqueToolImages } from '../ReadImages';
+} from '@/components/ui/trace'
+import { Reasoning, ReasoningContent, ReasoningTrigger } from '@/components/ai-elements/reasoning'
+import type { ConfirmationProps } from '@/components/ai-elements/confirmation'
+import type { ToolPart } from '@/components/ai-elements/tool'
+import { isToolPart } from '../toolParentUtils'
+import type { ToolPartLike } from '../toolName'
+import { normalizeToolState } from '../toolState'
+import { ToolReviewContext } from '../tool-review-context'
+import { buildToolGroupSummary } from './buildToolGroupSummary'
+import { CompactToolCall } from './CompactToolCall'
+import type { PermissionDecide } from '../permission-utils'
+import { isCodeProgramTool } from '../codeProgram'
+import { TodoWriteRenderer, isTodoWriteTool } from '../TodoWriteRenderer'
+import { ImageReadRenderer } from '../ImageReadRenderer'
+import { ReadImagesRow, toolImagesOf, uniqueToolImages } from '../ReadImages'
 
-type MessagePart = UIMessage['parts'][number];
+type MessagePart = UIMessage['parts'][number]
 
 type ToolInvocationPart = ToolPartLike & {
-  state?: string;
-  result?: ToolPart['output'];
-  output?: ToolPart['output'];
-  errorText?: string;
-  approval?: NonNullable<ConfirmationProps['approval']>;
-  toolCallId?: string;
-};
+  state?: string
+  result?: ToolPart['output']
+  output?: ToolPart['output']
+  errorText?: string
+  approval?: NonNullable<ConfirmationProps['approval']>
+  toolCallId?: string
+}
 
 interface ToolCallGroupProps {
-  parts: MessagePart[];
-  partIndices: number[];
-  messageId: string;
-  renderProgram: (partIndex: number) => ReactNode;
-  hasPendingApproval?: boolean;
-  onPermissionDecide: PermissionDecide;
+  parts: MessagePart[]
+  partIndices: number[]
+  messageId: string
+  renderProgram: (partIndex: number) => ReactNode
+  hasPendingApproval?: boolean
+  onPermissionDecide: PermissionDecide
 }
 
 const isReasoningPart = (part: MessagePart): part is MessagePart & { type: 'reasoning'; text: string } =>
-  part.type === 'reasoning';
+  part.type === 'reasoning'
 
 /** Build the collapsed one-line summary, e.g. "Thought · Read 2 files, ran 1 command". */
 function buildGroupSummary(toolParts: ToolInvocationPart[], reasoningCount: number): string {
-  const chunks: string[] = [];
-  if (reasoningCount > 0) chunks.push('Thought');
-  if (toolParts.length > 0) chunks.push(buildToolGroupSummary(toolParts));
-  return chunks.join(' · ') || 'Worked';
+  const chunks: string[] = []
+  if (reasoningCount > 0) chunks.push('Thought')
+  if (toolParts.length > 0) chunks.push(buildToolGroupSummary(toolParts))
+  return chunks.join(' · ') || 'Worked'
 }
 
 /** Renders one part inside a work group: a compact tool row, or a foldable thought. */
@@ -67,25 +67,25 @@ function GroupItem({
   renderProgram,
   standalone = false,
 }: {
-  part: MessagePart;
-  partIndex: number;
-  messageId: string;
-  onPermissionDecide: ToolCallGroupProps['onPermissionDecide'];
-  renderProgram: ToolCallGroupProps['renderProgram'];
+  part: MessagePart
+  partIndex: number
+  messageId: string
+  onPermissionDecide: ToolCallGroupProps['onPermissionDecide']
+  renderProgram: ToolCallGroupProps['renderProgram']
   /** Drawn in place of a group of one, so no summary row carries its images. */
-  standalone?: boolean;
+  standalone?: boolean
 }) {
   if (isToolPart(part) && isCodeProgramTool(part as ToolPartLike)) {
-    return renderProgram(partIndex);
+    return renderProgram(partIndex)
   }
   // A todo update reads as the list it set, here as when it stands alone.
   if (isToolPart(part) && isTodoWriteTool(part as ToolPartLike)) {
-    return <TodoWriteRenderer toolPart={part as ToolInvocationPart} messageId={messageId} partIndex={partIndex} />;
+    return <TodoWriteRenderer toolPart={part as ToolInvocationPart} messageId={messageId} partIndex={partIndex} />
   }
   // A call with pictures (a Read of an image, a screenshot) standing alone (a
   // group of one) keeps them in view, as a folded group would. Inside an opened
   // group it is a plain row; opening the row shows them.
-  const images = standalone && isToolPart(part) ? toolImagesOf(part as ToolInvocationPart) : [];
+  const images = standalone && isToolPart(part) ? toolImagesOf(part as ToolInvocationPart) : []
   if (images.length > 0) {
     return (
       <ImageReadRenderer
@@ -95,7 +95,7 @@ function GroupItem({
         partIndex={partIndex}
         onPermissionDecide={onPermissionDecide}
       />
-    );
+    )
   }
   if (isReasoningPart(part)) {
     return (
@@ -103,7 +103,7 @@ function GroupItem({
         <ReasoningTrigger />
         <ReasoningContent>{part.text}</ReasoningContent>
       </Reasoning>
-    );
+    )
   }
   return (
     <CompactToolCall
@@ -112,7 +112,7 @@ function GroupItem({
       partIndex={partIndex}
       onPermissionDecide={onPermissionDecide}
     />
-  );
+  )
 }
 
 export function ToolCallGroup({
@@ -123,9 +123,9 @@ export function ToolCallGroup({
   renderProgram,
   hasPendingApproval = false,
 }: ToolCallGroupProps) {
-  const toolParts = parts.filter(isToolPart) as ToolInvocationPart[];
-  const states = toolParts.map((p) => normalizeToolState(p.state));
-  const reviewingIds = useContext(ToolReviewContext);
+  const toolParts = parts.filter(isToolPart) as ToolInvocationPart[]
+  const states = toolParts.map((p) => normalizeToolState(p.state))
+  const reviewingIds = useContext(ToolReviewContext)
   // Which approvals are waiting right now. A new one opens the group; it does
   // not hold the group open, see the note on ToolGroupCollapsible.
   const approvalKey = [
@@ -133,27 +133,27 @@ export function ToolCallGroup({
     ...toolParts
       .filter((_, i) => states[i] === 'approval-requested')
       .map((p, i) => p.approval?.id ?? p.toolCallId ?? `part-${i}`),
-  ].join('|');
-  const hasApproval = approvalKey !== '';
-  const [open, setOpen] = useState(hasApproval);
+  ].join('|')
+  const hasApproval = approvalKey !== ''
+  const [open, setOpen] = useState(hasApproval)
   // True while the group is open only because an approval opened it, so it can
   // fold itself again once that approval is settled.
-  const [openedForApproval, setOpenedForApproval] = useState(hasApproval);
-  const [seenApprovalKey, setSeenApprovalKey] = useState(approvalKey);
+  const [openedForApproval, setOpenedForApproval] = useState(hasApproval)
+  const [seenApprovalKey, setSeenApprovalKey] = useState(approvalKey)
   if (approvalKey !== seenApprovalKey) {
-    setSeenApprovalKey(approvalKey);
+    setSeenApprovalKey(approvalKey)
     if (hasApproval && !open) {
-      setOpen(true);
-      setOpenedForApproval(true);
+      setOpen(true)
+      setOpenedForApproval(true)
     } else if (!hasApproval && openedForApproval) {
-      setOpen(false);
-      setOpenedForApproval(false);
+      setOpen(false)
+      setOpenedForApproval(false)
     }
   }
   const handleOpenChange = (next: boolean) => {
-    setOpen(next);
-    setOpenedForApproval(false);
-  };
+    setOpen(next)
+    setOpenedForApproval(false)
+  }
   // Single item: render directly without the group wrapper.
   if (parts.length === 1 && !isCodeProgramTool(parts[0] as ToolPartLike)) {
     return (
@@ -165,33 +165,43 @@ export function ToolCallGroup({
         onPermissionDecide={onPermissionDecide}
         renderProgram={renderProgram}
       />
-    );
+    )
   }
 
-  const reasoningCount = parts.filter(isReasoningPart).length;
-  const isRunning = (s: (typeof states)[number]) => s === 'input-streaming' || s === 'input-available';
-  const running = states.some(isRunning);
-  const reviewing = toolParts.some((p, i) => isRunning(states[i]) && p.toolCallId !== undefined && reviewingIds.has(p.toolCallId));
-  const failed = states.filter((s) => s === 'output-error').length;
-  const summary = buildGroupSummary(toolParts, reasoningCount);
+  const reasoningCount = parts.filter(isReasoningPart).length
+  const isRunning = (s: (typeof states)[number]) => s === 'input-streaming' || s === 'input-available'
+  const running = states.some(isRunning)
+  const reviewing = toolParts.some(
+    (p, i) => isRunning(states[i]) && p.toolCallId !== undefined && reviewingIds.has(p.toolCallId),
+  )
+  const failed = states.filter((s) => s === 'output-error').length
+  const summary = buildGroupSummary(toolParts, reasoningCount)
   // Images the group read or produced stay in view while it is folded: small
   // beside the summary on desktop, a gallery under it on a phone. Opened, they
   // go: each row shows its images when that row is opened.
-  const images = open ? [] : uniqueToolImages(toolParts);
+  const images = open ? [] : uniqueToolImages(toolParts)
 
   return (
     <ToolGroupCollapsible open={open} onOpenChange={handleOpenChange}>
       <ReadImagesRow images={images}>
         <TraceCollapsibleTrigger>
           <TraceLine status={running ? 'running' : undefined}>
-            <TraceIcon><ListTreeIcon /></TraceIcon>
+            <TraceIcon>
+              <ListTreeIcon />
+            </TraceIcon>
             <TraceTitle>{summary}</TraceTitle>
             {reviewing && (
-              <TraceDescription><FormattedMessage id="editor.tool.reviewing" defaultMessage="Reviewing" /></TraceDescription>
+              <TraceDescription>
+                <FormattedMessage id="editor.tool.reviewing" defaultMessage="Reviewing" />
+              </TraceDescription>
             )}
             {failed > 0 && !running && (
               <TraceDescription className="text-status-error">
-                <FormattedMessage id="editor.tool.failedCount" defaultMessage="{count} failed" values={{ count: failed }} />
+                <FormattedMessage
+                  id="editor.tool.failedCount"
+                  defaultMessage="{count} failed"
+                  values={{ count: failed }}
+                />
               </TraceDescription>
             )}
           </TraceLine>
@@ -212,7 +222,7 @@ export function ToolCallGroup({
         </Trace>
       </TraceCollapsibleContent>
     </ToolGroupCollapsible>
-  );
+  )
 }
 
 /**
@@ -237,9 +247,9 @@ function ToolGroupCollapsible({
   onOpenChange,
   children,
 }: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  children: ReactNode;
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  children: ReactNode
 }) {
   return (
     <Trace>
@@ -247,5 +257,5 @@ function ToolGroupCollapsible({
         {children}
       </TraceCollapsible>
     </Trace>
-  );
+  )
 }

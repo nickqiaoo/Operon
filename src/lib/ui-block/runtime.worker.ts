@@ -3,7 +3,9 @@ import type { UiRequest, UiResponse } from './frame'
 import { createUiRuntime, loadUiModule } from './runtime'
 
 // The URL is a bundled asset (a data URL in production), never model input.
-const module = fetch(wasmUrl).then(res => res.arrayBuffer()).then(loadUiModule)
+const module = fetch(wasmUrl)
+  .then((res) => res.arrayBuffer())
+  .then(loadUiModule)
 let runtime: ReturnType<typeof createUiRuntime> | undefined
 let current = 0
 

@@ -34,17 +34,38 @@ function ImageViewer({ shot, close }: { shot: Shot; close: () => void }) {
     }
   }, [])
   return (
-    <dialog ref={ref} aria-label={t.view} onCancel={close}
-      className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none bg-transparent text-white backdrop:bg-black/90">
+    <dialog
+      ref={ref}
+      aria-label={t.view}
+      onCancel={close}
+      className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none bg-transparent text-white backdrop:bg-black/90"
+    >
       <div className="flex h-full flex-col">
         <div className="flex justify-end gap-2 p-2">
-          <button type="button" className="rounded-lg bg-white/15 px-4 py-2" onClick={() => setActual(!actual)}>{actual ? t.fit : t.actual}</button>
-          <button type="button" className="rounded-lg bg-white/15 px-4 py-2" onClick={close}>{t.close}</button>
+          <button type="button" className="rounded-lg bg-white/15 px-4 py-2" onClick={() => setActual(!actual)}>
+            {actual ? t.fit : t.actual}
+          </button>
+          <button type="button" className="rounded-lg bg-white/15 px-4 py-2" onClick={close}>
+            {t.close}
+          </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-auto" onClick={e => { if (e.target === e.currentTarget) close() }}>
+        <div
+          className="min-h-0 flex-1 overflow-auto"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) close()
+          }}
+        >
           <div className="pointer-events-none flex h-full min-w-full">
-            <img src={shot.src} alt={shot.alt} onClick={() => setActual(!actual)}
-              className={actual ? 'pointer-events-auto m-auto max-h-none max-w-none shrink-0 cursor-zoom-out' : 'pointer-events-auto m-auto max-h-full max-w-full cursor-zoom-in object-contain'} />
+            <img
+              src={shot.src}
+              alt={shot.alt}
+              onClick={() => setActual(!actual)}
+              className={
+                actual
+                  ? 'pointer-events-auto m-auto max-h-none max-w-none shrink-0 cursor-zoom-out'
+                  : 'pointer-events-auto m-auto max-h-full max-w-full cursor-zoom-in object-contain'
+              }
+            />
           </div>
         </div>
       </div>
@@ -55,11 +76,15 @@ function ImageViewer({ shot, close }: { shot: Shot; close: () => void }) {
 export function ZoomablePicture({ children, className }: { children: ReactNode; className?: string }) {
   const open = useContext(ImageZoomContext)
   return (
-    <button type="button" aria-haspopup="dialog" className={'block cursor-zoom-in ' + (className ?? 'w-full')}
-      onClick={e => {
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      className={'block cursor-zoom-in ' + (className ?? 'w-full')}
+      onClick={(e) => {
         const img = e.currentTarget.querySelector('img')
         if (img) open?.({ src: img.currentSrc || img.src, alt: img.alt })
-      }}>
+      }}
+    >
       <picture>{children}</picture>
     </button>
   )

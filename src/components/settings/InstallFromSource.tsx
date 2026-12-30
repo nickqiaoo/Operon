@@ -1,13 +1,9 @@
-import { useState } from "react"
-import { FormattedMessage, useIntl } from "react-intl"
-import {
-  AlertTriangle,
-  Download,
-  Loader2,
-} from "lucide-react"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { DialogFooter, DialogTitle } from "@/components/ui/dialog"
+import { useState } from 'react'
+import { FormattedMessage, useIntl } from 'react-intl'
+import { AlertTriangle, Download, Loader2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { DialogFooter, DialogTitle } from '@/components/ui/dialog'
 
 // ── Install from a raw source ───────────────────────────────────────
 export function InstallFromSource({
@@ -20,7 +16,7 @@ export function InstallFromSource({
   onInstall: (source: string) => void
 }) {
   const intl = useIntl()
-  const [source, setSource] = useState("")
+  const [source, setSource] = useState('')
   return (
     <>
       <div className="flex items-start gap-3">
@@ -41,12 +37,12 @@ export function InstallFromSource({
         value={source}
         onChange={(e) => setSource(e.target.value)}
         placeholder={intl.formatMessage({
-          id: "settings.plugins.sourcePlaceholder",
-          defaultMessage: "github / zip URL / absolute path",
+          id: 'settings.plugins.sourcePlaceholder',
+          defaultMessage: 'github / zip URL / absolute path',
         })}
         className="h-8"
         onKeyDown={(e) => {
-          if (e.key === "Enter" && !installing && source.trim()) onInstall(source.trim())
+          if (e.key === 'Enter' && !installing && source.trim()) onInstall(source.trim())
         }}
       />
       {installError && installing === null && (
@@ -62,7 +58,11 @@ export function InstallFromSource({
           onClick={() => onInstall(source.trim())}
           disabled={installing !== null || !source.trim()}
         >
-          {installing === "__source__" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+          {installing === '__source__' ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <Download className="h-3.5 w-3.5" />
+          )}
           <FormattedMessage id="settings.plugins.install" defaultMessage="Install" />
         </Button>
       </DialogFooter>

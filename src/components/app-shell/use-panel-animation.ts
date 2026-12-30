@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react"
+import { useLayoutEffect, useRef, useState } from 'react'
 import {
   cubicBezier,
   motionValue,
@@ -6,8 +6,8 @@ import {
   useMotionValueEvent,
   useTransform,
   type MotionValue,
-} from "motion/react"
-import { PANEL_ANIMATION_DURATION } from "./constants"
+} from 'motion/react'
+import { PANEL_ANIMATION_DURATION } from './constants'
 
 interface PanelAnimationOptions {
   /** Target size in px when fully open (width for right panel, height for bottom). */
@@ -60,17 +60,11 @@ const clamp01 = (v: number) => Math.max(0, Math.min(1, v))
  * opacity and animated size. Component stays mounted until progress returns
  * to 0 so the closing animation completes before unmount.
  */
-export function usePanelAnimation({
-  size,
-  isVisible,
-  ownerKey,
-}: PanelAnimationOptions): PanelAnimationResult {
+export function usePanelAnimation({ size, isVisible, ownerKey }: PanelAnimationOptions): PanelAnimationResult {
   const progress = useMotionValue(isVisible ? 1 : 0)
   const animatedSize = useTransform(progress, (p) => clamp01(p) * size)
 
-  const [isMounted, setIsMounted] = useState(
-    () => isVisible || progress.get() > 0
-  )
+  const [isMounted, setIsMounted] = useState(() => isVisible || progress.get() > 0)
   const previousOwner = useRef(ownerKey)
   useLayoutEffect(() => {
     const to = isVisible ? 1 : 0
@@ -90,7 +84,7 @@ export function usePanelAnimation({
   // everything moving with it (the right panel taking up the left sidebar's room).
   if (isVisible && !isMounted) setIsMounted(true)
 
-  useMotionValueEvent(progress, "change", (value) => {
+  useMotionValueEvent(progress, 'change', (value) => {
     const nextMounted = isVisible || value > 0
     setIsMounted((prev) => (prev === nextMounted ? prev : nextMounted))
   })
@@ -146,8 +140,12 @@ export function usePanelTargetWidth(width: number, layout: string, ownerKey?: st
   useLayoutEffect(() => {
     const from = previous.current
     previous.current = { layout, ownerKey }
-    if (ownerKey && ownerKey === from.ownerKey && layout !== from.layout &&
-        !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+    if (
+      ownerKey &&
+      ownerKey === from.ownerKey &&
+      layout !== from.layout &&
+      !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    ) {
       return tweenPanelValue(target, width, rightPanelResizing)
     }
     target.set(width)

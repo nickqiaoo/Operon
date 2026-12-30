@@ -65,10 +65,13 @@ export async function beginIntegrationFlow(kind: IntegrationFlowKind): Promise<I
 
   const done = new Promise<IntegrationFlowResult>((resolve, reject) => {
     const cleanup = () => server.close()
-    const timeout = setTimeout(() => {
-      cleanup()
-      reject(new Error('Authorization timed out after 5 minutes. Please try again.'))
-    }, 5 * 60 * 1000)
+    const timeout = setTimeout(
+      () => {
+        cleanup()
+        reject(new Error('Authorization timed out after 5 minutes. Please try again.'))
+      },
+      5 * 60 * 1000,
+    )
 
     server.on('request', (req: IncomingMessage, res: ServerResponse) => {
       const u = new URL(req.url ?? '/', `http://127.0.0.1:${port}`)
@@ -115,7 +118,10 @@ export function describeFlowError(code: string): string {
 }
 
 function escapeHtml(s: string): string {
-  return s.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch] ?? ch)
+  return s.replace(
+    /[&<>"']/g,
+    (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch] ?? ch,
+  )
 }
 
 function respondHtml(res: ServerResponse, body: string): void {

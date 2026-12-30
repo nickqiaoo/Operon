@@ -21,7 +21,12 @@ interface TaskListViewProps {
 }
 
 export function TaskListView({ tasks, groups, groupKeyOf, onOpen, topOffset, bottomOffset }: TaskListViewProps) {
-  if (tasks.length === 0) return <div className="h-full" style={{ paddingTop: topOffset }}><EmptyTasks /></div>
+  if (tasks.length === 0)
+    return (
+      <div className="h-full" style={{ paddingTop: topOffset }}>
+        <EmptyTasks />
+      </div>
+    )
 
   return (
     // The viewport's inner wrapper is `display: table`, which grows to the longest title and
@@ -48,11 +53,7 @@ export function TaskListView({ tasks, groups, groupKeyOf, onOpen, topOffset, bot
               </div>
               <div className={ROW_GRID}>
                 {inGroup.map((task) => (
-                  <TaskRow
-                    key={boardTaskKey(task)}
-                    task={task}
-                    onClick={() => onOpen(task)}
-                  />
+                  <TaskRow key={boardTaskKey(task)} task={task} onClick={() => onOpen(task)} />
                 ))}
               </div>
             </div>
@@ -65,13 +66,7 @@ export function TaskListView({ tasks, groups, groupKeyOf, onOpen, topOffset, bot
 
 const ROW_GRID = 'md:col-span-full md:grid md:grid-cols-subgrid'
 
-function TaskRow({
-  task,
-  onClick,
-}: {
-  task: BoardTask
-  onClick: () => void
-}) {
+function TaskRow({ task, onClick }: { task: BoardTask; onClick: () => void }) {
   const relativeTime = useRelativeTime()
   const archived = task.archivedAt != null
   return (
@@ -87,15 +82,32 @@ function TaskRow({
     >
       <span className="contents md:flex md:min-w-0 md:items-center md:gap-3 md:overflow-hidden">
         <PriorityIcon priority={task.priority} />
-        <TaskRef source={task.source} projectId={task.projectId} number={task.number} className="text-xs text-muted-foreground min-w-12 max-w-48 shrink-0 md:max-w-none md:shrink phone:flex-1 phone:max-w-none" />
+        <TaskRef
+          source={task.source}
+          projectId={task.projectId}
+          number={task.number}
+          className="text-xs text-muted-foreground min-w-12 max-w-48 shrink-0 md:max-w-none md:shrink phone:flex-1 phone:max-w-none"
+        />
       </span>
       <span className="contents md:flex md:min-w-0 md:items-center md:gap-3">
         {archived && <Archive className="w-3 h-3 text-muted-foreground/70 shrink-0" />}
-        <span className={cn('min-w-0 flex-1 truncate text-sm text-foreground/90 phone:order-first phone:basis-full phone:text-[15px] phone:font-medium', task.titlePending && 'shimmer motion-reduce:shimmer-none')}>{task.title}</span>
-        {task.source.online && !specCardBadgeShown(task) && <TaskExecutionIndicator task={task} className="shrink-0 whitespace-nowrap phone:gap-1 phone:py-0.5" />}
+        <span
+          className={cn(
+            'min-w-0 flex-1 truncate text-sm text-foreground/90 phone:order-first phone:basis-full phone:text-[15px] phone:font-medium',
+            task.titlePending && 'shimmer motion-reduce:shimmer-none',
+          )}
+        >
+          {task.title}
+        </span>
+        {task.source.online && !specCardBadgeShown(task) && (
+          <TaskExecutionIndicator task={task} className="shrink-0 whitespace-nowrap phone:gap-1 phone:py-0.5" />
+        )}
         <div className="contents shrink-0 items-center justify-end gap-1.5 overflow-hidden whitespace-nowrap md:flex md:w-60">
           {task.pullRequest && <PullRequestBadge pr={task.pullRequest} />}
-          <SpecCardBadge task={task} className={cn('shrink-0', task.specStage === 'failed' && 'hidden md:inline-flex')} />
+          <SpecCardBadge
+            task={task}
+            className={cn('shrink-0', task.specStage === 'failed' && 'hidden md:inline-flex')}
+          />
           <span className="hidden md:contents">
             {task.labels.slice(0, 3).map((l) => (
               <LabelChip key={l.id} label={l} />

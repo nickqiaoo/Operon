@@ -24,10 +24,7 @@ import { isErrorFinish } from '../ai/agent-turn.js'
 import { extractAssistantText } from '../ai/message-utils.js'
 import { subagentMode } from '../agents/subagent-mode.js'
 import { trackLiveAgent } from './live-agents.js'
-import {
-  watchDetachedApprovals,
-  type DetachedApprovalRequest,
-} from '../agents/detached-approvals.js'
+import { watchDetachedApprovals, type DetachedApprovalRequest } from '../agents/detached-approvals.js'
 
 import type { SshEnvironmentRef } from '../../../../shared/ssh-environment.js'
 
@@ -111,17 +108,25 @@ export async function runProviderAgent(params: ProviderAgentParams): Promise<str
 type RunOutcome = { kind: 'done'; text: string } | { kind: 'replaced'; to: AgentSeat }
 
 /** The chat a sub-agent runs as: created empty, its prompt arrives as its first turn. */
-function createAgentChat(params: ProviderAgentParams, seat: AgentSeat, modeId: string): { chatId: number; workspaceId?: number } {
+function createAgentChat(
+  params: ProviderAgentParams,
+  seat: AgentSeat,
+  modeId: string,
+): { chatId: number; workspaceId?: number } {
   const storage = getChatStorage()
   if (!storage) throw new Error('Chat storage is not ready')
   const workspaceId =
     params.workspaceId ??
-    (params.parentChatId != null && params.parentChatId > 0 ? storage.getChatMeta(params.parentChatId)?.workspaceId : undefined) ??
+    (params.parentChatId != null && params.parentChatId > 0
+      ? storage.getChatMeta(params.parentChatId)?.workspaceId
+      : undefined) ??
     undefined
-  if (params.sshEnvironment && seat.providerId !== 'custom') throw new Error('SSH workflows require the Operon provider.')
+  if (params.sshEnvironment && seat.providerId !== 'custom')
+    throw new Error('SSH workflows require the Operon provider.')
   const metadata = {
     ...(params.sshEnvironment && { sshEnvironment: params.sshEnvironment }),
-    ...(seat.providerId === 'custom' && params.additionalSshEnvironments?.length && { additionalSshEnvironments: params.additionalSshEnvironments }),
+    ...(seat.providerId === 'custom' &&
+      params.additionalSshEnvironments?.length && { additionalSshEnvironments: params.additionalSshEnvironments }),
     modeId,
     workflowAgent: {
       runId: params.live?.runId ?? '',
@@ -135,7 +140,10 @@ function createAgentChat(params: ProviderAgentParams, seat: AgentSeat, modeId: s
   const suffix = ` · ${params.providerId}`
   const chatId = storage.createChat({
     tp: 'workflow-agent',
-    title: seat.providerId !== params.providerId && title.endsWith(suffix) ? `${title.slice(0, -suffix.length)} · ${seat.providerId}` : title,
+    title:
+      seat.providerId !== params.providerId && title.endsWith(suffix)
+        ? `${title.slice(0, -suffix.length)} · ${seat.providerId}`
+        : title,
     workspaceId,
     providerId: seat.providerId,
     model: seat.modelId,
@@ -145,7 +153,11 @@ function createAgentChat(params: ProviderAgentParams, seat: AgentSeat, modeId: s
   return { chatId, workspaceId }
 }
 
-async function runOnce(params: ProviderAgentParams, seat: AgentSeat, onChat: (chatId: number) => void): Promise<RunOutcome> {
+async function runOnce(
+  params: ProviderAgentParams,
+  seat: AgentSeat,
+  onChat: (chatId: number) => void,
+): Promise<RunOutcome> {
   // Fixed per provider, NOT derived from the parent turn: a sub-agent runs
   // unattended, and any mode that stops to ask would stall it. Throws for an
   // unregistered provider rather than guessing an id (see subagent-mode.ts).
@@ -160,7 +172,10 @@ async function runOnce(params: ProviderAgentParams, seat: AgentSeat, onChat: (ch
   // this chat, on the run card and in the launching conversation's inbox, and is
   // denied if nobody answers, so an unattended sub-agent never wedges on a prompt.
   const approvals = watchDetachedApprovals({
-    session: { respond: (approvalId, decision) => getSessionManager().get(chatId)?.runtime.respond(approvalId, decision) ?? false },
+    session: {
+      respond: (approvalId, decision) =>
+        getSessionManager().get(chatId)?.runtime.respond(approvalId, decision) ?? false,
+    },
     parentChatId: params.parentChatId,
     childChatId: chatId,
     agentId: params.agentId,
@@ -176,7 +191,8 @@ async function runOnce(params: ProviderAgentParams, seat: AgentSeat, onChat: (ch
   let streamError: string | undefined
   const onPart = (part: RuntimeStreamPart): void => {
     approvals.onPart(part)
-    if (part.type === 'finish' && isErrorFinish((part as { finishReason?: unknown }).finishReason)) finishedWithError = true
+    if (part.type === 'finish' && isErrorFinish((part as { finishReason?: unknown }).finishReason))
+      finishedWithError = true
     if (part.type === 'error') streamError = String((part as { error?: unknown }).error ?? 'stream error')
   }
 

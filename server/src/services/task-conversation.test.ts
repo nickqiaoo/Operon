@@ -7,43 +7,62 @@ import type { UIMessage } from 'ai'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const host = vi.hoisted(() => ({
-  turns: [] as { chatId: number; text: string }[], failStart: false, viewed: false,
+  turns: [] as { chatId: number; text: string }[],
+  failStart: false,
+  viewed: false,
 }))
 
-vi.mock('./local-identity.js', async original => ({
-  ...await original<typeof import('./local-identity.js')>(), selfNodeId: () => 'studio',
+vi.mock('./local-identity.js', async (original) => ({
+  ...(await original<typeof import('./local-identity.js')>()),
+  selfNodeId: () => 'studio',
 }))
-vi.mock('./ai/providers.js', async original => ({
-  ...await original<typeof import('./ai/providers.js')>(),
-  getProviders: () => [{ id: 'codex', label: 'Codex', logo: '', available: true }, { id: 'grok', label: 'Grok', logo: '', available: false }],
+vi.mock('./ai/providers.js', async (original) => ({
+  ...(await original<typeof import('./ai/providers.js')>()),
+  getProviders: () => [
+    { id: 'codex', label: 'Codex', logo: '', available: true },
+    { id: 'grok', label: 'Grok', logo: '', available: false },
+  ],
 }))
 // Never the real one: it reaches the user's phone.
 vi.mock('./push-relay.js', () => ({ relayPush: vi.fn() }))
-vi.mock('./notification-service.js', async original => ({
-  ...await original<typeof import('./notification-service.js')>(), notifyTaskStatusChange: vi.fn(),
+vi.mock('./notification-service.js', async (original) => ({
+  ...(await original<typeof import('./notification-service.js')>()),
+  notifyTaskStatusChange: vi.fn(),
 }))
-vi.mock('./chat-viewers.js', async original => ({
-  ...await original<typeof import('./chat-viewers.js')>(), isChatBeingViewed: () => host.viewed,
+vi.mock('./chat-viewers.js', async (original) => ({
+  ...(await original<typeof import('./chat-viewers.js')>()),
+  isChatBeingViewed: () => host.viewed,
 }))
-vi.mock('./ai/chat-flow.js', async original => {
+vi.mock('./ai/chat-flow.js', async (original) => {
   const lifecycle = await import('./ai/chat-turn-lifecycle.js')
   return {
-    ...await original<typeof import('./ai/chat-flow.js')>(),
-    runChatTurn: vi.fn(async (payload: { chatId: number; requestId: string; messages: UIMessage[] }, options: { beforeSend?: () => void }) => {
-      if (host.failStart) throw new Error('codex is not signed in')
-      lifecycle.beginChatTurn(payload.chatId, payload.requestId)
-      options.beforeSend?.()
-      host.turns.push({ chatId: payload.chatId, text: payload.messages[0].parts.map(p => p.type === 'text' ? p.text : '').join('') })
-      lifecycle.emitChatTurnStarted(payload as Parameters<typeof lifecycle.emitChatTurnStarted>[0])
-    }),
+    ...(await original<typeof import('./ai/chat-flow.js')>()),
+    runChatTurn: vi.fn(
+      async (
+        payload: { chatId: number; requestId: string; messages: UIMessage[] },
+        options: { beforeSend?: () => void },
+      ) => {
+        if (host.failStart) throw new Error('codex is not signed in')
+        lifecycle.beginChatTurn(payload.chatId, payload.requestId)
+        options.beforeSend?.()
+        host.turns.push({
+          chatId: payload.chatId,
+          text: payload.messages[0].parts.map((p) => (p.type === 'text' ? p.text : '')).join(''),
+        })
+        lifecycle.emitChatTurnStarted(payload as Parameters<typeof lifecycle.emitChatTurnStarted>[0])
+      },
+    ),
   }
 })
-vi.mock('./external-agent.js', async original => {
+vi.mock('./external-agent.js', async (original) => {
   const lifecycle = await import('./ai/chat-turn-lifecycle.js')
   return {
-    ...await original<typeof import('./external-agent.js')>(),
-    resolveAgentConfig: async (config: { model: string; effort?: string; modeId?: string }) =>
-      ({ modelId: config.model, effort: config.effort, modeId: config.modeId ?? 'approveForMe' }),
+    ...(await original<typeof import('./external-agent.js')>()),
+    resolveAgentConfig: async (config: { model: string; effort?: string; modeId?: string }) => ({
+      modelId: config.model,
+      effort: config.effort,
+      modeId: config.modeId ?? 'approveForMe',
+    }),
     startExternalChat: vi.fn(async (_owner: unknown, chatId: number, _agentId: string, text: string) => {
       const turnId = 'thread-' + chatId
       lifecycle.beginChatTurn(chatId, turnId)
@@ -76,12 +95,17 @@ let mainWorkspace: number
 let main: number
 let stop: () => void
 
-const card = (input: Partial<CreateTaskInput> = {}) => storage.taskCreate({ projectId, title: 'Fix prices', description: 'Round them once.', ...input })
-const link = (task: Task) => storage.coordinators.link('studio', logicalProjectId, { nodeId: 'studio', kind: 'task', id: task.id }, randomUUID())
+const card = (input: Partial<CreateTaskInput> = {}) =>
+  storage.taskCreate({ projectId, title: 'Fix prices', description: 'Round them once.', ...input })
+const link = (task: Task) =>
+  storage.coordinators.link('studio', logicalProjectId, { nodeId: 'studio', kind: 'task', id: task.id }, randomUUID())
 const read = (task: Task) => storage.taskGet(task.id)!
-const comments = (task: Task) => storage.taskListActivity(task.id).filter(a => a.kind === 'comment')
+const comments = (task: Task) => storage.taskListActivity(task.id).filter((a) => a.kind === 'comment')
 const reply = (text: string): UIMessage => ({ id: randomUUID(), role: 'assistant', parts: [{ type: 'text', text }] })
-const end = (task: Task, event: { status: 'completed' | 'failed' | 'cancelled'; message?: UIMessage; error?: string }) => {
+const end = (
+  task: Task,
+  event: { status: 'completed' | 'failed' | 'cancelled'; message?: UIMessage; error?: string },
+) => {
   const chatId = read(task).executionChatId!
   emitChatTurnFinished({ chatId, turnId: getChatTurnStatus(chatId).turnId!, ...event })
 }
@@ -91,7 +115,8 @@ beforeEach(() => {
   vi.stubEnv('OPERON_HOME', home)
   vi.stubEnv('HOME', home)
   repo = join(home, 'shop')
-  const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { stdio: 'pipe' })
+  const git = (...args: string[]) =>
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { stdio: 'pipe' })
   git('init', '-qb', 'main', repo)
   writeFileSync(join(repo, 'README.md'), '# Shop\n')
   git('-C', repo, 'add', '.')
@@ -101,12 +126,14 @@ beforeEach(() => {
   initOrchestrator(storage)
   projectId = storage.createProject({ name: 'shop', rootPath: repo }).id
   mainWorkspace = storage.createWorkspace(projectId, { name: 'main', branchName: 'main', worktreePath: repo }).id
-  main = storage.coordinators.create('studio', { logicalProjectId, name: 'Shop', providerId: 'codex', model: 'gpt-6' }).coordinatorRef.chatId
+  main = storage.coordinators.create('studio', { logicalProjectId, name: 'Shop', providerId: 'codex', model: 'gpt-6' })
+    .coordinatorRef.chatId
   stop = initTaskConversations(storage.coordinators)
 })
 afterEach(() => {
   stop()
-  for (const chatId of listBusyChats()) emitChatTurnFinished({ chatId, turnId: getChatTurnStatus(chatId).turnId!, status: 'cancelled' })
+  for (const chatId of listBusyChats())
+    emitChatTurnFinished({ chatId, turnId: getChatTurnStatus(chatId).turnId!, status: 'cancelled' })
   Object.assign(host, { turns: [], failStart: false, viewed: false })
   vi.mocked(notifyTaskStatusChange).mockClear()
   storage.close()
@@ -124,28 +151,54 @@ describe('dispatching a card that is on no Project', () => {
     const started = read(task)
     const workspace = storage.getWorkspace(started.workspaceId!)!
     const chat = storage.getChatMeta(started.executionChatId!)!
-    expect(started).toMatchObject({ status: 'in_progress', assignedAgentId: null, workspaceMode: 'new', branchName: workspace.branchName })
+    expect(started).toMatchObject({
+      status: 'in_progress',
+      assignedAgentId: null,
+      workspaceMode: 'new',
+      branchName: workspace.branchName,
+    })
     expect(existsSync(join(workspace.worktreePath, 'README.md'))).toBe(true)
-    expect(chat).toMatchObject({ providerId: 'codex', model: 'gpt-6', thinkingLevel: 'high', workspaceId: workspace.id, title: `#${task.number} Fix prices` })
+    expect(chat).toMatchObject({
+      providerId: 'codex',
+      model: 'gpt-6',
+      thinkingLevel: 'high',
+      workspaceId: workspace.id,
+      title: `#${task.number} Fix prices`,
+    })
     // Nothing makes it a thread of a Project or a Bot's session.
     expect(chat.metadata?.externalAgent).toBeUndefined()
     expect(storage.getChatScope(started.executionChatId!)).toBeNull()
     const [turn] = host.turns
     expect(turn.chatId).toBe(started.executionChatId)
-    for (const text of ['Round them once.', 'Prices are in cents.', `#${sibling.number} Receipts`, workspace.branchName]) expect(turn.text).toContain(text)
-    expect(withTaskExecution(storage, started)).toMatchObject({ conversation: { providerId: 'codex', model: 'gpt-6', logicalProjectId: null }, executionStatus: 'active' })
+    for (const text of [
+      'Round them once.',
+      'Prices are in cents.',
+      `#${sibling.number} Receipts`,
+      workspace.branchName,
+    ])
+      expect(turn.text).toContain(text)
+    expect(withTaskExecution(storage, started)).toMatchObject({
+      conversation: { providerId: 'codex', model: 'gpt-6', logicalProjectId: null },
+      executionStatus: 'active',
+    })
   })
 
-  it.each([false, true])('runs in the agent\'s auto-approval tier, or in the mode that was picked (project: %s)', async onProject => {
-    const task = card()
-    if (onProject) link(task)
-    const mode = () => [storage.getChatMeta(read(task).executionChatId!)?.metadata?.modeId, withTaskExecution(storage, read(task)).conversation?.modeId]
-    await dispatchTaskConversation(task.id, codex)
-    expect(mode()).toEqual(['approveForMe', 'approveForMe'])
-    end(task, { status: 'completed', message: reply('Done.') })
-    await dispatchTaskConversation(task.id, { ...codex, modeId: 'plan' })
-    expect(mode()).toEqual(['plan', 'plan'])
-  })
+  it.each([false, true])(
+    "runs in the agent's auto-approval tier, or in the mode that was picked (project: %s)",
+    async (onProject) => {
+      const task = card()
+      if (onProject) link(task)
+      const mode = () => [
+        storage.getChatMeta(read(task).executionChatId!)?.metadata?.modeId,
+        withTaskExecution(storage, read(task)).conversation?.modeId,
+      ]
+      await dispatchTaskConversation(task.id, codex)
+      expect(mode()).toEqual(['approveForMe', 'approveForMe'])
+      end(task, { status: 'completed', message: reply('Done.') })
+      await dispatchTaskConversation(task.id, { ...codex, modeId: 'plan' })
+      expect(mode()).toEqual(['plan', 'plan'])
+    },
+  )
 
   it('works in the shared workspace when that is chosen, and leaves its branch out of Done', async () => {
     const task = card()
@@ -171,7 +224,9 @@ describe('dispatching a card that is on no Project', () => {
 
   it('refuses an agent this machine does not have, before touching the card', async () => {
     const task = card()
-    await expect(dispatchTaskConversation(task.id, { providerId: 'grok', model: 'x' })).rejects.toMatchObject({ code: 'provider_unavailable' })
+    await expect(dispatchTaskConversation(task.id, { providerId: 'grok', model: 'x' })).rejects.toMatchObject({
+      code: 'provider_unavailable',
+    })
     expect(read(task)).toMatchObject({ status: 'todo', executionChatId: null })
     expect(storage.listWorkspaces(projectId)).toHaveLength(1)
   })
@@ -182,7 +237,9 @@ describe('dispatching a card that is on no Project', () => {
     const task = card()
     await dispatchTaskConversation(task.id, codex)
     expect(read(task).status).toBe('needs_input')
-    expect(comments(task)).toEqual([expect.objectContaining({ actorType: 'system', body: 'The conversation could not be started.' })])
+    expect(comments(task)).toEqual([
+      expect.objectContaining({ actorType: 'system', body: 'The conversation could not be started.' }),
+    ])
   })
 })
 
@@ -195,13 +252,23 @@ describe('dispatching a card that is on a Project', () => {
     const task = card({ parentTaskId: parent.id })
     await dispatchTaskConversation(task.id, codex)
     const chatId = read(task).executionChatId!
-    expect(prepareCoordinatorTurn(storage.coordinators, { chatId, messages: [] }, storage.getChatMeta(chatId)!)?.sections['rules.md']).toContain(rules)
-    expect(storage.getChatMeta(chatId)?.metadata?.externalAgent).toMatchObject({ parentChatId: main, description: `#${task.number} Fix prices` })
+    expect(
+      prepareCoordinatorTurn(storage.coordinators, { chatId, messages: [] }, storage.getChatMeta(chatId)!)?.sections[
+        'rules.md'
+      ],
+    ).toContain(rules)
+    expect(storage.getChatMeta(chatId)?.metadata?.externalAgent).toMatchObject({
+      parentChatId: main,
+      description: `#${task.number} Fix prices`,
+    })
     expect(storage.coordinators.get('studio', logicalProjectId).links).toContainEqual(
-      expect.objectContaining({ target: { nodeId: 'studio', kind: 'chat', id: chatId }, origin: 'dispatched' }))
+      expect.objectContaining({ target: { nodeId: 'studio', kind: 'chat', id: chatId }, origin: 'dispatched' }),
+    )
     expect(host.turns[0]).toMatchObject({ chatId, text: expect.stringContaining('Prices are in cents.') })
     expect(withTaskExecution(storage, read(task))).toMatchObject({
-      project: { logicalProjectId, name: 'Shop' }, conversation: { chatId, logicalProjectId }, executionStatus: 'active',
+      project: { logicalProjectId, name: 'Shop' },
+      conversation: { chatId, logicalProjectId },
+      executionStatus: 'active',
     })
 
     end(task, { status: 'completed', message: reply('Rounded once.') })
@@ -212,19 +279,30 @@ describe('dispatching a card that is on a Project', () => {
   it('is put on the Project the form names, and taken off again when nothing could start', async () => {
     const onProject = (task: Task) => storage.coordinators.projectOfTask('studio', read(task))?.logicalProjectId
     const task = card()
-    await expect(dispatchTaskConversation(task.id, { ...codex, providerId: 'grok', logicalProjectId })).rejects.toThrow()
+    await expect(
+      dispatchTaskConversation(task.id, { ...codex, providerId: 'grok', logicalProjectId }),
+    ).rejects.toThrow()
     expect(onProject(task)).toBeUndefined()
     await expect(dispatchTaskConversation(task.id, { ...codex, logicalProjectId: randomUUID() })).rejects.toThrow()
     expect(read(task)).toMatchObject({ status: 'todo', executionChatId: null })
 
     await dispatchTaskConversation(task.id, { ...codex, logicalProjectId })
     expect(onProject(task)).toBe(logicalProjectId)
-    expect(storage.getChatMeta(read(task).executionChatId!)?.metadata?.externalAgent).toMatchObject({ parentChatId: main })
+    expect(storage.getChatMeta(read(task).executionChatId!)?.metadata?.externalAgent).toMatchObject({
+      parentChatId: main,
+    })
     // One Project per card.
     end(task, { status: 'completed', message: reply('Done.') })
     const other = randomUUID()
-    storage.coordinators.create('studio', { logicalProjectId: other, name: 'Other', providerId: 'codex', model: 'gpt-6' })
-    await expect(dispatchTaskConversation(task.id, { ...codex, logicalProjectId: other })).rejects.toThrow('already on Shop')
+    storage.coordinators.create('studio', {
+      logicalProjectId: other,
+      name: 'Other',
+      providerId: 'codex',
+      model: 'gpt-6',
+    })
+    await expect(dispatchTaskConversation(task.id, { ...codex, logicalProjectId: other })).rejects.toThrow(
+      'already on Shop',
+    )
   })
 
   it('does not go to a Bot, by assigning or by dispatching', async () => {
@@ -233,7 +311,10 @@ describe('dispatching a card that is on a Project', () => {
     link(parent)
     const task = card({ parentTaskId: parent.id })
     await expect(dispatchProjectTask(task.id, bot.id)).rejects.toThrow('Shop')
-    expect(await updateTaskAsHuman(storage, task, { assignedAgentId: bot.id }, 'You')).toMatchObject({ ok: false, status: 409 })
+    expect(await updateTaskAsHuman(storage, task, { assignedAgentId: bot.id }, 'You')).toMatchObject({
+      ok: false,
+      status: 409,
+    })
     expect(read(task)).toMatchObject({ assignedAgentId: null, executionChatId: null })
   })
 })
@@ -247,14 +328,22 @@ describe('the card follows its conversation', () => {
 
   it('is in review with the reply posted once a turn ends', async () => {
     const task = await dispatched()
-    end(task, { status: 'completed', message: {
-      id: 'a', role: 'assistant', parts: [
-        { type: 'text', text: 'Let me look.' },
-        { type: 'dynamic-tool', toolName: 'Read', toolCallId: '1', state: 'output-available', input: {}, output: '' },
-        { type: 'text', text: 'Rounded once. Tests pass.' },
-      ] } })
+    end(task, {
+      status: 'completed',
+      message: {
+        id: 'a',
+        role: 'assistant',
+        parts: [
+          { type: 'text', text: 'Let me look.' },
+          { type: 'dynamic-tool', toolName: 'Read', toolCallId: '1', state: 'output-available', input: {}, output: '' },
+          { type: 'text', text: 'Rounded once. Tests pass.' },
+        ],
+      },
+    })
     expect(read(task).status).toBe('in_review')
-    expect(comments(task).map(a => [a.actorType, a.actorName, a.body])).toEqual([['agent', 'Codex', 'Rounded once. Tests pass.']])
+    expect(comments(task).map((a) => [a.actorType, a.actorName, a.body])).toEqual([
+      ['agent', 'Codex', 'Rounded once. Tests pass.'],
+    ])
     expect(notifyTaskStatusChange).toHaveBeenCalledWith(storage, expect.anything(), 'in_review', 'in_progress')
   })
 
@@ -293,11 +382,14 @@ describe('the card follows its conversation', () => {
     end(task, { status: 'completed', message: reply('Done.') })
     expect(commentOnTaskAsHuman(storage, read(task), 'Also the refunds').woke).toBe(true)
     await vi.waitFor(() => expect(host.turns).toHaveLength(2))
-    expect(host.turns[1]).toEqual({ chatId: read(task).executionChatId, text: expect.stringContaining('Also the refunds') })
+    expect(host.turns[1]).toEqual({
+      chatId: read(task).executionChatId,
+      text: expect.stringContaining('Also the refunds'),
+    })
     expect(read(task).status).toBe('in_progress')
   })
 
-  it.each(['done', 'cancelled'] as const)('stays %s when the conversation goes on', async status => {
+  it.each(['done', 'cancelled'] as const)('stays %s when the conversation goes on', async (status) => {
     const task = await dispatched()
     end(task, { status: 'completed', message: reply('Done.') })
     storage.taskUpdate(task.id, { status })

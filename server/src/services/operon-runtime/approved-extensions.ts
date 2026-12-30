@@ -20,7 +20,10 @@ export async function loadApprovedExtensions(harness: Harness): Promise<void> {
       // says it is not running. Record the reason for the Extensions list; `syncApprovedExtensions`
       // may still repair it a moment later, and clears the record when it does.
       recordLoadFailure(status.id, error)
-      console.warn(`[operon.extensions] could not restore extension "${status.id}":`, error instanceof Error ? error.message : String(error))
+      console.warn(
+        `[operon.extensions] could not restore extension "${status.id}":`,
+        error instanceof Error ? error.message : String(error),
+      )
     }
   }
 }
@@ -60,7 +63,9 @@ export async function syncApprovedExtensions(harness: Harness): Promise<void> {
     // that failed to import, where it is the difference between "no fix exists" and "we could not
     // look" — so say which on those rows and stay quiet everywhere else.
     for (const status of trusted) recordRepairOutcome(status.id, 'unreachable')
-    console.info(`[operon.extensions] skipped the update check: ${error instanceof Error ? error.message : String(error)}`)
+    console.info(
+      `[operon.extensions] skipped the update check: ${error instanceof Error ? error.message : String(error)}`,
+    )
     return
   }
 
@@ -82,7 +87,10 @@ export async function syncApprovedExtensions(harness: Harness): Promise<void> {
       console.info(`[operon.extensions] updated "${entry.id}" to ${entry.version} (engine ${entry.engine})`)
     } catch (error) {
       recordLoadFailure(entry.id, error, 'failed')
-      console.warn(`[operon.extensions] could not update extension "${entry.id}":`, error instanceof Error ? error.message : String(error))
+      console.warn(
+        `[operon.extensions] could not update extension "${entry.id}":`,
+        error instanceof Error ? error.message : String(error),
+      )
     }
   }
 }

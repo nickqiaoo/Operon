@@ -6,7 +6,9 @@ import { expect, it, vi } from 'vitest'
 import type { ChannelMessage } from '@/types/channel'
 import { ChannelMessageItem } from './ChannelMessageItem'
 
-vi.mock('@/components/ui/markdown-renderer', () => ({ MarkdownRenderer: ({ content }: { content: string }) => content }))
+vi.mock('@/components/ui/markdown-renderer', () => ({
+  MarkdownRenderer: ({ content }: { content: string }) => content,
+}))
 vi.mock('./ChannelImages', () => ({ ChannelImages: () => <img alt="Attachment" /> }))
 
 it('keeps touch actions tied to the saved message and never copies empty text', async () => {
@@ -16,14 +18,25 @@ it('keeps touch actions tied to the saved message and never copies empty text', 
   const onReply = vi.fn()
   const writeText = vi.fn().mockResolvedValue(undefined)
   const message: ChannelMessage = {
-    id: 8, channelId: 1, senderId: null, senderName: 'You', senderType: 'human',
-    threadRootId: null, content: 'hi', replyCount: 0, lastReplyAt: null, createdAt: 10000,
+    id: 8,
+    channelId: 1,
+    senderId: null,
+    senderName: 'You',
+    senderType: 'human',
+    threadRootId: null,
+    content: 'hi',
+    replyCount: 0,
+    lastReplyAt: null,
+    createdAt: 10000,
   }
-  const render = (changes: Partial<ChannelMessage>) => act(async () => root.render(
-    <IntlProvider locale="en">
-      <ChannelMessageItem message={{ ...message, ...changes }} agents={[]} onReply={onReply} />
-    </IntlProvider>,
-  ))
+  const render = (changes: Partial<ChannelMessage>) =>
+    act(async () =>
+      root.render(
+        <IntlProvider locale="en">
+          <ChannelMessageItem message={{ ...message, ...changes }} agents={[]} onReply={onReply} />
+        </IntlProvider>,
+      ),
+    )
   const action = (name: string) => Array.from(host.querySelectorAll<HTMLButtonElement>(`[aria-label="${name}"]`)).at(-1)
   vi.stubGlobal('navigator', { clipboard: { writeText } })
   try {

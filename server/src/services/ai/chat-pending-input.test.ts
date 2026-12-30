@@ -5,11 +5,15 @@ const workerMeta = vi.hoisted(() => vi.fn())
 const chatActor = vi.hoisted(() => vi.fn())
 const inbox = vi.hoisted(() => ({ notify: vi.fn(), settle: vi.fn((): number[] => []) }))
 vi.mock('./state.js', () => ({
-  getChatHistoryService: () => ({ getChatMeta: () => ({ title: 'Child chat', workspaceId: 42, metadata: workerMeta(), botId: chatActor() }) }),
-  getChatStorage: () => ({ coordinators: {
-    owner: (id: number) => id === 88 ? { kind: 'bot', botId: 18 } : undefined,
-    storage: { get: () => undefined, getAgent: (id: number) => ({ id, name: "Astra", avatarId: "fox:hearts" }) },
-  } }),
+  getChatHistoryService: () => ({
+    getChatMeta: () => ({ title: 'Child chat', workspaceId: 42, metadata: workerMeta(), botId: chatActor() }),
+  }),
+  getChatStorage: () => ({
+    coordinators: {
+      owner: (id: number) => (id === 88 ? { kind: 'bot', botId: 18 } : undefined),
+      storage: { get: () => undefined, getAgent: (id: number) => ({ id, name: 'Astra', avatarId: 'fox:hearts' }) },
+    },
+  }),
   getNotificationStorage: () => ({ notificationSettleNeedsInput: inbox.settle, notificationGet: () => undefined }),
 }))
 vi.mock('../notification-service.js', () => ({ notify: inbox.notify, emitCounts: vi.fn() }))
@@ -19,7 +23,11 @@ const registry = await import('./chat-pending-input.js')
 await import('./approval-inbox.js')
 
 const request = (approvalId: string, toolName: string, input?: unknown) =>
-  ({ type: 'tool-approval-request', approvalId, toolCall: { toolCallId: `call-${approvalId}`, toolName, input } }) as unknown as RuntimeStreamPart
+  ({
+    type: 'tool-approval-request',
+    approvalId,
+    toolCall: { toolCallId: `call-${approvalId}`, toolName, input },
+  }) as unknown as RuntimeStreamPart
 
 describe('chat pending input', () => {
   let changes: Array<{ reason: string; chatId: number; pending: number; first?: boolean }>
@@ -44,10 +52,18 @@ describe('chat pending input', () => {
   it('identifies a Bot asking in its activity chat without redirecting to its home', () => {
     chatActor.mockReturnValue(17)
     registry.observePendingInputPart(7, request('question', 'AskUserQuestion'), { userFacing: true })
-    expect(inbox.notify).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({
-      kind: 'chat_needs_input', sourceKey: 'chat:7', agentId: 17, title: 'Astra',
-      body: 'Question for you', icon: 'ic_bot_15', push: true,
-    }))
+    expect(inbox.notify).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        kind: 'chat_needs_input',
+        sourceKey: 'chat:7',
+        agentId: 17,
+        title: 'Astra',
+        body: 'Question for you',
+        icon: 'ic_bot_15',
+        push: true,
+      }),
+    )
   })
 
   it('keeps approval rows for private workers but suppresses their push during quiet hours', () => {
@@ -56,21 +72,31 @@ describe('chat pending input', () => {
       vi.setSystemTime(new Date(2026, 11, 1, 23, 30))
       workerMeta.mockReturnValue({ externalAgent: { worker: 'private', parentChatId: 88 } })
       registry.observePendingInputPart(7, request('night', 'Bash'), { userFacing: true })
-      expect(inbox.notify).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ chatId: 7, agentId: 18, push: false }))
+      expect(inbox.notify).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.objectContaining({ chatId: 7, agentId: 18, push: false }),
+      )
       registry.clearPendingApprovals(7)
       expect(inbox.settle).toHaveBeenLastCalledWith('chat:7', { markRead: true })
       vi.setSystemTime(new Date(2026, 11, 2, 8))
       registry.observePendingInputPart(7, request('day', 'Bash'), { userFacing: true })
-      expect(inbox.notify).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ chatId: 7, push: true }))
+      expect(inbox.notify).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.objectContaining({ chatId: 7, push: true }),
+      )
     } finally {
       workerMeta.mockReset()
       vi.useRealTimers()
     }
   })
 
-  it('reports each chat\'s whole pending list as requests come and go', () => {
-    registry.observePendingInputPart(7, request('a1', 'Bash', { command: 'rm -rf   build\n && ls' }), { userFacing: true })
-    registry.observePendingInputPart(7, request('a2', 'Edit', { file_path: '/w/x.ts', old_string: 'a' }), { userFacing: true })
+  it("reports each chat's whole pending list as requests come and go", () => {
+    registry.observePendingInputPart(7, request('a1', 'Bash', { command: 'rm -rf   build\n && ls' }), {
+      userFacing: true,
+    })
+    registry.observePendingInputPart(7, request('a2', 'Edit', { file_path: '/w/x.ts', old_string: 'a' }), {
+      userFacing: true,
+    })
 
     expect(registry.listPendingApprovals(7).map((p) => p.inputPreview)).toEqual(['rm -rf build && ls', '/w/x.ts'])
     expect(registry.listChatsAwaitingInput()).toEqual([
@@ -92,7 +118,9 @@ describe('chat pending input', () => {
   })
 
   it('previews the command from JSON-text input and hides an empty placeholder', () => {
-    registry.observePendingInputPart(7, request('a1', 'Bash', JSON.stringify({ command: 'git push', timeout: 5 })), { userFacing: true })
+    registry.observePendingInputPart(7, request('a1', 'Bash', JSON.stringify({ command: 'git push', timeout: 5 })), {
+      userFacing: true,
+    })
     registry.observePendingInputPart(7, request('a2', 'Bash', {}), { userFacing: true })
 
     expect(registry.listPendingApprovals(7).map((p) => p.inputPreview)).toEqual(['git push', undefined])
@@ -100,7 +128,9 @@ describe('chat pending input', () => {
 
   it('keeps the full tool input off the stream summary', () => {
     registry.observePendingInputPart(8, request('q1', 'AskUserQuestion'), {
-      userFacing: true, origin: 'agent-3', toolInput: { questions: [{ question: 'Which?' }] },
+      userFacing: true,
+      origin: 'agent-3',
+      toolInput: { questions: [{ question: 'Which?' }] },
     })
     const [summary] = registry.listChatsAwaitingInput()[0].pending
     expect(summary).not.toHaveProperty('toolInput')
@@ -112,7 +142,9 @@ describe('chat pending input', () => {
     registry.observePendingInputPart(9, request('q2', 'AskUserQuestion', { questions }), { userFacing: true })
     expect(registry.listPendingApprovals(9)[0]).toMatchObject({ approvalId: 'q2', toolInput: { questions } })
     // Claude sends the input as its JSON text.
-    registry.observePendingInputPart(10, request('q3', 'AskUserQuestion', JSON.stringify({ questions })), { userFacing: true })
+    registry.observePendingInputPart(10, request('q3', 'AskUserQuestion', JSON.stringify({ questions })), {
+      userFacing: true,
+    })
     expect(registry.listPendingApprovals(10)[0]).toMatchObject({ approvalId: 'q3', toolInput: { questions } })
   })
 
@@ -143,7 +175,13 @@ describe('chat pending input', () => {
   it('preserves agent approval options on both pending approvals and stream summaries', () => {
     const options = [
       { id: 'allow-once', tone: 'allow' as const, scope: 'once' as const },
-      { id: 'dont-ask-again', tone: 'allow' as const, scope: 'project' as const, rule: 'Bash(npm test *)', savedTo: '.claude/settings.local.json' },
+      {
+        id: 'dont-ask-again',
+        tone: 'allow' as const,
+        scope: 'project' as const,
+        rule: 'Bash(npm test *)',
+        savedTo: '.claude/settings.local.json',
+      },
       { id: 'reject', tone: 'reject' as const },
     ]
     const part = {

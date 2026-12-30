@@ -14,7 +14,11 @@ import type { ApprovalOption } from '../../types.js'
 /** The shape both SDKs give a suggestion, kept structural so either one's type fits. */
 type Destination = 'userSettings' | 'projectSettings' | 'localSettings' | 'session' | 'cliArg'
 export type ClaudePermissionUpdate =
-  | { type: 'addRules' | 'replaceRules' | 'removeRules'; rules: { toolName: string; ruleContent?: string }[]; destination: Destination }
+  | {
+      type: 'addRules' | 'replaceRules' | 'removeRules'
+      rules: { toolName: string; ruleContent?: string }[]
+      destination: Destination
+    }
   | { type: 'setMode'; mode: string; destination: Destination }
   | { type: 'addDirectories' | 'removeDirectories'; directories: string[]; destination: Destination }
 
@@ -33,10 +37,14 @@ const SCOPE_RANK = { once: 0, session: 1, project: 2, user: 3 } as const
 
 function settingsFile(destination: Destination, configDir: string): string | undefined {
   switch (destination) {
-    case 'localSettings': return `${configDir}/settings.local.json`
-    case 'projectSettings': return `${configDir}/settings.json`
-    case 'userSettings': return `~/${configDir}/settings.json`
-    default: return undefined
+    case 'localSettings':
+      return `${configDir}/settings.local.json`
+    case 'projectSettings':
+      return `${configDir}/settings.json`
+    case 'userSettings':
+      return `~/${configDir}/settings.json`
+    default:
+      return undefined
   }
 }
 
@@ -44,7 +52,7 @@ function describe(update: ClaudePermissionUpdate): string[] {
   switch (update.type) {
     case 'addRules':
     case 'replaceRules':
-      return update.rules.map((rule) => rule.ruleContent ? `${rule.toolName}(${rule.ruleContent})` : rule.toolName)
+      return update.rules.map((rule) => (rule.ruleContent ? `${rule.toolName}(${rule.ruleContent})` : rule.toolName))
     case 'setMode':
       return [`${update.mode} mode`]
     case 'addDirectories':

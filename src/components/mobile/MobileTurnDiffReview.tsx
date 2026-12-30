@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from "react"
-import { useIntl } from "react-intl"
-import { MobileDiffBrowser, type MobileDiffFileBase } from "./MobileDiffBrowser"
-import { api } from "@/lib/api"
+import { useCallback, useEffect, useState } from 'react'
+import { useIntl } from 'react-intl'
+import { MobileDiffBrowser, type MobileDiffFileBase } from './MobileDiffBrowser'
+import { api } from '@/lib/api'
 
 interface TurnDiffFile extends MobileDiffFileBase {
   diff: string
@@ -42,16 +42,19 @@ export function MobileTurnDiffReview({ chatId, rootPath, messageUid, onClose }: 
 
   return (
     <MobileDiffBrowser
-      title={intl.formatMessage({ id: "tab.review.label", defaultMessage: "Review" })}
+      title={intl.formatMessage({ id: 'tab.review.label', defaultMessage: 'Review' })}
       files={files}
       loadDiff={loadDiff}
       viewMode="stacked"
       loading={loading}
       refreshing={loading}
       error={error}
-      emptyTitle={intl.formatMessage({ id: "review.empty.lastTurn.title", defaultMessage: "No changes this turn" })}
-      emptyDescription={intl.formatMessage({ id: "mobile.changes.turnEmptyDesc", defaultMessage: "This turn didn't modify any files." })}
-      loadingLabel={intl.formatMessage({ id: "editor.chat.loadingReview", defaultMessage: "Loading review…" })}
+      emptyTitle={intl.formatMessage({ id: 'review.empty.lastTurn.title', defaultMessage: 'No changes this turn' })}
+      emptyDescription={intl.formatMessage({
+        id: 'mobile.changes.turnEmptyDesc',
+        defaultMessage: "This turn didn't modify any files.",
+      })}
+      loadingLabel={intl.formatMessage({ id: 'editor.chat.loadingReview', defaultMessage: 'Loading review…' })}
       onRefresh={() => void refresh()}
       onClose={onClose}
       className="h-[70vh]"

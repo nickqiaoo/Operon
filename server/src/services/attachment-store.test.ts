@@ -35,8 +35,10 @@ describe('attachment-store', () => {
     const second = putAttachment(data, { mediaType: 'image/png' })
 
     expect(second.hash).toBe(first.hash)
-    expect(fs.readdirSync(path.join(TMP_DIR, 'attachments', first.hash.slice(0, 2), first.hash.slice(2, 4))))
-      .toEqual([first.hash, `${first.hash}.json`])
+    expect(fs.readdirSync(path.join(TMP_DIR, 'attachments', first.hash.slice(0, 2), first.hash.slice(2, 4)))).toEqual([
+      first.hash,
+      `${first.hash}.json`,
+    ])
   })
 
   it('stores base64 data URLs', () => {

@@ -198,9 +198,7 @@ function scopeRoot(ctx: ScopeContext): string {
 /** The one directory that holds the real files; everything else links back to it. */
 export function canonicalSkillsDir(ctx: ScopeContext): string {
   const root = scopeRoot(ctx)
-  return ctx.scope === 'project'
-    ? path.join(root, CANONICAL_TARGET.projectDir!)
-    : CANONICAL_TARGET.globalDir(root)
+  return ctx.scope === 'project' ? path.join(root, CANONICAL_TARGET.projectDir!) : CANONICAL_TARGET.globalDir(root)
 }
 
 /** Resolve a target to its directory in this scope, or null when it has no such form. */

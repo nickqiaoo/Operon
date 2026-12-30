@@ -1,6 +1,6 @@
-import { create } from "zustand"
-import type { PendingInputSummary } from "@shared/pending-input"
-import { chatKey, replaceNodeEntries, type ChatKey, type ChatRef, type NodeKey } from "@/lib/chat-ref"
+import { create } from 'zustand'
+import type { PendingInputSummary } from '@shared/pending-input'
+import { chatKey, replaceNodeEntries, type ChatKey, type ChatRef, type NodeKey } from '@/lib/chat-ref'
 
 /**
  * What each conversation is waiting on a person for, mirrored from the
@@ -20,7 +20,9 @@ export const useChatPendingInputStore = create<{
       pendingByChat: replaceNodeEntries(
         state.pendingByChat,
         node,
-        chats.filter((chat) => chat.pending.length > 0).map((chat): [number, PendingInputSummary[]] => [chat.chatId, chat.pending]),
+        chats
+          .filter((chat) => chat.pending.length > 0)
+          .map((chat): [number, PendingInputSummary[]] => [chat.chatId, chat.pending]),
       ),
     })),
   set: (chat, pending) =>

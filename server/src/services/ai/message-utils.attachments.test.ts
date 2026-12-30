@@ -18,45 +18,49 @@ afterAll(() => {
   fs.rmSync(TMP_DIR, { recursive: true, force: true })
 })
 
-const userMessage = (parts: UIMessage['parts']): UIMessage =>
-  ({ id: 'm1', role: 'user', parts }) as UIMessage
+const userMessage = (parts: UIMessage['parts']): UIMessage => ({ id: 'm1', role: 'user', parts }) as UIMessage
 
 describe('normalizeUiMessagesFileAttachments — stored attachments', () => {
-  it.each(['stored', 'inline'] as const)('forwards %s image bytes through AI SDK conversion to every provider', async (source) => {
-    const pixels = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a])
-    const dataUrl = `data:image/png;base64,${pixels.toString('base64')}`
-    const url = source === 'stored'
-      ? putAttachment(pixels, { mediaType: 'image/png', filename: 'shot.png' }).url
-      : dataUrl
-    const messages = await convertToModelMessages(normalizeUiMessagesFileAttachments([
-      userMessage([
-        { type: 'file', mediaType: 'image/png', url, filename: 'shot.png' },
-        { type: 'text', text: 'Describe this image' },
-      ]),
-    ]))
+  it.each(['stored', 'inline'] as const)(
+    'forwards %s image bytes through AI SDK conversion to every provider',
+    async (source) => {
+      const pixels = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a])
+      const dataUrl = `data:image/png;base64,${pixels.toString('base64')}`
+      const url =
+        source === 'stored' ? putAttachment(pixels, { mediaType: 'image/png', filename: 'shot.png' }).url : dataUrl
+      const messages = await convertToModelMessages(
+        normalizeUiMessagesFileAttachments([
+          userMessage([
+            { type: 'file', mediaType: 'image/png', url, filename: 'shot.png' },
+            { type: 'text', text: 'Describe this image' },
+          ]),
+        ]),
+      )
 
-    const codex = convertPrompt(messages, 'persistent')
-    try {
-      expect(codex.warnings).toEqual([])
-      expect(codex.inputs).toContainEqual({ type: 'image', url: dataUrl })
-      expect(codex.inputs).toContainEqual({ type: 'text', text: 'Describe this image' })
-    } finally {
-      cleanupTempFiles(codex.tempFiles)
-    }
-    const acp = convertToAcpPrompt(messages)
-    expect(acp.warnings).toEqual([])
-    expect(acp.prompt).toContainEqual({ type: 'image', data: pixels.toString('base64'), mimeType: 'image/png' })
+      const codex = convertPrompt(messages, 'persistent')
+      try {
+        expect(codex.warnings).toEqual([])
+        expect(codex.inputs).toContainEqual({ type: 'image', url: dataUrl })
+        expect(codex.inputs).toContainEqual({ type: 'text', text: 'Describe this image' })
+      } finally {
+        cleanupTempFiles(codex.tempFiles)
+      }
+      const acp = convertToAcpPrompt(messages)
+      expect(acp.warnings).toEqual([])
+      expect(acp.prompt).toContainEqual({ type: 'image', data: pixels.toString('base64'), mimeType: 'image/png' })
 
-    const claude = convertToClaudeMessages(messages)
-    expect(claude.warnings ?? []).toEqual([])
-    expect(claude.streamingContentParts).toContainEqual({
-      type: 'image', source: { type: 'base64', media_type: 'image/png', data: pixels.toString('base64') },
-    })
+      const claude = convertToClaudeMessages(messages)
+      expect(claude.warnings ?? []).toEqual([])
+      expect(claude.streamingContentParts).toContainEqual({
+        type: 'image',
+        source: { type: 'base64', media_type: 'image/png', data: pixels.toString('base64') },
+      })
 
-    const opencode = convertToOpencodeMessages(messages)
-    expect(opencode.warnings).toEqual([])
-    expect(opencode.parts).toContainEqual({ type: 'file', mime: 'image/png', filename: 'shot.png', url: dataUrl })
-  })
+      const opencode = convertToOpencodeMessages(messages)
+      expect(opencode.warnings).toEqual([])
+      expect(opencode.parts).toContainEqual({ type: 'file', mime: 'image/png', filename: 'shot.png', url: dataUrl })
+    },
+  )
 
   it('reads a stored image back as a data URL for the model', () => {
     const pixels = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a])
@@ -116,9 +120,7 @@ describe('normalizeUiMessagesFileAttachments — stored attachments', () => {
     })
 
     const [message] = normalizeUiMessagesFileAttachments([
-      userMessage([
-        { type: 'file', mediaType: 'application/pdf', url: stored.url, filename: 'spec.pdf' },
-      ]),
+      userMessage([{ type: 'file', mediaType: 'application/pdf', url: stored.url, filename: 'spec.pdf' }]),
     ])
 
     const part = message.parts[0] as { type: string; text: string }

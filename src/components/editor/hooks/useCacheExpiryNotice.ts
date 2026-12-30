@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 /**
  * Anthropic prompt caches live 5 minutes by default and 1 hour with the extended
@@ -7,17 +7,17 @@ import { useCallback, useEffect, useRef, useState } from 'react';
  * after the fact whether a request hit — so the only way to know a session has
  * gone cold is to time it client-side from the end of the last turn.
  */
-export const CLAUDE_CACHE_TTL_MS = 60 * 60 * 1000;
+export const CLAUDE_CACHE_TTL_MS = 60 * 60 * 1000
 
 interface CacheExpiryNoticeOptions {
   /** Only Claude sessions have a prompt cache we can reason about. */
-  isClaudeCode: boolean;
-  messages: readonly { role: string }[];
-  isGenerating: boolean;
+  isClaudeCode: boolean
+  messages: readonly { role: string }[]
+  isGenerating: boolean
   /**
    * Chat update time. Even a pre-created empty bot chat has this timestamp.
    */
-  lastMessageAt?: number | null;
+  lastMessageAt?: number | null
 }
 
 /**
@@ -29,77 +29,85 @@ interface CacheExpiryNoticeOptions {
  * — and disarmed the moment the next turn starts (that turn writes the cache
  * again).
  */
-export function useCacheExpiryNotice({ isClaudeCode, messages, isGenerating, lastMessageAt }: CacheExpiryNoticeOptions) {
-  const enabled = isClaudeCode && messages.some(message => message.role === 'assistant');
-  const [lastTurnEndedAt, setLastTurnEndedAt] = useState<number | null>(null);
-  const [expired, setExpired] = useState(false);
-  const [dismissed, setDismissed] = useState(false);
-  const wasGeneratingRef = useRef(isGenerating);
+export function useCacheExpiryNotice({
+  isClaudeCode,
+  messages,
+  isGenerating,
+  lastMessageAt,
+}: CacheExpiryNoticeOptions) {
+  const enabled = isClaudeCode && messages.some((message) => message.role === 'assistant')
+  const [lastTurnEndedAt, setLastTurnEndedAt] = useState<number | null>(null)
+  const [expired, setExpired] = useState(false)
+  const [dismissed, setDismissed] = useState(false)
+  const wasGeneratingRef = useRef(isGenerating)
 
   useEffect(() => {
-    const wasGenerating = wasGeneratingRef.current;
-    wasGeneratingRef.current = isGenerating;
-    if (!enabled) return;
+    const wasGenerating = wasGeneratingRef.current
+    wasGeneratingRef.current = isGenerating
+    if (!enabled) return
 
     if (isGenerating && !wasGenerating) {
       // A new turn refreshes the cache: drop the pending timer and any notice
       // the previous idle stretch produced.
-      setLastTurnEndedAt(null);
-      setExpired(false);
-      setDismissed(false);
-      return;
+      setLastTurnEndedAt(null)
+      setExpired(false)
+      setDismissed(false)
+      return
     }
     if (!isGenerating && wasGenerating) {
-      setLastTurnEndedAt(Date.now());
+      setLastTurnEndedAt(Date.now())
     }
-  }, [enabled, isGenerating]);
+  }, [enabled, isGenerating])
 
   useEffect(() => {
     // Seed from history so reopening an old conversation still warns. Never
     // overwrites a turn this mount actually watched finish (that one is more
     // precise), and stays out of the way mid-turn — the cache is being written
     // right now, and the fetched timestamp predates it anyway.
-    if (!enabled || isGenerating || lastMessageAt == null) return;
-    setLastTurnEndedAt((current) => current ?? lastMessageAt);
-  }, [enabled, isGenerating, lastMessageAt]);
+    if (!enabled || isGenerating || lastMessageAt == null) return
+    setLastTurnEndedAt((current) => current ?? lastMessageAt)
+  }, [enabled, isGenerating, lastMessageAt])
 
   useEffect(() => {
-    if (enabled) return;
-    setLastTurnEndedAt(null);
-    setExpired(false);
-    setDismissed(false);
-  }, [enabled]);
+    if (enabled) return
+    setLastTurnEndedAt(null)
+    setExpired(false)
+    setDismissed(false)
+  }, [enabled])
 
   useEffect(() => {
-    if (!enabled || lastTurnEndedAt === null || expired) return;
+    if (!enabled || lastTurnEndedAt === null || expired) return
 
-    const expiresAt = lastTurnEndedAt + CLAUDE_CACHE_TTL_MS;
-    const remaining = expiresAt - Date.now();
+    const expiresAt = lastTurnEndedAt + CLAUDE_CACHE_TTL_MS
+    const remaining = expiresAt - Date.now()
     if (remaining <= 0) {
-      setExpired(true);
-      return;
+      setExpired(true)
+      return
     }
 
-    const timer = window.setTimeout(() => setExpired(true), remaining);
+    const timer = window.setTimeout(() => setExpired(true), remaining)
     // Timers are throttled in background tabs and stop entirely across machine
     // sleep, so re-read the wall clock whenever the window comes back.
     const recheck = () => {
-      if (Date.now() >= expiresAt) setExpired(true);
-    };
+      if (Date.now() >= expiresAt) setExpired(true)
+    }
     const onVisibilityChange = () => {
-      if (document.visibilityState === 'visible') recheck();
-    };
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    window.addEventListener('focus', recheck);
+      if (document.visibilityState === 'visible') recheck()
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    window.addEventListener('focus', recheck)
 
     return () => {
-      window.clearTimeout(timer);
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-      window.removeEventListener('focus', recheck);
-    };
-  }, [enabled, expired, lastTurnEndedAt]);
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      window.removeEventListener('focus', recheck)
+    }
+  }, [enabled, expired, lastTurnEndedAt])
 
-  const dismiss = useCallback(() => setDismissed(true), []);
+  const dismiss = useCallback(() => setDismissed(true), [])
 
-  return { showCacheExpiredNotice: enabled && !isGenerating && expired && !dismissed, dismissCacheExpiredNotice: dismiss };
+  return {
+    showCacheExpiredNotice: enabled && !isGenerating && expired && !dismissed,
+    dismissCacheExpiredNotice: dismiss,
+  }
 }

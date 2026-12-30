@@ -1,13 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useChatApi } from '@/lib/chat-api-context'
-import { useMutation } from "@tanstack/react-query"
-import { FormattedMessage } from "react-intl"
-import { Loader2 } from "lucide-react"
+import { useMutation } from '@tanstack/react-query'
+import { FormattedMessage } from 'react-intl'
+import { Loader2 } from 'lucide-react'
 
-import type { ClaudeToggles } from "@shared/claude-toggles"
-import { Switch } from "@/components/ui/switch"
-import { settingsKeys, useClaudeToggles } from "@/lib/settings-queries"
-import { SettingsRow, SettingsSection } from "./SettingsSection"
+import type { ClaudeToggles } from '@shared/claude-toggles'
+import { Switch } from '@/components/ui/switch'
+import { settingsKeys, useClaudeToggles } from '@/lib/settings-queries'
+import { SettingsRow, SettingsSection } from './SettingsSection'
 
 /**
  * Operon's Claude Code switches. On passes every Claude session the environment
@@ -46,7 +46,8 @@ export function ClaudeTogglesSettings() {
     >
       {isLoading ? (
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 className="h-4 w-4 animate-spin" /> <FormattedMessage id="common.loading" defaultMessage="Loading…" />
+          <Loader2 className="h-4 w-4 animate-spin" />{' '}
+          <FormattedMessage id="common.loading" defaultMessage="Loading…" />
         </div>
       ) : error || !data ? (
         <div className="flex items-center gap-2 text-xs text-destructive">
@@ -55,7 +56,12 @@ export function ClaudeTogglesSettings() {
       ) : (
         <div>
           <SettingsRow
-            title={<FormattedMessage id="settings.claudeToggles.promptSuggestions.title" defaultMessage="Prompt suggestions" />}
+            title={
+              <FormattedMessage
+                id="settings.claudeToggles.promptSuggestions.title"
+                defaultMessage="Prompt suggestions"
+              />
+            }
             description={
               <FormattedMessage
                 id="settings.claudeToggles.promptSuggestions.desc"
@@ -66,7 +72,7 @@ export function ClaudeTogglesSettings() {
               <Switch
                 data-testid="claude-toggle-prompt-suggestions"
                 checked={data.promptSuggestions}
-                onCheckedChange={toggle("promptSuggestions")}
+                onCheckedChange={toggle('promptSuggestions')}
               />
             }
           />
@@ -82,7 +88,7 @@ export function ClaudeTogglesSettings() {
               <Switch
                 data-testid="claude-toggle-auto-memory"
                 checked={data.autoMemory}
-                onCheckedChange={toggle("autoMemory")}
+                onCheckedChange={toggle('autoMemory')}
               />
             }
           />

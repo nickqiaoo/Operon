@@ -27,11 +27,11 @@
  * model-facing surface exposes only the documented members; the extra helpers
  * exist for testing the implementation.
  */
-import { stat } from "node:fs/promises";
-import { isAbsolute } from "node:path";
-import { insertText, pressChord } from "./ax/input.ts";
-import { keyForCharacter, parseChord } from "./ax/keys.ts";
-import type { Tab } from "./index.ts";
+import { stat } from 'node:fs/promises'
+import { isAbsolute } from 'node:path'
+import { insertText, pressChord } from './ax/input.ts'
+import { keyForCharacter, parseChord } from './ax/keys.ts'
+import type { Tab } from './index.ts'
 import {
   INJECTED_CONSTANT,
   INJECTED_OPTIONS,
@@ -45,9 +45,9 @@ import {
   onTabDownloadChange,
   sessionRequest,
   waitForTabLoadState,
-} from "./internals.ts";
-import { recordTabMutation } from "./response-meta.ts";
-import { ensureFileTransferAllowed } from "./security.ts";
+} from './internals.ts'
+import { recordTabMutation } from './response-meta.ts'
+import { ensureFileTransferAllowed } from './security.ts'
 
 /**
  * These constants live in `internals.ts`, which imports nothing above it, so
@@ -65,28 +65,28 @@ import { ensureFileTransferAllowed } from "./security.ts";
  * internals <- playwright/cua <- index, with no cycle. The re-exports here only
  * keep existing import paths working.
  */
-export { OOPIF_MARKER_ATTR };
+export { OOPIF_MARKER_ATTR }
 
 // ---- Protocol constants ----
 
 /** Retry interval, in milliseconds. */
-const RETRY_INTERVAL_MS = 100;
+const RETRY_INTERVAL_MS = 100
 /** Default timeout for a locator operation, in milliseconds. */
-export const DEFAULT_TIMEOUT_MS = 30_000;
-const DOWNLOAD_TIMEOUT_MS = 120_000;
+export const DEFAULT_TIMEOUT_MS = 30_000
+const DOWNLOAD_TIMEOUT_MS = 120_000
 /** Three scroll-into-view fallbacks, tried in order: some layouts do not scroll
  *  correctly on the first attempt. */
 const SCROLL_FALLBACKS = [
-  { block: "center", inline: "nearest" },
-  { block: "end", inline: "end" },
-  { block: "start", inline: "start" },
-] as const;
+  { block: 'center', inline: 'nearest' },
+  { block: 'end', inline: 'end' },
+  { block: 'start', inline: 'start' },
+] as const
 
 /** Error text used when the injection has gone missing, which happens after the
  *  page navigates. */
-const INJECTED_MISSING = "Browser Use Playwright injected helper is missing";
+const INJECTED_MISSING = 'Browser Use Playwright injected helper is missing'
 
-export type MouseButton = "left" | "right" | "middle";
+export type MouseButton = 'left' | 'right' | 'middle'
 
 /**
  * CDP parameters for the common keys. `Input.dispatchKeyEvent` needs `key`,
@@ -95,36 +95,36 @@ export type MouseButton = "left" | "right" | "middle";
  * characters also need an extra `char` event.
  */
 const KEY_MAP: Record<string, { key: string; code: string; vk: number; text?: string }> = {
-  Enter: { key: "Enter", code: "Enter", vk: 13, text: "\r" },
-  Tab: { key: "Tab", code: "Tab", vk: 9, text: "\t" },
-  Escape: { key: "Escape", code: "Escape", vk: 27 },
-  Backspace: { key: "Backspace", code: "Backspace", vk: 8 },
-  Delete: { key: "Delete", code: "Delete", vk: 46 },
-  ArrowDown: { key: "ArrowDown", code: "ArrowDown", vk: 40 },
-  ArrowUp: { key: "ArrowUp", code: "ArrowUp", vk: 38 },
-  ArrowLeft: { key: "ArrowLeft", code: "ArrowLeft", vk: 37 },
-  ArrowRight: { key: "ArrowRight", code: "ArrowRight", vk: 39 },
-  Home: { key: "Home", code: "Home", vk: 36 },
-  End: { key: "End", code: "End", vk: 35 },
-  PageDown: { key: "PageDown", code: "PageDown", vk: 34 },
-  PageUp: { key: "PageUp", code: "PageUp", vk: 33 },
-  Space: { key: " ", code: "Space", vk: 32, text: " " },
-};
+  Enter: { key: 'Enter', code: 'Enter', vk: 13, text: '\r' },
+  Tab: { key: 'Tab', code: 'Tab', vk: 9, text: '\t' },
+  Escape: { key: 'Escape', code: 'Escape', vk: 27 },
+  Backspace: { key: 'Backspace', code: 'Backspace', vk: 8 },
+  Delete: { key: 'Delete', code: 'Delete', vk: 46 },
+  ArrowDown: { key: 'ArrowDown', code: 'ArrowDown', vk: 40 },
+  ArrowUp: { key: 'ArrowUp', code: 'ArrowUp', vk: 38 },
+  ArrowLeft: { key: 'ArrowLeft', code: 'ArrowLeft', vk: 37 },
+  ArrowRight: { key: 'ArrowRight', code: 'ArrowRight', vk: 39 },
+  Home: { key: 'Home', code: 'Home', vk: 36 },
+  End: { key: 'End', code: 'End', vk: 35 },
+  PageDown: { key: 'PageDown', code: 'PageDown', vk: 34 },
+  PageUp: { key: 'PageUp', code: 'PageUp', vk: 33 },
+  Space: { key: ' ', code: 'Space', vk: 32, text: ' ' },
+}
 
 /** Only right and middle are recognised; anything else is left. */
 function buttonName(b: MouseButton | undefined): MouseButton {
-  return b === "right" || b === "middle" ? b : "left";
+  return b === 'right' || b === 'middle' ? b : 'left'
 }
 
 /** CDP's `buttons` bitmask: left 1, right 2, middle 4. Note these are not 0/1/2. */
 function buttonMask(b: MouseButton): number {
   switch (b) {
-    case "right":
-      return 2;
-    case "middle":
-      return 4;
+    case 'right':
+      return 2
+    case 'middle':
+      return 4
     default:
-      return 1;
+      return 1
   }
 }
 
@@ -154,7 +154,7 @@ function querySelectorStrictWithVisibleFallback(injected, parsedSelector, root) 
   });
   if (visibleMatches.length === 1) return visibleMatches[0];
   throw injected.strictModeViolationError(parsedSelector, matches);
-}`;
+}`
 
 /**
  * Global name of the injected instance on the page.
@@ -162,7 +162,7 @@ function querySelectorStrictWithVisibleFallback(injected, parsedSelector, root) 
  * from `internals.ts`; duplicating either here guarantees that one day only one
  * of the two copies gets updated.
  */
-const INJECTED = INJECTED_CONSTANT;
+const INJECTED = INJECTED_CONSTANT
 
 /**
  * The frame-traversal prelude. All same-origin iframe support lives here, as
@@ -331,8 +331,7 @@ function selectorScopeFor(initialInjected, parsedSelector) {
     currentInjected = injectedForWindow(initialInjected, frameWindow);
     partStart = enterFrameIndex + 1;
   }
-}`;
-
+}`
 
 /**
  * The wrapper shape used when evaluating with the Playwright injection in a
@@ -353,13 +352,13 @@ function wrapInjected(expression: string): string {
     throw new Error(${JSON.stringify(INJECTED_MISSING)});
   }
   return (${expression});
-})()`;
+})()`
 }
 
 /** What the body of a selector expression is given: `element`, or `elements`. */
-type Matches = "one" | "all";
-const ONE_ELEMENT = "const element = querySelectorStrictWithVisibleFallback(injected, parsed, scope.root);";
-const ALL_ELEMENTS = "const elements = injected.querySelectorAll(parsed, scope.root);";
+type Matches = 'one' | 'all'
+const ONE_ELEMENT = 'const element = querySelectorStrictWithVisibleFallback(injected, parsed, scope.root);'
+const ALL_ELEMENTS = 'const elements = injected.querySelectorAll(parsed, scope.root);'
 
 /**
  * The action to run once the element resolves; its value comes back through
@@ -374,7 +373,7 @@ const ALL_ELEMENTS = "const elements = injected.querySelectorAll(parsed, scope.r
  * actionability refusing. Only the positive cases against a real browser
  * exposed it.
  */
-function selectorExpression(selector: string, body: string, matches: Matches = "one"): string {
+function selectorExpression(selector: string, body: string, matches: Matches = 'one'): string {
   return wrapInjected(`(async () => {
   ${PRELUDE}
   ${FRAME_PRELUDE}
@@ -389,9 +388,9 @@ function selectorExpression(selector: string, body: string, matches: Matches = "
   if (scope.oopif) return { oopif: scope.oopif };
   const injected = scope.injected;
   const parsed = scope.parsed;
-  ${matches === "all" ? ALL_ELEMENTS : ONE_ELEMENT}
+  ${matches === 'all' ? ALL_ELEMENTS : ONE_ELEMENT}
   ${body}
-})()`);
+})()`)
 }
 
 /**
@@ -401,7 +400,7 @@ function selectorExpression(selector: string, body: string, matches: Matches = "
  * of `internal:*` segments are normalised in Playwright's parsed structure, and a
  * round trip through text loses that. Feed the parsed object straight back in.
  */
-function parsedSelectorExpression(parsed: unknown, body: string, matches: Matches = "one"): string {
+function parsedSelectorExpression(parsed: unknown, body: string, matches: Matches = 'one'): string {
   return wrapInjected(`(async () => {
   ${PRELUDE}
   ${FRAME_PRELUDE}
@@ -412,211 +411,194 @@ function parsedSelectorExpression(parsed: unknown, body: string, matches: Matche
   if (scope.oopif) return { oopif: scope.oopif };
   const injected = scope.injected;
   const parsed = scope.parsed;
-  ${matches === "all" ? ALL_ELEMENTS : ONE_ELEMENT}
+  ${matches === 'all' ? ALL_ELEMENTS : ONE_ELEMENT}
   ${body}
-})()`);
+})()`)
 }
 
 export interface ClickOptions extends LocatorOptions {
-  button?: MouseButton;
-  clickCount?: number;
-  force?: boolean;
-  modifiers?: KeyboardModifier[];
+  button?: MouseButton
+  clickCount?: number
+  force?: boolean
+  modifiers?: KeyboardModifier[]
 }
 
 export interface LocatorOptions {
-  timeout?: number;
+  timeout?: number
 }
 
-export type KeyboardModifier =
-  | "Alt"
-  | "Control"
-  | "ControlOrMeta"
-  | "Meta"
-  | "Shift";
+export type KeyboardModifier = 'Alt' | 'Control' | 'ControlOrMeta' | 'Meta' | 'Shift'
 
 interface LocatorCheckOptions extends LocatorOptions {
-  force?: boolean;
+  force?: boolean
 }
 
 function timeoutOf(options: LocatorOptions = {}): number {
-  const timeout = options.timeout ?? DEFAULT_TIMEOUT_MS;
+  const timeout = options.timeout ?? DEFAULT_TIMEOUT_MS
   if (!Number.isInteger(timeout) || timeout <= 0) {
-    throw new Error("Playwright timeout must be a positive integer");
+    throw new Error('Playwright timeout must be a positive integer')
   }
-  return timeout;
+  return timeout
 }
 
-export type TextMatcher = string | RegExp;
+export type TextMatcher = string | RegExp
 
 function isRegExp(value: unknown): value is RegExp {
-  return value instanceof RegExp || Object.prototype.toString.call(value) === "[object RegExp]";
+  return value instanceof RegExp || Object.prototype.toString.call(value) === '[object RegExp]'
 }
 
 function regexSelector(value: RegExp): string {
-  const text = String(value);
-  const flags = value.flags;
-  const escaped = flags.includes("u") || flags.includes("v")
-    ? text
-    : text.replace(/(^|[^\\])(\\\\)*(["'`])/gu, "$1$2\\$3");
-  return escaped.replace(/>>/gu, "\\>\\>");
+  const text = String(value)
+  const flags = value.flags
+  const escaped =
+    flags.includes('u') || flags.includes('v') ? text : text.replace(/(^|[^\\])(\\\\)*(["'`])/gu, '$1$2\\$3')
+  return escaped.replace(/>>/gu, '\\>\\>')
 }
 
 function textMatcherSelector(value: TextMatcher, exact: boolean): string {
-  if (isRegExp(value)) return regexSelector(value);
-  if (typeof value !== "string") {
-    throw new Error("Text locator requires a string or RegExp");
+  if (isRegExp(value)) return regexSelector(value)
+  if (typeof value !== 'string') {
+    throw new Error('Text locator requires a string or RegExp')
   }
-  return `${JSON.stringify(value)}${exact ? "s" : "i"}`;
+  return `${JSON.stringify(value)}${exact ? 's' : 'i'}`
 }
 
 function attributeMatcherSelector(value: TextMatcher, exact: boolean): string {
-  if (isRegExp(value)) return regexSelector(value);
-  if (typeof value !== "string") {
-    throw new Error("Attribute locator requires a string or RegExp");
+  if (isRegExp(value)) return regexSelector(value)
+  if (typeof value !== 'string') {
+    throw new Error('Attribute locator requires a string or RegExp')
   }
-  return `"${value.replace(/\\/gu, "\\\\").replace(/"/gu, '\\"')}"${exact ? "s" : "i"}`;
+  return `"${value.replace(/\\/gu, '\\\\').replace(/"/gu, '\\"')}"${exact ? 's' : 'i'}`
 }
 
 function testIdSelector(testId: TextMatcher): string {
-  if (!isRegExp(testId) && (typeof testId !== "string" || testId.length === 0)) {
-    throw new Error("getByTestId requires a testId");
+  if (!isRegExp(testId) && (typeof testId !== 'string' || testId.length === 0)) {
+    throw new Error('getByTestId requires a testId')
   }
-  return `internal:testid=[data-testid=${attributeMatcherSelector(testId, true)}]`;
+  return `internal:testid=[data-testid=${attributeMatcherSelector(testId, true)}]`
 }
 
 function requireSelector(value: string, method: string): string {
-  if (typeof value !== "string" || value.length === 0) {
-    throw new Error(`${method} requires a selector`);
+  if (typeof value !== 'string' || value.length === 0) {
+    throw new Error(`${method} requires a selector`)
   }
-  return value;
+  return value
 }
 
 function pointerModifiers(value: KeyboardModifier[] | undefined): number {
-  if (value === undefined) return 0;
-  const allowed = new Set<KeyboardModifier>([
-    "Alt",
-    "Control",
-    "ControlOrMeta",
-    "Meta",
-    "Shift",
-  ]);
+  if (value === undefined) return 0
+  const allowed = new Set<KeyboardModifier>(['Alt', 'Control', 'ControlOrMeta', 'Meta', 'Shift'])
   if (!Array.isArray(value) || value.some((modifier) => !allowed.has(modifier))) {
-    throw new Error("locator click modifiers contain an unsupported keyboard modifier");
+    throw new Error('locator click modifiers contain an unsupported keyboard modifier')
   }
   return value.reduce((mask, modifier) => {
     switch (modifier) {
-      case "Alt": return mask | 1;
-      case "Control": return mask | 2;
-      case "ControlOrMeta":
-      case "Meta": return mask | 4;
-      case "Shift": return mask | 8;
+      case 'Alt':
+        return mask | 1
+      case 'Control':
+        return mask | 2
+      case 'ControlOrMeta':
+      case 'Meta':
+        return mask | 4
+      case 'Shift':
+        return mask | 8
     }
-  }, 0);
+  }, 0)
 }
 
 function supportedLoadState(
-  state: "load" | "domcontentloaded" | "networkidle" | undefined,
-): "load" | "domcontentloaded" {
-  if (state === "networkidle") {
-    throw new Error("waitUntil: networkidle is not supported");
+  state: 'load' | 'domcontentloaded' | 'networkidle' | undefined,
+): 'load' | 'domcontentloaded' {
+  if (state === 'networkidle') {
+    throw new Error('waitUntil: networkidle is not supported')
   }
-  if (state !== undefined && state !== "load" && state !== "domcontentloaded") {
-    throw new Error(`Unsupported load state: ${String(state)}`);
+  if (state !== undefined && state !== 'load' && state !== 'domcontentloaded') {
+    throw new Error(`Unsupported load state: ${String(state)}`)
   }
-  return state ?? "load";
+  return state ?? 'load'
 }
 
-type WaitUntil = "load" | "domcontentloaded" | "networkidle" | "commit";
+type WaitUntil = 'load' | 'domcontentloaded' | 'networkidle' | 'commit'
 
 function supportedWaitUntil(value: WaitUntil | undefined): WaitUntil | undefined {
   if (
-    value !== undefined
-    && value !== "load"
-    && value !== "domcontentloaded"
-    && value !== "networkidle"
-    && value !== "commit"
+    value !== undefined &&
+    value !== 'load' &&
+    value !== 'domcontentloaded' &&
+    value !== 'networkidle' &&
+    value !== 'commit'
   ) {
-    throw new Error(`Unsupported waitUntil state: ${String(value)}`);
+    throw new Error(`Unsupported waitUntil state: ${String(value)}`)
   }
-  return value;
+  return value
 }
 
 function globUrlPattern(value: string): RegExp {
-  let pattern = "^";
+  let pattern = '^'
   for (let index = 0; index < value.length;) {
-    const character = value[index];
-    if (character === "*") {
-      const isGlobstar = value[index + 1] === "*";
-      pattern += isGlobstar ? ".*" : "[^/]*";
-      index += isGlobstar ? 2 : 1;
-      continue;
+    const character = value[index]
+    if (character === '*') {
+      const isGlobstar = value[index + 1] === '*'
+      pattern += isGlobstar ? '.*' : '[^/]*'
+      index += isGlobstar ? 2 : 1
+      continue
     }
-    pattern += /[\\.^$|()[\]{}+?]/u.test(character)
-      ? `\\${character}`
-      : character;
-    index += 1;
+    pattern += /[\\.^$|()[\]{}+?]/u.test(character) ? `\\${character}` : character
+    index += 1
   }
-  return new RegExp(`${pattern}$`, "u");
+  return new RegExp(`${pattern}$`, 'u')
 }
 
 function validatePointOptions(
   options: { x: number; y: number; includeNonInteractable?: boolean },
   method: string,
 ): void {
-  if (
-    options == null
-    || !Number.isFinite(options.x)
-    || !Number.isFinite(options.y)
-  ) {
-    throw new Error(`${method} requires finite x and y coordinates`);
+  if (options == null || !Number.isFinite(options.x) || !Number.isFinite(options.y)) {
+    throw new Error(`${method} requires finite x and y coordinates`)
   }
-  if (
-    options.includeNonInteractable !== undefined
-    && typeof options.includeNonInteractable !== "boolean"
-  ) {
-    throw new Error(`${method} includeNonInteractable must be a boolean`);
+  if (options.includeNonInteractable !== undefined && typeof options.includeNonInteractable !== 'boolean') {
+    throw new Error(`${method} includeNonInteractable must be a boolean`)
   }
 }
 
 function serializeEvaluationArg(arg: unknown): string {
-  if (arg === undefined) return "undefined";
+  if (arg === undefined) return 'undefined'
   try {
-    const value = JSON.stringify(arg);
-    if (value !== undefined) return value;
+    const value = JSON.stringify(arg)
+    if (value !== undefined) return value
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    throw new Error(`${message}\nplaywright.evaluate arg must be JSON-serializable`);
+    const message = error instanceof Error ? error.message : String(error)
+    throw new Error(`${message}\nplaywright.evaluate arg must be JSON-serializable`)
   }
-  throw new Error("playwright.evaluate arg must be JSON-serializable");
+  throw new Error('playwright.evaluate arg must be JSON-serializable')
 }
 
 interface Box {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
+  x: number
+  y: number
+  width: number
+  height: number
 }
 
 /** `notFound` and `notReady` are retryable; a strict-mode violation is not, since
  *  retrying cannot change the outcome. */
 interface ResolveResult {
-  found: boolean;
+  found: boolean
   /** Main-frame viewport coordinates, already converted through the frameChain and
    *  ready for Input.dispatchMouseEvent. */
-  point?: { x: number; y: number };
-  visible?: boolean;
+  point?: { x: number; y: number }
+  visible?: boolean
 }
 
 interface OopifHop {
-  geometry: { x: number; y: number; scaleX: number; scaleY: number };
-  marker: string;
-  targetId?: string;
+  geometry: { x: number; y: number; scaleX: number; scaleY: number }
+  marker: string
+  targetId?: string
 }
 
 interface FrameExecutionScope {
-  executionContextId?: number;
-  targetId?: string;
+  executionContextId?: number
+  targetId?: string
 }
 
 /**
@@ -630,15 +612,15 @@ interface FrameExecutionScope {
  * wrong reason, on the selector name inside a timeout message.
  */
 const FATAL_PATTERNS = [
-  "strict mode violation",                 // The page genuinely has several matches.
-  "Cross-origin or out-of-process",        // Cross-origin iframe; the in-page path cannot reach it.
-  "must target a frame element",           // enter-frame pointed at something that is not a frame.
-  "cannot be filled",                      // This input type does not support fill.
-  "Read-only locator evaluation",          // Refused by policy; retrying changes nothing.
-];
+  'strict mode violation', // The page genuinely has several matches.
+  'Cross-origin or out-of-process', // Cross-origin iframe; the in-page path cannot reach it.
+  'must target a frame element', // enter-frame pointed at something that is not a frame.
+  'cannot be filled', // This input type does not support fill.
+  'Read-only locator evaluation', // Refused by policy; retrying changes nothing.
+]
 function isFatal(e: unknown): boolean {
-  const m = String(e);
-  return FATAL_PATTERNS.some((p) => m.includes(p));
+  const m = String(e)
+  return FATAL_PATTERNS.some((p) => m.includes(p))
 }
 
 /**
@@ -655,15 +637,15 @@ export class Locator {
    * ordinary property that `getOwnPropertyNames` still enumerates, which a model
    * has actually done. `#` is private at runtime.
    */
-  readonly #tab: Tab;
-  readonly selector: string;
+  readonly #tab: Tab
+  readonly selector: string
   /** The OOPIF chain the last resolution passed through; pointer coordinates are
    *  converted back through it to the top-level tab. */
-  #lastOopifChain: OopifHop[] = [];
+  #lastOopifChain: OopifHop[] = []
 
   constructor(tab: Tab, selector: string) {
-    this.#tab = tab;
-    this.selector = selector;
+    this.#tab = tab
+    this.selector = selector
   }
 
   /**
@@ -679,9 +661,9 @@ export class Locator {
    * error, is lost. That happened: cross-origin cases passed for the wrong
    * reason, and the FATAL_PATTERNS classification never took effect at all.
    */
-  async #evaluateInternal<T>(body: string, matches: Matches = "one"): Promise<T> {
-    this.#lastOopifChain = [];
-    return await this.#evaluateIn(body, {}, undefined, [], matches);
+  async #evaluateInternal<T>(body: string, matches: Matches = 'one'): Promise<T> {
+    this.#lastOopifChain = []
+    return await this.#evaluateIn(body, {}, undefined, [], matches)
   }
 
   /**
@@ -706,83 +688,71 @@ export class Locator {
     scope: FrameExecutionScope,
     selectorOverride?: unknown,
     chain: OopifHop[] = [],
-    matches: Matches = "one",
+    matches: Matches = 'one',
   ): Promise<T> {
     if (scope.targetId == null && scope.executionContextId == null) {
-      await injectPlaywright(this.#tab);
+      await injectPlaywright(this.#tab)
     } else {
-      await injectPlaywrightInTarget(
-        this.#tab,
-        scope.targetId,
-        scope.executionContextId,
-      );
+      await injectPlaywrightInTarget(this.#tab, scope.targetId, scope.executionContextId)
     }
 
     const expression =
       selectorOverride == null
         ? selectorExpression(this.selector, body, matches)
-        : parsedSelectorExpression(selectorOverride, body, matches);
+        : parsedSelectorExpression(selectorOverride, body, matches)
 
     const r = await cdp<{
       result?: {
         value?: T & {
           oopif?: {
-            geometry: { x: number; y: number; scaleX: number; scaleY: number };
-            marker: string;
-            remaining: unknown;
-          };
-        };
-      };
-      exceptionDetails?: { exception?: { description?: string; value?: unknown }; text?: string };
+            geometry: { x: number; y: number; scaleX: number; scaleY: number }
+            marker: string
+            remaining: unknown
+          }
+        }
+      }
+      exceptionDetails?: { exception?: { description?: string; value?: unknown }; text?: string }
     }>(
       this.#tab,
-      "Runtime.evaluate",
+      'Runtime.evaluate',
       {
         expression,
         returnByValue: true,
         awaitPromise: true,
-        ...(scope.executionContextId == null
-          ? {}
-          : { contextId: scope.executionContextId }),
+        ...(scope.executionContextId == null ? {} : { contextId: scope.executionContextId }),
       },
       scope.targetId,
-    );
-    const ex = r?.exceptionDetails;
+    )
+    const ex = r?.exceptionDetails
     if (ex != null) {
       const message =
         ex.exception?.description ??
-        (typeof ex.exception?.value === "string" ? ex.exception.value : undefined) ??
+        (typeof ex.exception?.value === 'string' ? ex.exception.value : undefined) ??
         ex.text ??
-        "page evaluation failed";
-      throw new Error(message);
+        'page evaluation failed'
+      throw new Error(message)
     }
-    const value = r?.result?.value;
+    const value = r?.result?.value
 
     // Hit a cross-origin iframe: attach to it and re-run with the remaining
     // selector inside that target.
     const oopif = (
-      value as {
-        oopif?: {
-          geometry: { x: number; y: number; scaleX: number; scaleY: number };
-          marker: string;
-          remaining: unknown;
-        };
-      } | undefined
-    )?.oopif;
+      value as
+        | {
+            oopif?: {
+              geometry: { x: number; y: number; scaleX: number; scaleY: number }
+              marker: string
+              remaining: unknown
+            }
+          }
+        | undefined
+    )?.oopif
     if (oopif != null) {
-      const frameId = await oopifTargetIdForMarker(
-        this.#tab,
-        oopif.marker,
-        scope.targetId,
-      );
+      const frameId = await oopifTargetIdForMarker(this.#tab, oopif.marker, scope.targetId)
       if (frameId == null) {
-        throw new Error(`Cross-origin frame target not found for selector ${this.selector}`);
+        throw new Error(`Cross-origin frame target not found for selector ${this.selector}`)
       }
-      const childScope = await this.#resolveFrameExecutionScope(
-        frameId,
-        scope.targetId,
-        chain,
-      );
+      const childScope = await this.#resolveFrameExecutionScope(frameId, scope.targetId, chain)
       const nextChain = [
         ...chain,
         {
@@ -790,11 +760,11 @@ export class Locator {
           marker: oopif.marker,
           ...(childScope.targetId == null ? {} : { targetId: childScope.targetId }),
         },
-      ];
-      return await this.#evaluateIn<T>(body, childScope, oopif.remaining, nextChain, matches);
+      ]
+      return await this.#evaluateIn<T>(body, childScope, oopif.remaining, nextChain, matches)
     }
-    this.#lastOopifChain = chain;
-    return value as T;
+    this.#lastOopifChain = chain
+    return value as T
   }
 
   async #resolveFrameExecutionScope(
@@ -803,50 +773,42 @@ export class Locator {
     chain: OopifHop[],
   ): Promise<FrameExecutionScope> {
     try {
-      await attachTarget(this.#tab, frameId, parentTargetId);
-      return { targetId: frameId };
+      await attachTarget(this.#tab, frameId, parentTargetId)
+      return { targetId: frameId }
     } catch (attachError) {
-      const scopeErrors: string[] = [];
-      const candidates = [
-        parentTargetId,
-        ...chain.map(({ targetId }) => targetId).reverse(),
-        undefined,
-      ].filter(
+      const scopeErrors: string[] = []
+      const candidates = [parentTargetId, ...chain.map(({ targetId }) => targetId).reverse(), undefined].filter(
         (candidate, index, values) => values.indexOf(candidate) === index,
-      );
+      )
       for (const targetId of candidates) {
         try {
-          await cdp(this.#tab, "Page.enable", {}, targetId);
+          await cdp(this.#tab, 'Page.enable', {}, targetId)
           const world = await cdp<{ executionContextId?: number }>(
             this.#tab,
-            "Page.createIsolatedWorld",
+            'Page.createIsolatedWorld',
             {
               frameId,
               grantUniveralAccess: false,
-              worldName: "__operonBrowserUse",
+              worldName: '__operonBrowserUse',
             },
             targetId,
-          );
-          if (typeof world.executionContextId === "number") {
+          )
+          if (typeof world.executionContextId === 'number') {
             return {
               executionContextId: world.executionContextId,
               ...(targetId == null ? {} : { targetId }),
-            };
+            }
           }
         } catch (error) {
-          scopeErrors.push(
-            `${targetId ?? "top-level"}: ${error instanceof Error ? error.message : String(error)}`,
-          );
+          scopeErrors.push(`${targetId ?? 'top-level'}: ${error instanceof Error ? error.message : String(error)}`)
         }
       }
-      const attachMessage =
-        attachError instanceof Error ? attachError.message : String(attachError);
+      const attachMessage = attachError instanceof Error ? attachError.message : String(attachError)
       throw new Error(
-        `Unable to resolve frame ${frameId}; attach failed: ${attachMessage}; isolated worlds failed: ${scopeErrors.join(" | ")}`,
-      );
+        `Unable to resolve frame ${frameId}; attach failed: ${attachMessage}; isolated worlds failed: ${scopeErrors.join(' | ')}`,
+      )
     }
   }
-
 
   /**
    * Retry until the deadline. This is what a locator is for: the element may not
@@ -855,40 +817,37 @@ export class Locator {
    * Deterministic failures (see FATAL_PATTERNS) are not retried; the original
    * error is thrown straight through.
    */
-  async #retryUntil<T>(
-    timeoutMs: number,
-    attempt: () => Promise<T | undefined>,
-  ): Promise<T> {
-    const started = Date.now();
-    let lastError: unknown;
+  async #retryUntil<T>(timeoutMs: number, attempt: () => Promise<T | undefined>): Promise<T> {
+    const started = Date.now()
+    let lastError: unknown
     for (;;) {
       try {
-        const out = await attempt();
-        if (out !== undefined) return out;
+        const out = await attempt()
+        if (out !== undefined) return out
       } catch (e) {
-        if (isFatal(e)) throw e;   // Deterministic: let the real error out rather
-                                   // than burying it under a timeout message.
-        lastError = e;
+        if (isFatal(e)) throw e // Deterministic: let the real error out rather
+        // than burying it under a timeout message.
+        lastError = e
       }
       if (Date.now() - started >= timeoutMs) {
-        const detail = lastError instanceof Error ? `: ${lastError.message}` : "";
-        throw new Error(`Timed out after ${timeoutMs}ms waiting for selector ${this.selector}${detail}`);
+        const detail = lastError instanceof Error ? `: ${lastError.message}` : ''
+        throw new Error(`Timed out after ${timeoutMs}ms waiting for selector ${this.selector}${detail}`)
       }
-      await new Promise((r) => setTimeout(r, RETRY_INTERVAL_MS));
+      await new Promise((r) => setTimeout(r, RETRY_INTERVAL_MS))
     }
   }
 
   /** Number of matches. Zero is a valid answer, so this does not retry. */
   async count(): Promise<number> {
-    await injectPlaywright(this.#tab);
-    const r = await cdp<{ result?: { value?: number } }>(this.#tab, "Runtime.evaluate", {
+    await injectPlaywright(this.#tab)
+    const r = await cdp<{ result?: { value?: number } }>(this.#tab, 'Runtime.evaluate', {
       expression: wrapInjected(`(() => {
         const injected = window.${INJECTED};
         return injected.querySelectorAll(injected.parseSelector(${JSON.stringify(this.selector)}), document).length;
       })()`),
       returnByValue: true,
-    });
-    return r?.result?.value ?? 0;
+    })
+    return r?.result?.value ?? 0
   }
 
   /** Whether the element is currently visible. Not found means not visible, and
@@ -896,17 +855,17 @@ export class Locator {
   async isVisible(): Promise<boolean> {
     const v = await this.#evaluateInternal<boolean>(`
       if (!element) return false;
-      return !!injected.elementState(element, "visible").matches;`);
-    return v === true;
+      return !!injected.elementState(element, "visible").matches;`)
+    return v === true
   }
 
   async textContent(options: LocatorOptions = {}): Promise<string | null> {
     return await this.#retryUntil(timeoutOf(options), async () => {
       const r = await this.#evaluateInternal<{ found: boolean; text: string | null }>(`
         if (!element) return { found: false, text: null };
-        return { found: true, text: element.textContent };`);
-      return r?.found ? r.text : undefined;
-    });
+        return { found: true, text: element.textContent };`)
+      return r?.found ? r.text : undefined
+    })
   }
 
   /**
@@ -928,7 +887,12 @@ export class Locator {
    * second later and an overlay may disappear, so they go back to the retry loop.
    */
   async #resolveBox(force = false): Promise<ResolveResult | undefined> {
-    const r = await this.#evaluateInternal<{ found: boolean; missing?: string; hit?: string; point?: { x: number; y: number } }>(`
+    const r = await this.#evaluateInternal<{
+      found: boolean
+      missing?: string
+      hit?: string
+      point?: { x: number; y: number }
+    }>(`
       if (!element) return { found: false };
 
       // Scroll into view, trying the three fallbacks in turn: some layouts do not
@@ -958,28 +922,32 @@ export class Locator {
       // Hit-test inside the element's own frame, where the coordinates are that
       // frame's viewport coordinates.
       const localPoint = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-      ${force ? "" : `
+      ${
+        force
+          ? ''
+          : `
       const hit = injected.expectHitTarget(localPoint, element);
       if (hit !== "done") return { found: true, hit: String(hit) };
-      `}
+      `
+      }
 
       // Input.dispatchMouseEvent only understands main-frame coordinates, so
       // convert back out through the frameChain. With no iframes the chain is
       // empty and the conversion is the identity.
       const point = scope.prepareFrameChainForPointerAction(localPoint, { block: "center", inline: "nearest" });
-      return { found: true, point: { x: point.x, y: point.y } };`);
+      return { found: true, point: { x: point.x, y: point.y } };`)
 
     // Not found, not in the right state, or covered: return undefined and let the
     // retry loop keep waiting, since all of those can resolve themselves.
-    if (!r?.found || r.missing != null || r.hit != null || !r.point) return undefined;
-    return { found: true, visible: true, point: r.point };
+    if (!r?.found || r.missing != null || r.hit != null || !r.point) return undefined
+    return { found: true, visible: true, point: r.point }
   }
 
   /** Resolve to main-frame coordinates, including actionability, hit testing and
    *  iframe or OOPIF conversion. */
   async #pointFor(timeout: number, force = false): Promise<{ x: number; y: number }> {
-    const resolved = await this.#retryUntil(timeout, () => this.#resolveBox(force));
-    const { x, y } = resolved.point!;
+    const resolved = await this.#retryUntil(timeout, () => this.#resolveBox(force))
+    const { x, y } = resolved.point!
 
     /**
      * Coordinate compensation for cross-origin OOPIFs.
@@ -1002,9 +970,9 @@ export class Locator {
           y: hop.geometry.y + point.y * hop.geometry.scaleY,
         }),
         { x, y },
-      );
+      )
     }
-    return { x, y };
+    return { x, y }
   }
 
   /**
@@ -1016,48 +984,69 @@ export class Locator {
    */
   async click(options: ClickOptions = {}): Promise<void> {
     if (
-      options.button !== undefined
-      && options.button !== "left"
-      && options.button !== "right"
-      && options.button !== "middle"
+      options.button !== undefined &&
+      options.button !== 'left' &&
+      options.button !== 'right' &&
+      options.button !== 'middle'
     ) {
-      throw new Error("locator click received an unsupported mouse button");
+      throw new Error('locator click received an unsupported mouse button')
     }
-    if (options.force !== undefined && typeof options.force !== "boolean") {
-      throw new Error("locator click force must be a boolean");
+    if (options.force !== undefined && typeof options.force !== 'boolean') {
+      throw new Error('locator click force must be a boolean')
     }
-    if (
-      options.clickCount !== undefined
-      && (!Number.isInteger(options.clickCount) || options.clickCount <= 0)
-    ) {
-      throw new Error("locator clickCount must be a positive integer");
+    if (options.clickCount !== undefined && (!Number.isInteger(options.clickCount) || options.clickCount <= 0)) {
+      throw new Error('locator clickCount must be a positive integer')
     }
-    const modifiers = pointerModifiers(options.modifiers);
-    const { x, y } = await this.#pointFor(timeoutOf(options), options.force === true);
-    const button = buttonName(options.button);
-    const clickCount = options.clickCount ?? 1;
+    const modifiers = pointerModifiers(options.modifiers)
+    const { x, y } = await this.#pointFor(timeoutOf(options), options.force === true)
+    const button = buttonName(options.button)
+    const clickCount = options.clickCount ?? 1
 
-    await cdp(this.#tab, "Input.dispatchMouseEvent", {
-      type: "mouseMoved", button: "none", buttons: 0, modifiers, x, y,
-    });
-    await cdp(this.#tab, "Input.dispatchMouseEvent", {
-      type: "mousePressed", button, buttons: buttonMask(button), clickCount, modifiers, x, y,
-    });
-    await cdp(this.#tab, "Input.dispatchMouseEvent", {
-      type: "mouseReleased", button, buttons: 0, clickCount, modifiers, x, y,
-    });
+    await cdp(this.#tab, 'Input.dispatchMouseEvent', {
+      type: 'mouseMoved',
+      button: 'none',
+      buttons: 0,
+      modifiers,
+      x,
+      y,
+    })
+    await cdp(this.#tab, 'Input.dispatchMouseEvent', {
+      type: 'mousePressed',
+      button,
+      buttons: buttonMask(button),
+      clickCount,
+      modifiers,
+      x,
+      y,
+    })
+    await cdp(this.#tab, 'Input.dispatchMouseEvent', {
+      type: 'mouseReleased',
+      button,
+      buttons: 0,
+      clickCount,
+      modifiers,
+      x,
+      y,
+    })
   }
 
   /** Hover: dispatches only mouseMoved, which is what opens menus and tooltips. */
   async hover(options: LocatorOptions = {}): Promise<void> {
-    const { x, y } = await this.#pointFor(timeoutOf(options));
-    await cdp(this.#tab, "Input.dispatchMouseEvent", { type: "mouseMoved", button: "none", buttons: 0, modifiers: 0, x, y });
+    const { x, y } = await this.#pointFor(timeoutOf(options))
+    await cdp(this.#tab, 'Input.dispatchMouseEvent', {
+      type: 'mouseMoved',
+      button: 'none',
+      buttons: 0,
+      modifiers: 0,
+      x,
+      y,
+    })
   }
 
   /** Double click via clickCount: 2, not two separate clicks. Many controls only
    *  look at clickCount. */
   async dblclick(options: ClickOptions = {}): Promise<void> {
-    await this.click({ ...options, clickCount: 2 });
+    await this.click({ ...options, clickCount: 2 })
   }
 
   /**
@@ -1068,14 +1057,14 @@ export class Locator {
    * Playwright's semantics, an element already in the target state is a no-op.
    */
   async setChecked(want: boolean, options: LocatorCheckOptions = {}): Promise<void> {
-    if (typeof want !== "boolean") {
-      throw new Error("locator.setChecked requires a boolean");
+    if (typeof want !== 'boolean') {
+      throw new Error('locator.setChecked requires a boolean')
     }
-    const timeout = timeoutOf(options);
+    const timeout = timeoutOf(options)
     const already = await this.#evaluateInternal<{
-      found: boolean;
-      checked?: boolean;
-      isRadio?: boolean;
+      found: boolean
+      checked?: boolean
+      isRadio?: boolean
     }>(`
       if (!element) return { found: false };
       const checked = injected.elementState(element, "checked");
@@ -1083,44 +1072,53 @@ export class Locator {
         found: true,
         checked: !!checked.matches,
         isRadio: !!checked.isRadio,
-      };`);
-    if (already?.found && already.checked === want) return;
+      };`)
+    if (already?.found && already.checked === want) return
     if (already?.isRadio === true && !want) {
-      throw new Error("Cannot uncheck a radio button");
+      throw new Error('Cannot uncheck a radio button')
     }
-    await this.click({ force: options.force, timeout });
+    await this.click({ force: options.force, timeout })
     // Confirm the state actually changed: some controls intercept the click.
     const after = await this.#retryUntil(timeout, async () => {
       const r = await this.#evaluateInternal<{ found: boolean; checked?: boolean }>(`
         if (!element) return { found: false };
-        return { found: true, checked: !!injected.elementState(element, "checked").matches };`);
-      return r?.found && r.checked === want ? true : undefined;
-    });
-    if (!after) throw new Error(`Failed to ${want ? "check" : "uncheck"} ${this.selector}`);
+        return { found: true, checked: !!injected.elementState(element, "checked").matches };`)
+      return r?.found && r.checked === want ? true : undefined
+    })
+    if (!after) throw new Error(`Failed to ${want ? 'check' : 'uncheck'} ${this.selector}`)
   }
   check(options: LocatorCheckOptions = {}): Promise<void> {
-    return this.setChecked(true, options);
+    return this.setChecked(true, options)
   }
   uncheck(options: LocatorCheckOptions = {}): Promise<void> {
-    return this.setChecked(false, options);
+    return this.setChecked(false, options)
   }
 
   /** Press a key via `Input.dispatchKeyEvent`. Focus first, or it lands on body. */
   async press(key: string, options: LocatorOptions = {}): Promise<void> {
-    if (typeof key !== "string" || key.length === 0) {
-      throw new Error("locator.press requires a value");
+    if (typeof key !== 'string' || key.length === 0) {
+      throw new Error('locator.press requires a value')
     }
-    await this.#focusWithStates(options, ["visible", "enabled"]);
-    const k = KEY_MAP[key] ?? { key, code: key, vk: 0 };
-    await cdp(this.#tab, "Input.dispatchKeyEvent", { type: "keyDown", key: k.key, code: k.code, windowsVirtualKeyCode: k.vk, nativeVirtualKeyCode: k.vk });
-    if (k.text != null) await cdp(this.#tab, "Input.dispatchKeyEvent", { type: "char", text: k.text });
-    await cdp(this.#tab, "Input.dispatchKeyEvent", { type: "keyUp", key: k.key, code: k.code, windowsVirtualKeyCode: k.vk, nativeVirtualKeyCode: k.vk });
+    await this.#focusWithStates(options, ['visible', 'enabled'])
+    const k = KEY_MAP[key] ?? { key, code: key, vk: 0 }
+    await cdp(this.#tab, 'Input.dispatchKeyEvent', {
+      type: 'keyDown',
+      key: k.key,
+      code: k.code,
+      windowsVirtualKeyCode: k.vk,
+      nativeVirtualKeyCode: k.vk,
+    })
+    if (k.text != null) await cdp(this.#tab, 'Input.dispatchKeyEvent', { type: 'char', text: k.text })
+    await cdp(this.#tab, 'Input.dispatchKeyEvent', {
+      type: 'keyUp',
+      key: k.key,
+      code: k.code,
+      windowsVirtualKeyCode: k.vk,
+      nativeVirtualKeyCode: k.vk,
+    })
   }
 
-  async #focusWithStates(
-    options: LocatorOptions,
-    states: Array<"visible" | "enabled" | "editable">,
-  ): Promise<void> {
+  async #focusWithStates(options: LocatorOptions, states: Array<'visible' | 'enabled' | 'editable'>): Promise<void> {
     await this.#retryUntil(timeoutOf(options), async () => {
       const r = await this.#evaluateInternal<{ found: boolean; missing?: string }>(`
         if (!element) return { found: false };
@@ -1135,13 +1133,13 @@ export class Locator {
           return { found: true, missing: states.missingState };
         }
         (injected.retarget(element, "follow-label") || element).focus();
-        return { found: true };`);
-      return r?.found && r.missing == null ? true : undefined;
-    });
+        return { found: true };`)
+      return r?.found && r.missing == null ? true : undefined
+    })
   }
 
   async focus(options: LocatorOptions = {}): Promise<void> {
-    await this.#focusWithStates(options, []);
+    await this.#focusWithStates(options, [])
   }
 
   /** Select an option through injectedScript's selectOptions, which dispatches
@@ -1153,41 +1151,37 @@ export class Locator {
       | Array<string | { value?: string; label?: string; index?: number }>,
     options: LocatorOptions = {},
   ): Promise<void> {
-    const list = Array.isArray(values) ? values : [values];
-    if (list.length === 0) throw new Error("locator.selectOption requires at least one value");
+    const list = Array.isArray(values) ? values : [values]
+    if (list.length === 0) throw new Error('locator.selectOption requires at least one value')
     const descriptors = list.map((value) => {
-      if (typeof value === "string") return { value };
-      if (typeof value !== "object" || value == null) {
-        throw new Error("locator.selectOption requires a string or { value?, label?, index? }");
+      if (typeof value === 'string') return { value }
+      if (typeof value !== 'object' || value == null) {
+        throw new Error('locator.selectOption requires a string or { value?, label?, index? }')
       }
-      const descriptor: { value?: string; label?: string; index?: number } = {};
+      const descriptor: { value?: string; label?: string; index?: number } = {}
       if (value.value !== undefined) {
-        if (typeof value.value !== "string") {
-          throw new Error("locator.selectOption value must be a string");
+        if (typeof value.value !== 'string') {
+          throw new Error('locator.selectOption value must be a string')
         }
-        descriptor.value = value.value;
+        descriptor.value = value.value
       }
       if (value.label !== undefined) {
-        if (typeof value.label !== "string") {
-          throw new Error("locator.selectOption label must be a string");
+        if (typeof value.label !== 'string') {
+          throw new Error('locator.selectOption label must be a string')
         }
-        descriptor.label = value.label;
+        descriptor.label = value.label
       }
       if (value.index !== undefined) {
         if (!Number.isInteger(value.index) || value.index < 0) {
-          throw new Error("locator.selectOption index must be a non-negative integer");
+          throw new Error('locator.selectOption index must be a non-negative integer')
         }
-        descriptor.index = value.index;
+        descriptor.index = value.index
       }
-      if (
-        descriptor.value === undefined
-        && descriptor.label === undefined
-        && descriptor.index === undefined
-      ) {
-        throw new Error("locator.selectOption requires value, label, or index for each selection");
+      if (descriptor.value === undefined && descriptor.label === undefined && descriptor.index === undefined) {
+        throw new Error('locator.selectOption requires value, label, or index for each selection')
       }
-      return descriptor;
-    });
+      return descriptor
+    })
     await this.#retryUntil(timeoutOf(options), async () => {
       const r = await this.#evaluateInternal<{ found: boolean; status?: unknown }>(`
         if (!element) return { found: false };
@@ -1201,26 +1195,26 @@ export class Locator {
           };
         }
         const status = injected.selectOptions(element, ${JSON.stringify(descriptors)});
-        return { found: true, status: status };`);
-      if (!r?.found) return undefined;
-      if (typeof r.status === "string" && r.status.startsWith("error:")) {
-        return undefined;
+        return { found: true, status: status };`)
+      if (!r?.found) return undefined
+      if (typeof r.status === 'string' && r.status.startsWith('error:')) {
+        return undefined
       }
-      return true;
-    });
-    recordTabMutation(this.#tab);
+      return true
+    })
+    recordTabMutation(this.#tab)
   }
 
   async getAttribute(name: string, options: LocatorOptions = {}): Promise<string | null> {
-    if (typeof name !== "string" || name.length === 0) {
-      throw new Error("locator.getAttribute requires a name");
+    if (typeof name !== 'string' || name.length === 0) {
+      throw new Error('locator.getAttribute requires a name')
     }
     return await this.#retryUntil(timeoutOf(options), async () => {
       const r = await this.#evaluateInternal<{ found: boolean; v: string | null }>(`
         if (!element) return { found: false, v: null };
-        return { found: true, v: element.getAttribute(${JSON.stringify(name)}) };`);
-      return r?.found ? r.v : undefined;
-    });
+        return { found: true, v: element.getAttribute(${JSON.stringify(name)}) };`)
+      return r?.found ? r.v : undefined
+    })
   }
 
   /** `innerText` is the rendered, visible text; `textContent` would include text
@@ -1229,9 +1223,9 @@ export class Locator {
     return await this.#retryUntil(timeoutOf(options), async () => {
       const r = await this.#evaluateInternal<{ found: boolean; v: string }>(`
         if (!element) return { found: false, v: "" };
-        return { found: true, v: element.innerText };`);
-      return r?.found ? r.v : undefined;
-    });
+        return { found: true, v: element.innerText };`)
+      return r?.found ? r.v : undefined
+    })
   }
 
   /** Current value of a form control; `textContent` cannot read an input's value. */
@@ -1240,167 +1234,167 @@ export class Locator {
       const r = await this.#evaluateInternal<{ found: boolean; v: string }>(`
         if (!element) return { found: false, v: "" };
         const el = injected.retarget(element, "follow-label") || element;
-        return { found: true, v: el.value == null ? "" : String(el.value) };`);
-      return r?.found ? r.v : undefined;
-    });
+        return { found: true, v: el.value == null ? "" : String(el.value) };`)
+      return r?.found ? r.v : undefined
+    })
   }
 
-  async #state(name: "enabled" | "checked" | "editable"): Promise<boolean> {
+  async #state(name: 'enabled' | 'checked' | 'editable'): Promise<boolean> {
     const v = await this.#evaluateInternal<boolean>(`
       if (!element) return false;
-      return !!injected.elementState(element, ${JSON.stringify(name)}).matches;`);
-    return v === true;
+      return !!injected.elementState(element, ${JSON.stringify(name)}).matches;`)
+    return v === true
   }
   isEnabled(): Promise<boolean> {
-    return this.#state("enabled");
+    return this.#state('enabled')
   }
   isChecked(): Promise<boolean> {
-    return this.#state("checked");
+    return this.#state('checked')
   }
   isEditable(): Promise<boolean> {
-    return this.#state("editable");
+    return this.#state('editable')
   }
 
   /** Bounding box in main-frame viewport coordinates, with iframe and OOPIF
    *  conversion applied. */
   async boundingBox(options: LocatorOptions = {}): Promise<Box | null> {
-    const { x, y } = await this.#pointFor(timeoutOf(options));
+    const { x, y } = await this.#pointFor(timeoutOf(options))
     const size = await this.#evaluateInternal<{ found: boolean; w: number; h: number }>(`
       if (!element) return { found: false, w: 0, h: 0 };
       const b = element.getBoundingClientRect();
-      return { found: true, w: b.width, h: b.height };`);
-    if (!size?.found) return null;
+      return { found: true, w: b.width, h: b.height };`)
+    if (!size?.found) return null
     // `point` is the centre; derive the top-left from it.
-    return { x: x - size.w / 2, y: y - size.h / 2, width: size.w, height: size.h };
+    return { x: x - size.w / 2, y: y - size.h / 2, width: size.w, height: size.h }
   }
 
   /** Wait until the element reaches a state, visible by default. `detached` and
    *  `hidden` are for waiting on something to go away. */
-  async waitFor(options: {
-    state: "visible" | "hidden" | "attached" | "detached";
-  } & LocatorOptions): Promise<void> {
-    const want = options?.state;
-    if (
-      want !== "visible"
-      && want !== "hidden"
-      && want !== "attached"
-      && want !== "detached"
-    ) {
-      throw new Error("locator.waitFor requires a state");
+  async waitFor(
+    options: {
+      state: 'visible' | 'hidden' | 'attached' | 'detached'
+    } & LocatorOptions,
+  ): Promise<void> {
+    const want = options?.state
+    if (want !== 'visible' && want !== 'hidden' && want !== 'attached' && want !== 'detached') {
+      throw new Error('locator.waitFor requires a state')
     }
     await this.#retryUntil(timeoutOf(options), async () => {
       const r = await this.#evaluateInternal<{ found: boolean; visible?: boolean }>(`
         if (!element) return { found: false };
-        return { found: true, visible: !!injected.elementState(element, "visible").matches };`);
-      const found = r?.found === true;
+        return { found: true, visible: !!injected.elementState(element, "visible").matches };`)
+      const found = r?.found === true
       const ok =
-        want === "attached" ? found
-        : want === "detached" ? !found
-        : want === "visible" ? found && r?.visible === true
-        : /* hidden */ !found || r?.visible !== true;
-      return ok ? true : undefined;
-    });
+        want === 'attached'
+          ? found
+          : want === 'detached'
+            ? !found
+            : want === 'visible'
+              ? found && r?.visible === true
+              : /* hidden */ !found || r?.visible !== true
+      return ok ? true : undefined
+    })
   }
 
   /** The nth match, zero-based. `internal:nth` is documented Playwright syntax. */
   nth(index: number): Locator {
-    if (typeof index !== "number") throw new Error("locator.nth requires a numeric index");
-    return new Locator(this.#tab, `${this.selector} >> nth=${index}`);
+    if (typeof index !== 'number') throw new Error('locator.nth requires a numeric index')
+    return new Locator(this.#tab, `${this.selector} >> nth=${index}`)
   }
   first(): Locator {
-    return this.nth(0);
+    return this.nth(0)
   }
   last(): Locator {
-    return new Locator(this.#tab, `${this.selector} >> nth=-1`);
+    return new Locator(this.#tab, `${this.selector} >> nth=-1`)
   }
 
   /** One Locator per match, addressed by `nth`, so later operations still resolve
    *  afresh. */
   async all(): Promise<Locator[]> {
-    const n = await this.count();
-    return Array.from({ length: n }, (_, i) => this.nth(i));
+    const n = await this.count()
+    return Array.from({ length: n }, (_, i) => this.nth(i))
   }
 
   /** Filter within the current matches; `internal:has-text` and friends are
    *  documented Playwright syntax. */
-  filter(options: {
-    hasText?: TextMatcher;
-    hasNotText?: TextMatcher;
-    has?: Locator;
-    hasNot?: Locator;
-    visible?: boolean;
-  } = {}): Locator {
-    let sel = this.selector;
+  filter(
+    options: {
+      hasText?: TextMatcher
+      hasNotText?: TextMatcher
+      has?: Locator
+      hasNot?: Locator
+      visible?: boolean
+    } = {},
+  ): Locator {
+    let sel = this.selector
     if (options.hasText != null) {
-      sel += ` >> internal:has-text=${textMatcherSelector(options.hasText, false)}`;
+      sel += ` >> internal:has-text=${textMatcherSelector(options.hasText, false)}`
     }
     if (options.hasNotText != null) {
-      sel += ` >> internal:has-not-text=${textMatcherSelector(options.hasNotText, false)}`;
+      sel += ` >> internal:has-not-text=${textMatcherSelector(options.hasNotText, false)}`
     }
     if (options.has != null) {
-      this.#assertCompatibleLocator(options.has, "locator.filter has");
-      sel += ` >> internal:has=${JSON.stringify(options.has.selector)}`;
+      this.#assertCompatibleLocator(options.has, 'locator.filter has')
+      sel += ` >> internal:has=${JSON.stringify(options.has.selector)}`
     }
     if (options.hasNot != null) {
-      this.#assertCompatibleLocator(options.hasNot, "locator.filter hasNot");
-      sel += ` >> internal:has-not=${JSON.stringify(options.hasNot.selector)}`;
+      this.#assertCompatibleLocator(options.hasNot, 'locator.filter hasNot')
+      sel += ` >> internal:has-not=${JSON.stringify(options.hasNot.selector)}`
     }
     if (options.visible != null) {
-      if (typeof options.visible !== "boolean") {
-        throw new Error("locator.filter visible must be a boolean");
+      if (typeof options.visible !== 'boolean') {
+        throw new Error('locator.filter visible must be a boolean')
       }
-      sel += ` >> visible=${String(options.visible)}`;
+      sel += ` >> visible=${String(options.visible)}`
     }
-    return new Locator(this.#tab, sel);
+    return new Locator(this.#tab, sel)
   }
   and(other: Locator): Locator {
-    this.#assertCompatibleLocator(other, "locator.and");
-    return new Locator(this.#tab, `${this.selector} >> internal:and=${JSON.stringify(other.selector)}`);
+    this.#assertCompatibleLocator(other, 'locator.and')
+    return new Locator(this.#tab, `${this.selector} >> internal:and=${JSON.stringify(other.selector)}`)
   }
   or(other: Locator): Locator {
-    this.#assertCompatibleLocator(other, "locator.or");
-    return new Locator(this.#tab, `${this.selector} >> internal:or=${JSON.stringify(other.selector)}`);
+    this.#assertCompatibleLocator(other, 'locator.or')
+    return new Locator(this.#tab, `${this.selector} >> internal:or=${JSON.stringify(other.selector)}`)
   }
 
-  locator(selector: string, options: {
-    hasText?: TextMatcher;
-    hasNotText?: TextMatcher;
-    has?: Locator;
-    hasNot?: Locator;
-  } = {}): Locator {
-    return new Locator(
-      this.#tab,
-      `${this.selector} >> ${requireSelector(selector, "locator.locator")}`,
-    ).filter(options);
+  locator(
+    selector: string,
+    options: {
+      hasText?: TextMatcher
+      hasNotText?: TextMatcher
+      has?: Locator
+      hasNot?: Locator
+    } = {},
+  ): Locator {
+    return new Locator(this.#tab, `${this.selector} >> ${requireSelector(selector, 'locator.locator')}`).filter(options)
   }
 
   getByRole(role: string, options: { name?: TextMatcher; exact?: boolean } = {}): Locator {
-    return this.locator(roleSelector(role, options));
+    return this.locator(roleSelector(role, options))
   }
 
   getByText(text: TextMatcher, options: { exact?: boolean } = {}): Locator {
-    return this.locator(`internal:text=${textMatcherSelector(text, options.exact === true)}`);
+    return this.locator(`internal:text=${textMatcherSelector(text, options.exact === true)}`)
   }
 
   getByLabel(text: TextMatcher, options: { exact?: boolean } = {}): Locator {
-    return this.locator(`internal:label=${textMatcherSelector(text, options.exact === true)}`);
+    return this.locator(`internal:label=${textMatcherSelector(text, options.exact === true)}`)
   }
 
   getByPlaceholder(text: TextMatcher, options: { exact?: boolean } = {}): Locator {
-    return this.locator(
-      `internal:attr=[placeholder=${attributeMatcherSelector(text, options.exact === true)}]`,
-    );
+    return this.locator(`internal:attr=[placeholder=${attributeMatcherSelector(text, options.exact === true)}]`)
   }
 
   getByTestId(testId: TextMatcher): Locator {
-    return this.locator(testIdSelector(testId));
+    return this.locator(testIdSelector(testId))
   }
 
   #assertCompatibleLocator(other: Locator, method: string): void {
     if (!(other instanceof Locator)) {
-      throw new Error(`${method} requires a PlaywrightLocator`);
+      throw new Error(`${method} requires a PlaywrightLocator`)
     }
-    if (other.#tab !== this.#tab) throw new Error("Locators must belong to the same tab");
+    if (other.#tab !== this.#tab) throw new Error('Locators must belong to the same tab')
   }
 
   /** Evaluate against the element. `pageFunction` is sent as source text, since a
@@ -1410,7 +1404,7 @@ export class Locator {
     arg?: TArg,
     options: LocatorOptions = {},
   ): Promise<TResult> {
-    return await this.#evaluateReadOnly("one", pageFunction, arg, options);
+    return await this.#evaluateReadOnly('one', pageFunction, arg, options)
   }
 
   /** Evaluate once against every match, in the order of the page. No match is an
@@ -1420,7 +1414,7 @@ export class Locator {
     arg?: TArg,
     options: LocatorOptions = {},
   ): Promise<TResult> {
-    return await this.#evaluateReadOnly("all", pageFunction, arg, options);
+    return await this.#evaluateReadOnly('all', pageFunction, arg, options)
   }
 
   async #evaluateReadOnly<TResult>(
@@ -1429,39 +1423,42 @@ export class Locator {
     arg: unknown,
     options: LocatorOptions,
   ): Promise<TResult> {
-    if (typeof pageFunction !== "function" && (typeof pageFunction !== "string" || pageFunction.length === 0)) {
-      throw new Error(`locator.${matches === "all" ? "evaluateAll" : "evaluate"} requires a pageFunction`);
+    if (typeof pageFunction !== 'function' && (typeof pageFunction !== 'string' || pageFunction.length === 0)) {
+      throw new Error(`locator.${matches === 'all' ? 'evaluateAll' : 'evaluate'} requires a pageFunction`)
     }
-    const target = matches === "all" ? "elements" : "element";
-    const serializedArg = serializeEvaluationArg(arg);
+    const target = matches === 'all' ? 'elements' : 'element'
+    const serializedArg = serializeEvaluationArg(arg)
     return await this.#retryUntil(timeoutOf(options), async () => {
-      const r = await this.#evaluateInternal<{ found: boolean; v: TResult }>(`
+      const r = await this.#evaluateInternal<{ found: boolean; v: TResult }>(
+        `
         if (!${target}) return { found: false };
-        ${readOnlyGuardSource("Read-only locator evaluation cannot mutate the page")}
+        ${readOnlyGuardSource('Read-only locator evaluation cannot mutate the page')}
         try {
           return { found: true, v: await (${String(pageFunction)})(${target}, ${serializedArg}) };
         } finally {
           for (let i = restores.length - 1; i >= 0; i--) {
             try { restores[i](); } catch {}
           }
-        }`, matches);
-      return r?.found ? ({ v: r.v } as { v: TResult }) : undefined;
-    }).then((x) => x.v);
+        }`,
+        matches,
+      )
+      return r?.found ? ({ v: r.v } as { v: TResult }) : undefined
+    }).then((x) => x.v)
   }
 
   /** Clear the field: sugar for `fill("")`, which takes the Delete path. */
   clear(options: LocatorOptions = {}): Promise<void> {
-    return this.fill("", options);
+    return this.fill('', options)
   }
 
   /** Type character by character. Unlike `fill`, this fires every keydown and
    *  keypress, which some autocomplete implementations depend on. */
   async type(text: string, options: LocatorOptions = {}): Promise<void> {
-    if (typeof text !== "string") throw new Error("locator.type requires a value");
-    await this.#focusWithStates(options, ["visible", "enabled", "editable"]);
+    if (typeof text !== 'string') throw new Error('locator.type requires a value')
+    await this.#focusWithStates(options, ['visible', 'enabled', 'editable'])
     for (const ch of text) {
-      await cdp(this.#tab, "Input.dispatchKeyEvent", { type: "keyDown", text: ch, key: ch });
-      await cdp(this.#tab, "Input.dispatchKeyEvent", { type: "keyUp", key: ch });
+      await cdp(this.#tab, 'Input.dispatchKeyEvent', { type: 'keyDown', text: ch, key: ch })
+      await cdp(this.#tab, 'Input.dispatchKeyEvent', { type: 'keyUp', key: ch })
     }
   }
 
@@ -1471,24 +1468,24 @@ export class Locator {
    * types is inserted.
    */
   async pressSequentially(text: string, options: LocatorOptions = {}): Promise<void> {
-    if (typeof text !== "string") throw new Error("locator.pressSequentially requires a value");
-    await this.#focusWithStates(options, ["visible", "enabled"]);
-    for (const character of text.replace(/\r\n?/gu, "\n")) {
-      if (character !== "\n" && keyForCharacter(character) == null) await insertText(this.#tab, character);
-      else await pressChord(this.#tab, parseChord(character === "\n" ? "Return" : character));
+    if (typeof text !== 'string') throw new Error('locator.pressSequentially requires a value')
+    await this.#focusWithStates(options, ['visible', 'enabled'])
+    for (const character of text.replace(/\r\n?/gu, '\n')) {
+      if (character !== '\n' && keyForCharacter(character) == null) await insertText(this.#tab, character)
+      else await pressChord(this.#tab, parseChord(character === '\n' ? 'Return' : character))
     }
   }
 
   /** Click what starts a download, and wait for the file. */
   async downloadMedia(options: LocatorOptions = {}): Promise<string> {
-    const timeout = options.timeout ?? DOWNLOAD_TIMEOUT_MS;
-    const { started } = await expectDownload(this.#tab, timeout);
+    const timeout = options.timeout ?? DOWNLOAD_TIMEOUT_MS
+    const { started } = await expectDownload(this.#tab, timeout)
     // A click that fails is what gets reported; the wait then has no one listening.
-    started.catch(() => {});
-    await this.click(options);
-    const path = await (await started).path({ timeout });
-    if (path == null) throw new Error("The file was downloaded, but the browser did not say where to.");
-    return path;
+    started.catch(() => {})
+    await this.click(options)
+    const path = await (await started).path({ timeout })
+    if (path == null) throw new Error('The file was downloaded, but the browser did not say where to.')
+    return path
   }
 
   /** Select the text inside an element, through injectedScript, which knows the
@@ -1497,10 +1494,10 @@ export class Locator {
     await this.#retryUntil(timeoutOf(options), async () => {
       const r = await this.#evaluateInternal<{ found: boolean; status?: unknown }>(`
         if (!element) return { found: false };
-        return { found: true, status: injected.selectText(element) };`);
-      return r?.found && r.status !== "error:notconnected" ? true : undefined;
-    });
-    recordTabMutation(this.#tab);
+        return { found: true, status: injected.selectText(element) };`)
+      return r?.found && r.status !== 'error:notconnected' ? true : undefined
+    })
+    recordTabMutation(this.#tab)
   }
 
   async scrollIntoViewIfNeeded(options: LocatorOptions = {}): Promise<void> {
@@ -1508,9 +1505,9 @@ export class Locator {
       const r = await this.#evaluateInternal<{ found: boolean }>(`
         if (!element) return { found: false };
         element.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
-        return { found: true };`);
-      return r?.found ? true : undefined;
-    });
+        return { found: true };`)
+      return r?.found ? true : undefined
+    })
   }
 
   async blur(options: LocatorOptions = {}): Promise<void> {
@@ -1518,50 +1515,85 @@ export class Locator {
       const r = await this.#evaluateInternal<{ found: boolean }>(`
         if (!element) return { found: false };
         element.blur();
-        return { found: true };`);
-      return r?.found ? true : undefined;
-    });
+        return { found: true };`)
+      return r?.found ? true : undefined
+    })
   }
 
   /** Drag onto another locator; both ends resolve to main-frame coordinates. */
   async dragTo(target: Locator, options: LocatorOptions = {}): Promise<void> {
-    const timeout = timeoutOf(options);
-    const from = await this.#pointFor(timeout);
-    const to = await target.#pointFor(timeout);
-    await cdp(this.#tab, "Input.dispatchMouseEvent", { type: "mouseMoved", button: "none", buttons: 0, x: from.x, y: from.y });
-    await cdp(this.#tab, "Input.dispatchMouseEvent", { type: "mousePressed", button: "left", buttons: 1, clickCount: 1, x: from.x, y: from.y });
+    const timeout = timeoutOf(options)
+    const from = await this.#pointFor(timeout)
+    const to = await target.#pointFor(timeout)
+    await cdp(this.#tab, 'Input.dispatchMouseEvent', {
+      type: 'mouseMoved',
+      button: 'none',
+      buttons: 0,
+      x: from.x,
+      y: from.y,
+    })
+    await cdp(this.#tab, 'Input.dispatchMouseEvent', {
+      type: 'mousePressed',
+      button: 'left',
+      buttons: 1,
+      clickCount: 1,
+      x: from.x,
+      y: from.y,
+    })
     // An intermediate point: without one, many HTML5 drag implementations do not
     // recognise this as a drag at all.
-    await cdp(this.#tab, "Input.dispatchMouseEvent", { type: "mouseMoved", button: "left", buttons: 1, x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 });
-    await cdp(this.#tab, "Input.dispatchMouseEvent", { type: "mouseMoved", button: "left", buttons: 1, x: to.x, y: to.y });
-    await cdp(this.#tab, "Input.dispatchMouseEvent", { type: "mouseReleased", button: "left", buttons: 0, clickCount: 1, x: to.x, y: to.y });
+    await cdp(this.#tab, 'Input.dispatchMouseEvent', {
+      type: 'mouseMoved',
+      button: 'left',
+      buttons: 1,
+      x: (from.x + to.x) / 2,
+      y: (from.y + to.y) / 2,
+    })
+    await cdp(this.#tab, 'Input.dispatchMouseEvent', {
+      type: 'mouseMoved',
+      button: 'left',
+      buttons: 1,
+      x: to.x,
+      y: to.y,
+    })
+    await cdp(this.#tab, 'Input.dispatchMouseEvent', {
+      type: 'mouseReleased',
+      button: 'left',
+      buttons: 0,
+      clickCount: 1,
+      x: to.x,
+      y: to.y,
+    })
   }
 
   /** Upload files through injectedScript's setInputFiles, which dispatches change. */
-  async setInputFiles(files: Array<{ name: string; mimeType: string; base64: string }>, options: LocatorOptions = {}): Promise<void> {
-    await ensureFileTransferAllowed(await this.#tab.url() ?? "", "upload");
+  async setInputFiles(
+    files: Array<{ name: string; mimeType: string; base64: string }>,
+    options: LocatorOptions = {},
+  ): Promise<void> {
+    await ensureFileTransferAllowed((await this.#tab.url()) ?? '', 'upload')
     await this.#retryUntil(timeoutOf(options), async () => {
       const r = await this.#evaluateInternal<{ found: boolean; status?: unknown }>(`
         if (!element) return { found: false };
         const status = await injected.setInputFiles(element, ${JSON.stringify(files.map((f) => ({ name: f.name, mimeType: f.mimeType, buffer: f.base64 })))});
-        return { found: true, status: status };`);
-      return r?.found && r.status !== "error:notconnected" ? true : undefined;
-    });
-    recordTabMutation(this.#tab);
+        return { found: true, status: status };`)
+      return r?.found && r.status !== 'error:notconnected' ? true : undefined
+    })
+    recordTabMutation(this.#tab)
   }
 
   /** Text of every match. Note this uses `querySelectorAll` and so is not strict. */
   async allTextContents(_options: LocatorOptions = {}): Promise<string[]> {
-    await injectPlaywright(this.#tab);
-    const r = await cdp<{ result?: { value?: string[] } }>(this.#tab, "Runtime.evaluate", {
+    await injectPlaywright(this.#tab)
+    const r = await cdp<{ result?: { value?: string[] } }>(this.#tab, 'Runtime.evaluate', {
       expression: wrapInjected(`(() => {
         const injected = window.${INJECTED};
         return injected.querySelectorAll(injected.parseSelector(${JSON.stringify(this.selector)}), document)
           .map((e) => e.textContent == null ? "" : e.textContent);
       })()`),
       returnByValue: true,
-    });
-    return r?.result?.value ?? [];
+    })
+    return r?.result?.value ?? []
   }
 
   /**
@@ -1583,8 +1615,8 @@ export class Locator {
    * is that a direct assignment dispatches no input event, and React never sees it.
    */
   async fill(value: string, options: LocatorOptions = {}): Promise<void> {
-    if (typeof value !== "string") {
-      throw new Error("locator.fill requires a value");
+    if (typeof value !== 'string') {
+      throw new Error('locator.fill requires a value')
     }
     const needsInput = await this.#retryUntil(timeoutOf(options), async () => {
       const r = await this.#evaluateInternal<{ found: boolean; status?: string }>(`
@@ -1600,28 +1632,38 @@ export class Locator {
           return { found: true, status: "error:" + states.missingState };
         }
         const status = injected.fill(element, ${JSON.stringify(value)});
-        return { found: true, status: status };`);
-      if (!r?.found) return undefined;
-      if (r.status === "done") return false;
-      if (r.status === "needsinput") return true;
-      return undefined; // error:notconnected and similar: retry.
-    });
+        return { found: true, status: status };`)
+      if (!r?.found) return undefined
+      if (r.status === 'done') return false
+      if (r.status === 'needsinput') return true
+      return undefined // error:notconnected and similar: retry.
+    })
     if (!needsInput) {
-      recordTabMutation(this.#tab);
-      return;
+      recordTabMutation(this.#tab)
+      return
     }
 
     // injectedScript has already focused and selected everything; type the value in.
-    if (value === "") {
+    if (value === '') {
       // insertText is a no-op for an empty value, so press Delete to clear the
       // selection instead, the same way Playwright does.
-      await cdp(this.#tab, "Input.dispatchKeyEvent", { type: "keyDown", key: "Delete", code: "Delete", windowsVirtualKeyCode: 46 });
-      await cdp(this.#tab, "Input.dispatchKeyEvent", { type: "keyUp", key: "Delete", code: "Delete", windowsVirtualKeyCode: 46 });
-      recordTabMutation(this.#tab);
-      return;
+      await cdp(this.#tab, 'Input.dispatchKeyEvent', {
+        type: 'keyDown',
+        key: 'Delete',
+        code: 'Delete',
+        windowsVirtualKeyCode: 46,
+      })
+      await cdp(this.#tab, 'Input.dispatchKeyEvent', {
+        type: 'keyUp',
+        key: 'Delete',
+        code: 'Delete',
+        windowsVirtualKeyCode: 46,
+      })
+      recordTabMutation(this.#tab)
+      return
     }
-    await cdp(this.#tab, "Input.insertText", { text: value });
-    recordTabMutation(this.#tab);
+    await cdp(this.#tab, 'Input.insertText', { text: value })
+    recordTabMutation(this.#tab)
   }
 }
 
@@ -1634,62 +1676,55 @@ export class Locator {
  * `selectorScopeFor` and the OOPIF path, and this layer never needs to know.
  */
 export class FrameLocator {
-  readonly #tab: Tab;
-  readonly #prefix: string;
+  readonly #tab: Tab
+  readonly #prefix: string
 
   constructor(tab: Tab, prefix: string) {
-    this.#tab = tab;
-    this.#prefix = prefix;
+    this.#tab = tab
+    this.#prefix = prefix
   }
 
   #scoped(selector: string): Locator {
-    return new Locator(this.#tab, `${this.#prefix} >> ${selector}`);
+    return new Locator(this.#tab, `${this.#prefix} >> ${selector}`)
   }
 
   frameLocator(frameSelector: string): FrameLocator {
     return new FrameLocator(
       this.#tab,
-      `${this.#prefix} >> ${requireSelector(frameSelector, "frameLocator.frameLocator")} >> internal:control=enter-frame`,
-    );
+      `${this.#prefix} >> ${requireSelector(frameSelector, 'frameLocator.frameLocator')} >> internal:control=enter-frame`,
+    )
   }
   locator(selector: string): Locator {
-    return this.#scoped(requireSelector(selector, "frameLocator.locator"));
+    return this.#scoped(requireSelector(selector, 'frameLocator.locator'))
   }
   getByRole(role: string, options: { name?: TextMatcher; exact?: boolean } = {}): Locator {
-    return this.#scoped(roleSelector(role, options));
+    return this.#scoped(roleSelector(role, options))
   }
   getByText(text: TextMatcher, options: { exact?: boolean } = {}): Locator {
-    return this.#scoped(`internal:text=${textMatcherSelector(text, options.exact === true)}`);
+    return this.#scoped(`internal:text=${textMatcherSelector(text, options.exact === true)}`)
   }
   getByLabel(label: TextMatcher, options: { exact?: boolean } = {}): Locator {
-    return this.#scoped(`internal:label=${textMatcherSelector(label, options.exact === true)}`);
+    return this.#scoped(`internal:label=${textMatcherSelector(label, options.exact === true)}`)
   }
   getByPlaceholder(text: TextMatcher, options: { exact?: boolean } = {}): Locator {
-    return this.#scoped(
-      `internal:attr=[placeholder=${attributeMatcherSelector(text, options.exact === true)}]`,
-    );
+    return this.#scoped(`internal:attr=[placeholder=${attributeMatcherSelector(text, options.exact === true)}]`)
   }
   getByTestId(testId: TextMatcher): Locator {
-    return this.#scoped(testIdSelector(testId));
+    return this.#scoped(testIdSelector(testId))
   }
 }
 
 /** Builds the selector for getByRole; shared by FrameLocator and PlaywrightApi. */
-function roleSelector(
-  role: string,
-  options: { name?: TextMatcher; exact?: boolean },
-): string {
-  if (typeof role !== "string" || role.length === 0) {
-    throw new Error("getByRole requires a role");
+function roleSelector(role: string, options: { name?: TextMatcher; exact?: boolean }): string {
+  if (typeof role !== 'string' || role.length === 0) {
+    throw new Error('getByRole requires a role')
   }
-  const name = options.name == null
-    ? ""
-    : `[name=${attributeMatcherSelector(options.name, options.exact === true)}]`;
-  return `internal:role=${role}${name}`;
+  const name = options.name == null ? '' : `[name=${attributeMatcherSelector(options.name, options.exact === true)}]`
+  return `internal:role=${role}${name}`
 }
 
 function readOnlyGuardSource(message: string): string {
-  const errorMessage = JSON.stringify(message);
+  const errorMessage = JSON.stringify(message)
   return `
     const restores = [];
     const nativeDefineProperty = Object.defineProperty;
@@ -1798,29 +1833,24 @@ function readOnlyGuardSource(message: string): string {
     replaceMethod(Object, "setPrototypeOf", function() { throw new Error(${errorMessage}); });
     replaceMethod(Reflect, "defineProperty", function() { throw new Error(${errorMessage}); });
     replaceMethod(Reflect, "setPrototypeOf", function() { throw new Error(${errorMessage}); });
-  `;
+  `
 }
 
-function readOnlyEvaluationExpression(
-  pageFunction: string | ((arg: unknown) => unknown),
-  arg: unknown,
-): string {
-  const serializedArg = serializeEvaluationArg(arg);
-  const source = typeof pageFunction === "function" ? pageFunction.toString() : pageFunction.trim();
+function readOnlyEvaluationExpression(pageFunction: string | ((arg: unknown) => unknown), arg: unknown): string {
+  const serializedArg = serializeEvaluationArg(arg)
+  const source = typeof pageFunction === 'function' ? pageFunction.toString() : pageFunction.trim()
   const looksCallable =
-    typeof pageFunction === "function" ||
+    typeof pageFunction === 'function' ||
     /^(?:async\s+)?function\b/u.test(source) ||
-    /^(?:async\s+)?(?:\([^()]*\)|[A-Za-z_$][\w$]*)\s*=>/u.test(source);
-  const looksLikeStatement =
-    /^(?:throw\b|return\b|const\b|let\b|var\b|if\b|for\b|while\b|switch\b|try\b)/u.test(source);
-  const invocation =
-    looksCallable
-      ? `(${source})(${serializedArg})`
-      : looksLikeStatement
-        ? `(async () => { ${source} })()`
-        : `(${source})`;
+    /^(?:async\s+)?(?:\([^()]*\)|[A-Za-z_$][\w$]*)\s*=>/u.test(source)
+  const looksLikeStatement = /^(?:throw\b|return\b|const\b|let\b|var\b|if\b|for\b|while\b|switch\b|try\b)/u.test(source)
+  const invocation = looksCallable
+    ? `(${source})(${serializedArg})`
+    : looksLikeStatement
+      ? `(async () => { ${source} })()`
+      : `(${source})`
   return `(async () => {
-    ${readOnlyGuardSource("Read-only browser evaluation cannot mutate the page")}
+    ${readOnlyGuardSource('Read-only browser evaluation cannot mutate the page')}
     try {
       return await ${invocation};
     } finally {
@@ -1828,7 +1858,7 @@ function readOnlyEvaluationExpression(
         try { restores[i](); } catch {}
       }
     }
-  })()`;
+  })()`
 }
 
 function withTimeout<T>(promise: Promise<T>, timeoutMs: number, description: string): Promise<T> {
@@ -1836,35 +1866,35 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number, description: str
     const timer = setTimeout(
       () => reject(new Error(`Timed out after ${timeoutMs}ms waiting for ${description}`)),
       timeoutMs,
-    );
+    )
     promise.then(
       (value) => {
-        clearTimeout(timer);
-        resolve(value);
+        clearTimeout(timer)
+        resolve(value)
       },
       (error: unknown) => {
-        clearTimeout(timer);
-        reject(error);
+        clearTimeout(timer)
+        reject(error)
       },
-    );
-  });
+    )
+  })
 }
 
 interface AriaSnapshotResult {
-  full: string;
-  iframeDepths: Record<string, number>;
-  iframeRefs: string[];
+  full: string
+  iframeDepths: Record<string, number>
+  iframeRefs: string[]
 }
 
 interface SnapshotTreeNode {
-  children: SnapshotTreeNode[];
-  indent: number;
-  line: string;
+  children: SnapshotTreeNode[]
+  indent: number
+  line: string
 }
 
-const ENTER_FRAME_SELECTOR = " >> internal:control=enter-frame >> ";
-const DOM_SNAPSHOT_FRAME_TIMEOUT_MS = 500;
-const DOM_SNAPSHOT_TOTAL_TIMEOUT_MS = 1_000;
+const ENTER_FRAME_SELECTOR = ' >> internal:control=enter-frame >> '
+const DOM_SNAPSHOT_FRAME_TIMEOUT_MS = 500
+const DOM_SNAPSHOT_TOTAL_TIMEOUT_MS = 1_000
 
 function snapshotExpression(elementExpression: string): string {
   return `(() => {
@@ -1895,24 +1925,20 @@ function snapshotExpression(elementExpression: string): string {
       return ref == null ? line : line + " [ref=" + ref + "]";
     }).join("\\n");
     return { ...snapshot, full, iframeDepths, iframeRefs };
-  })()`;
+  })()`
 }
 
 function iframeRefFromSnapshotLine(line: string): string | undefined {
-  if (!line.trimStart().startsWith("- iframe")) return undefined;
-  return /\[ref=([^\]]+)\]/u.exec(line)?.[1];
+  if (!line.trimStart().startsWith('- iframe')) return undefined
+  return /\[ref=([^\]]+)\]/u.exec(line)?.[1]
 }
 
-async function snapshotForSelector(
-  tab: Tab,
-  selector: string,
-  timeoutMs: number,
-): Promise<AriaSnapshotResult> {
+async function snapshotForSelector(tab: Tab, selector: string, timeoutMs: number): Promise<AriaSnapshotResult> {
   return await new Locator(tab, selector).evaluate<AriaSnapshotResult>(
-    `(element) => ${snapshotExpression("element")}`,
+    `(element) => ${snapshotExpression('element')}`,
     undefined,
     { timeout: timeoutMs },
-  );
+  )
 }
 
 async function expandSnapshotFrames(
@@ -1921,114 +1947,100 @@ async function expandSnapshotFrames(
   deadlineMs: number,
   parentFrameSelector?: string,
 ): Promise<string> {
-  const refs = snapshot.iframeRefs.filter((ref) => ref in snapshot.iframeDepths);
-  if (refs.length === 0 || Date.now() >= deadlineMs) return snapshot.full;
+  const refs = snapshot.iframeRefs.filter((ref) => ref in snapshot.iframeDepths)
+  if (refs.length === 0 || Date.now() >= deadlineMs) return snapshot.full
   const expanded = new Map<string, string | undefined>(
-    await Promise.all(refs.map(async (ref) => {
-      const frameSelector =
-        parentFrameSelector == null
-          ? `aria-ref=${ref}`
-          : `${parentFrameSelector}${ENTER_FRAME_SELECTOR}aria-ref=${ref}`;
-      if (Date.now() >= deadlineMs) return [ref, undefined] as const;
-      const timeoutMs = Math.max(
-        1,
-        Math.min(DOM_SNAPSHOT_FRAME_TIMEOUT_MS, deadlineMs - Date.now()),
-      );
-      try {
-        const child = await snapshotForSelector(
-          tab,
-          `${frameSelector}${ENTER_FRAME_SELECTOR}body`,
-          timeoutMs,
-        );
-        return [
-          ref,
-          await expandSnapshotFrames(tab, child, deadlineMs, frameSelector),
-        ] as const;
-      } catch {
-        return [ref, undefined] as const;
-      }
-    })),
-  );
+    await Promise.all(
+      refs.map(async (ref) => {
+        const frameSelector =
+          parentFrameSelector == null
+            ? `aria-ref=${ref}`
+            : `${parentFrameSelector}${ENTER_FRAME_SELECTOR}aria-ref=${ref}`
+        if (Date.now() >= deadlineMs) return [ref, undefined] as const
+        const timeoutMs = Math.max(1, Math.min(DOM_SNAPSHOT_FRAME_TIMEOUT_MS, deadlineMs - Date.now()))
+        try {
+          const child = await snapshotForSelector(tab, `${frameSelector}${ENTER_FRAME_SELECTOR}body`, timeoutMs)
+          return [ref, await expandSnapshotFrames(tab, child, deadlineMs, frameSelector)] as const
+        } catch {
+          return [ref, undefined] as const
+        }
+      }),
+    ),
+  )
 
-  const lines: string[] = [];
-  for (const line of snapshot.full.split("\n")) {
-    const ref = iframeRefFromSnapshotLine(line);
-    const child = ref == null ? undefined : expanded.get(ref);
+  const lines: string[] = []
+  for (const line of snapshot.full.split('\n')) {
+    const ref = iframeRefFromSnapshotLine(line)
+    const child = ref == null ? undefined : expanded.get(ref)
     if (child == null) {
-      lines.push(line);
-      continue;
+      lines.push(line)
+      continue
     }
-    const indent = line.match(/^ */u)?.[0] ?? "";
-    lines.push(line.endsWith(":") ? line : `${line}:`);
-    lines.push(...child.split("\n").map((childLine) => `${indent}  ${childLine}`));
+    const indent = line.match(/^ */u)?.[0] ?? ''
+    lines.push(line.endsWith(':') ? line : `${line}:`)
+    lines.push(...child.split('\n').map((childLine) => `${indent}  ${childLine}`))
   }
-  return lines.join("\n");
+  return lines.join('\n')
 }
 
 function parseSnapshotTree(snapshot: string): SnapshotTreeNode[] {
-  const root: SnapshotTreeNode = { children: [], indent: -1, line: "" };
-  const stack = [root];
-  for (const rawLine of snapshot.split("\n")) {
-    if (rawLine.trim() === "") continue;
-    const indent = rawLine.match(/^ */u)?.[0].length ?? 0;
+  const root: SnapshotTreeNode = { children: [], indent: -1, line: '' }
+  const stack = [root]
+  for (const rawLine of snapshot.split('\n')) {
+    if (rawLine.trim() === '') continue
+    const indent = rawLine.match(/^ */u)?.[0].length ?? 0
     const node: SnapshotTreeNode = {
       children: [],
       indent,
       line: rawLine.slice(indent),
-    };
-    while (stack.length > 1 && indent <= stack[stack.length - 1]!.indent) stack.pop();
-    stack[stack.length - 1]!.children.push(node);
-    stack.push(node);
+    }
+    while (stack.length > 1 && indent <= stack[stack.length - 1]!.indent) stack.pop()
+    stack[stack.length - 1]!.children.push(node)
+    stack.push(node)
   }
-  return root.children;
+  return root.children
 }
 
 function normalizeSnapshotLine(line: string): string {
-  return line
-    .replace(/ \[ref=[^\]]+\]/gu, "")
-    .replace(/ \[cursor=[^\]]+\]/gu, "");
+  return line.replace(/ \[ref=[^\]]+\]/gu, '').replace(/ \[cursor=[^\]]+\]/gu, '')
 }
 
 function normalizeSnapshotNodes(nodes: SnapshotTreeNode[]): SnapshotTreeNode[] {
   return nodes.flatMap((node) => {
-    const children = normalizeSnapshotNodes(node.children);
-    const line = normalizeSnapshotLine(node.line);
-    if (/^- img(?: \[[^\]]+\])*:?$/u.test(line)) return [];
-    if (/^- (?:generic|listitem|group)(?: \[[^\]]+\])*:?$/u.test(line)) return children;
-    return [{ children, indent: node.indent, line }];
-  });
+    const children = normalizeSnapshotNodes(node.children)
+    const line = normalizeSnapshotLine(node.line)
+    if (/^- img(?: \[[^\]]+\])*:?$/u.test(line)) return []
+    if (/^- (?:generic|listitem|group)(?: \[[^\]]+\])*:?$/u.test(line)) return children
+    return [{ children, indent: node.indent, line }]
+  })
 }
 
 function renderSnapshotTree(nodes: SnapshotTreeNode[], depth = 0): string {
-  const lines: string[] = [];
+  const lines: string[] = []
   for (const node of nodes) {
-    lines.push(`${"  ".repeat(depth)}${node.line}`);
-    const children = renderSnapshotTree(node.children, depth + 1);
-    if (children !== "") lines.push(children);
+    lines.push(`${'  '.repeat(depth)}${node.line}`)
+    const children = renderSnapshotTree(node.children, depth + 1)
+    if (children !== '') lines.push(children)
   }
-  return lines.join("\n");
+  return lines.join('\n')
 }
 
 function compactDomSnapshot(snapshot: string): string {
-  if (
-    !snapshot.startsWith("- ")
-    && !snapshot.includes("\n- ")
-    && !snapshot.includes("\n  - ")
-  ) {
-    return snapshot;
+  if (!snapshot.startsWith('- ') && !snapshot.includes('\n- ') && !snapshot.includes('\n  - ')) {
+    return snapshot
   }
-  return renderSnapshotTree(normalizeSnapshotNodes(parseSnapshotTree(snapshot)));
+  return renderSnapshotTree(normalizeSnapshotNodes(parseSnapshotTree(snapshot)))
 }
 
 export class PlaywrightDownload {
-  readonly #completion: Promise<string | null>;
+  readonly #completion: Promise<string | null>
 
   constructor(completion: Promise<string | null>) {
-    this.#completion = completion;
+    this.#completion = completion
   }
 
   path(options: LocatorOptions = {}): Promise<string | null> {
-    return withTimeout(this.#completion, timeoutOf(options), "download");
+    return withTimeout(this.#completion, timeoutOf(options), 'download')
   }
 }
 
@@ -2037,135 +2049,133 @@ export class PlaywrightDownload {
  * this resolves it is safe to click; `started` settles when the download begins.
  */
 async function expectDownload(tab: Tab, timeoutMs: number): Promise<{ started: Promise<PlaywrightDownload> }> {
-  const pageUrl = await tab.url() ?? "";
-  await ensureFileTransferAllowed(pageUrl, "download");
-  let off = (): void => {};
+  const pageUrl = (await tab.url()) ?? ''
+  await ensureFileTransferAllowed(pageUrl, 'download')
+  let off = (): void => {}
   const first = new Promise<PlaywrightDownload>((resolve) => {
     off = onTabDownloadChange(tab, (initial) => {
-      off();
-      let completionOff = (): void => {};
+      off()
+      let completionOff = (): void => {}
       const completion = new Promise<string | null>((resolvePath, rejectPath) => {
         const consume = (change: typeof initial) => {
-          if (change.id !== initial.id) return;
-          if (change.status === "complete") {
-            completionOff();
-            resolvePath(change.filename || null);
-          } else if (change.status === "canceled" || change.status === "failed") {
-            completionOff();
-            rejectPath(new Error(`Download ${change.status}: ${change.url}`));
+          if (change.id !== initial.id) return
+          if (change.status === 'complete') {
+            completionOff()
+            resolvePath(change.filename || null)
+          } else if (change.status === 'canceled' || change.status === 'failed') {
+            completionOff()
+            rejectPath(new Error(`Download ${change.status}: ${change.url}`))
           }
-        };
-        completionOff = onTabDownloadChange(tab, consume);
-        consume(initial);
-      });
-      resolve(new PlaywrightDownload(completion));
-    });
-  });
+        }
+        completionOff = onTabDownloadChange(tab, consume)
+        consume(initial)
+      })
+      resolve(new PlaywrightDownload(completion))
+    })
+  })
   // Unless told whose it is, the in-app browser asks the user where to save the
   // file. Chrome saves without asking, and has no such request.
-  const { protocol, origin } = URL.canParse(pageUrl) ? new URL(pageUrl) : { protocol: "", origin: "" };
-  if (protocol === "https:" || protocol === "http:") {
+  const { protocol, origin } = URL.canParse(pageUrl) ? new URL(pageUrl) : { protocol: '', origin: '' }
+  if (protocol === 'https:' || protocol === 'http:') {
     try {
-      await sessionRequest(tab, "allowDownload", { url: origin, fromPage: true, timeoutMs });
+      await sessionRequest(tab, 'allowDownload', { url: origin, fromPage: true, timeoutMs })
     } catch (error) {
-      if (!(error instanceof Error && error.message.includes("Unknown method"))) {
-        off();
-        throw error;
+      if (!(error instanceof Error && error.message.includes('Unknown method'))) {
+        off()
+        throw error
       }
     }
   }
-  return { started: withTimeout(first, timeoutMs, "download event").finally(off) };
+  return { started: withTimeout(first, timeoutMs, 'download event').finally(off) }
 }
 
 export class PlaywrightFileChooser {
-  readonly #tab: Tab;
-  readonly #backendNodeId: number;
-  readonly #multiple: boolean;
+  readonly #tab: Tab
+  readonly #backendNodeId: number
+  readonly #multiple: boolean
 
   constructor(tab: Tab, backendNodeId: number, multiple: boolean) {
-    this.#tab = tab;
-    this.#backendNodeId = backendNodeId;
-    this.#multiple = multiple;
+    this.#tab = tab
+    this.#backendNodeId = backendNodeId
+    this.#multiple = multiple
   }
 
   isMultiple(): boolean {
-    return this.#multiple;
+    return this.#multiple
   }
 
   async setFiles(files: string | string[], options: LocatorOptions = {}): Promise<void> {
-    const paths = Array.isArray(files) ? files : [files];
-    if (paths.length === 0 || paths.some((path) => typeof path !== "string" || path.length === 0)) {
-      throw new Error("fileChooser.setFiles requires at least one file path");
+    const paths = Array.isArray(files) ? files : [files]
+    if (paths.length === 0 || paths.some((path) => typeof path !== 'string' || path.length === 0)) {
+      throw new Error('fileChooser.setFiles requires at least one file path')
     }
     if (!this.#multiple && paths.length > 1) {
-      throw new Error("This file chooser does not accept multiple files");
+      throw new Error('This file chooser does not accept multiple files')
     }
     for (const path of paths) {
       if (!isAbsolute(path)) {
-        throw new Error(`File chooser paths must be absolute: ${path}`);
+        throw new Error(`File chooser paths must be absolute: ${path}`)
       }
-      const file = await stat(path).catch(() => undefined);
-      if (file == null) throw new Error(`File does not exist: ${path}`);
+      const file = await stat(path).catch(() => undefined)
+      if (file == null) throw new Error(`File does not exist: ${path}`)
       if (!file.isFile() && !file.isDirectory()) {
-        throw new Error(`File chooser path must be a file or directory: ${path}`);
+        throw new Error(`File chooser path must be a file or directory: ${path}`)
       }
     }
-    await ensureFileTransferAllowed(await this.#tab.url() ?? "", "upload");
+    await ensureFileTransferAllowed((await this.#tab.url()) ?? '', 'upload')
     await withTimeout(
-      cdp(this.#tab, "DOM.setFileInputFiles", {
+      cdp(this.#tab, 'DOM.setFileInputFiles', {
         files: paths,
         backendNodeId: this.#backendNodeId,
       }),
       timeoutOf(options),
-      "file chooser",
-    );
+      'file chooser',
+    )
   }
 }
 
 /** `tab.playwright` */
 export class PlaywrightApi {
-  readonly #tab: Tab;
+  readonly #tab: Tab
 
   constructor(tab: Tab) {
-    this.#tab = tab;
+    this.#tab = tab
   }
 
   locator(selector: string): Locator {
-    return new Locator(this.#tab, requireSelector(selector, "locator"));
+    return new Locator(this.#tab, requireSelector(selector, 'locator'))
   }
 
   /** Sugar that compiles to a Playwright selector string, which injectedScript
    *  understands. */
   getByRole(role: string, options: { name?: TextMatcher; exact?: boolean } = {}): Locator {
-    return this.locator(roleSelector(role, options));
+    return this.locator(roleSelector(role, options))
   }
   getByPlaceholder(text: TextMatcher, options: { exact?: boolean } = {}): Locator {
-    return this.locator(
-      `internal:attr=[placeholder=${attributeMatcherSelector(text, options.exact === true)}]`,
-    );
+    return this.locator(`internal:attr=[placeholder=${attributeMatcherSelector(text, options.exact === true)}]`)
   }
   getByAltText(text: string): Locator {
-    return this.locator(`internal:attr=[alt=${JSON.stringify(text)}i]`);
+    return this.locator(`internal:attr=[alt=${JSON.stringify(text)}i]`)
   }
   getByTitle(text: string): Locator {
-    return this.locator(`internal:attr=[title=${JSON.stringify(text)}i]`);
+    return this.locator(`internal:attr=[title=${JSON.stringify(text)}i]`)
   }
 
   /** Anchor into a frame. Cross-origin and nested cases are handled below. */
   frameLocator(frameSelector: string): FrameLocator {
     return new FrameLocator(
       this.#tab,
-      `${requireSelector(frameSelector, "frameLocator")} >> internal:control=enter-frame`,
-    );
+      `${requireSelector(frameSelector, 'frameLocator')} >> internal:control=enter-frame`,
+    )
   }
   getByText(text: TextMatcher, options: { exact?: boolean } = {}): Locator {
-    return this.locator(`internal:text=${textMatcherSelector(text, options.exact === true)}`);
+    return this.locator(`internal:text=${textMatcherSelector(text, options.exact === true)}`)
   }
   getByLabel(label: TextMatcher, options: { exact?: boolean } = {}): Locator {
-    return this.locator(`internal:label=${textMatcherSelector(label, options.exact === true)}`);
+    return this.locator(`internal:label=${textMatcherSelector(label, options.exact === true)}`)
   }
   getByTestId(testId: TextMatcher): Locator {
-    return this.locator(testIdSelector(testId));
+    return this.locator(testIdSelector(testId))
   }
 
   /**
@@ -2187,100 +2197,87 @@ export class PlaywrightApi {
     options: LocatorOptions = {},
   ): Promise<TResult> {
     if (
-      (typeof pageFunction !== "string" && typeof pageFunction !== "function")
-      || (typeof pageFunction === "string" && pageFunction.length === 0)
+      (typeof pageFunction !== 'string' && typeof pageFunction !== 'function') ||
+      (typeof pageFunction === 'string' && pageFunction.length === 0)
     ) {
-      throw new Error("playwright.evaluate requires a pageFunction");
+      throw new Error('playwright.evaluate requires a pageFunction')
     }
-    await injectPlaywright(this.#tab);
+    await injectPlaywright(this.#tab)
     const request = cdp<{
-      result?: { value?: TResult };
-      exceptionDetails?: { exception?: { description?: string }; text?: string };
-    }>(this.#tab, "Runtime.evaluate", {
+      result?: { value?: TResult }
+      exceptionDetails?: { exception?: { description?: string }; text?: string }
+    }>(this.#tab, 'Runtime.evaluate', {
       expression: readOnlyEvaluationExpression(pageFunction as string | ((arg: unknown) => unknown), arg),
       returnByValue: true,
       awaitPromise: true,
-    });
-    const r = await withTimeout(request, timeoutOf(options), "page evaluation");
-    const ex = r?.exceptionDetails;
-    if (ex != null) throw new Error(ex.exception?.description ?? ex.text ?? "page evaluation failed");
-    return r?.result?.value as TResult;
+    })
+    const r = await withTimeout(request, timeoutOf(options), 'page evaluation')
+    const ex = r?.exceptionDetails
+    if (ex != null) throw new Error(ex.exception?.description ?? ex.text ?? 'page evaluation failed')
+    return r?.result?.value as TResult
   }
 
   /** The agent's workhorse: a clickable tree with refs. An `aria-ref=eN` can be
    *  fed straight back into `locator()`. */
   async ariaSnapshot(): Promise<string> {
-    await injectPlaywright(this.#tab);
-    const r = await cdp<{ result?: { value?: string } }>(this.#tab, "Runtime.evaluate", {
-      expression: wrapInjected(
-        `window.${INJECTED}.ariaSnapshot(document.body, { mode: "ai", refPrefix: "" })`,
-      ),
+    await injectPlaywright(this.#tab)
+    const r = await cdp<{ result?: { value?: string } }>(this.#tab, 'Runtime.evaluate', {
+      expression: wrapInjected(`window.${INJECTED}.ariaSnapshot(document.body, { mode: "ai", refPrefix: "" })`),
       returnByValue: true,
-    });
-    return r?.result?.value ?? "";
+    })
+    return r?.result?.value ?? ''
   }
 
   async domSnapshot(): Promise<string> {
-    await injectPlaywright(this.#tab);
+    await injectPlaywright(this.#tab)
     const root = await cdp<{
-      result?: { value?: AriaSnapshotResult };
+      result?: { value?: AriaSnapshotResult }
       exceptionDetails?: {
-        exception?: { description?: string; value?: unknown };
-        text?: string;
-      };
-    }>(
-      this.#tab,
-      "Runtime.evaluate",
-      {
-        expression: wrapInjected(
-          snapshotExpression("document.body || document.documentElement"),
-        ),
-        returnByValue: true,
-      },
-    );
+        exception?: { description?: string; value?: unknown }
+        text?: string
+      }
+    }>(this.#tab, 'Runtime.evaluate', {
+      expression: wrapInjected(snapshotExpression('document.body || document.documentElement')),
+      returnByValue: true,
+    })
     if (root?.exceptionDetails != null) {
-      const details = root.exceptionDetails;
+      const details = root.exceptionDetails
       throw new Error(
-        details.exception?.description
-        ?? (typeof details.exception?.value === "string" ? details.exception.value : undefined)
-        ?? details.text
-        ?? "DOM snapshot evaluation failed",
-      );
+        details.exception?.description ??
+          (typeof details.exception?.value === 'string' ? details.exception.value : undefined) ??
+          details.text ??
+          'DOM snapshot evaluation failed',
+      )
     }
     const snapshot = root?.result?.value ?? {
-      full: "",
+      full: '',
       iframeDepths: {},
       iframeRefs: [],
-    };
-    const expanded = await expandSnapshotFrames(
-      this.#tab,
-      snapshot,
-      Date.now() + DOM_SNAPSHOT_TOTAL_TIMEOUT_MS,
-    );
-    return compactDomSnapshot(expanded);
+    }
+    const expanded = await expandSnapshotFrames(this.#tab, snapshot, Date.now() + DOM_SNAPSHOT_TOTAL_TIMEOUT_MS)
+    return compactDomSnapshot(expanded)
   }
 
-  async elementInfo(options: {
-    x: number;
-    y: number;
-    includeNonInteractable?: boolean;
-  }): Promise<Array<{
-    ariaName?: string | null;
-    boundingBox?: { x: number; y: number; width: number; height: number } | null;
-    nodeId?: number | null;
-    preview: string;
-    role?: string | null;
-    selector: {
-      candidates: string[];
-      frameSelectors?: string[];
-      primary?: string | null;
-    };
-    tagName: string;
-    testId?: string | null;
-    visibleText?: string | null;
-  }>> {
-    validatePointOptions(options, "elementInfo");
-    return await this.evaluate(`(arg) => {
+  async elementInfo(options: { x: number; y: number; includeNonInteractable?: boolean }): Promise<
+    Array<{
+      ariaName?: string | null
+      boundingBox?: { x: number; y: number; width: number; height: number } | null
+      nodeId?: number | null
+      preview: string
+      role?: string | null
+      selector: {
+        candidates: string[]
+        frameSelectors?: string[]
+        primary?: string | null
+      }
+      tagName: string
+      testId?: string | null
+      visibleText?: string | null
+    }>
+  > {
+    validatePointOptions(options, 'elementInfo')
+    return await this.evaluate(
+      `(arg) => {
       const interactable = (element) => {
         const tag = element.tagName.toLowerCase();
         return ["a", "button", "input", "select", "textarea", "summary"].includes(tag) ||
@@ -2335,147 +2332,133 @@ export class PlaywrightApi {
             visibleText: text || null,
           };
         });
-    }`, options);
+    }`,
+      options,
+    )
   }
 
-  async elementScreenshot(options: {
-    x: number;
-    y: number;
-    includeNonInteractable?: boolean;
-  }): Promise<Uint8Array> {
-    validatePointOptions(options, "elementScreenshot");
-    const [first] = await this.elementInfo(options);
+  async elementScreenshot(options: { x: number; y: number; includeNonInteractable?: boolean }): Promise<Uint8Array> {
+    validatePointOptions(options, 'elementScreenshot')
+    const [first] = await this.elementInfo(options)
     if (first?.boundingBox != null) {
-      await cdp(this.#tab, "Overlay.enable").catch(() => {});
-      await cdp(this.#tab, "Overlay.highlightRect", {
+      await cdp(this.#tab, 'Overlay.enable').catch(() => {})
+      await cdp(this.#tab, 'Overlay.highlightRect', {
         ...first.boundingBox,
         color: { r: 80, g: 170, b: 255, a: 0.35 },
         outlineColor: { r: 37, g: 99, b: 235, a: 0.95 },
-      }).catch(() => {});
+      }).catch(() => {})
     }
     try {
-      return await this.#tab.screenshot();
+      return await this.#tab.screenshot()
     } finally {
-      await cdp(this.#tab, "Overlay.hideHighlight").catch(() => {});
+      await cdp(this.#tab, 'Overlay.hideHighlight').catch(() => {})
     }
   }
 
   async waitForTimeout(timeoutMs: number): Promise<void> {
     if (!Number.isInteger(timeoutMs) || timeoutMs < 0) {
-      throw new Error("waitForTimeout requires a non-negative integer");
+      throw new Error('waitForTimeout requires a non-negative integer')
     }
-    await new Promise<void>((resolve) => setTimeout(resolve, timeoutMs));
+    await new Promise<void>((resolve) => setTimeout(resolve, timeoutMs))
   }
 
-  waitForLoadState(options: {
-    state?: "load" | "domcontentloaded" | "networkidle";
-  } & LocatorOptions = {}): Promise<void> {
-    const state = supportedLoadState(options.state);
-    return waitForTabLoadState(this.#tab, state, timeoutOf(options));
-  }
-
-  async waitForURL(
-    url: string,
-    options: LocatorOptions & { waitUntil?: WaitUntil } = {},
+  waitForLoadState(
+    options: {
+      state?: 'load' | 'domcontentloaded' | 'networkidle'
+    } & LocatorOptions = {},
   ): Promise<void> {
-    if (typeof url !== "string" || url.length === 0) {
-      throw new Error("waitForURL requires a URL");
+    const state = supportedLoadState(options.state)
+    return waitForTabLoadState(this.#tab, state, timeoutOf(options))
+  }
+
+  async waitForURL(url: string, options: LocatorOptions & { waitUntil?: WaitUntil } = {}): Promise<void> {
+    if (typeof url !== 'string' || url.length === 0) {
+      throw new Error('waitForURL requires a URL')
     }
-    supportedWaitUntil(options.waitUntil);
-    if (options.waitUntil === "networkidle") supportedLoadState(options.waitUntil);
-    const timeout = timeoutOf(options);
-    const expected = globUrlPattern(url);
-    const started = Date.now();
+    supportedWaitUntil(options.waitUntil)
+    if (options.waitUntil === 'networkidle') supportedLoadState(options.waitUntil)
+    const timeout = timeoutOf(options)
+    const expected = globUrlPattern(url)
+    const started = Date.now()
     for (;;) {
-      const current = await this.#tab.url();
-      if (current != null && expected.test(current)) break;
+      const current = await this.#tab.url()
+      if (current != null && expected.test(current)) break
       if (Date.now() - started >= timeout) {
-        throw new Error(`Timed out after ${timeout}ms waiting for URL ${url}`);
+        throw new Error(`Timed out after ${timeout}ms waiting for URL ${url}`)
       }
-      await this.waitForTimeout(RETRY_INTERVAL_MS);
+      await this.waitForTimeout(RETRY_INTERVAL_MS)
     }
-    if (options.waitUntil === "load" || options.waitUntil === "domcontentloaded") {
-      await this.waitForLoadState({ state: options.waitUntil, timeout });
+    if (options.waitUntil === 'load' || options.waitUntil === 'domcontentloaded') {
+      await this.waitForLoadState({ state: options.waitUntil, timeout })
     }
   }
 
   async expectNavigation<T>(
     action: () => Promise<T>,
     options: LocatorOptions & {
-      url?: string;
-      waitUntil?: WaitUntil;
+      url?: string
+      waitUntil?: WaitUntil
     } = {},
   ): Promise<T> {
-    if (options.url !== undefined && (typeof options.url !== "string" || options.url.length === 0)) {
-      throw new Error("expectNavigation url must be a non-empty string");
+    if (options.url !== undefined && (typeof options.url !== 'string' || options.url.length === 0)) {
+      throw new Error('expectNavigation url must be a non-empty string')
     }
-    supportedWaitUntil(options.waitUntil);
-    if (options.waitUntil === "networkidle") supportedLoadState(options.waitUntil);
-    const timeout = timeoutOf(options);
-    const navigation = options.url != null
-      ? this.waitForURL(options.url, {
-          timeout,
-          ...(options.waitUntil != null ? { waitUntil: options.waitUntil } : {}),
-        })
-      : this.waitForLoadState({
-          timeout,
-          ...(options.waitUntil === "load" || options.waitUntil === "domcontentloaded"
-            ? { state: options.waitUntil }
-            : {}),
-        });
-    const actionResult = action();
-    const [result] = await Promise.all([actionResult, navigation]);
-    return result;
+    supportedWaitUntil(options.waitUntil)
+    if (options.waitUntil === 'networkidle') supportedLoadState(options.waitUntil)
+    const timeout = timeoutOf(options)
+    const navigation =
+      options.url != null
+        ? this.waitForURL(options.url, {
+            timeout,
+            ...(options.waitUntil != null ? { waitUntil: options.waitUntil } : {}),
+          })
+        : this.waitForLoadState({
+            timeout,
+            ...(options.waitUntil === 'load' || options.waitUntil === 'domcontentloaded'
+              ? { state: options.waitUntil }
+              : {}),
+          })
+    const actionResult = action()
+    const [result] = await Promise.all([actionResult, navigation])
+    return result
   }
 
+  async waitForEvent(event: 'download', options?: LocatorOptions): Promise<PlaywrightDownload>
+  async waitForEvent(event: 'filechooser', options?: LocatorOptions): Promise<PlaywrightFileChooser>
   async waitForEvent(
-    event: "download",
-    options?: LocatorOptions,
-  ): Promise<PlaywrightDownload>;
-  async waitForEvent(
-    event: "filechooser",
-    options?: LocatorOptions,
-  ): Promise<PlaywrightFileChooser>;
-  async waitForEvent(
-    event: "download" | "filechooser",
+    event: 'download' | 'filechooser',
     options: LocatorOptions = {},
   ): Promise<PlaywrightDownload | PlaywrightFileChooser> {
-    if (event !== "download" && event !== "filechooser") {
-      throw new Error(`Unsupported Playwright event: ${String(event)}`);
+    if (event !== 'download' && event !== 'filechooser') {
+      throw new Error(`Unsupported Playwright event: ${String(event)}`)
     }
-    const timeoutMs = timeoutOf(options);
-    if (event === "download") {
-      return await (await expectDownload(this.#tab, timeoutMs)).started;
+    const timeoutMs = timeoutOf(options)
+    if (event === 'download') {
+      return await (
+        await expectDownload(this.#tab, timeoutMs)
+      ).started
     }
-    await cdp(this.#tab, "Page.enable");
-    await cdp(this.#tab, "Page.setInterceptFileChooserDialog", { enabled: true });
-    let off = (): void => {};
+    await cdp(this.#tab, 'Page.enable')
+    await cdp(this.#tab, 'Page.setInterceptFileChooserDialog', { enabled: true })
+    let off = (): void => {}
     const chooser = new Promise<PlaywrightFileChooser>((resolve, reject) => {
       off = onTabCdpEvent(this.#tab, (notification) => {
-        if (notification.method !== "Page.fileChooserOpened") return;
-        const params = (notification.params ?? {}) as { backendNodeId?: number; mode?: string };
-        if (typeof params.backendNodeId !== "number") return;
-        off();
+        if (notification.method !== 'Page.fileChooserOpened') return
+        const params = (notification.params ?? {}) as { backendNodeId?: number; mode?: string }
+        if (typeof params.backendNodeId !== 'number') return
+        off()
         if (notification.source.sessionId != null || notification.source.targetId != null) {
-          reject(new Error("File uploads in out-of-process frames are not supported."));
-          return;
+          reject(new Error('File uploads in out-of-process frames are not supported.'))
+          return
         }
-        resolve(new PlaywrightFileChooser(
-          this.#tab,
-          params.backendNodeId,
-          params.mode === "selectMultiple",
-        ));
-      });
-    });
+        resolve(new PlaywrightFileChooser(this.#tab, params.backendNodeId, params.mode === 'selectMultiple'))
+      })
+    })
     try {
-      return await withTimeout(chooser, timeoutMs, "file chooser");
+      return await withTimeout(chooser, timeoutMs, 'file chooser')
     } finally {
-      off();
-      await cdp(
-        this.#tab,
-        "Page.setInterceptFileChooserDialog",
-        { enabled: false },
-      ).catch(() => {});
+      off()
+      await cdp(this.#tab, 'Page.setInterceptFileChooserDialog', { enabled: false }).catch(() => {})
     }
   }
 }

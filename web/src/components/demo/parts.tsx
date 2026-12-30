@@ -20,7 +20,9 @@ const AGENT_ICON: Record<AgentId, string> = {
 }
 
 export function AgentMark({ agent, size = 16, className }: { agent: AgentId; size?: number; className?: string }) {
-  return <MaskIcon src={AGENT_ICON[agent]} size={size} className={cn(agent === 'claude' && 'text-[#d97757]', className)} />
+  return (
+    <MaskIcon src={AGENT_ICON[agent]} size={size} className={cn(agent === 'claude' && 'text-[#d97757]', className)} />
+  )
 }
 
 /** One step of an agent's work: icon, title, optional description. */

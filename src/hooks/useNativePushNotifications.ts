@@ -1,11 +1,11 @@
-import { useEffect, useRef } from "react"
-import { PushNotifications } from "@capacitor/push-notifications"
-import { Capacitor } from "@capacitor/core"
-import { isNativeApp } from "@/lib/native"
-import { rememberPushDeviceToken } from "@/lib/push-device"
-import { isAuthed } from "@/lib/web-auth"
+import { useEffect, useRef } from 'react'
+import { PushNotifications } from '@capacitor/push-notifications'
+import { Capacitor } from '@capacitor/core'
+import { isNativeApp } from '@/lib/native'
+import { rememberPushDeviceToken } from '@/lib/push-device'
+import { isAuthed } from '@/lib/web-auth'
 
-const BROKER = (import.meta.env.VITE_BROKER_URL ?? "").replace(/\/$/, "")
+const BROKER = (import.meta.env.VITE_BROKER_URL ?? '').replace(/\/$/, '')
 
 /** Where a tapped notification wants to land. */
 export interface PushTarget {
@@ -44,19 +44,19 @@ export function useNativePushNotifications(onOpen: (target: PushTarget) => void)
 
     const register = async () => {
       let permission = await PushNotifications.checkPermissions()
-      if (permission.receive === "prompt" || permission.receive === "prompt-with-rationale") {
+      if (permission.receive === 'prompt' || permission.receive === 'prompt-with-rationale') {
         permission = await PushNotifications.requestPermissions()
       }
-      if (permission.receive !== "granted" || cancelled) return
+      if (permission.receive !== 'granted' || cancelled) return
 
-      const registration = await PushNotifications.addListener("registration", (token) => {
+      const registration = await PushNotifications.addListener('registration', (token) => {
         // Kept so sign-out can hand the token back (see unregisterPushDevice).
         rememberPushDeviceToken(token.value)
         // Fire-and-forget: the fetch interceptor attaches the bearer token, and
         // a failure here only costs push until the next launch.
         void fetch(`${BROKER}/auth/push/devices`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
           // The broker dispatches to APNs or FCM off this value, so it must be
           // the real platform rather than a constant.
           body: JSON.stringify({ token: token.value, platform: Capacitor.getPlatform() }),
@@ -64,12 +64,12 @@ export function useNativePushNotifications(onOpen: (target: PushTarget) => void)
       })
       removers.push(() => void registration.remove())
 
-      const failure = await PushNotifications.addListener("registrationError", (err) => {
-        console.error("[push] APNs registration failed:", err)
+      const failure = await PushNotifications.addListener('registrationError', (err) => {
+        console.error('[push] APNs registration failed:', err)
       })
       removers.push(() => void failure.remove())
 
-      const tapped = await PushNotifications.addListener("pushNotificationActionPerformed", (action) => {
+      const tapped = await PushNotifications.addListener('pushNotificationActionPerformed', (action) => {
         handler.current(targetFromPayload(action.notification.data))
       })
       removers.push(() => void tapped.remove())
@@ -79,7 +79,7 @@ export function useNativePushNotifications(onOpen: (target: PushTarget) => void)
 
     // Registering before sign-in would bind the device to nobody: the broker
     // stores the token against the authenticated user.
-    if (isAuthed()) void register().catch((err) => console.error("[push] setup failed:", err))
+    if (isAuthed()) void register().catch((err) => console.error('[push] setup failed:', err))
 
     return () => {
       cancelled = true
@@ -93,18 +93,18 @@ export function useNativePushNotifications(onOpen: (target: PushTarget) => void)
  * others, so every id is normalized here rather than at three call sites.
  */
 function targetFromPayload(data: unknown): PushTarget {
-  const record = (typeof data === "object" && data !== null ? data : {}) as Record<string, unknown>
+  const record = (typeof data === 'object' && data !== null ? data : {}) as Record<string, unknown>
   const num = (value: unknown): number | undefined => {
-    const parsed = typeof value === "string" ? Number(value) : typeof value === "number" ? value : NaN
+    const parsed = typeof value === 'string' ? Number(value) : typeof value === 'number' ? value : NaN
     return Number.isFinite(parsed) ? parsed : undefined
   }
   return {
-    nodeId: typeof record.nodeId === "string" ? record.nodeId : undefined,
+    nodeId: typeof record.nodeId === 'string' ? record.nodeId : undefined,
     chatId: num(record.chatId),
     taskId: num(record.taskId),
     projectId: num(record.projectId),
     workspaceId: num(record.workspaceId),
-    title: typeof record.title === "string" ? record.title : undefined,
-    kind: typeof record.kind === "string" ? record.kind : undefined,
+    title: typeof record.title === 'string' ? record.title : undefined,
+    kind: typeof record.kind === 'string' ? record.kind : undefined,
   }
 }

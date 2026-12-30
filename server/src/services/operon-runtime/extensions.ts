@@ -7,7 +7,12 @@ import { inflateRawSync } from 'node:zlib'
 import type { ExtensionSettingsView, Harness } from 'operon-agents'
 import { EXTENSIONS_DIR } from './paths.js'
 import { getOperonHarness } from './index.js'
-import { clearLoadFailure, loadFailure, recordLoadFailure, type ExtensionRepairOutcome } from './extension-load-failures.js'
+import {
+  clearLoadFailure,
+  loadFailure,
+  recordLoadFailure,
+  type ExtensionRepairOutcome,
+} from './extension-load-failures.js'
 
 /**
  * File-extension management — session-independent, drives `harness.extensions` directly.
@@ -119,7 +124,10 @@ export async function unloadExtension(id: string): Promise<void> {
  * Run an import for the user and record the outcome. The caller sees the throw either way; the
  * record is what keeps the reason on the row after the toast is gone.
  */
-async function attempt(id: string, run: (m: NonNullable<Harness['extensions']>, id: string) => Promise<unknown>): Promise<void> {
+async function attempt(
+  id: string,
+  run: (m: NonNullable<Harness['extensions']>, id: string) => Promise<unknown>,
+): Promise<void> {
   const safe = assertId(id)
   const m = await manager()
   try {
@@ -158,7 +166,10 @@ export interface InstallExpectation {
 }
 
 /** Install from a zip: verify → extract to a staging dir → check manifest → move into place. */
-export async function installExtension(input: InstallInput, expectation?: InstallExpectation): Promise<OperonExtensionDTO> {
+export async function installExtension(
+  input: InstallInput,
+  expectation?: InstallExpectation,
+): Promise<OperonExtensionDTO> {
   let bytes: Buffer
   let expected = input.sha256?.trim().toLowerCase()
   if (input.zipBase64) {
@@ -192,7 +203,8 @@ export async function installExtension(input: InstallInput, expectation?: Instal
   try {
     for (const entry of readZip(bytes)) {
       const target = path.join(staging, entry.name)
-      if (!target.startsWith(staging + path.sep)) throw new Error(`Refusing zip entry outside the archive: ${entry.name}`)
+      if (!target.startsWith(staging + path.sep))
+        throw new Error(`Refusing zip entry outside the archive: ${entry.name}`)
       if (entry.name.endsWith('/')) {
         await mkdir(target, { recursive: true })
         continue
@@ -213,7 +225,9 @@ export async function installExtension(input: InstallInput, expectation?: Instal
       throw new Error(`Extension id mismatch: marketplace says "${expectation.id}", archive says "${id}"`)
     }
     if (expectation?.version !== undefined && manifest.version !== expectation.version) {
-      throw new Error(`Extension version mismatch: marketplace says "${expectation.version}", archive says "${String(manifest.version)}"`)
+      throw new Error(
+        `Extension version mismatch: marketplace says "${expectation.version}", archive says "${String(manifest.version)}"`,
+      )
     }
     // Update = an atomic folder swap. If copying or renaming the new build fails, the
     // previously installed extension stays byte-for-byte in place.

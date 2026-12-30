@@ -2,8 +2,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const CUSTOM: Record<string, object> = {
   'custom-chat': { baseUrl: 'https://llm.example.com', custom: { name: 'Chat', api: 'openai-completions' } },
-  'custom-responses': { apiKey: 'k', baseUrl: 'https://llm.example.com/v1', custom: { name: 'Responses', api: 'openai-responses' } },
-  'custom-messages': { apiKey: 'k', baseUrl: 'https://llm.example.com/anthropic/v1', custom: { name: 'Messages', api: 'anthropic-messages' } },
+  'custom-responses': {
+    apiKey: 'k',
+    baseUrl: 'https://llm.example.com/v1',
+    custom: { name: 'Responses', api: 'openai-responses' },
+  },
+  'custom-messages': {
+    apiKey: 'k',
+    baseUrl: 'https://llm.example.com/anthropic/v1',
+    custom: { name: 'Messages', api: 'anthropic-messages' },
+  },
   mistral: { apiKey: 'mistral-key', baseUrl: 'https://api.mistral.ai' },
 }
 
@@ -18,7 +26,15 @@ vi.mock('../provider-config.js', () => ({
 const { getSupportedThinkingLevels } = await import('@earendil-works/pi-ai')
 const { piCatalog } = await import('../pi-catalog.js')
 const { DecisionModel, ChatModel } = await import('operon-agents/advanced')
-const { getModelCapabilities, listDecisionModels, modelRef, resolveModel, resolveReviewModel, syncModelProvider, syncModelProviders } = await import('./resolve-model.js')
+const {
+  getModelCapabilities,
+  listDecisionModels,
+  modelRef,
+  resolveModel,
+  resolveReviewModel,
+  syncModelProvider,
+  syncModelProviders,
+} = await import('./resolve-model.js')
 
 beforeEach(() => {
   configured = {}
@@ -57,36 +73,47 @@ describe('decision models', () => {
 })
 
 describe('provider sync', () => {
-  it.each(['qwen-token-plan', 'qwen-token-plan-individual'])('sends %s chat requests to the saved override', async (providerId) => {
-    const fetch = vi.fn().mockResolvedValue(new Response('{"error":{"message":"stub"}}', {
-      status: 400, headers: { 'content-type': 'application/json' },
-    }))
-    vi.stubGlobal('fetch', fetch)
-    CUSTOM[providerId] = { apiKey: 'override-key', baseUrl: 'https://proxy.example.com/compatible-mode/v1' }
-    try {
-      syncModelProvider(providerId)
-      await resolveModel(`${providerId}/qwen3.8-max`).complete({
-        messages: [{ role: 'user', content: [{ type: 'text', text: 'hi' }], timestamp: 0 }],
-      })
-      const args = fetch.mock.calls[0] as [string | URL | Request, RequestInit?]
-      const request = new Request(...args)
-      expect(request.url).toBe('https://proxy.example.com/compatible-mode/v1/chat/completions')
-      expect(request.headers.get('authorization')).toBe('Bearer override-key')
-    } finally {
-      delete CUSTOM[providerId]
-      syncModelProvider(providerId)
-      vi.unstubAllGlobals()
-    }
-  })
+  it.each(['qwen-token-plan', 'qwen-token-plan-individual'])(
+    'sends %s chat requests to the saved override',
+    async (providerId) => {
+      const fetch = vi.fn().mockResolvedValue(
+        new Response('{"error":{"message":"stub"}}', {
+          status: 400,
+          headers: { 'content-type': 'application/json' },
+        }),
+      )
+      vi.stubGlobal('fetch', fetch)
+      CUSTOM[providerId] = { apiKey: 'override-key', baseUrl: 'https://proxy.example.com/compatible-mode/v1' }
+      try {
+        syncModelProvider(providerId)
+        await resolveModel(`${providerId}/qwen3.8-max`).complete({
+          messages: [{ role: 'user', content: [{ type: 'text', text: 'hi' }], timestamp: 0 }],
+        })
+        const args = fetch.mock.calls[0] as [string | URL | Request, RequestInit?]
+        const request = new Request(...args)
+        expect(request.url).toBe('https://proxy.example.com/compatible-mode/v1/chat/completions')
+        expect(request.headers.get('authorization')).toBe('Bearer override-key')
+      } finally {
+        delete CUSTOM[providerId]
+        syncModelProvider(providerId)
+        vi.unstubAllGlobals()
+      }
+    },
+  )
 
   const authOf = async (modelId: string) => {
     let auth: string | null | undefined
     vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
       auth = new Request(input, init).headers.get('authorization')
-      return new Response('{"error":{"message":"stub"}}', { status: 400, headers: { 'content-type': 'application/json' } })
+      return new Response('{"error":{"message":"stub"}}', {
+        status: 400,
+        headers: { 'content-type': 'application/json' },
+      })
     })
     try {
-      await resolveModel(modelId).complete({ messages: [{ role: 'user', content: [{ type: 'text', text: 'hi' }], timestamp: 0 }] })
+      await resolveModel(modelId).complete({
+        messages: [{ role: 'user', content: [{ type: 'text', text: 'hi' }], timestamp: 0 }],
+      })
       return auth
     } finally {
       vi.unstubAllGlobals()
@@ -127,7 +154,6 @@ describe('provider sync', () => {
     expect(() => resolveModel('vercel/anthropic/claude-haiku-4.5')).toThrow(/unknown model/)
     expect(() => resolveModel('glm/glm-5')).toThrow(/unknown model/)
   })
-
 })
 
 describe('getModelCapabilities', () => {
@@ -155,7 +181,10 @@ describe('resolveModel on Mistral', () => {
     const seen: Request[] = []
     vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
       seen.push(new Request(input, init))
-      return new Response('{"error":{"message":"stub"}}', { status: 400, headers: { 'content-type': 'application/json' } })
+      return new Response('{"error":{"message":"stub"}}', {
+        status: 400,
+        headers: { 'content-type': 'application/json' },
+      })
     })
     try {
       const model = await resolveModel(modelId)
@@ -165,7 +194,11 @@ describe('resolveModel on Mistral', () => {
       vi.unstubAllGlobals()
     }
   }
-  const expected = { api: 'mistral-conversations', url: 'https://api.mistral.ai/v1/chat/completions', auth: 'Bearer mistral-key' }
+  const expected = {
+    api: 'mistral-conversations',
+    url: 'https://api.mistral.ai/v1/chat/completions',
+    auth: 'Bearer mistral-key',
+  }
 
   it('sends a catalog model through the Mistral dialect, with the saved key', async () => {
     expect(await firstRequest('mistral/mistral-large-latest')).toEqual(expected)
@@ -179,7 +212,10 @@ describe('resolveModel on Mistral', () => {
     let body = ''
     vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
       body = await new Request(input, init).text()
-      return new Response('{"error":{"message":"stub"}}', { status: 400, headers: { 'content-type': 'application/json' } })
+      return new Response('{"error":{"message":"stub"}}', {
+        status: 400,
+        headers: { 'content-type': 'application/json' },
+      })
     })
     try {
       const model = await resolveModel('mistral/mistral-large-4')
@@ -230,7 +266,10 @@ describe('resolveModel on a gateway', () => {
       const seen: string[] = []
       vi.stubGlobal('fetch', async (input: string | URL | Request) => {
         seen.push(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)
-        return new Response('{"error":{"message":"stub"}}', { status: 400, headers: { 'content-type': 'application/json' } })
+        return new Response('{"error":{"message":"stub"}}', {
+          status: 400,
+          headers: { 'content-type': 'application/json' },
+        })
       })
       try {
         const model = await resolveModel(modelId)
@@ -240,13 +279,23 @@ describe('resolveModel on a gateway', () => {
         vi.unstubAllGlobals()
       }
     }
-    expect(await urlOf('custom-chat/meta/llama-4')).toEqual({ api: 'openai-completions', id: 'meta/llama-4', url: 'https://llm.example.com/v1/chat/completions' })
-    expect(await urlOf('custom-responses/gpt-6')).toMatchObject({ api: 'openai-responses', url: 'https://llm.example.com/v1/responses' })
-    expect(await urlOf('custom-messages/glm-5')).toMatchObject({ api: 'anthropic-messages', url: expect.stringMatching(/^https:\/\/llm\.example\.com\/anthropic\/v1\/messages(\?|$)/) })
+    expect(await urlOf('custom-chat/meta/llama-4')).toEqual({
+      api: 'openai-completions',
+      id: 'meta/llama-4',
+      url: 'https://llm.example.com/v1/chat/completions',
+    })
+    expect(await urlOf('custom-responses/gpt-6')).toMatchObject({
+      api: 'openai-responses',
+      url: 'https://llm.example.com/v1/responses',
+    })
+    expect(await urlOf('custom-messages/glm-5')).toMatchObject({
+      api: 'anthropic-messages',
+      url: expect.stringMatching(/^https:\/\/llm\.example\.com\/anthropic\/v1\/messages(\?|$)/),
+    })
     expect((await resolveModel('custom-messages/glm-5')).contextWindow).toBe(200_000)
   })
 
-  it('leaves OpenRouter routing to pi\'s catalog', async () => {
+  it("leaves OpenRouter routing to pi's catalog", async () => {
     const claude = await resolveModel('openrouter/anthropic/claude-sonnet-4.5')
     expect(claude.provider).toBe('openrouter')
     expect(claude.api).toBe('anthropic-messages')
@@ -255,7 +304,6 @@ describe('resolveModel on a gateway', () => {
     expect(glm.api).toBe('openai-completions')
   })
 })
-
 
 describe('Pi Token Plan providers', () => {
   it('keeps catalog limits and capabilities instead of the custom 200K fallback', () => {

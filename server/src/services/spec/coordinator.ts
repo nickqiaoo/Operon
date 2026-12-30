@@ -133,7 +133,6 @@ export function coordinatorView(storage: BuildStorage, spec: Task): SpecCoordina
   }
 }
 
-
 // ---------------------------------------------------------------------------
 // Its turn ended
 // ---------------------------------------------------------------------------
@@ -151,7 +150,12 @@ export async function onCoordinatorTurnEnded(storage: BuildStorage, specId: numb
   const failure = failures.get(specId)
   if (failure) {
     failures.delete(specId)
-    notifySpec(storage, spec, 'spec_blocked', `${failure} — the coordinator found nothing to change${why}.`.slice(0, 280))
+    notifySpec(
+      storage,
+      spec,
+      'spec_blocked',
+      `${failure} — the coordinator found nothing to change${why}.`.slice(0, 280),
+    )
   }
   for (const entry of run.build) {
     if (entry.state !== 'blocked' || entry.coordinator !== 'asked') continue
@@ -191,7 +195,10 @@ function locationOf(storage: BuildStorage, spec: Task): SpecLocation {
 async function readIntegration(storage: BuildStorage, spec: Task): Promise<SpecIntegration | null> {
   const ws = spec.workspaceId != null ? storage.getWorkspace(spec.workspaceId) : null
   if (!ws) return null
-  return readSpecJson<SpecIntegration>({ taskId: spec.id, taskNumber: spec.number, worktreePath: ws.worktreePath }, SPEC_FILES.integration)
+  return readSpecJson<SpecIntegration>(
+    { taskId: spec.id, taskNumber: spec.number, worktreePath: ws.worktreePath },
+    SPEC_FILES.integration,
+  )
 }
 
 function entryFor(storage: BuildStorage, spec: Task, ticketNumber: number): { entry: SpecTicketBuild; ticket: Task } {
@@ -214,7 +221,10 @@ export async function specStatus(storage: BuildStorage, spec: Task): Promise<str
     lines.push('', '## Tickets')
     for (const b of run.build) {
       const task = storage.taskGet(b.taskId)
-      const parts = [`${b.key} #${task?.number ?? '?'} "${task?.title ?? ''}" — ${b.state}`, `${b.implementer} → ${b.reviewer}`]
+      const parts = [
+        `${b.key} #${task?.number ?? '?'} "${task?.title ?? ''}" — ${b.state}`,
+        `${b.implementer} → ${b.reviewer}`,
+      ]
       if (b.rounds > 0) parts.push(`${b.rounds} review round(s) sent back`)
       if (b.retries) parts.push(`retried ${b.retries}/${MAX_COORDINATOR_RETRIES}`)
       if (b.state === 'blocked' && b.blockedReason) parts.push(`blocked: ${b.blockedReason}`)
@@ -225,15 +235,28 @@ export async function specStatus(storage: BuildStorage, spec: Task): Promise<str
   if (run.rulings.length > 0) {
     lines.push('', '## Rulings', ...run.rulings.map((r) => `- ${r.ticketKey}: ${r.ruling}`))
   }
-  lines.push('', '## Agents', ...specSeats(run.config, run.build).map((v) => `- ${roleName(v)}: ${seatName(v.seat)}${v.auto ? ' (picked per ticket)' : ''}`))
+  lines.push(
+    '',
+    '## Agents',
+    ...specSeats(run.config, run.build).map(
+      (v) => `- ${roleName(v)}: ${seatName(v.seat)}${v.auto ? ' (picked per ticket)' : ''}`,
+    ),
+  )
   lines.push(`Usable here: ${usableProviders().join(', ') || 'none'}`)
   if (run.proposal) {
-    lines.push('', `Waiting on the user: switch ${roleName(run.proposal)} to ${seatName(run.proposal.to)} — ${run.proposal.reason}`)
+    lines.push(
+      '',
+      `Waiting on the user: switch ${roleName(run.proposal)} to ${seatName(run.proposal.to)} — ${run.proposal.reason}`,
+    )
   }
   if (run.stage === 'integrating') {
     const integration = await readIntegration(storage, spec)
     if (integration) {
-      lines.push('', '## Sign-off conflict', `merging \`${integration.target}\` conflicted in ${integration.files.join(', ') || 'some files'}`)
+      lines.push(
+        '',
+        '## Sign-off conflict',
+        `merging \`${integration.target}\` conflicted in ${integration.files.join(', ') || 'some files'}`,
+      )
     }
   }
   return lines.join('\n')
@@ -251,12 +274,15 @@ export async function retryTicket(
   actorName: string,
 ): Promise<string> {
   const run = storage.specRunGet(spec.id)
-  if (run?.stage !== 'building') throw new SpecError(`Spec #${spec.number} is ${run?.stage ?? 'not a spec'}; tickets move only while it is building`)
+  if (run?.stage !== 'building')
+    throw new SpecError(`Spec #${spec.number} is ${run?.stage ?? 'not a spec'}; tickets move only while it is building`)
   const { entry, ticket } = entryFor(storage, spec, input.ticket)
   if (entry.state !== 'blocked') throw new SpecError(`Ticket #${ticket.number} is ${entry.state}, not blocked`)
   const retries = entry.retries ?? 0
   if (retries >= MAX_COORDINATOR_RETRIES) {
-    throw new SpecError(`Ticket #${ticket.number} was already retried ${retries} times. Hand it to the user with spec_escalate.`)
+    throw new SpecError(
+      `Ticket #${ticket.number} was already retried ${retries} times. Hand it to the user with spec_escalate.`,
+    )
   }
   const instructions = input.instructions.trim()
   if (!instructions) throw new SpecError('Say what the implementer should do differently')
@@ -270,7 +296,13 @@ export async function retryTicket(
     coordinator: undefined,
     nudged: undefined,
   })
-  storage.taskAppendActivity(ticket.id, { kind: 'comment', actorType: 'agent', actorId: null, actorName, body: instructions })
+  storage.taskAppendActivity(ticket.id, {
+    kind: 'comment',
+    actorType: 'agent',
+    actorId: null,
+    actorName,
+    body: instructions,
+  })
   const message =
     `The spec's coordinator looked at why ticket #${ticket.number} got stuck and says:\n\n${instructions}\n\n` +
     'Carry on from your worktree (check git status first). When it is done: commit, post your report with ' +
@@ -285,15 +317,27 @@ export async function retryTicket(
       await dispatchProjectTask(ticket.id, ticket.assignedAgentId)
       started = true
     } catch (err) {
-      patchTicket(storage, spec.id, ticket.id, { state: 'blocked', blockedReason: `Could not start: ${err instanceof Error ? err.message : String(err)}`, coordinator: 'asked' })
+      patchTicket(storage, spec.id, ticket.id, {
+        state: 'blocked',
+        blockedReason: `Could not start: ${err instanceof Error ? err.message : String(err)}`,
+        coordinator: 'asked',
+      })
       broadcastTask(storage, spec.id)
-      throw new SpecError(`Ticket #${ticket.number} could not be started: ${err instanceof Error ? err.message : String(err)}`)
+      throw new SpecError(
+        `Ticket #${ticket.number} could not be started: ${err instanceof Error ? err.message : String(err)}`,
+      )
     }
   }
   if (!started) {
-    patchTicket(storage, spec.id, ticket.id, { state: 'blocked', blockedReason: 'Its implementer session could not be woken', coordinator: 'asked' })
+    patchTicket(storage, spec.id, ticket.id, {
+      state: 'blocked',
+      blockedReason: 'Its implementer session could not be woken',
+      coordinator: 'asked',
+    })
     broadcastTask(storage, spec.id)
-    throw new SpecError(`Ticket #${ticket.number}'s implementer could not be woken. Hand it to the user with spec_escalate.`)
+    throw new SpecError(
+      `Ticket #${ticket.number}'s implementer could not be woken. Hand it to the user with spec_escalate.`,
+    )
   }
   broadcastTask(storage, ticket.id)
   broadcastTask(storage, spec.id)
@@ -307,7 +351,8 @@ export async function addCoordinatorTicket(
   input: { title: string; delivers: string; acceptance: string[]; blockedBy?: number[] },
 ): Promise<string> {
   const run = storage.specRunGet(spec.id)
-  if (run?.stage !== 'building') throw new SpecError(`Spec #${spec.number} is ${run?.stage ?? 'not a spec'}; tickets are added while it is building`)
+  if (run?.stage !== 'building')
+    throw new SpecError(`Spec #${spec.number} is ${run?.stage ?? 'not a spec'}; tickets are added while it is building`)
   const title = input.title.trim()
   const acceptance = input.acceptance.map((a) => a.trim()).filter(Boolean)
   if (!title || !input.delivers.trim() || acceptance.length === 0) {
@@ -315,7 +360,14 @@ export async function addCoordinatorTicket(
   }
   const blockedBy = (input.blockedBy ?? []).map((n) => entryFor(storage, spec, n).entry.key)
   const n = run.build.filter((b) => b.key.startsWith('K')).length + 1
-  const ticket: SpecTicket = { key: `K${n}`, title, delivers: input.delivers.trim(), acceptance, blockedBy, interfaces: [] }
+  const ticket: SpecTicket = {
+    key: `K${n}`,
+    title,
+    delivers: input.delivers.trim(),
+    acceptance,
+    blockedBy,
+    interfaces: [],
+  }
   const child = await addTicket(storage, spec, ticket)
   storage.taskAppendActivity(spec.id, {
     kind: 'system',
@@ -332,7 +384,13 @@ export async function addCoordinatorTicket(
  * Naming the ticket it is about settles that ticket: its turn ending must not
  * tell the user twice.
  */
-export function escalate(storage: BuildStorage, spec: Task, message: string, actorName: string, ticketNumber?: number): string {
+export function escalate(
+  storage: BuildStorage,
+  spec: Task,
+  message: string,
+  actorName: string,
+  ticketNumber?: number,
+): string {
   const body = message.trim()
   if (!body) throw new SpecError('Say what the user needs to decide')
   settleFailure(spec.id)
@@ -352,19 +410,35 @@ export function escalate(storage: BuildStorage, spec: Task, message: string, act
  */
 export async function integrationDone(storage: BuildStorage, spec: Task, summary: string): Promise<string> {
   const run = storage.specRunGet(spec.id)
-  if (run?.stage !== 'integrating') throw new SpecError(`Spec #${spec.number} is ${run?.stage ?? 'not a spec'}, not resolving a sign-off conflict`)
+  if (run?.stage !== 'integrating')
+    throw new SpecError(`Spec #${spec.number} is ${run?.stage ?? 'not a spec'}, not resolving a sign-off conflict`)
   const loc = locationOf(storage, spec)
   const integration = await readSpecJson<SpecIntegration>(loc, SPEC_FILES.integration)
   if (!integration) throw new SpecError(`Spec #${spec.number} has no sign-off conflict on record`)
-  if (await isMerging(loc.worktreePath)) throw new SpecError('The merge is not finished: resolve the conflicts and commit it first')
+  if (await isMerging(loc.worktreePath))
+    throw new SpecError('The merge is not finished: resolve the conflicts and commit it first')
   const status = await getStatus(loc.worktreePath)
   if (status.files.length > 0) {
-    throw new SpecError(`The worktree has uncommitted changes (${status.files.slice(0, 5).map((f) => f.path).join(', ')}): commit or discard them first`)
+    throw new SpecError(
+      `The worktree has uncommitted changes (${status.files
+        .slice(0, 5)
+        .map((f) => f.path)
+        .join(', ')}): commit or discard them first`,
+    )
   }
   if (!(await isAncestor(loc.worktreePath, integration.target))) {
-    throw new SpecError(`\`${integration.target}\` is not merged in yet (or moved on since): run git merge ${integration.target}, resolve, commit`)
+    throw new SpecError(
+      `\`${integration.target}\` is not merged in yet (or moved on since): run git merge ${integration.target}, resolve, commit`,
+    )
   }
-  await writeSpecFiles(storage, loc, { [SPEC_FILES.integration]: JSON.stringify({ ...integration, summary: summary.trim() || '(no summary)' }, null, 2) }, 'sign-off conflict resolved')
+  await writeSpecFiles(
+    storage,
+    loc,
+    {
+      [SPEC_FILES.integration]: JSON.stringify({ ...integration, summary: summary.trim() || '(no summary)' }, null, 2),
+    },
+    'sign-off conflict resolved',
+  )
   storage.taskAppendActivity(spec.id, {
     kind: 'system',
     actorType: 'agent',

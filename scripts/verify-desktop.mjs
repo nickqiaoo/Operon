@@ -21,7 +21,8 @@ function required(file) {
 }
 required(join(resources, 'app.asar'))
 required(join(resources, 'builtin-plugins/open-artifacts/skills/open-artifacts/scripts/open-artifacts.mjs'))
-for (const script of ['browser-client.js', 'node-repl-kernel.js', 'computer-use-client.js']) required(join(runtime, script))
+for (const script of ['browser-client.js', 'node-repl-kernel.js', 'computer-use-client.js'])
+  required(join(runtime, script))
 required(join(modules, 'better-sqlite3/prebuilds', process.platform + '-x64.node'))
 const llama = win ? 'win-x64' : 'linux-x64'
 required(join(modules, '@node-llama-cpp', llama, 'bins', llama, 'llama-addon.node'))
@@ -36,16 +37,23 @@ if (win) {
 }
 const driver = join(runtime, win ? 'cua-driver.exe' : 'cua-driver')
 const driverVersion = JSON.parse(readFileSync('dist-operon-runtime/.cua-driver.json', 'utf8')).version
-if (!execFileSync(driver, ['--version'], { encoding: 'utf8' }).trim().endsWith(' ' + driverVersion)) throw Error('Incorrect cua-driver version')
+if (
+  !execFileSync(driver, ['--version'], { encoding: 'utf8' })
+    .trim()
+    .endsWith(' ' + driverVersion)
+)
+  throw Error('Incorrect cua-driver version')
 const binary = join(app, win ? 'Operon.exe' : 'operon')
 const nodeCheck = execFileSync(binary, ['-p', 'process.platform+"-"+process.arch'], {
-  env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, encoding: 'utf8', timeout: 60_000,
+  env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+  encoding: 'utf8',
+  timeout: 60_000,
 })
 if (nodeCheck.trim() !== process.platform + '-x64') throw Error('Packaged RunAsNode failed')
 
 required(join('release', win ? installer + '.blockmap' : prefix + '.deb'))
 const manifest = yaml.load(readFileSync(join('release', win ? 'latest.yml' : 'latest-linux.yml'), 'utf8'))
-if (manifest.version !== version || !manifest.files.some(file => file.url === installer)) {
+if (manifest.version !== version || !manifest.files.some((file) => file.url === installer)) {
   throw Error('Updater manifest does not point to ' + installer)
 }
 for (const entry of manifest.files) {
@@ -54,6 +62,7 @@ for (const entry of manifest.files) {
   const size = required(file)
   const digest = createHash('sha512')
   for await (const chunk of createReadStream(file)) digest.update(chunk)
-  if (size !== entry.size || digest.digest('base64') !== entry.sha512) throw Error('Updater metadata mismatch for ' + entry.url)
+  if (size !== entry.size || digest.digest('base64') !== entry.sha512)
+    throw Error('Updater metadata mismatch for ' + entry.url)
 }
 console.log('Checked packaged runtime, native modules, installer and updater metadata for ' + prefix)

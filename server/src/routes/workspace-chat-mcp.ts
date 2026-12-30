@@ -7,16 +7,8 @@
 
 import { Hono, type Context } from 'hono'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
-import {
-  CallToolRequestSchema,
-  ListToolsRequestSchema,
-  type Tool,
-} from '@modelcontextprotocol/sdk/types.js'
-import type {
-  ScopedChatStorageAdapter,
-  ProjectStorageAdapter,
-  ChannelStorageAdapter,
-} from '../storage/interface.js'
+import { CallToolRequestSchema, ListToolsRequestSchema, type Tool } from '@modelcontextprotocol/sdk/types.js'
+import type { ScopedChatStorageAdapter, ProjectStorageAdapter, ChannelStorageAdapter } from '../storage/interface.js'
 import { WorkspaceChatService } from '../services/agent-comm/workspace-chat-service.js'
 import { serveMcpOverHono, withCodexElicitationFallback } from './mcp-http.js'
 
@@ -42,8 +34,7 @@ const TOOLS: Tool[] = [
         },
         force: {
           type: 'boolean',
-          description:
-            'A retry after a held send can use true to bypass the unread message check.',
+          description: 'A retry after a held send can use true to bypass the unread message check.',
         },
       },
       required: ['target'],
@@ -52,7 +43,7 @@ const TOOLS: Tool[] = [
   {
     name: 'check_messages',
     description:
-      "Read messages available in this turn and mark them read. This call is private. Messages deferred until the next turn remain unread.",
+      'Read messages available in this turn and mark them read. This call is private. Messages deferred until the next turn remain unread.',
     inputSchema: { type: 'object', properties: {} },
   },
   {
@@ -100,12 +91,16 @@ const TOOLS: Tool[] = [
             'The first reply in the thread, readable by everyone: what is being asked and what from the channel the work needs. The thread session starts from the message, the channel messages just before it and this brief — nothing else from your session.',
         },
         directory: {
-          type: 'string', enum: ['shared', 'new'],
-          description: 'Default shared uses the Bot’s channel folder. Use new for a separate empty folder without Git. Do not combine with worktree=new.',
+          type: 'string',
+          enum: ['shared', 'new'],
+          description:
+            'Default shared uses the Bot’s channel folder. Use new for a separate empty folder without Git. Do not combine with worktree=new.',
         },
         worktree: {
-          type: 'string', enum: ['shared', 'new'],
-          description: 'Default shared. Only when the user requests isolation, use new to start this thread in a new Git worktree from the linked repository HEAD.',
+          type: 'string',
+          enum: ['shared', 'new'],
+          description:
+            'Default shared. Only when the user requests isolation, use new to start this thread in a new Git worktree from the linked repository HEAD.',
         },
         agent: {
           type: 'string',
@@ -126,7 +121,10 @@ const TOOLS: Tool[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        channel: { type: 'string', description: "Optional: the channel, e.g. '#general'. Defaults to this session's channel." },
+        channel: {
+          type: 'string',
+          description: "Optional: the channel, e.g. '#general'. Defaults to this session's channel.",
+        },
         limit: { type: 'number', description: 'Max threads to list (default 20).', default: 20 },
       },
     },
@@ -139,7 +137,10 @@ const TOOLS: Tool[] = [
       type: 'object',
       properties: {
         status: { type: 'string', enum: ['waiting', 'done', 'open'], description: 'The thread status to report.' },
-        summary: { type: 'string', description: 'One line on where the thread stands, shown under the message in the channel.' },
+        summary: {
+          type: 'string',
+          description: 'One line on where the thread stands, shown under the message in the channel.',
+        },
         channel_message: {
           type: 'string',
           description: 'Optional: a short message to also post in the main channel (e.g. the result).',
@@ -156,10 +157,7 @@ const TOOLS: Tool[] = [
 ]
 
 export function buildWorkspaceChatMcpServer(bridge: WorkspaceChatService, agentId: number): Server {
-  const server = new Server(
-    { name: 'workspace_chat', version: '1.0.0' },
-    { capabilities: { tools: {} } },
-  )
+  const server = new Server({ name: 'workspace_chat', version: '1.0.0' }, { capabilities: { tools: {} } })
 
   // A thread session reports on its thread; a channel session opens and lists threads.
   const hidden = new Set(bridge.isThreadSession ? ['open_thread', 'list_threads'] : ['update_thread'])
@@ -190,7 +188,10 @@ async function dispatch(
     case 'send_message': {
       const target = String(args.target)
       const images = args.images
-      if (images !== undefined && (!Array.isArray(images) || !images.every((p): p is string => typeof p === 'string' && p.trim() !== ''))) {
+      if (
+        images !== undefined &&
+        (!Array.isArray(images) || !images.every((p): p is string => typeof p === 'string' && p.trim() !== ''))
+      ) {
         throw new Error('images must be an array of absolute image paths.')
       }
       const result = await bridge.sendMessage({
@@ -204,8 +205,8 @@ async function dispatch(
         // The MCP client must not report a successful post when nothing was sent.
         throw new Error(
           `Not sent to ${target}. Nothing was published or queued. ${result.pending.length} new message(s) marked read:\n` +
-          `${result.pending.join('\n')}\n\n` +
-          'Only another send_message call can publish this draft. A normal retry checks for newer posts. force=true skips that check.'
+            `${result.pending.join('\n')}\n\n` +
+            'Only another send_message call can publish this draft. A normal retry checks for newer posts. force=true skips that check.',
         )
       }
       return `Message sent to ${target}. Message ID: ${result.messageId}`
@@ -234,7 +235,6 @@ async function dispatch(
       const channel = String(args.channel)
       let header = `## Message History for ${channel} (${result.messages.length} messages)`
 
-
       let footer = ''
       if (result.hasMore && result.messages.length > 0) {
         if (args.after) {
@@ -251,21 +251,25 @@ async function dispatch(
 
     case 'open_thread': {
       const directory = args.directory
-      if (directory !== undefined && directory !== 'shared' && directory !== 'new') throw new Error('directory must be shared or new.')
+      if (directory !== undefined && directory !== 'shared' && directory !== 'new')
+        throw new Error('directory must be shared or new.')
       const worktree = args.worktree
-      if (worktree !== undefined && worktree !== 'shared' && worktree !== 'new') throw new Error('worktree must be shared or new.')
+      if (worktree !== undefined && worktree !== 'shared' && worktree !== 'new')
+        throw new Error('worktree must be shared or new.')
       const result = await bridge.openThread({
         agentId,
-        worktree, directory,
+        worktree,
+        directory,
         message: String(args.message ?? ''),
         brief: String(args.brief ?? ''),
         agent: typeof args.agent === 'string' ? args.agent : undefined,
         channel: typeof args.channel === 'string' ? args.channel : undefined,
       })
       if (result.status === 'taken') {
-        const latest = result.latest.length > 0
-          ? `\n\nLatest in the thread:\n${result.latest.map((m) => `@${m.sender}: ${m.content}`).join('\n\n')}`
-          : ''
+        const latest =
+          result.latest.length > 0
+            ? `\n\nLatest in the thread:\n${result.latest.map((m) => `@${m.sender}: ${m.content}`).join('\n\n')}`
+            : ''
         return `Not opened. @${result.owner} owns ${result.target}. Nothing was posted.${latest}`
       }
       if (result.status === 'exists') {
@@ -300,22 +304,22 @@ async function dispatch(
       const result = await bridge.listServer(agentId)
 
       let text = '## Your channels\n\n'
-      text += 'The channels you are a member of, and who else is in each. Use `#channel-name` with send_message to post in one.\n'
+      text +=
+        'The channels you are a member of, and who else is in each. Use `#channel-name` with send_message to post in one.\n'
       if (result.channels.length > 0) {
         for (const ch of result.channels) {
           text += ch.description ? `\n### #${ch.name} - ${ch.description}\n` : `\n### #${ch.name}\n`
-          text += ch.members.length > 0
-            ? ch.members.map((m) => `  - @${m.name} (${m.status})\n`).join('')
-            : '  (no other agents)\n'
+          text +=
+            ch.members.length > 0
+              ? ch.members.map((m) => `  - @${m.name} (${m.status})\n`).join('')
+              : '  (no other agents)\n'
         }
       } else {
         text += '\n(none)\n'
       }
 
       text += '\n## Humans\n'
-      text += result.humans.length > 0
-        ? result.humans.map((h) => `  - @${h.name}\n`).join('')
-        : '  (none)\n'
+      text += result.humans.length > 0 ? result.humans.map((h) => `  - @${h.name}\n`).join('') : '  (none)\n'
 
       return text
     }
@@ -326,7 +330,9 @@ async function dispatch(
 }
 
 export function workspaceChatMcpRoutes(
-  storage: ChannelStorageAdapter & ScopedChatStorageAdapter & Pick<ProjectStorageAdapter, 'getProject' | 'createWorkspace'>,
+  storage: ChannelStorageAdapter &
+    ScopedChatStorageAdapter &
+    Pick<ProjectStorageAdapter, 'getProject' | 'createWorkspace'>,
 ) {
   const router = new Hono()
 
@@ -339,10 +345,16 @@ export function workspaceChatMcpRoutes(
     const threadRootId = parseInt(c.req.query('threadRootId') ?? '', 10)
     const session = storage.getScopedChat(Number(c.req.query('sessionChatId')))
     const kind = Number.isFinite(threadRootId) ? 'thread' : 'app'
-    if (!session || session.scopeKind !== kind || session.agentId !== agentId || session.projectId !== projectId ||
-        session.scopeKey !== String(kind === 'app' ? channelId : threadRootId) ||
-        (kind === 'thread' && storage.getThread(threadRootId)?.channelId !== channelId) ||
-        !storage.listMembers(channelId).some(m => m.agentId === agentId)) return c.json({error:'session_closed'},403)
+    if (
+      !session ||
+      session.scopeKind !== kind ||
+      session.agentId !== agentId ||
+      session.projectId !== projectId ||
+      session.scopeKey !== String(kind === 'app' ? channelId : threadRootId) ||
+      (kind === 'thread' && storage.getThread(threadRootId)?.channelId !== channelId) ||
+      !storage.listMembers(channelId).some((m) => m.agentId === agentId)
+    )
+      return c.json({ error: 'session_closed' }, 403)
     console.log(
       `[workspace-chat-mcp] agent=${agentId} channel=${Number.isFinite(channelId) ? channelId : '-'}` +
         `${Number.isFinite(threadRootId) ? ` thread=${threadRootId}` : ''} ${c.req.method}`,

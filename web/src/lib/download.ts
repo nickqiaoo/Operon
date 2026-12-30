@@ -24,12 +24,7 @@ const normalizeArch = (value: string | null | undefined): DownloadArch | null =>
     return 'arm64'
   }
 
-  if (
-    normalized === 'x64' ||
-    normalized === 'x86_64' ||
-    normalized === 'amd64' ||
-    normalized === 'x86'
-  ) {
+  if (normalized === 'x64' || normalized === 'x86_64' || normalized === 'amd64' || normalized === 'x86') {
     return 'x64'
   }
 
@@ -46,10 +41,7 @@ const detectPlatformFromUserAgent = (userAgent: string): DownloadPlatform | null
   return null
 }
 
-const detectArchFromUserAgent = (
-  userAgent: string,
-  platform: DownloadPlatform | null,
-): DownloadArch | null => {
+const detectArchFromUserAgent = (userAgent: string, platform: DownloadPlatform | null): DownloadArch | null => {
   const ua = userAgent.toLowerCase()
 
   if (ua.includes('aarch64') || ua.includes('arm64')) return 'arm64'
@@ -64,11 +56,7 @@ const detectArchFromUserAgent = (
   return null
 }
 
-const createDownloadPath = (
-  source: string,
-  platform: DownloadPlatform | null,
-  arch: DownloadArch | null,
-): string => {
+const createDownloadPath = (source: string, platform: DownloadPlatform | null, arch: DownloadArch | null): string => {
   const params = new URLSearchParams()
   params.set('source', source)
 
@@ -98,10 +86,7 @@ async function detectClientHints(): Promise<{
   }
 
   try {
-    const hints = (await uaData.getHighEntropyValues([
-      'architecture',
-      'platform',
-    ])) as NavigatorUADataValues
+    const hints = (await uaData.getHighEntropyValues(['architecture', 'platform'])) as NavigatorUADataValues
 
     return {
       platform: normalizePlatform(hints.platform) ?? basicPlatform,

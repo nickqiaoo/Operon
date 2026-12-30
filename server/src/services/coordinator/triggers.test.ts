@@ -45,10 +45,12 @@ it('ignores old field lists and preserves nested values in preview and delivery'
   expect(result.preview).toContain(JSON.stringify(input))
   ingestTrigger(store, { ...event, input })
   expect(store.db.prepare('SELECT input, state FROM trigger_runs').get()).toEqual({
-    input: JSON.stringify(input), state: 'waiting_inbox',
+    input: JSON.stringify(input),
+    state: 'waiting_inbox',
   })
-  await expect(changeTrigger(store, parent, { action: 'test', ...ref, input: { large: 'x'.repeat(65536) } }))
-    .rejects.toThrow('event too large')
+  await expect(
+    changeTrigger(store, parent, { action: 'test', ...ref, input: { large: 'x'.repeat(65536) } }),
+  ).rejects.toThrow('event too large')
 })
 
 it('queues bursts without legacy quotas and preserves the queue across pause and restart', async () => {
@@ -76,42 +78,46 @@ it('queues bursts without legacy quotas and preserves the queue across pause and
   expect(ingestTrigger(store, { ...event, revision: 3 })).toEqual(run)
 })
 
-it.each(['notify', 'run'])('clears only the selected %s queue, preserving running work, history and deduplication', async (mode) => {
-  const { store, event } = await setup()
-  const first = ingestTrigger(store, event)
-  const created = await changeTrigger(store, parent, { action: 'create', config: { ...config, mode, name: 'Other' } })
-  const rule = created.items.find(r => r.name === 'Other')!
-  const next = { ...event, publicId: rule.url.split('/').pop() }
-  const running = ingestTrigger(store, next)
-  const pending = ingestTrigger(store, { ...next, eventId: 'evt2' })
-  const inbox = new AgentInbox(store.db)
-  if (mode === 'notify') {
-    expect(inbox.claim('trigger', parent, 'running', 1, { key: 'trigger/' + running.runId })).toHaveLength(1)
-    inbox.mark('trigger', parent, 'running', 'notify')
-  }
-  store.db.prepare("UPDATE trigger_runs SET state='running' WHERE id=?").run(running.runId)
-  const paused = await changeTrigger(store, parent, { action: 'update', id: rule.id, revision: 1, enabled: false })
-  expect(paused.items.find(r => r.id === rule.id)?.pendingCount).toBe(1)
-  const clear = { action: 'clear', id: rule.id, revision: 2 }
-  const cleared = await changeTrigger(store, parent, clear)
-  expect(cleared.clearedCount).toBe(1)
-  expect(cleared.items.find(r => r.id === rule.id)).toMatchObject({ enabled: false, pendingCount: 0 })
-  expect((await changeTrigger(store, parent, clear)).clearedCount).toBe(0)
-  expect(listRuns(store, parent, rule.id, 0).items).toMatchObject([
-    { id: pending.runId, state: 'cancelled', reason: 'queue_cleared' },
-    { id: running.runId, state: 'running' },
-  ])
-  expect(store.db.prepare('SELECT input FROM trigger_runs WHERE id=?').get(pending.runId)).toEqual({ input: null })
-  expect(inbox.claim('trigger', parent, 'other', 10).map(row => row.key)).toEqual(['trigger/' + first.runId])
-  if (mode === 'notify') {
-    expect(store.db.prepare('SELECT state,payload FROM agent_inbox WHERE event_key=?').get('trigger/' + pending.runId))
-      .toEqual({ state: 'cancelled', payload: null })
-    expect(inbox.settle('trigger', parent, 'running', 'done')).toBe(1)
-  }
-  await changeTrigger(store, parent, { action: 'update', id: rule.id, revision: 2, enabled: true })
-  expect(ingestTrigger(store, { ...next, eventId: 'evt2', revision: 3 })).toEqual(pending)
-  expect(listTriggers(store, parent).items.find(r => r.id === rule.id)?.pendingCount).toBe(0)
-})
+it.each(['notify', 'run'])(
+  'clears only the selected %s queue, preserving running work, history and deduplication',
+  async (mode) => {
+    const { store, event } = await setup()
+    const first = ingestTrigger(store, event)
+    const created = await changeTrigger(store, parent, { action: 'create', config: { ...config, mode, name: 'Other' } })
+    const rule = created.items.find((r) => r.name === 'Other')!
+    const next = { ...event, publicId: rule.url.split('/').pop() }
+    const running = ingestTrigger(store, next)
+    const pending = ingestTrigger(store, { ...next, eventId: 'evt2' })
+    const inbox = new AgentInbox(store.db)
+    if (mode === 'notify') {
+      expect(inbox.claim('trigger', parent, 'running', 1, { key: 'trigger/' + running.runId })).toHaveLength(1)
+      inbox.mark('trigger', parent, 'running', 'notify')
+    }
+    store.db.prepare("UPDATE trigger_runs SET state='running' WHERE id=?").run(running.runId)
+    const paused = await changeTrigger(store, parent, { action: 'update', id: rule.id, revision: 1, enabled: false })
+    expect(paused.items.find((r) => r.id === rule.id)?.pendingCount).toBe(1)
+    const clear = { action: 'clear', id: rule.id, revision: 2 }
+    const cleared = await changeTrigger(store, parent, clear)
+    expect(cleared.clearedCount).toBe(1)
+    expect(cleared.items.find((r) => r.id === rule.id)).toMatchObject({ enabled: false, pendingCount: 0 })
+    expect((await changeTrigger(store, parent, clear)).clearedCount).toBe(0)
+    expect(listRuns(store, parent, rule.id, 0).items).toMatchObject([
+      { id: pending.runId, state: 'cancelled', reason: 'queue_cleared' },
+      { id: running.runId, state: 'running' },
+    ])
+    expect(store.db.prepare('SELECT input FROM trigger_runs WHERE id=?').get(pending.runId)).toEqual({ input: null })
+    expect(inbox.claim('trigger', parent, 'other', 10).map((row) => row.key)).toEqual(['trigger/' + first.runId])
+    if (mode === 'notify') {
+      expect(
+        store.db.prepare('SELECT state,payload FROM agent_inbox WHERE event_key=?').get('trigger/' + pending.runId),
+      ).toEqual({ state: 'cancelled', payload: null })
+      expect(inbox.settle('trigger', parent, 'running', 'done')).toBe(1)
+    }
+    await changeTrigger(store, parent, { action: 'update', id: rule.id, revision: 2, enabled: true })
+    expect(ingestTrigger(store, { ...next, eventId: 'evt2', revision: 3 })).toEqual(pending)
+    expect(listTriggers(store, parent).items.find((r) => r.id === rule.id)?.pendingCount).toBe(0)
+  },
+)
 
 it('requires both tunnel markers and acknowledges only after durable inbox insertion', async () => {
   const { store, event } = await setup()
@@ -151,7 +157,9 @@ it('keeps a paused rule fenced across key rotation and reactivation', async () =
 
 it('resumes a direct run only before any dispatch or worker allocation', async () => {
   const store = storage.coordinators
-  const { items: [rule] } = await changeTrigger(store, parent, { action: 'create', config: { ...config, mode: 'run' } })
+  const {
+    items: [rule],
+  } = await changeTrigger(store, parent, { action: 'create', config: { ...config, mode: 'run' } })
   await changeTrigger(store, parent, { action: 'run', id: rule.id, revision: 1, input: { type: 'test' } })
   store.db.prepare("UPDATE trigger_runs SET state='starting'").run()
   startTriggers(store)

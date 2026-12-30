@@ -6,8 +6,14 @@ import { FormattedMessage } from 'react-intl'
 
 export function AppIcon({ src, className, onError }: { src?: string; className?: string; onError?: () => void }) {
   return src ? (
-    // design-ok C4: the shape of an app icon at any size
-    <img src={src} alt="" draggable={false} onError={onError} className={cn('shrink-0 rounded-[22%] object-cover', className)} />
+    <img
+      src={src}
+      alt=""
+      draggable={false}
+      onError={onError}
+      // design-ok C4: the shape of an app icon at any size
+      className={cn('shrink-0 rounded-[22%] object-cover', className)}
+    />
   ) : (
     <Shapes className={cn('shrink-0 text-muted-foreground', className)} />
   )
@@ -49,10 +55,15 @@ export function AppLoading({
         className,
       )}
     >
-      <AppIcon src={app.icon} className={cn(inline ? 'size-8' : 'size-10', 'animate-pulse motion-reduce:animate-none')} />
+      <AppIcon
+        src={app.icon}
+        className={cn(inline ? 'size-8' : 'size-10', 'animate-pulse motion-reduce:animate-none')}
+      />
       <div className="flex flex-col items-center gap-0.5">
         <span className="text-sm font-medium text-foreground">{name}</span>
-        <span className="text-xs text-muted-foreground shimmer motion-reduce:shimmer-none"><FormattedMessage id="common.loading" defaultMessage="Loading…" /></span>
+        <span className="text-xs text-muted-foreground shimmer motion-reduce:shimmer-none">
+          <FormattedMessage id="common.loading" defaultMessage="Loading…" />
+        </span>
       </div>
     </div>
   )

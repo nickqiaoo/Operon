@@ -99,9 +99,11 @@ function ruleFor(store: CoordinatorStore, parent: number, id: string) {
 export function listTriggers(store: CoordinatorStore, parent: number): TriggerResponse {
   ownerOf(store, parent)
   const rows = store.db
-    .prepare(`SELECT t.*, (SELECT count(*) FROM trigger_runs r
+    .prepare(
+      `SELECT t.*, (SELECT count(*) FROM trigger_runs r
       WHERE r.trigger_id=t.id AND r.state IN ('queued','waiting_inbox')) AS pendingCount
-      FROM triggers t WHERE coordinator_chat_id=? AND removed_at IS NULL ORDER BY created_at`)
+      FROM triggers t WHERE coordinator_chat_id=? AND removed_at IS NULL ORDER BY created_at`,
+    )
     .all(parent) as (Rule & { pendingCount: number })[]
   return {
     items: rows.map((r) => ({
@@ -144,8 +146,7 @@ export function ingestTrigger(store: CoordinatorStore, raw: unknown, local = fal
   const { publicId, eventId, revision, input } = parsed.data
   return store.write(() => {
     const rule = store.db.prepare('SELECT * FROM triggers WHERE public_id=? AND removed_at IS NULL').get(publicId) as
-      | Rule
-      | undefined
+      Rule | undefined
     if (!rule) throw new CoordinatorError('trigger_not_found', 404)
     const parent = rule.coordinator_chat_id
     ownerOf(store, parent)
@@ -214,8 +215,7 @@ export async function changeTrigger(store: CoordinatorStore, parent: number, raw
   }
   if (cmd.action === 'test' || cmd.action === 'run') {
     const cfg: TriggerConfig = readConfig(old!.config)
-    if (cmd.action === 'test')
-      return { ...listTriggers(store, parent), preview: promptFor(cfg, eventJson(cmd.input)) }
+    if (cmd.action === 'test') return { ...listTriggers(store, parent), preview: promptFor(cfg, eventJson(cmd.input)) }
     const run = ingestTrigger(
       store,
       { publicId: old!.public_id, revision: cmd.revision, eventId: randomUUID(), input: cmd.input },
@@ -259,8 +259,12 @@ export async function changeTrigger(store: CoordinatorStore, parent: number, raw
         cancelPending(store, id, 'trigger_deleted')
       } else {
         // Keep the original instructions and target. Only the admission revision changes.
-        store.db.prepare(`UPDATE trigger_runs SET revision=? WHERE trigger_id=?
-          AND state IN ('queued','waiting_inbox')`).run(revision, id)
+        store.db
+          .prepare(
+            `UPDATE trigger_runs SET revision=? WHERE trigger_id=?
+          AND state IN ('queued','waiting_inbox')`,
+          )
+          .run(revision, id)
       }
     } else {
       store.db
@@ -466,12 +470,20 @@ export function startTriggers(store: CoordinatorStore) {
       .run()
     // Allocation and child_chat_id commit together. A direct run can
     // safely resume only before both allocation and dispatch reservation.
-    store.db.prepare(`UPDATE trigger_runs SET state='queued',started_at=NULL
+    store.db
+      .prepare(
+        `UPDATE trigger_runs SET state='queued',started_at=NULL
       WHERE state='starting' AND child_chat_id IS NULL AND json_extract(config_snapshot,'$.mode')='run'
-      AND NOT EXISTS (SELECT 1 FROM coordinator_operations WHERE operation_id=trigger_runs.operation_id)`).run()
-    store.db.prepare(`UPDATE trigger_runs SET state='failed',reason='dispatch_failed',input=NULL,finished_at=?
+      AND NOT EXISTS (SELECT 1 FROM coordinator_operations WHERE operation_id=trigger_runs.operation_id)`,
+      )
+      .run()
+    store.db
+      .prepare(
+        `UPDATE trigger_runs SET state='failed',reason='dispatch_failed',input=NULL,finished_at=?
       WHERE state='starting' AND EXISTS (SELECT 1 FROM coordinator_operations
-        WHERE operation_id=trigger_runs.operation_id AND kind='dispatch' AND state='failed')`).run(Date.now())
+        WHERE operation_id=trigger_runs.operation_id AND kind='dispatch' AND state='failed')`,
+      )
+      .run(Date.now())
     store.db
       .prepare(
         `UPDATE trigger_runs SET state='uncertain',reason='restart',finished_at=?,input=NULL

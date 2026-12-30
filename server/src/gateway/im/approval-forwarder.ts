@@ -41,7 +41,9 @@ function toInputRecord(value: unknown): Record<string, unknown> {
     try {
       const parsed = JSON.parse(value)
       if (typeof parsed === 'object' && parsed !== null) return parsed as Record<string, unknown>
-    } catch { /* not JSON */ }
+    } catch {
+      /* not JSON */
+    }
   }
   return {}
 }

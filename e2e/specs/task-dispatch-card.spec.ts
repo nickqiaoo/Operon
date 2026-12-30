@@ -16,28 +16,61 @@ async function installCreatedTask(page: Page) {
   // Dispatch cuts the task its own worktree, so it needs a repository with a commit. The seeded project is a plain folder.
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'operon-dispatch-'))
   writeFileSync(join(root, 'README.md'), '# Divide\n')
-  const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=e2e', '-c', 'user.email=e2e@example.com', ...args], { cwd: root })
+  const git = (...args: string[]) =>
+    execFileSync('git', ['-c', 'user.name=e2e', '-c', 'user.email=e2e@example.com', ...args], { cwd: root })
   git('init', '-b', 'main')
   git('add', '.')
   git('commit', '-m', 'init')
-  const { project } = await (await page.request.post(`${apiUrl}/projects`, { data: { name: PROJECT_NAME, rootPath: root } })).json() as { project: Project }
-  const { workspace: main } = await (await page.request.post(`${apiUrl}/projects/${project.id}/workspaces`, { data: { name: 'repo-main', branchName: 'main', worktreePath: root } })).json() as { workspace: Workspace }
+  const { project } = (await (
+    await page.request.post(`${apiUrl}/projects`, { data: { name: PROJECT_NAME, rootPath: root } })
+  ).json()) as { project: Project }
+  const { workspace: main } = (await (
+    await page.request.post(`${apiUrl}/projects/${project.id}/workspaces`, {
+      data: { name: 'repo-main', branchName: 'main', worktreePath: root },
+    })
+  ).json()) as { workspace: Workspace }
 
-  const { task } = await (await page.request.post(`${apiUrl}/tasks`, { data: { projectId: project.id, title: 'Add a divide helper' } })).json() as { task: TaskDetail }
-  await page.request.post(`${apiUrl}/agents`, { data: { name: 'builder', provider: 'fake', model: 'fake-1', instructions: '' } })
-  await page.request.post(`${apiUrl}/chat-history`, { data: {
-    providerId: 'fake', model: 'fake-1', workspaceId: main.id, tp: 'chat', title: CHAT_TITLE,
-    messages: [
-      { id: 'user-1', role: 'user', parts: [{ type: 'text', text: 'Put the divide helper on the board' }] },
-      { id: 'assistant-1', role: 'assistant', parts: [
-        { type: 'dynamic-tool', toolName: 'mcp__taskboard__create_project_task', toolCallId: 'create-1', state: 'output-available',
-          input: { title: task.title, description: 'Add divide()' },
-          output: { content: [{ type: 'text', text: `Created task #${task.number} "${task.title}" (todo).` }],
-            structuredContent: { kind: 'created-task', taskId: task.id, taskNumber: task.number, title: task.title } } },
-        { type: 'text', text: 'It is on the board.' },
-      ] },
-    ],
-  } })
+  const { task } = (await (
+    await page.request.post(`${apiUrl}/tasks`, { data: { projectId: project.id, title: 'Add a divide helper' } })
+  ).json()) as { task: TaskDetail }
+  await page.request.post(`${apiUrl}/agents`, {
+    data: { name: 'builder', provider: 'fake', model: 'fake-1', instructions: '' },
+  })
+  await page.request.post(`${apiUrl}/chat-history`, {
+    data: {
+      providerId: 'fake',
+      model: 'fake-1',
+      workspaceId: main.id,
+      tp: 'chat',
+      title: CHAT_TITLE,
+      messages: [
+        { id: 'user-1', role: 'user', parts: [{ type: 'text', text: 'Put the divide helper on the board' }] },
+        {
+          id: 'assistant-1',
+          role: 'assistant',
+          parts: [
+            {
+              type: 'dynamic-tool',
+              toolName: 'mcp__taskboard__create_project_task',
+              toolCallId: 'create-1',
+              state: 'output-available',
+              input: { title: task.title, description: 'Add divide()' },
+              output: {
+                content: [{ type: 'text', text: `Created task #${task.number} "${task.title}" (todo).` }],
+                structuredContent: {
+                  kind: 'created-task',
+                  taskId: task.id,
+                  taskNumber: task.number,
+                  title: task.title,
+                },
+              },
+            },
+            { type: 'text', text: 'It is on the board.' },
+          ],
+        },
+      ],
+    },
+  })
   await page.reload()
   return task
 }

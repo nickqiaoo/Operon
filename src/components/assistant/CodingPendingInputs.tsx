@@ -1,25 +1,30 @@
-import { useState } from "react"
-import { Loader2, ShieldQuestion } from "lucide-react"
-import { FormattedMessage, useIntl } from "react-intl"
-import { toast } from "sonner"
-import { type PermissionOutcome } from "@/lib/api"
-import { useChatApi } from "@/lib/chat-api-context"
-import { Button } from "@/components/ui/button"
-import { AskUserQuestionRenderer, type ToolInvocationPart } from "@/components/editor/components/AskUserQuestionRenderer"
-import { PlanRenderer } from "@/components/editor/components/PlanRenderer"
-import { approvalButtons, partitionApprovalButtons } from "@/components/editor/components/approval-options"
-import { ApprovalRulesHint } from "@/components/editor/components/ApprovalRulesHint"
-import { DispatchConfirmRenderer } from "@/components/editor/components/DispatchConfirmRenderer"
-import { isDispatchConfirmForm, needsDispatchForm } from "@/components/editor/components/dispatch-confirm"
-import { cn } from "@/lib/utils"
-import type { CodingPendingInput } from "@shared/assistant"
+import { useState } from 'react'
+import { Loader2, ShieldQuestion } from 'lucide-react'
+import { FormattedMessage, useIntl } from 'react-intl'
+import { toast } from 'sonner'
+import { type PermissionOutcome } from '@/lib/api'
+import { useChatApi } from '@/lib/chat-api-context'
+import { Button } from '@/components/ui/button'
+import {
+  AskUserQuestionRenderer,
+  type ToolInvocationPart,
+} from '@/components/editor/components/AskUserQuestionRenderer'
+import { PlanRenderer } from '@/components/editor/components/PlanRenderer'
+import { approvalButtons, partitionApprovalButtons } from '@/components/editor/components/approval-options'
+import { ApprovalRulesHint } from '@/components/editor/components/ApprovalRulesHint'
+import { DispatchConfirmRenderer } from '@/components/editor/components/DispatchConfirmRenderer'
+import { isDispatchConfirmForm, needsDispatchForm } from '@/components/editor/components/dispatch-confirm'
+import { cn } from '@/lib/utils'
+import type { CodingPendingInput } from '@shared/assistant'
 
 /** Tool inputs cross the wire as `unknown`; the renderers want a plain object. */
 function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return value != null && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined
+  return value != null && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined
 }
 
-const isPlan = (p: CodingPendingInput) => p.toolName === "ExitPlanMode" || p.approvalId.startsWith("plan-approval-")
+const isPlan = (p: CodingPendingInput) => p.toolName === 'ExitPlanMode' || p.approvalId.startsWith('plan-approval-')
 
 /**
  * What a coding agent's conversation is waiting on, answered right on its card in the assistant
@@ -40,16 +45,22 @@ export function CodingPendingInputs({ chatId, pending }: { chatId: number; pendi
   ) => {
     setBusy(approvalId)
     try {
-      const kind = typeof outcome === "string" ? outcome : outcome.outcome
+      const kind = typeof outcome === 'string' ? outcome : outcome.outcome
       const res = await api.aiPermissionResponse({
         id: approvalId,
-        outcome: updatedInput || optionId
-          ? { outcome: kind, ...(updatedInput ? { updatedInput } : {}), ...(optionId ? { optionId } : {}) }
-          : outcome,
+        outcome:
+          updatedInput || optionId
+            ? { outcome: kind, ...(updatedInput ? { updatedInput } : {}), ...(optionId ? { optionId } : {}) }
+            : outcome,
         chatId,
       })
       if (!res.success) {
-        toast.error(intl.formatMessage({ id: "assistant.coding.answerStale", defaultMessage: "That request is no longer waiting." }))
+        toast.error(
+          intl.formatMessage({
+            id: 'assistant.coding.answerStale',
+            defaultMessage: 'That request is no longer waiting.',
+          }),
+        )
       }
       return res.success
     } catch (error) {
@@ -65,16 +76,16 @@ export function CodingPendingInputs({ chatId, pending }: { chatId: number; pendi
       {pending.map((p) => {
         const input = asRecord(p.input)
         const part: ToolInvocationPart = {
-          type: "dynamic-tool",
+          type: 'dynamic-tool',
           toolName: p.toolName,
           toolCallId: p.approvalId,
           input,
-          state: "approval-requested",
+          state: 'approval-requested',
           approval: { id: p.approvalId },
         }
-        const formBusy = cn(busy === p.approvalId && "pointer-events-none opacity-60")
+        const formBusy = cn(busy === p.approvalId && 'pointer-events-none opacity-60')
 
-        if (p.toolName === "AskUserQuestion" && input) {
+        if (p.toolName === 'AskUserQuestion' && input) {
           return (
             <div key={p.approvalId} className={formBusy}>
               <AskUserQuestionRenderer
@@ -90,18 +101,26 @@ export function CodingPendingInputs({ chatId, pending }: { chatId: number; pendi
           // Only its own form answers it: never a plain Allow.
           return isDispatchConfirmForm(part) ? (
             <div key={p.approvalId}>
-              <DispatchConfirmRenderer toolPart={part}
-                onPermissionDecide={(id, outcome, updatedInput) => decide(id, outcome, updatedInput)} />
+              <DispatchConfirmRenderer
+                toolPart={part}
+                onPermissionDecide={(id, outcome, updatedInput) => decide(id, outcome, updatedInput)}
+              />
             </div>
           ) : (
-            <div key={p.approvalId} className="rounded-lg border border-border/40 bg-background/40 p-3 text-xs text-muted-foreground">
-              <FormattedMessage id="dispatch.confirm.pending" defaultMessage="Waiting for you to choose who runs the threads" />
+            <div
+              key={p.approvalId}
+              className="rounded-lg border border-border/40 bg-background/40 p-3 text-xs text-muted-foreground"
+            >
+              <FormattedMessage
+                id="dispatch.confirm.pending"
+                defaultMessage="Waiting for you to choose who runs the threads"
+              />
             </div>
           )
         }
         if (isPlan(p) && input) {
-          const planMarkdown = typeof input.plan === "string" ? input.plan : undefined
-          const planPath = typeof input.plan_path === "string" ? input.plan_path : undefined
+          const planMarkdown = typeof input.plan === 'string' ? input.plan : undefined
+          const planPath = typeof input.plan_path === 'string' ? input.plan_path : undefined
           return (
             <div key={p.approvalId} className={formBusy}>
               <PlanRenderer
@@ -154,7 +173,7 @@ export function CodingPendingInputs({ chatId, pending }: { chatId: number; pendi
                     <Button
                       key={opt.optionId ?? `allow-${i}`}
                       size="sm"
-                      variant={primary ? "default" : "secondary"}
+                      variant={primary ? 'default' : 'secondary'}
                       className="h-8 gap-1.5 text-xs"
                       disabled={busy === p.approvalId}
                       onClick={() => void decide(p.approvalId, opt.outcome, opt.updatedInput, opt.optionId)}

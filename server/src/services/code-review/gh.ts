@@ -9,7 +9,11 @@ const MAX_BUFFER = 64 * 1024 * 1024
 
 /** GitHub refused, or could not be reached. The message is what it said, fit to show. */
 export class GithubError extends Error {
-  constructor(message: string, readonly status: number, readonly body?: string) {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly body?: string,
+  ) {
     super(message)
   }
 }
@@ -26,9 +30,11 @@ export function toGithubError(error: unknown): GithubError {
   let detail = ''
   try {
     const body = JSON.parse(e.stdout ?? '') as { message?: string; errors?: (string | { message?: string })[] }
-    const reasons = (body.errors ?? []).map((item) => typeof item === 'string' ? item : item.message).filter(Boolean)
-    detail = reasons.length ? reasons.join(' ') : body.message ?? ''
-  } catch { /* not every failure answers with JSON */ }
+    const reasons = (body.errors ?? []).map((item) => (typeof item === 'string' ? item : item.message)).filter(Boolean)
+    detail = reasons.length ? reasons.join(' ') : (body.message ?? '')
+  } catch {
+    /* not every failure answers with JSON */
+  }
   detail ||= stderr.split('\n')[0].replace(/^gh: /, '') || e.message || 'GitHub request failed'
   return new GithubError(detail, status, e.stdout)
 }
@@ -45,7 +51,10 @@ async function gh(args: string[], input?: unknown): Promise<string> {
   }
 }
 
-export async function rest<T>(path: string, options: { method?: string; body?: unknown; accept?: string } = {}): Promise<T> {
+export async function rest<T>(
+  path: string,
+  options: { method?: string; body?: unknown; accept?: string } = {},
+): Promise<T> {
   const args = ['api', '--hostname', 'github.com', path]
   if (options.method) args.push('--method', options.method)
   if (options.accept) args.push('-H', `Accept: ${options.accept}`)
@@ -63,8 +72,14 @@ export async function restPages<T>(path: string): Promise<T[]> {
 /** A file's bytes at one commit, as text. */
 export async function rawFile(repo: string, path: string, ref: string): Promise<string> {
   const encoded = path.split('/').map(encodeURIComponent).join('/')
-  return gh(['api', '--hostname', 'github.com', '-H', 'Accept: application/vnd.github.raw+json',
-    `repos/${repo}/contents/${encoded}?ref=${encodeURIComponent(ref)}`])
+  return gh([
+    'api',
+    '--hostname',
+    'github.com',
+    '-H',
+    'Accept: application/vnd.github.raw+json',
+    `repos/${repo}/contents/${encoded}?ref=${encodeURIComponent(ref)}`,
+  ])
 }
 
 /**
@@ -72,7 +87,11 @@ export async function rawFile(repo: string, path: string, ref: string): Promise<
  * some fields: a login without the org scope cannot read team names, and that
  * should not hide the rest of the pull request.
  */
-export async function graphql<T>(query: string, variables: Record<string, unknown> = {}, partial?: (data: T) => boolean): Promise<T> {
+export async function graphql<T>(
+  query: string,
+  variables: Record<string, unknown> = {},
+  partial?: (data: T) => boolean,
+): Promise<T> {
   const args = ['api', '--hostname', 'github.com', 'graphql', '--input', '-']
   let out: string
   try {
@@ -82,7 +101,9 @@ export async function graphql<T>(query: string, variables: Record<string, unknow
       try {
         const { data } = JSON.parse(error.body) as { data?: T | null }
         if (data && partial(data)) return data
-      } catch { /* not a GraphQL answer */ }
+      } catch {
+        /* not a GraphQL answer */
+      }
     }
     throw error
   }

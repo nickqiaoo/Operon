@@ -28,7 +28,7 @@ export class NodeTimeoutError extends Error {
 export async function withTimeout<T>(
   run: (signal: AbortSignal) => Promise<T>,
   timeoutMs: number | undefined,
-  label: string
+  label: string,
 ): Promise<T> {
   const controller = new AbortController()
   if (timeoutMs === undefined) return run(controller.signal)

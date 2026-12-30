@@ -33,7 +33,9 @@ function isPathInside(child: string, parent: string): boolean {
   return normChild === normParent || normChild.startsWith(normParent + '/')
 }
 
-function resolveStartWorkspace(artifactRoot?: string): { workspaceId: number; projectId: number; worktreePath: string } | null {
+function resolveStartWorkspace(
+  artifactRoot?: string,
+): { workspaceId: number; projectId: number; worktreePath: string } | null {
   const store = useProjectStore.getState()
   const localProjects = projectsOn(store, null)
 
@@ -102,7 +104,10 @@ const artifactLink = (artifactId: string) =>
 /** The conversation on the left, on this machine; undefined on any other page. */
 function visibleConversation(): { tabId: string; chatId?: number } | undefined {
   const scope = useTabsStore.getState().coordinator
-  if (scope) return scope.nodeId || scope.chatId == null ? undefined : { tabId: chatTabId({ chatId: scope.chatId }), chatId: scope.chatId }
+  if (scope)
+    return scope.nodeId || scope.chatId == null
+      ? undefined
+      : { tabId: chatTabId({ chatId: scope.chatId }), chatId: scope.chatId }
   if (useNavigationStore.getState().main.kind !== 'workbench') return undefined
   const editor = useEditorStore.getState()
   const tab = editor.tabs.find((t) => t.id === editor.activeTabId && t.type === 'chat' && !t.nodeId && !t.isSideChat)
@@ -118,10 +123,12 @@ async function startConversation(action: WakeAction): Promise<{ tabId: string; c
   const shown = useTabsStore
     .getState()
     .right.tabs.some(
-      ({ payload: p }) => p.type === 'mcp-app' && p.tool === 'ShowArtifact' && p.chatId == null && p.editorTabId == null,
+      ({ payload: p }) =>
+        p.type === 'mcp-app' && p.tool === 'ShowArtifact' && p.chatId == null && p.editorTabId == null,
     )
   // The message still goes out if the artifact can't be shown beside it.
-  if (action.artifactId && !shown) await routeAppLink(artifactLink(action.artifactId), undefined, undefined, tabId).catch(() => {})
+  if (action.artifactId && !shown)
+    await routeAppLink(artifactLink(action.artifactId), undefined, undefined, tabId).catch(() => {})
   return { tabId }
 }
 

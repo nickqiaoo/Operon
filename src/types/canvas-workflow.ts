@@ -34,9 +34,19 @@ export interface CanvasCodeNodeData {
 }
 
 export type CanvasConditionOperator =
-  | 'is_true' | 'is_false' | 'is_empty' | 'not_empty'
-  | 'equals' | 'not_equals' | 'contains' | 'not_contains'
-  | 'gt' | 'gte' | 'lt' | 'lte' | 'matches'
+  | 'is_true'
+  | 'is_false'
+  | 'is_empty'
+  | 'not_empty'
+  | 'equals'
+  | 'not_equals'
+  | 'contains'
+  | 'not_contains'
+  | 'gt'
+  | 'gte'
+  | 'lt'
+  | 'lte'
+  | 'matches'
 
 export interface CanvasCondition {
   /** Variable path, e.g. `review.passed`. */
@@ -69,9 +79,7 @@ export const IF_ELSE_HANDLE = 'else'
 export type CanvasHttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 export type CanvasHttpBodyType = 'none' | 'json' | 'text' | 'form'
 export type CanvasHttpAuth =
-  | { type: 'none' }
-  | { type: 'bearer'; token: string }
-  | { type: 'basic'; username: string; password: string }
+  { type: 'none' } | { type: 'bearer'; token: string } | { type: 'basic'; username: string; password: string }
 
 export interface CanvasHttpNodeData {
   method: CanvasHttpMethod

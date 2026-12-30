@@ -305,7 +305,11 @@ it('gates backend changes and installation separately, then exposes only declare
   expect(calls).toEqual(['run_app_backend', 'run_app_backend', 'install_local_app'])
   expect(plugins.pluginManager.pluginSkillRoots().some((r) => r.plugin?.id === 'local-counter')).toBe(true)
   const target = plugins.pluginManager.mcpServerExports(() => false).find((t) => t.pluginId === 'local-counter')!
-  const run = async (chat: number) => (await host.callCatalogTool(target, 'count', {}, undefined, chat)).structuredContent as { pid: number; sessionId: number }
+  const run = async (chat: number) =>
+    (await host.callCatalogTool(target, 'count', {}, undefined, chat)).structuredContent as {
+      pid: number
+      sessionId: number
+    }
   const first = await run(11)
   const other = await run(22)
   expect(other).toMatchObject({ sessionId: 22 })

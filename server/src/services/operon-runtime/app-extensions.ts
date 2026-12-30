@@ -14,7 +14,10 @@ const manifest = z.object({
   version: z.string().min(1),
   description: z.string(),
   /** Package-relative PNG/SVG path, e.g. `assets/logo.png`. */
-  icon: z.string().regex(/^[\w./-]+\.(png|svg)$/).optional(),
+  icon: z
+    .string()
+    .regex(/^[\w./-]+\.(png|svg)$/)
+    .optional(),
   /** Package-relative skills directory, e.g. `skills`. */
   skills: z
     .string()
@@ -38,10 +41,7 @@ const artifact = manifest.extend({
     .optional(),
 })
 const origin = () =>
-  (process.env.OPERON_APP_EXTENSION_MARKET_URL || 'https://extensions.operon.chatcode.top/apps').replace(
-    /\/$/,
-    '',
-  )
+  (process.env.OPERON_APP_EXTENSION_MARKET_URL || 'https://extensions.operon.chatcode.top/apps').replace(/\/$/, '')
 async function download(file: string, timeoutMs = 30000) {
   const response = await fetch(origin() + '/' + file, { signal: AbortSignal.timeout(timeoutMs) })
   if (!response.ok) throw Error('App extension marketplace returned HTTP ' + response.status)

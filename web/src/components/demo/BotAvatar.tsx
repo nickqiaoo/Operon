@@ -35,7 +35,7 @@ function Eyes({
   return (
     <g transform={`translate(${x} ${y})`} fill="none" stroke={ivory} strokeWidth="6" strokeLinecap="round">
       <g className="bot-eyes">
-        {[-11, 11].map(dx => {
+        {[-11, 11].map((dx) => {
           const smile = expression === 'smile' || (expression === 'wink' && dx > 0)
           if (expression === 'focused') return <path key={dx} transform={`translate(${dx} 0)`} d="M-4 0H4" />
           if (smile || expression === 'rest')

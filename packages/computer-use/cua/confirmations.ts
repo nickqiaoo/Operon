@@ -61,4 +61,4 @@ Pre-approval means the user's request explicitly authorizes this specific action
 - Prepare first. Ask right before the action with the impact; for sensitive data, right before typing it.
 - Say what could happen and how. For sensitive data, say what, to whom and why.
 - Combine related confirmations into one, and do not repeat one unless the action, destination, data, amount, permissions, legal terms or risk materially changes.
-`;
+`

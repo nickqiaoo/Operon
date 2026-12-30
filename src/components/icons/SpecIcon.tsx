@@ -1,5 +1,5 @@
-import type { SVGProps } from "react"
-import { cn } from "@/lib/utils"
+import type { SVGProps } from 'react'
+import { cn } from '@/lib/utils'
 
 /**
  * OperonSpec: a document with a sparkle in its open corner — "a design the
@@ -18,7 +18,7 @@ export function SpecIcon({ className, strokeWidth = 2, ...props }: SVGProps<SVGS
       strokeWidth={strokeWidth}
       strokeLinecap="round"
       strokeLinejoin="round"
-      className={cn("size-6", className)}
+      className={cn('size-6', className)}
       aria-hidden="true"
       {...props}
     >

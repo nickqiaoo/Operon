@@ -1,6 +1,6 @@
-import { useCallback, useState, type CSSProperties, type MutableRefObject, type ReactNode } from "react"
-import { Virtualizer as CoreVirtualizer, type VirtualizerConfig } from "@pierre/diffs"
-import { VirtualizerContext } from "@pierre/diffs/react"
+import { useCallback, useState, type CSSProperties, type MutableRefObject, type ReactNode } from 'react'
+import { Virtualizer as CoreVirtualizer, type VirtualizerConfig } from '@pierre/diffs'
+import { VirtualizerContext } from '@pierre/diffs/react'
 
 /**
  * Drop-in replacement for `@pierre/diffs/react`'s `<Virtualizer>` that does not
@@ -70,10 +70,10 @@ function createTouchController(config?: Partial<VirtualizerConfig>): TouchContro
     if (deviation === 0 || root == null) return
     const offset = deviation
     deviation = 0
-    if (content != null) content.style.transform = ""
+    if (content != null) content.style.transform = ''
     instance.markDOMDirty()
     // Same frame as removing the transform, so nothing moves on screen.
-    instance.scrollTo({ top: root.scrollTop + offset, behavior: "instant" })
+    instance.scrollTo({ top: root.scrollTop + offset, behavior: 'instant' })
   }
 
   const scheduleSettle = () => {
@@ -117,20 +117,20 @@ function createTouchController(config?: Partial<VirtualizerConfig>): TouchContro
     attach(node) {
       root = node
       content = node.firstElementChild instanceof HTMLElement ? node.firstElementChild : null
-      node.addEventListener("touchstart", onTouchStart, { passive: true })
-      node.addEventListener("touchend", onTouchEnd, { passive: true })
-      node.addEventListener("touchcancel", onTouchEnd, { passive: true })
-      node.addEventListener("scroll", onScroll, { passive: true })
+      node.addEventListener('touchstart', onTouchStart, { passive: true })
+      node.addEventListener('touchend', onTouchEnd, { passive: true })
+      node.addEventListener('touchcancel', onTouchEnd, { passive: true })
+      node.addEventListener('scroll', onScroll, { passive: true })
     },
     detach() {
       clearSettle()
       if (root != null) {
-        root.removeEventListener("touchstart", onTouchStart)
-        root.removeEventListener("touchend", onTouchEnd)
-        root.removeEventListener("touchcancel", onTouchEnd)
-        root.removeEventListener("scroll", onScroll)
+        root.removeEventListener('touchstart', onTouchStart)
+        root.removeEventListener('touchend', onTouchEnd)
+        root.removeEventListener('touchcancel', onTouchEnd)
+        root.removeEventListener('scroll', onScroll)
       }
-      if (content != null) content.style.transform = ""
+      if (content != null) content.style.transform = ''
       root = null
       content = null
       touching = false
@@ -149,9 +149,7 @@ export function TouchSafeVirtualizer({
   contentStyle,
   instanceRef,
 }: TouchSafeVirtualizerProps) {
-  const [controller] = useState(() =>
-    typeof window !== "undefined" ? createTouchController(config) : undefined,
-  )
+  const [controller] = useState(() => (typeof window !== 'undefined' ? createTouchController(config) : undefined))
   const ref = useCallback(
     (node: HTMLDivElement | null) => {
       if (controller == null) return

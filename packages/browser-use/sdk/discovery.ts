@@ -6,24 +6,24 @@
  * the extension share the directory and are told apart by `getInfo().type`, never
  * by path.
  */
-import fs from "node:fs/promises";
-import { backendSocketDir, backendSocketListing, BUILD_FLAVOR_ENV, type BrowserInfo } from "../wire.ts";
-import { BackendConnection, connectPipe } from "./transport.ts";
-import { resolveSessionId } from "./session.ts";
+import fs from 'node:fs/promises'
+import { backendSocketDir, backendSocketListing, BUILD_FLAVOR_ENV, type BrowserInfo } from '../wire.ts'
+import { BackendConnection, connectPipe } from './transport.ts'
+import { resolveSessionId } from './session.ts'
 
 export interface DiscoveredBackend {
-  info: BrowserInfo;
-  conn: BackendConnection;
-  socketPath: string;
+  info: BrowserInfo
+  conn: BackendConnection
+  socketPath: string
 }
 
 interface NodeReplLike {
-  env?: Record<string, string | undefined>;
+  env?: Record<string, string | undefined>
 }
 
 /** The Operon build flavour this client expects. */
 function expectedFlavor(): string | undefined {
-  return (globalThis as { nodeRepl?: NodeReplLike }).nodeRepl?.env?.[BUILD_FLAVOR_ENV];
+  return (globalThis as { nodeRepl?: NodeReplLike }).nodeRepl?.env?.[BUILD_FLAVOR_ENV]
 }
 
 /**
@@ -32,34 +32,34 @@ function expectedFlavor(): string | undefined {
  * sockets left by another process, and one bad entry must not fail discovery.
  */
 export async function probeBackends(dir: string = backendSocketDir()): Promise<DiscoveredBackend[]> {
-  let entries: string[];
+  let entries: string[]
   try {
-    const { root, paths } = backendSocketListing(dir);
-    entries = paths(await fs.readdir(root));
+    const { root, paths } = backendSocketListing(dir)
+    entries = paths(await fs.readdir(root))
   } catch {
-    return []; // No directory means no backends.
+    return [] // No directory means no backends.
   }
 
   const results = await Promise.all(
     entries.map(async (socketPath): Promise<DiscoveredBackend | undefined> => {
-      let conn: BackendConnection | undefined;
+      let conn: BackendConnection | undefined
       try {
-        conn = new BackendConnection(await connectPipe(socketPath));
+        conn = new BackendConnection(await connectPipe(socketPath))
         // getInfo is itself a session request: the backend reads session_id from
         // the params to decide what to echo.
-        const info = await conn.sendSessionRequest<BrowserInfo>("getInfo", {}, 5000);
-        if (typeof info?.id !== "string" || typeof info?.type !== "string") {
-          conn.close();
-          return undefined;
+        const info = await conn.sendSessionRequest<BrowserInfo>('getInfo', {}, 5000)
+        if (typeof info?.id !== 'string' || typeof info?.type !== 'string') {
+          conn.close()
+          return undefined
         }
-        return { info, conn, socketPath };
+        return { info, conn, socketPath }
       } catch {
-        conn?.close();
-        return undefined;
+        conn?.close()
+        return undefined
       }
     }),
-  );
-  return results.filter((r): r is DiscoveredBackend => r !== undefined);
+  )
+  return results.filter((r): r is DiscoveredBackend => r !== undefined)
 }
 
 /**
@@ -71,29 +71,27 @@ export async function probeBackends(dir: string = backendSocketDir()): Promise<D
  * on the machine, so filtering it by flavour would discard it wrongly.
  */
 export function filterForSession(backends: DiscoveredBackend[]): DiscoveredBackend[] {
-  const sessionId = resolveSessionId();
-  const flavor = expectedFlavor();
+  const sessionId = resolveSessionId()
+  const flavor = expectedFlavor()
 
-  const kept: DiscoveredBackend[] = [];
-  const dropped: DiscoveredBackend[] = [];
+  const kept: DiscoveredBackend[] = []
+  const dropped: DiscoveredBackend[] = []
   for (const b of backends) {
-    if (b.info.type !== "iab" && b.info.type !== "mcpapps") {
-      kept.push(b);
-      continue;
+    if (b.info.type !== 'iab' && b.info.type !== 'mcpapps') {
+      kept.push(b)
+      continue
     }
 
-    const meta = b.info.metadata;
+    const meta = b.info.metadata
     const ok =
-      sessionId != null &&
-      meta?.operonSessionId === sessionId &&
-      (flavor == null || meta.operonBuildFlavor === flavor);
-    (ok ? kept : dropped).push(b);
+      sessionId != null && meta?.operonSessionId === sessionId && (flavor == null || meta.operonBuildFlavor === flavor)
+    ;(ok ? kept : dropped).push(b)
   }
-  for (const b of dropped) b.conn.close();
-  return kept;
+  for (const b of dropped) b.conn.close()
+  return kept
 }
 
 /** Discover, then filter. */
 export async function discoverBackends(dir?: string): Promise<DiscoveredBackend[]> {
-  return filterForSession(await probeBackends(dir));
+  return filterForSession(await probeBackends(dir))
 }

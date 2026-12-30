@@ -81,13 +81,8 @@ function sanitizeSubpath(subpath: string): string {
 
 function isLocalPath(input: string): boolean {
   return (
-    resolve(input) === resolve(input) && (
-      input.startsWith('/') ||
-      input.startsWith('./') ||
-      input.startsWith('../') ||
-      input === '.' ||
-      input === '..'
-    )
+    resolve(input) === resolve(input) &&
+    (input.startsWith('/') || input.startsWith('./') || input.startsWith('../') || input === '.' || input === '..')
   )
 }
 
@@ -220,8 +215,15 @@ async function cleanupTempDir(dir: string): Promise<void> {
 const repoCacheInflight = new Map<string, Promise<string>>()
 
 function repoCacheKey(url: string, ref?: string): string {
-  const digest = createHash('sha256').update(`${url}#${ref ?? 'HEAD'}`).digest('hex').slice(0, 16)
-  const readable = url.replace(/^https?:\/\//, '').replace(/\.git$/, '').replace(/[^\w.-]/g, '_').slice(0, 60)
+  const digest = createHash('sha256')
+    .update(`${url}#${ref ?? 'HEAD'}`)
+    .digest('hex')
+    .slice(0, 16)
+  const readable = url
+    .replace(/^https?:\/\//, '')
+    .replace(/\.git$/, '')
+    .replace(/[^\w.-]/g, '_')
+    .slice(0, 60)
   return `${readable}-${digest}`
 }
 
@@ -460,7 +462,7 @@ interface SkillLockFile {
  * same skill set from the repo alone.
  */
 function getSkillLockPath(ctx: ScopeContext): string {
-  const root = ctx.scope === 'project' ? ctx.workspacePath! : ctx.homeDir ?? homedir()
+  const root = ctx.scope === 'project' ? ctx.workspacePath! : (ctx.homeDir ?? homedir())
   return join(root, AGENTS_DIR, LOCK_FILE)
 }
 
@@ -592,7 +594,10 @@ export async function listInstalledSkillsWithShadowing(
 /**
  * Discover skills in a source, honouring the `owner/repo@skill` filter form.
  */
-async function discoverFromSource(parsed: ParsedSource, refresh = false): Promise<{ baseDir: string; skills: Skill[] }> {
+async function discoverFromSource(
+  parsed: ParsedSource,
+  refresh = false,
+): Promise<{ baseDir: string; skills: Skill[] }> {
   const baseDir = await resolveSourceDir(parsed, refresh)
   let skills = await discoverSkills(baseDir, parsed.subpath)
   if (parsed.skillFilter) {
@@ -697,7 +702,9 @@ async function listSkillFiles(dir: string): Promise<SkillFile[]> {
       } else {
         const rel = relative(dir, full)
         if (rel === 'SKILL.md') continue
-        const size = await stat(full).then((s) => s.size).catch(() => 0)
+        const size = await stat(full)
+          .then((s) => s.size)
+          .catch(() => 0)
         files.push({ path: rel, size })
       }
     }
@@ -743,11 +750,7 @@ async function findInstalledSkillDir(skillName: string, ctx: ScopeContext): Prom
  * (or a copy, for the ones that don't follow links). That way `update` only has to
  * rewrite one directory for every agent to see the new version.
  */
-export async function installSkill(
-  source: string,
-  skillName: string,
-  ctx: ScopeContext,
-): Promise<SkillInstallResult> {
+export async function installSkill(source: string, skillName: string, ctx: ScopeContext): Promise<SkillInstallResult> {
   const parsed = parseSource(source)
   const { baseDir: skillsDir, skills } = await discoverFromSource(parsed)
   const target = skills.find((s) => s.name.toLowerCase() === skillName.toLowerCase())
@@ -873,11 +876,7 @@ export async function removeSkill(skillName: string, ctx: ScopeContext): Promise
  * Refuses when the installed copy has local edits, unless forced — silently throwing
  * away a user's changes to a skill they tweaked is worse than making them confirm.
  */
-export async function updateSkill(
-  skillName: string,
-  ctx: ScopeContext,
-  force = false,
-): Promise<SkillUpdateResult> {
+export async function updateSkill(skillName: string, ctx: ScopeContext, force = false): Promise<SkillUpdateResult> {
   const lock = await readSkillLock(ctx)
   const entry = lock.skills[skillName]
   if (entry?.managedBy) throw managedSkillError(skillName, entry.managedBy)
@@ -1102,8 +1101,9 @@ function managedSkillError(skillName: string, managedBy: SkillManagedBy): Error 
 
 async function assertNotManaged(skillName: string, ctx: ScopeContext): Promise<void> {
   const lock = await readSkillLock(ctx)
-  const entry = lock.skills[skillName]
-    ?? Object.entries(lock.skills).find(([name]) => name.toLowerCase() === skillName.toLowerCase())?.[1]
+  const entry =
+    lock.skills[skillName] ??
+    Object.entries(lock.skills).find(([name]) => name.toLowerCase() === skillName.toLowerCase())?.[1]
   if (entry?.managedBy) throw managedSkillError(skillName, entry.managedBy)
 }
 

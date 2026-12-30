@@ -20,7 +20,9 @@ it('starts empty and persists updates and deletions independently of workspace c
 
 it('rolls back a document batch when one write fails', () => {
   storage.specArtifactsWrite(taskId, { 'design.md': 'Original' })
-  expect(() => storage.specArtifactsWrite(taskId, { 'design.md': 'Changed', 'invalid.md': undefined as unknown as string })).toThrow()
+  expect(() =>
+    storage.specArtifactsWrite(taskId, { 'design.md': 'Changed', 'invalid.md': undefined as unknown as string }),
+  ).toThrow()
   expect(storage.specArtifactsRead(taskId)).toEqual({ 'design.md': 'Original' })
   // A missing task violates the foreign key instead of leaving orphaned artifacts.
   expect(() => storage.specArtifactsWrite(taskId + 1000, { 'brief.md': 'Orphan' })).toThrow()

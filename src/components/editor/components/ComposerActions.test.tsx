@@ -23,10 +23,19 @@ beforeEach(() => {
   document.body.append(host)
   root = createRoot(host)
   client = new QueryClient()
-  client.setQueryData(installedPluginsOn().queryKey, [{
-    id: 'a', displayName: 'A', enabled: true, state: 'ok', source: 'local-path',
-    skillCount: 0, mcpServerCount: 0, enabledMcpServerCount: 0, hasErrors: false,
-  }])
+  client.setQueryData(installedPluginsOn().queryKey, [
+    {
+      id: 'a',
+      displayName: 'A',
+      enabled: true,
+      state: 'ok',
+      source: 'local-path',
+      skillCount: 0,
+      mcpServerCount: 0,
+      enabledMcpServerCount: 0,
+      hasErrors: false,
+    },
+  ])
   client.setQueryData(installedSkillsOn().queryKey, [])
   client.setQueryData(appCatalog().queryKey, [])
 })
@@ -40,8 +49,13 @@ afterEach(() => {
 
 it('puts Goal and Plan before plugins and removes only the @ query when toggled', () => {
   const toggle = vi.fn()
-  const actions = (['goal', 'plan'] as const).map(id => ({
-    id, label: id, active: false, disabled: false, description: '', toggle,
+  const actions = (['goal', 'plan'] as const).map((id) => ({
+    id,
+    label: id,
+    active: false,
+    disabled: false,
+    description: '',
+    toggle,
   }))
   let overlay: ReturnType<typeof useMentionOverlay>
   function Draft() {
@@ -49,9 +63,15 @@ it('puts Goal and Plan before plugins and removes only the @ query when toggled'
     overlay = useMentionOverlay({ input, setInput, enabled: true, actions })
     return <span>{input}</span>
   }
-  act(() => root.render(<QueryClientProvider client={client}><Draft /></QueryClientProvider>))
+  act(() =>
+    root.render(
+      <QueryClientProvider client={client}>
+        <Draft />
+      </QueryClientProvider>,
+    ),
+  )
   act(() => overlay.setMentionCursor(8))
-  expect(overlay!.mention.suggestions.map(item => item.path)).toEqual(['goal', 'plan', 'plugin:a'])
+  expect(overlay!.mention.suggestions.map((item) => item.path)).toEqual(['goal', 'plan', 'plugin:a'])
   act(() => overlay.handleMentionSelect(overlay.mention.suggestions[1], 8))
   expect(toggle).toHaveBeenCalledOnce()
   expect(host.textContent).toBe('before after')
@@ -59,16 +79,39 @@ it('puts Goal and Plan before plugins and removes only the @ query when toggled'
 })
 
 it('keeps Fast inside the effort picker and leaves the chosen effort unchanged', async () => {
-  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  )
   const change = vi.fn()
   function Picker() {
     const [open, setOpen] = useState(false)
     const [fast, setFast] = useState(false)
-    return <ThinkingEffortPicker options={[{ value: 'low', label: 'Low' }, { value: 'high', label: 'High' }]}
-      value="high" onChange={change} open={open} onOpenChange={setOpen}
-      fast={{ enabled: fast, toggle: () => setFast(!fast) }} />
+    return (
+      <ThinkingEffortPicker
+        options={[
+          { value: 'low', label: 'Low' },
+          { value: 'high', label: 'High' },
+        ]}
+        value="high"
+        onChange={change}
+        open={open}
+        onOpenChange={setOpen}
+        fast={{ enabled: fast, toggle: () => setFast(!fast) }}
+      />
+    )
   }
-  act(() => root.render(<IntlProvider locale="en"><Picker /></IntlProvider>))
+  act(() =>
+    root.render(
+      <IntlProvider locale="en">
+        <Picker />
+      </IntlProvider>,
+    ),
+  )
   const bolt = () => document.querySelector<HTMLButtonElement>('[data-testid="chat-fast-toggle"]')
   expect(bolt()).toBeNull()
   await act(async () => host.querySelector('button')!.click())

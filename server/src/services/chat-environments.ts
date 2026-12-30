@@ -47,11 +47,17 @@ export async function listChatEnvironments(chat: ChatRow | undefined): Promise<C
   const environments = await chatEnvironments(chat)
   const session = chat?.sessionId ? (await harness()).sessions.get(chat.sessionId) : undefined
   if (!session) return environments
-  return environments.map(env => ({ ...env, connected: session.core.environments.get(env.target)?.available ?? false }))
+  return environments.map((env) => ({
+    ...env,
+    connected: session.core.environments.get(env.target)?.available ?? false,
+  }))
 }
 
 /** The session now declares what the chat asked for: drop the request. */
-export function clearPendingEnvironments(storage: Pick<ChatStorageAdapter, 'getChatMeta' | 'updateChatMetadata'>, chatId: number) {
+export function clearPendingEnvironments(
+  storage: Pick<ChatStorageAdapter, 'getChatMeta' | 'updateChatMetadata'>,
+  chatId: number,
+) {
   const metadata = storage.getChatMeta(chatId)?.metadata
   if (!metadata?.additionalSshEnvironments) return
   const { additionalSshEnvironments: _consumed, ...rest } = metadata
@@ -72,25 +78,27 @@ export async function changeChatEnvironment(
   guardEnvironmentChange(chatId)
   if (isChatTurnBusy(chatId)) throw new Error('You can change environments after this response.')
   const chat = storage.getChatMeta(chatId)
-  if (!chat || chat.providerId !== 'custom' || chat.tp !== 'chat') throw new Error('An Operon conversation is required.')
+  if (!chat || chat.providerId !== 'custom' || chat.tp !== 'chat')
+    throw new Error('An Operon conversation is required.')
   const rootId = chat.metadata?.sshEnvironment?.id
   if (id === rootId) throw new Error('The default environment is fixed after the first message.')
   changing.add(chatId)
   try {
-    const refFor = (cwd?: string) => id === 'local'
-      ? localRef(rootId, localDir ?? cwd)
-      : { id, name: getSshEnvironment(id).name, ...(cwd ? { cwd } : {}) }
+    const refFor = (cwd?: string) =>
+      id === 'local'
+        ? localRef(rootId, localDir ?? cwd)
+        : { id, name: getSshEnvironment(id).name, ...(cwd ? { cwd } : {}) }
 
     if (!chat.sessionId) {
       const pending = chat.metadata?.additionalSshEnvironments ?? []
-      const known = pending.some(ref => ref.id === id)
+      const known = pending.some((ref) => ref.id === id)
       if (add && known) return declareEnvironments(pending)
       if (add && id !== 'local') {
         // Nothing holds the connection yet: only check that it can be made.
         const { environment } = await connectSshEnvironment(getSshEnvironment(id))
         void environment.close().catch(console.warn)
       }
-      const next = add ? [...pending, refFor()] : pending.filter(ref => ref.id !== id)
+      const next = add ? [...pending, refFor()] : pending.filter((ref) => ref.id !== id)
       storage.updateChatMetadata(chatId, { ...storage.getChatMeta(chatId)?.metadata, additionalSshEnvironments: next })
       return declareEnvironments(next)
     }
@@ -98,7 +106,7 @@ export async function changeChatEnvironment(
     const host = await harness()
     const session = await (await runtime()).resumeOperonSession(chat.sessionId)
     const declared = declaredEnvironments(await host.readEnvironmentDeclaration(chat.sessionId))
-    const current = declared.find(env => env.id === id)
+    const current = declared.find((env) => env.id === id)
     if (!add) {
       if (current) await session.updateEnvironments({ remove: [current.target] })
     } else if (!current || !session.core.environments.get(current.target)?.available) {

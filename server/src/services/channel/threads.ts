@@ -29,7 +29,14 @@
 
 import type { ProjectStorageAdapter, ScopedChatStorageAdapter, ChannelStorageAdapter } from '../../storage/interface.js'
 import type { ScopedChat } from '../../types/scoped-chat.js'
-import type { Channel, ChannelMessage, ChannelThread, ChannelThreadStatus, ChannelThreadView, WaitingSession } from '../../types/channel.js'
+import type {
+  Channel,
+  ChannelMessage,
+  ChannelThread,
+  ChannelThreadStatus,
+  ChannelThreadView,
+  WaitingSession,
+} from '../../types/channel.js'
 import { emitChannelEvent, publishChannelMessage, publishChannelUnread } from '../channel-bus.js'
 import { listPendingApprovals } from '../ai/chat-pending-input.js'
 import { getFollowUps, MAX_AGENT_FOLLOW_UPS, nudgeActivePeers, setFollowUps } from './peer-awareness.js'
@@ -76,7 +83,8 @@ export function waitingSessions(sessions: ScopedChat[]): WaitingSession[] {
   for (const b of sessions) {
     if (b.firstStartedAt == null) continue
     const pending = listPendingApprovals(b.id)
-    if (pending.length > 0) waiting.push({ agentId: b.agentId, chatId: b.id, approvalIds: pending.map((p) => p.approvalId) })
+    if (pending.length > 0)
+      waiting.push({ agentId: b.agentId, chatId: b.id, approvalIds: pending.map((p) => p.approvalId) })
   }
   return waiting
 }
@@ -136,8 +144,10 @@ export { mentionedMembers, ensureChannelSession, ensureThreadChat }
 export function ensureThreadForHumanReply(storage: ThreadStorage, root: ChannelMessage): ChannelThread {
   const existing = storage.getThread(root.id)
   if (existing) return existing
-  const authorIsMember = root.senderType === 'agent' && root.senderId != null
-    && storage.listMembers(root.channelId).some((m) => m.agentId === root.senderId)
+  const authorIsMember =
+    root.senderType === 'agent' &&
+    root.senderId != null &&
+    storage.listMembers(root.channelId).some((m) => m.agentId === root.senderId)
   const thread = storage.ensureThread({
     rootMessageId: root.id,
     channelId: root.channelId,
@@ -172,9 +182,8 @@ const TAKEN_EXCERPT_CHARS = 1500
 /** The thread's first reply (normally the owner's brief) and its latest ones, trimmed. */
 function threadExcerpt(storage: ThreadStorage, rootMessageId: number): ThreadExcerpt[] {
   const replies = storage.listThreadReplies(rootMessageId).filter((m) => m.senderType !== 'system')
-  const picked = replies.length <= TAKEN_EXCERPT_COUNT
-    ? replies
-    : [replies[0], ...replies.slice(-(TAKEN_EXCERPT_COUNT - 1))]
+  const picked =
+    replies.length <= TAKEN_EXCERPT_COUNT ? replies : [replies[0], ...replies.slice(-(TAKEN_EXCERPT_COUNT - 1))]
   return picked.map((m) => ({
     sender: m.senderName,
     content: m.content.length > TAKEN_EXCERPT_CHARS ? `${m.content.slice(0, TAKEN_EXCERPT_CHARS)}…` : m.content,
@@ -209,9 +218,14 @@ export async function openThread(
   const separate = input.directory === 'new'
   if (separate && input.worktree === 'new') throw new Error('Choose a new folder or a Git worktree, not both.')
   const canClaim = thread?.ownerAgentId == null || thread.ownerAgentId === input.ownerAgentId
-  const changeDirectory = (separate && !thread?.separateDirectory) || (input.worktree === 'new' && thread?.workspaceId == null)
+  const changeDirectory =
+    (separate && !thread?.separateDirectory) || (input.worktree === 'new' && thread?.workspaceId == null)
   if (canClaim && changeDirectory) {
-    if (thread?.workspaceId != null || thread?.separateDirectory || storage.listChatsInScope('thread', String(root.id)).length) {
+    if (
+      thread?.workspaceId != null ||
+      thread?.separateDirectory ||
+      storage.listChatsInScope('thread', String(root.id)).length
+    ) {
       throw new Error('This thread already started. Open a new thread to use a separate directory.')
     }
   }
@@ -222,18 +236,25 @@ export async function openThread(
     const base = await getHeadSha(project.rootPath)
     if (!base) throw new Error('Cannot determine the linked repository HEAD.')
     workspace = await provisionWorkspace(storage, {
-      projectId: project.id, name: `#${channel.name} · thread ${root.id}`, branch: `operon/thread-${root.id}`, base,
+      projectId: project.id,
+      name: `#${channel.name} · thread ${root.id}`,
+      branch: `operon/thread-${root.id}`,
+      base,
     })
     // Git yields to other messages. Never move an already running thread or
     // deliver a brief after the channel or either membership has gone away.
     thread = storage.getThread(root.id)
     const members = storage.listMembers(channel.id)
-    if (storage.getChannel(channel.id)?.projectId !== project.id ||
-        ![input.callerAgentId, input.ownerAgentId].every(id => members.some(m => m.agentId === id)) ||
-        (input.callerChatId != null && !storage.getScopedChat(input.callerChatId)) ||
-        (thread?.ownerAgentId != null && thread.ownerAgentId !== input.ownerAgentId) ||
-        storage.listChatsInScope('thread', String(root.id)).length) {
-      throw new Error(`Thread changed during setup. Nothing was posted. Worktree retained at ${workspace.worktreePath}.`)
+    if (
+      storage.getChannel(channel.id)?.projectId !== project.id ||
+      ![input.callerAgentId, input.ownerAgentId].every((id) => members.some((m) => m.agentId === id)) ||
+      (input.callerChatId != null && !storage.getScopedChat(input.callerChatId)) ||
+      (thread?.ownerAgentId != null && thread.ownerAgentId !== input.ownerAgentId) ||
+      storage.listChatsInScope('thread', String(root.id)).length
+    ) {
+      throw new Error(
+        `Thread changed during setup. Nothing was posted. Worktree retained at ${workspace.worktreePath}.`,
+      )
     }
   }
   thread ??= storage.ensureThread({
@@ -255,22 +276,29 @@ export async function openThread(
     return { status: 'exists', target, owner: ownerName }
   }
   if (separate || workspace || thread.status !== 'open') {
-    thread = storage.updateThread(root.id, { status: 'open', workspaceId: workspace?.id, separateDirectory: separate || undefined })!
+    thread = storage.updateThread(root.id, {
+      status: 'open',
+      workspaceId: workspace?.id,
+      separateDirectory: separate || undefined,
+    })!
   }
 
   const caller = storage.getAgent(input.callerAgentId)
   // The brief is the caller's channel session's message — never "the owner's
   // own", or a thread the caller keeps would hide it from its own thread session.
   const callerChatId = input.callerChatId ?? ensureChannelSession(storage, channel, input.callerAgentId).id
-  const brief = storage.createMessage({
-    channelId: channel.id,
-    threadRootId: root.id,
-    senderType: 'agent',
-    senderId: input.callerAgentId,
-    senderName: caller?.name ?? String(input.callerAgentId),
-    content: input.brief,
-    senderChatId: callerChatId,
-  }, 'thread-brief')
+  const brief = storage.createMessage(
+    {
+      channelId: channel.id,
+      threadRootId: root.id,
+      senderType: 'agent',
+      senderId: input.callerAgentId,
+      senderName: caller?.name ?? String(input.callerAgentId),
+      content: input.brief,
+      senderChatId: callerChatId,
+    },
+    'thread-brief',
+  )
   publishChannelMessage(storage, brief)
   nudgeActivePeers(storage, channel, brief)
 
@@ -280,7 +308,13 @@ export async function openThread(
   emitThreadUpdated(storage, root.id)
   // Starting a session can take a while; the tool call doesn't wait for it.
   void deliverToSession(session)
-  return { status: 'opened', target, owner: ownerName, messageId: brief.id, ...(workspace && { branch: workspace.branchName }) }
+  return {
+    status: 'opened',
+    target,
+    owner: ownerName,
+    messageId: brief.id,
+    ...(workspace && { branch: workspace.branchName }),
+  }
 }
 
 /**
@@ -334,7 +368,11 @@ export function reportThread(
  * every agent-to-agent wake, so agents mentioning each other can't keep each
  * other running; a human speaking resets the count.
  */
-export async function routeChannelMentions(storage: ThreadStorage, channel: Channel, message: ChannelMessage): Promise<void> {
+export async function routeChannelMentions(
+  storage: ThreadStorage,
+  channel: Channel,
+  message: ChannelMessage,
+): Promise<void> {
   if (message.senderType !== 'agent' || message.threadRootId != null || !delivery) return
   for (const agent of mentionedMembers(storage, channel.id, message.content)) {
     if (agent.id === message.senderId) continue
@@ -396,7 +434,11 @@ async function deliverToSession(binding: ScopedChat): Promise<void> {
  * top). Called after the message is stored and emitted; `nudgeActivePeers` for
  * agent messages is the sender's business (workspace chat already does it).
  */
-export async function routeThreadMessage(storage: ThreadStorage, channel: Channel, message: ChannelMessage): Promise<void> {
+export async function routeThreadMessage(
+  storage: ThreadStorage,
+  channel: Channel,
+  message: ChannelMessage,
+): Promise<void> {
   const rootId = message.threadRootId
   if (rootId == null) return
   const thread = storage.getThread(rootId)
@@ -423,8 +465,7 @@ export async function routeThreadMessage(storage: ThreadStorage, channel: Channe
   }
 
   if (message.senderType !== 'agent') return
-  const mentioned = mentionedMembers(storage, channel.id, message.content)
-    .filter(a => a.id !== message.senderId)
+  const mentioned = mentionedMembers(storage, channel.id, message.content).filter((a) => a.id !== message.senderId)
 
   const sender = message.senderChatId != null ? storage.getScopedChat(message.senderChatId) : null
   let delivered = false
@@ -435,8 +476,9 @@ export async function routeThreadMessage(storage: ThreadStorage, channel: Channe
   // An agent's channel session posting into its own thread that has no session
   // yet (details under its answer, a thread it just opened by posting) starts
   // nothing: the thread session starts when someone replies there.
-  const selfWithoutSession = sender?.agentId === thread.ownerAgentId
-    && storage.findScopedChat('thread', String(rootId), sender?.agentId ?? -1) == null
+  const selfWithoutSession =
+    sender?.agentId === thread.ownerAgentId &&
+    storage.findScopedChat('thread', String(rootId), sender?.agentId ?? -1) == null
   if (sender?.scopeKind === 'app' && thread.ownerAgentId != null && !selfWithoutSession) {
     const session = ensureThreadChat(storage, thread, thread.ownerAgentId)
     if (session.id !== message.senderChatId && storage.hasWakeMessage(session.id, message.id)) {

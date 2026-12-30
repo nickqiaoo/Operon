@@ -24,24 +24,19 @@ export const COMPUTER_USE_SKILL: ManagedSkill = {
   marker: '<!-- OPERON_MANAGED_COMPUTER_SKILL -->',
   sourceFile: () => {
     const resourcesPath = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath
-    const packaged = resourcesPath
-      ? path.join(resourcesPath, 'operon-runtime', 'skills', 'computer', 'SKILL.md')
-      : ''
+    const packaged = resourcesPath ? path.join(resourcesPath, 'operon-runtime', 'skills', 'computer', 'SKILL.md') : ''
     if (packaged && existsSync(packaged)) return packaged
     const req = createRequire(import.meta.url)
     return path.join(path.dirname(req.resolve('@operon/computer-use')), 'skill', 'SKILL.md')
   },
 }
 
-export const installComputerUseSkill = (
-  options: ManagedSkillOptions = {},
-): Promise<ManagedSkillInstallResult> => installManagedSkill(COMPUTER_USE_SKILL, options)
+export const installComputerUseSkill = (options: ManagedSkillOptions = {}): Promise<ManagedSkillInstallResult> =>
+  installManagedSkill(COMPUTER_USE_SKILL, options)
 
 export const uninstallComputerUseSkill = (
   options: Pick<ManagedSkillOptions, 'homeDir'> = {},
 ): Promise<ManagedSkillUninstallResult> => uninstallManagedSkill(COMPUTER_USE_SKILL, options)
 
-export const syncComputerUseSkill = (
-  enabled: boolean,
-  options: ManagedSkillOptions = {},
-): Promise<void> => syncManagedSkill(COMPUTER_USE_SKILL, enabled, options)
+export const syncComputerUseSkill = (enabled: boolean, options: ManagedSkillOptions = {}): Promise<void> =>
+  syncManagedSkill(COMPUTER_USE_SKILL, enabled, options)

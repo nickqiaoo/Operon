@@ -1,7 +1,7 @@
-import type { ComponentType, ReactNode } from "react"
+import type { ComponentType, ReactNode } from 'react'
 
-import { cn } from "@/lib/utils"
-import { SEGMENT, SEGMENT_TRACK } from "./form-styles"
+import { cn } from '@/lib/utils'
+import { SEGMENT, SEGMENT_TRACK } from './form-styles'
 
 export interface SegmentOption<T extends string> {
   value: T
@@ -24,27 +24,32 @@ export function SegmentedControl<T extends string>({
   options,
   disabled,
   className,
-  "aria-label": ariaLabel,
+  'aria-label': ariaLabel,
 }: {
   value: T
   onValueChange: (value: T) => void
   options: readonly SegmentOption<T>[]
   disabled?: boolean
   className?: string
-  "aria-label": string
+  'aria-label': string
 }) {
   return (
-    <div role="group" aria-label={ariaLabel} data-slot="segmented-control" className={cn(SEGMENT_TRACK, "phone:h-10", className)}>
+    <div
+      role="group"
+      aria-label={ariaLabel}
+      data-slot="segmented-control"
+      className={cn(SEGMENT_TRACK, 'phone:h-10', className)}
+    >
       {options.map(({ value: id, label, icon: Icon, testId }) => (
         <button
           key={id}
           type="button"
           data-testid={testId}
-          data-state={value === id ? "active" : "inactive"}
+          data-state={value === id ? 'active' : 'inactive'}
           aria-pressed={value === id}
           disabled={disabled}
           onClick={() => onValueChange(id)}
-          className={cn(SEGMENT, "phone:text-sm")}
+          className={cn(SEGMENT, 'phone:text-sm')}
         >
           {Icon && <Icon className="size-3.5 shrink-0" />}
           {label}

@@ -14,7 +14,11 @@ vi.mock('./native-composer', () => ({
     focus: native.focus,
     addListener: vi.fn(async (_name: string, listener: () => void) => {
       native.ask = listener
-      return { remove: async () => { native.ask = null } }
+      return {
+        remove: async () => {
+          native.ask = null
+        },
+      }
     }),
   },
 }))

@@ -17,8 +17,7 @@ async function tempHome(): Promise<string> {
   return dir
 }
 
-const readSkill = (homeDir: string) =>
-  readFile(path.join(homeDir, '.agents/skills/operon-chrome/SKILL.md'), 'utf8')
+const readSkill = (homeDir: string) => readFile(path.join(homeDir, '.agents/skills/operon-chrome/SKILL.md'), 'utf8')
 
 describe('installChromeUseSkill', () => {
   it('installs for universal agents, Grok, and Claude Code', async () => {
@@ -94,12 +93,8 @@ describe('the chrome and browser skills are managed independently', () => {
 
     await uninstallChromeUseSkill({ homeDir })
 
-    await expect(
-      access(path.join(homeDir, '.agents/skills/operon-browser-use/SKILL.md')),
-    ).resolves.toBeUndefined()
-    await expect(
-      access(path.join(homeDir, '.agents/skills/operon-chrome/SKILL.md')),
-    ).rejects.toThrow()
+    await expect(access(path.join(homeDir, '.agents/skills/operon-browser-use/SKILL.md'))).resolves.toBeUndefined()
+    await expect(access(path.join(homeDir, '.agents/skills/operon-chrome/SKILL.md'))).rejects.toThrow()
   })
 })
 

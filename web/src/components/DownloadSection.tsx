@@ -82,7 +82,10 @@ export function DownloadSection() {
               rel="noreferrer"
               className="transition-opacity hover:opacity-85"
               onClick={() => {
-                window.gtag?.('event', 'click_download_ios', { event_category: 'engagement', event_label: 'bottom_cta' })
+                window.gtag?.('event', 'click_download_ios', {
+                  event_category: 'engagement',
+                  event_label: 'bottom_cta',
+                })
               }}
             >
               <img src={appStoreBadge} alt={t.appStore} className="block h-10" />
@@ -91,7 +94,10 @@ export function DownloadSection() {
               href={ANDROID_APK_URL}
               className="inline-flex items-center gap-2 text-[13px] text-muted-foreground transition-colors hover:text-foreground"
               onClick={() => {
-                window.gtag?.('event', 'click_download_android', { event_category: 'engagement', event_label: 'bottom_cta' })
+                window.gtag?.('event', 'click_download_android', {
+                  event_category: 'engagement',
+                  event_label: 'bottom_cta',
+                })
               }}
             >
               <AndroidIcon />

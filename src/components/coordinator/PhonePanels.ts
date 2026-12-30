@@ -1,6 +1,6 @@
-import { createContext, useContext, useLayoutEffect } from "react"
-import type { CoordinatorTab } from "@/components/app-shell/tabs/types"
-import type { MobileHeaderFooter } from "@/components/mobile/MobileHeader"
+import { createContext, useContext, useLayoutEffect } from 'react'
+import type { CoordinatorTab } from '@/components/app-shell/tabs/types'
+import type { MobileHeaderFooter } from '@/components/mobile/MobileHeader'
 
 export type PhoneTitle = { title: string; subtitle: string }
 

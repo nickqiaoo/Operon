@@ -1,12 +1,12 @@
 /// <reference types="vite/client" />
 /// <reference types="vite-plugin-pwa/client" />
 
-import type { OpenInIdeRequest, OpenInIdeResult } from "@/types/open-in-ide"
-import type { OpenWithApp, OpenWithRequest, OpenWithResult } from "@/types/open-with"
-import type { LocalServerProbe } from "@/types/local-server"
-import type { MobilePairingSummary } from "@/types/mobile"
-import type { DesktopNotification, TrayCommand } from "@/types/tray"
-import type { AppCsp } from "@shared/mcp-apps"
+import type { OpenInIdeRequest, OpenInIdeResult } from '@/types/open-in-ide'
+import type { OpenWithApp, OpenWithRequest, OpenWithResult } from '@/types/open-with'
+import type { LocalServerProbe } from '@/types/local-server'
+import type { MobilePairingSummary } from '@/types/mobile'
+import type { DesktopNotification, TrayCommand } from '@/types/tray'
+import type { AppCsp } from '@shared/mcp-apps'
 
 type UpdateStatus =
   | { event: 'checking' }
@@ -17,7 +17,7 @@ type UpdateStatus =
   | { event: 'error'; message: string }
 
 interface ElectronAPI {
-  readRemoteAttachment: (url: string, kind: "image" | "text") => Promise<{ mime: string; bytes: ArrayBuffer }>
+  readRemoteAttachment: (url: string, kind: 'image' | 'text') => Promise<{ mime: string; bytes: ArrayBuffer }>
   getServerPort: () => Promise<number>
   getServerToken: () => Promise<string | null>
   selectFolder: () => Promise<string | null>
@@ -54,9 +54,7 @@ interface ElectronAPI {
     registerTab: (instanceId: string, webContentsId: number, owner?: string) => Promise<void>
     unregisterTab: (instanceId: string) => Promise<void>
     /** Browser Use: main asks the renderer to open/close browser tabs (tabs store lives here). */
-    onRequest: (
-      handler: (req: { id: number; action: string; payload: unknown }) => void
-    ) => () => void
+    onRequest: (handler: (req: { id: number; action: string; payload: unknown }) => void) => () => void
     respond: (res: { id: number; ok: boolean; result?: unknown; error?: string }) => void
   }
   mcpApp?: {
@@ -72,9 +70,7 @@ interface ElectronAPI {
       meta: { owner?: string; appId?: string; title?: string; url?: string },
     ) => Promise<void>
     unregisterTab: (instanceId: string) => Promise<void>
-    onControlRequest: (
-      handler: (req: { id: number; action: string; payload: unknown }) => void,
-    ) => () => void
+    onControlRequest: (handler: (req: { id: number; action: string; payload: unknown }) => void) => () => void
     respondControl: (res: { id: number; ok: boolean; result?: unknown; error?: string }) => void
   }
 }
@@ -99,4 +95,4 @@ declare global {
   }
 }
 
-export { }
+export {}

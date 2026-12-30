@@ -7,7 +7,7 @@ export function contextProjectGroups(project: Project, hiddenIds: readonly numbe
   return {
     workspaces: top.filter((workspace) => workspace.task?.specStage == null),
     specs: [
-      ...top.flatMap((workspace) => workspace.task?.specStage != null ? [workspace.task] : []),
+      ...top.flatMap((workspace) => (workspace.task?.specStage != null ? [workspace.task] : [])),
       ...sidebarSpecShortcuts(project, shownIds, hiddenIds),
     ],
   }

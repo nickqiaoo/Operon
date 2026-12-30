@@ -158,8 +158,8 @@ export class OperonPluginManager extends PluginManager {
         const resolved = this.mcpServerConfig(record.id, server)
         if (resolved === undefined) continue
         const { config } = resolved
-        const declared = runtime?.oauthServers.has(server) === true
-          || runtime?.dynamicMcpServers[server]?.requiresAuth === true
+        const declared =
+          runtime?.oauthServers.has(server) === true || runtime?.dynamicMcpServers[server]?.requiresAuth === true
         const stored = config.url !== undefined && hasTokens(resolved.runtimeName, config.url)
         out.push({
           pluginId: record.id,
@@ -276,45 +276,56 @@ export class OperonPluginManager extends PluginManager {
 
   private async refreshAppRuntime(): Promise<void> {
     await this.loadPersistedState()
-    const entries = await Promise.all(this.list().map(async (record) => {
-      const refs = await readCodexPluginApps(record.root)
-      const apps = await Promise.all(refs.map(async (app): Promise<ResolvedPluginApp> => {
-        if (record.manifest?.mcpServers?.[app.alias] !== undefined) {
-          return {
-            ...app,
-            support: 'supported',
-            source: 'plugin-mcp',
-            connectorId: app.id,
-            reason: 'The plugin provides its own MCP server.',
+    const entries = await Promise.all(
+      this.list().map(async (record) => {
+        const refs = await readCodexPluginApps(record.root)
+        const apps = await Promise.all(
+          refs.map(async (app): Promise<ResolvedPluginApp> => {
+            if (record.manifest?.mcpServers?.[app.alias] !== undefined) {
+              return {
+                ...app,
+                support: 'supported',
+                source: 'plugin-mcp',
+                connectorId: app.id,
+                reason: 'The plugin provides its own MCP server.',
+              }
+            }
+            try {
+              return { ...app, ...(await this.appResolver(app)) }
+            } catch (error) {
+              return {
+                ...app,
+                support: 'unsupported',
+                reason: error instanceof Error ? error.message : String(error),
+              }
+            }
+          }),
+        )
+        const dynamicMcpServers: Record<string, DynamicMcpServer> = {}
+        for (const app of apps) {
+          if (
+            record.manifest?.mcpServers?.[app.alias] === undefined &&
+            app.support === 'supported' &&
+            app.mcpServer !== undefined
+          ) {
+            dynamicMcpServers[app.alias] = {
+              config: app.mcpServer,
+              ...(app.requiresAuth !== undefined ? { requiresAuth: app.requiresAuth } : {}),
+            }
           }
         }
-        try {
-          return { ...app, ...(await this.appResolver(app)) }
-        } catch (error) {
-          return {
-            ...app,
-            support: 'unsupported',
-            reason: error instanceof Error ? error.message : String(error),
-          }
-        }
-      }))
-      const dynamicMcpServers: Record<string, DynamicMcpServer> = {}
-      for (const app of apps) {
-        if (record.manifest?.mcpServers?.[app.alias] === undefined && app.support === 'supported' && app.mcpServer !== undefined) {
-          dynamicMcpServers[app.alias] = {
-            config: app.mcpServer,
-            ...(app.requiresAuth !== undefined ? { requiresAuth: app.requiresAuth } : {}),
-          }
-        }
-      }
-      const blockedApp = apps.find((app) => app.required && app.support !== 'supported')
-      return [record.id, {
-        apps,
-        dynamicMcpServers,
-        oauthServers: await readMcpOAuthServers(record.root),
-        ...(blockedApp !== undefined ? { blockedApp } : {}),
-      }] as const
-    }))
+        const blockedApp = apps.find((app) => app.required && app.support !== 'supported')
+        return [
+          record.id,
+          {
+            apps,
+            dynamicMcpServers,
+            oauthServers: await readMcpOAuthServers(record.root),
+            ...(blockedApp !== undefined ? { blockedApp } : {}),
+          },
+        ] as const
+      }),
+    )
     this.appRuntime = new Map(entries)
   }
 
@@ -327,16 +338,18 @@ export class OperonPluginManager extends PluginManager {
     }
     const declaredMcpServers = await readCodexDeclaredMcpServerNames(root)
     const refs = await readCodexPluginApps(root)
-    const apps = await Promise.all(refs.map(async (app): Promise<ResolvedPluginApp> => {
-      if (declaredMcpServers.has(app.alias)) {
-        return { ...app, support: 'supported', source: 'plugin-mcp', connectorId: app.id }
-      }
-      try {
-        return { ...app, ...(await this.appResolver(app)) }
-      } catch (error) {
-        return { ...app, support: 'unsupported', reason: error instanceof Error ? error.message : String(error) }
-      }
-    }))
+    const apps = await Promise.all(
+      refs.map(async (app): Promise<ResolvedPluginApp> => {
+        if (declaredMcpServers.has(app.alias)) {
+          return { ...app, support: 'supported', source: 'plugin-mcp', connectorId: app.id }
+        }
+        try {
+          return { ...app, ...(await this.appResolver(app)) }
+        } catch (error) {
+          return { ...app, support: 'unsupported', reason: error instanceof Error ? error.message : String(error) }
+        }
+      }),
+    )
     const blocked = apps.find((app) => app.required && app.support !== 'supported')
     if (blocked !== undefined) throw unsupportedRequiredAppError(source, blocked)
   }
@@ -357,8 +370,8 @@ export class OperonPluginManager extends PluginManager {
     if (new Set([...Object.keys(declared), ...Object.keys(dynamic)]).size <= 1) return true
     const declaredServer = declared[server]
     return declaredServer !== undefined
-      ? record?.capabilities?.mcpServers?.[server]?.enabled ?? declaredServer.enabled !== false
-      : this.persistedState.plugins[key]?.[server]?.enabled ?? true
+      ? (record?.capabilities?.mcpServers?.[server]?.enabled ?? declaredServer.enabled !== false)
+      : (this.persistedState.plugins[key]?.[server]?.enabled ?? true)
   }
 
   private async loadPersistedState(): Promise<void> {
@@ -412,15 +425,17 @@ export async function readCodexPluginApps(root: string): Promise<CodexPluginAppR
   const apps: CodexPluginAppRef[] = []
   for (const [rawAlias, value] of Object.entries(raw)) {
     const alias = rawAlias.trim()
-    const id = typeof value === 'string'
-      ? value.trim()
-      : isRecord(value) && typeof value['id'] === 'string'
-        ? value['id'].trim()
-        : ''
+    const id =
+      typeof value === 'string'
+        ? value.trim()
+        : isRecord(value) && typeof value['id'] === 'string'
+          ? value['id'].trim()
+          : ''
     if (alias.length === 0 || id.length === 0) continue
-    const required = isRecord(value) && typeof value['required'] === 'boolean'
-      ? value['required']
-      : !(isRecord(value) && value['optional'] === true)
+    const required =
+      isRecord(value) && typeof value['required'] === 'boolean'
+        ? value['required']
+        : !(isRecord(value) && value['optional'] === true)
     apps.push({ alias, id, required })
   }
   return apps
@@ -501,7 +516,9 @@ function safePluginPath(root: string, rawPath: string): string | undefined {
 }
 
 function unsupportedRequiredAppError(source: string, app: ResolvedPluginApp): Error {
-  return new Error(`Cannot install plugin from ${source}: app "${app.alias}" is not supported. ${app.reason ?? ''}`.trim())
+  return new Error(
+    `Cannot install plugin from ${source}: app "${app.alias}" is not supported. ${app.reason ?? ''}`.trim(),
+  )
 }
 
 function runtimeName(pluginId: string, serverName: string): string {

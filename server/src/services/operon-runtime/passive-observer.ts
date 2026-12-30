@@ -278,7 +278,13 @@ async function runPassiveTurn(run: ActiveRun, options: ObserveOptions): Promise<
   }
 
   const turn = await runChatTurn(
-    { chatId: chat.chatId, messages: [], modelId: chat.model, providerId: 'custom', workspaceId: chat.workspaceId ?? undefined },
+    {
+      chatId: chat.chatId,
+      messages: [],
+      modelId: chat.model,
+      providerId: 'custom',
+      workspaceId: chat.workspaceId ?? undefined,
+    },
     {
       output: run.queue,
       // A request waiting on the person marks the tab and reaches the inbox, as for any turn.

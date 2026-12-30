@@ -11,8 +11,14 @@ const task = { id: 1, specStage: 'designing', executionStatus: 'idle' } as Task
 
 describe('Spec workflow execution', () => {
   it('credits the provider that is actually working before task bindings exist', () => {
-    workflow.read.mockReturnValue({ status: 'running', agents: [{ state: 'running', label: 'Candidate A', agentType: 'cursor', modelId: 'default' }] })
-    expect(withTaskExecution(storage, task)).toMatchObject({ executionStatus: 'active', executionAgent: { provider: 'cursor', name: 'Candidate A' } })
+    workflow.read.mockReturnValue({
+      status: 'running',
+      agents: [{ state: 'running', label: 'Candidate A', agentType: 'cursor', modelId: 'default' }],
+    })
+    expect(withTaskExecution(storage, task)).toMatchObject({
+      executionStatus: 'active',
+      executionAgent: { provider: 'cursor', name: 'Candidate A' },
+    })
   })
 
   it('does not animate queued agents or settled workflows', () => {

@@ -8,7 +8,10 @@ import type {
 import type { Scope } from './template.js'
 import type { SubgraphRunOptions } from './engine.js'
 
-export type CombinedStorage = CanvasWorkflowStorageAdapter & ChatStorageAdapter & ProjectStorageAdapter & NotificationStorageAdapter
+export type CombinedStorage = CanvasWorkflowStorageAdapter &
+  ChatStorageAdapter &
+  ProjectStorageAdapter &
+  NotificationStorageAdapter
 
 /**
  * State shared by every node in one run of one graph. AI nodes park their chat

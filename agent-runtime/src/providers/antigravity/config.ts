@@ -34,10 +34,7 @@ const ANTIGRAVITY_FALLBACK_MODELS: Model[] = [
  * field (flat ids that encode the effort, `gemini-4-neon-high`); the descriptor
  * prefers `configOptions` when the agent sends them, which `agy acp` does.
  */
-function extractAntigravityModels(
-  ctx: AcpDiscoveryContext,
-  preferredModelId?: string,
-): AcpModelDiscovery {
+function extractAntigravityModels(ctx: AcpDiscoveryContext, preferredModelId?: string): AcpModelDiscovery {
   const available = ctx.session?.models?.availableModels ?? []
   const models: Model[] = available.map((entry) => ({
     id: entry.modelId,
@@ -56,7 +53,7 @@ function extractAntigravityModels(
       ? preferredModelId
       : advertisedCurrent && availableIds.has(advertisedCurrent)
         ? advertisedCurrent
-        : resolved.find((m) => m.id === ANTIGRAVITY_DEFAULT_MODEL_ID)?.id ?? resolved[0].id
+        : (resolved.find((m) => m.id === ANTIGRAVITY_DEFAULT_MODEL_ID)?.id ?? resolved[0].id)
   // A stale preference (a model id that no longer exists) must not survive as the
   // label: it would name a model the agent cannot select.
 
@@ -98,7 +95,9 @@ async function patchAntigravityEnv(env: Record<string, string>): Promise<Record<
   const alreadySet = ['HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'https_proxy', 'ALL_PROXY', 'all_proxy']
   if (alreadySet.some((key) => env[key]?.trim())) return env
 
-  cachedSystemProxy ??= readMacSystemHttpsProxy().finally(() => { cachedSystemProxy = undefined })
+  cachedSystemProxy ??= readMacSystemHttpsProxy().finally(() => {
+    cachedSystemProxy = undefined
+  })
   const proxy = await cachedSystemProxy
   if (!proxy) return env
   // The commands the agent runs inherit this; keep local servers off the proxy.
@@ -132,7 +131,10 @@ export function antigravityToolTitle(title: string, mcpServers: readonly string[
  * `~/.gemini` alone (checked on 1.6.2).
  */
 export async function antigravityToolHookArgs(command: string): Promise<string[]> {
-  const dir = path.join(tmpdir(), `operon-antigravity-${createHash('sha256').update(command).digest('hex').slice(0, 12)}`)
+  const dir = path.join(
+    tmpdir(),
+    `operon-antigravity-${createHash('sha256').update(command).digest('hex').slice(0, 12)}`,
+  )
   await mkdir(path.join(dir, '.agents'), { recursive: true, mode: 0o700 })
   const hooks = { operon: { PreToolUse: [{ matcher: '.*', hooks: [{ type: 'command', command, timeout: 10 }] }] } }
   await writeFile(path.join(dir, '.agents', 'hooks.json'), JSON.stringify(hooks), { mode: 0o600 })
@@ -205,7 +207,8 @@ export const ANTIGRAVITY_CONFIG: AcpProviderConfig = {
     const antigravity = meta && typeof meta === 'object' ? (meta as Record<string, unknown>).antigravity : undefined
     const systemPrompt =
       antigravity && typeof antigravity === 'object' ? (antigravity as Record<string, unknown>).systemPrompt : undefined
-    const append = systemPrompt && typeof systemPrompt === 'object' ? (systemPrompt as Record<string, unknown>).append : undefined
+    const append =
+      systemPrompt && typeof systemPrompt === 'object' ? (systemPrompt as Record<string, unknown>).append : undefined
     return append === true ? { antigravity: { systemPrompt: { append: instructions } } } : undefined
   },
 }

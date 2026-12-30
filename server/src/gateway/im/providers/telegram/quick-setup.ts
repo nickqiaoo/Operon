@@ -100,15 +100,15 @@ export async function applyBotDefaults(token: string, input: ApplyBotDefaultsInp
   await callBotApi(token, 'setMyCommands', {
     commands: [
       { command: 'stop', description: 'Stop the current task' },
-      { command:'start',description:'Show commands' },
-      { command:'help',description:'Show commands' },
-      { command:'pair',description:'Connect to Operon' },
-      { command:'home',description:'Return to your Bot' },
-      { command:'new',description:'Open a workspace chat' },
-      { command:'continue',description:'Continue a previous chat' },
-      { command:'status',description:'Session status' },
-      { command:'model',description:'Select model' },
-      { command:'mode',description:'Select mode' },
+      { command: 'start', description: 'Show commands' },
+      { command: 'help', description: 'Show commands' },
+      { command: 'pair', description: 'Connect to Operon' },
+      { command: 'home', description: 'Return to your Bot' },
+      { command: 'new', description: 'Open a workspace chat' },
+      { command: 'continue', description: 'Continue a previous chat' },
+      { command: 'status', description: 'Session status' },
+      { command: 'model', description: 'Select model' },
+      { command: 'mode', description: 'Select mode' },
     ],
   }).catch(absorbBenign)
 }

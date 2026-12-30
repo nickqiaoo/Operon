@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { THREAD_TITLE_MAX, chatTitle, threadTitle } from './thread-title'
 
-const length = (text: string) => Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)).length
+const length = (text: string) =>
+  Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)).length
 
 describe('threadTitle', () => {
   it('prefers an explicit description', () => {
@@ -15,7 +16,8 @@ describe('threadTitle', () => {
   })
 
   it('cuts long English at a word boundary with a visible ellipsis', () => {
-    const prompt = 'Investigate why the release candidate build intermittently fails on the arm64 runners when caching is enabled'
+    const prompt =
+      'Investigate why the release candidate build intermittently fails on the arm64 runners when caching is enabled'
     const title = threadTitle(prompt)
     expect(length(title)).toBeLessThanOrEqual(THREAD_TITLE_MAX)
     expect(title.endsWith('…')).toBe(true)
@@ -45,7 +47,9 @@ describe('chatTitle', () => {
   })
 
   it('shows that a long message was cut, between words', () => {
-    const title = chatTitle('Percentage discount on the quote calculator: edit the totals helper and keep the invoice totals in line')
+    const title = chatTitle(
+      'Percentage discount on the quote calculator: edit the totals helper and keep the invoice totals in line',
+    )
     expect(title).toBe('Percentage discount on the quote calculator: edit the totals helper and keep…')
   })
 })

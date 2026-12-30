@@ -7,13 +7,19 @@ import { createAntigravityAuth, createAntigravityAuthStatus } from './auth.js'
 import { AntigravityRuntimeProvider } from './index.js'
 
 let dir: string
-beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), 'agy-auth-')) })
-afterEach(async () => { await rm(dir, { recursive: true, force: true }) })
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'agy-auth-'))
+})
+afterEach(async () => {
+  await rm(dir, { recursive: true, force: true })
+})
 
 async function fixture(failLogout = false, listError?: { code: number; message: string }) {
   const command = join(dir, 'agent')
   const log = join(dir, 'requests')
-  await writeFile(command, `#!${process.execPath}
+  await writeFile(
+    command,
+    `#!${process.execPath}
 const lines = require('node:readline').createInterface({ input: process.stdin })
 lines.on('line', line => {
   const { id, method, params } = JSON.parse(line)
@@ -30,9 +36,16 @@ lines.on('line', line => {
     : { result: method === 'initialize' ? init : method === 'session/new' ? session : method === 'session/prompt' ? { stopReason: 'end_turn' } : {} }
   console.log(JSON.stringify({ jsonrpc: '2.0', id, ...response }))
 })
-`, { mode: 0o700 })
+`,
+    { mode: 0o700 },
+  )
   const ctx = createRuntimeContext({ resolveBinary: () => command })
-  return { ctx, status: createAntigravityAuthStatus(ctx), auth: createAntigravityAuth(ctx), calls: () => readFile(log, 'utf8') }
+  return {
+    ctx,
+    status: createAntigravityAuthStatus(ctx),
+    auth: createAntigravityAuth(ctx),
+    calls: () => readFile(log, 'utf8'),
+  }
 }
 
 describe('Antigravity ACP account actions', () => {
@@ -55,7 +68,7 @@ describe('Antigravity ACP account actions', () => {
   it('loads the advertised models before the first chat', async () => {
     const { ctx, calls } = await fixture()
     const descriptor = await new AntigravityRuntimeProvider(ctx).getDescriptor()
-    expect(descriptor.models.map(model => model.id)).toEqual(['pro', 'flash'])
+    expect(descriptor.models.map((model) => model.id)).toEqual(['pro', 'flash'])
     expect(await calls()).toContain('initialize\nsession/new\n')
   })
 })

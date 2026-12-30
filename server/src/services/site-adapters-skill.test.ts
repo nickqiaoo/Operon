@@ -65,13 +65,7 @@ describe('installSiteAdaptersSkill', () => {
   it('installs from the packaged runtime without resolving the workspace package', async () => {
     const homeDir = await tempHome()
     const resourcesPath = await tempHome()
-    const packagedSkill = path.join(
-      resourcesPath,
-      'operon-runtime',
-      'skills',
-      'site-adapters',
-      'SKILL.md',
-    )
+    const packagedSkill = path.join(resourcesPath, 'operon-runtime', 'skills', 'site-adapters', 'SKILL.md')
     await mkdir(path.dirname(packagedSkill), { recursive: true })
     await writeFile(
       packagedSkill,
@@ -117,11 +111,7 @@ describe('site-adapters skill is independent of the chrome skill directory', () 
 
     await uninstallSiteAdaptersSkill({ homeDir })
 
-    await expect(
-      access(path.join(homeDir, '.agents/skills/operon-chrome/SKILL.md')),
-    ).resolves.toBeUndefined()
-    await expect(
-      access(path.join(homeDir, '.agents/skills/operon-site-adapters/SKILL.md')),
-    ).rejects.toThrow()
+    await expect(access(path.join(homeDir, '.agents/skills/operon-chrome/SKILL.md'))).resolves.toBeUndefined()
+    await expect(access(path.join(homeDir, '.agents/skills/operon-site-adapters/SKILL.md'))).rejects.toThrow()
   })
 })

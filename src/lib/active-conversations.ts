@@ -1,7 +1,7 @@
-import type { EditorTab } from "@/types/editor"
-import type { Notification } from "@/types/notification"
-import { isAssistantNotification } from "@/types/notification"
-import { chatKey, chatRefFromTabId, chatRefOfTab, localChat, type ChatKey } from "@/lib/chat-ref"
+import type { EditorTab } from '@/types/editor'
+import type { Notification } from '@/types/notification'
+import { isAssistantNotification } from '@/types/notification'
+import { chatKey, chatRefFromTabId, chatRefOfTab, localChat, type ChatKey } from '@/lib/chat-ref'
 
 /**
  * The sidebar's Active list: one row per conversation in play, across every
@@ -16,9 +16,9 @@ import { chatKey, chatRefFromTabId, chatRefOfTab, localChat, type ChatKey } from
  * user closed it, or it was driven from the phone), and opening it brings the
  * tab back. A chat shows once, in its most urgent group.
  */
-export type ActiveGroup = "needs" | "done" | "running" | "recent"
+export type ActiveGroup = 'needs' | 'done' | 'running' | 'recent'
 
-export const ACTIVE_GROUPS: readonly ActiveGroup[] = ["needs", "done", "running", "recent"]
+export const ACTIVE_GROUPS: readonly ActiveGroup[] = ['needs', 'done', 'running', 'recent']
 
 /** App's `openChat`: focuses the chat's tab wherever it is, else opens one in its workspace. */
 export type OpenChat = (target: { chatId: number; workspaceId?: number; title?: string; subAgent?: boolean }) => void
@@ -114,7 +114,8 @@ export interface TabBuckets {
   workspaceStates: Record<string, { tabs: EditorTab[] }>
 }
 
-let tabIndexCache: { tabs: EditorTab[]; states: TabBuckets["workspaceStates"]; index: Map<ChatKey, string> } | null = null
+let tabIndexCache: { tabs: EditorTab[]; states: TabBuckets['workspaceStates']; index: Map<ChatKey, string> } | null =
+  null
 
 /**
  * Which tab shows each conversation, built once per change to the tabs and
@@ -127,7 +128,7 @@ export function chatTabIndex(state: TabBuckets): Map<ChatKey, string> {
   if (tabIndexCache?.tabs === state.tabs && tabIndexCache.states === state.workspaceStates) return tabIndexCache.index
   const index = new Map<ChatKey, string>()
   const add = (tab: EditorTab) => {
-    if (tab.type !== "chat" || tab.isSideChat) return
+    if (tab.type !== 'chat' || tab.isSideChat) return
     const remote = chatRefOfTab(tab) ?? chatRefFromTabId(tab.id)
     const local = tab.nodeId ? undefined : chatIdOfTab(tab)
     const key = remote?.nodeId ? chatKey(remote) : local != null ? chatKey(localChat(local)) : undefined
@@ -156,8 +157,8 @@ interface Candidate {
 
 /** A notice that tells the user something ended, rather than that work moved or waits on them. */
 function isNewsOnly(n: Notification): boolean {
-  if (n.severity === "action") return false
-  return n.chatId == null || n.kind === "task_done" || n.kind === "task_failed"
+  if (n.severity === 'action') return false
+  return n.chatId == null || n.kind === 'task_done' || n.kind === 'task_failed'
 }
 
 export function buildActiveEntries(input: ActiveInput): ActiveEntry[] {
@@ -188,7 +189,7 @@ export function buildActiveEntries(input: ActiveInput): ActiveEntry[] {
 
   for (const bucket of input.buckets) {
     for (const tab of bucket.tabs) {
-      if (tab.type !== "chat" || tab.isSideChat) continue
+      if (tab.type !== 'chat' || tab.isSideChat) continue
       // These lists are this machine's conversations; a tab showing another
       // machine's chat would alias a local one of the same id.
       if (tab.nodeId) continue
@@ -199,7 +200,7 @@ export function buildActiveEntries(input: ActiveInput): ActiveEntry[] {
         if (streaming) {
           entries.push({
             key: `tab:${tab.id}`,
-            group: "running",
+            group: 'running',
             tab: { workspaceId: bucket.workspaceId, tabId: tab.id },
             title: tab.title,
             providerId: tab.providerId,
@@ -234,7 +235,7 @@ export function buildActiveEntries(input: ActiveInput): ActiveEntry[] {
       // A board item with no session to show it by.
       entries.push({
         key: `notification:${n.id}`,
-        group: n.severity === "action" ? "needs" : "done",
+        group: n.severity === 'action' ? 'needs' : 'done',
         notification: n,
         title: n.title,
         titleFromNotification: true,
@@ -245,12 +246,13 @@ export function buildActiveEntries(input: ActiveInput): ActiveEntry[] {
       continue
     }
     const c = candidate(n.chatId)
-    if (n.kind === "bot_message" || n.kind === "chat_complete" || n.kind === "chat_needs_input") {
+    if (n.kind === 'bot_message' || n.kind === 'chat_complete' || n.kind === 'chat_needs_input') {
       c.botId ??= n.agentId ?? undefined
     }
     // `needs` beats `done`; within a kind, the newest row speaks for the chat.
-    const better = !c.notification ||
-      (n.severity === "action" && c.notification.severity !== "action") ||
+    const better =
+      !c.notification ||
+      (n.severity === 'action' && c.notification.severity !== 'action') ||
       (n.severity === c.notification.severity && n.updatedAt > c.notification.updatedAt)
     if (better) {
       if (c.notification) c.others.push(c.notification)
@@ -267,11 +269,15 @@ export function buildActiveEntries(input: ActiveInput): ActiveEntry[] {
   }
 
   const groupOf = (c: Candidate): ActiveGroup | null =>
-    input.pendingChatIds.has(c.chatId) || c.notification?.severity === "action" ? "needs"
-      : runningChatIds.has(c.chatId) ? "running"
-      : unseenChatIds.has(c.chatId) || c.notification != null ? "done"
-      : c.inRecent ? "recent"
-      : null
+    input.pendingChatIds.has(c.chatId) || c.notification?.severity === 'action'
+      ? 'needs'
+      : runningChatIds.has(c.chatId)
+        ? 'running'
+        : unseenChatIds.has(c.chatId) || c.notification != null
+          ? 'done'
+          : c.inRecent
+            ? 'recent'
+            : null
 
   // Fold each external agent into its lead, unless it waits on the user or the
   // lead is not known here (no title to show it by): then it keeps its own row.
@@ -281,12 +287,13 @@ export function buildActiveEntries(input: ActiveInput): ActiveEntry[] {
     const parentId = input.parentOfChat?.get(c.chatId)
     if (parentId == null) continue
     const group = groupOf(c)
-    if (group === "needs") continue
+    if (group === 'needs') continue
     const parent = candidates.get(parentId)
     if (!parent || parent.title === undefined) continue
     foldedAway.add(c.chatId)
     const into = folded.get(parentId) ?? { group: null, at: 0, notifications: [] }
-    if (group && group !== "recent" && (into.group == null || GROUP_RANK[group] < GROUP_RANK[into.group])) into.group = group
+    if (group && group !== 'recent' && (into.group == null || GROUP_RANK[group] < GROUP_RANK[into.group]))
+      into.group = group
     into.at = Math.max(into.at, c.at)
     if (c.notification && c.notification.readAt == null) into.notifications.push(c.notification)
     into.notifications.push(...c.others)
@@ -298,9 +305,8 @@ export function buildActiveEntries(input: ActiveInput): ActiveEntry[] {
     if (foldedAway.has(c.chatId)) continue
     const own = groupOf(c)
     const children = folded.get(c.chatId)
-    const group: ActiveGroup | null = children?.group != null && (own == null || GROUP_RANK[children.group] < GROUP_RANK[own])
-      ? children.group
-      : own
+    const group: ActiveGroup | null =
+      children?.group != null && (own == null || GROUP_RANK[children.group] < GROUP_RANK[own]) ? children.group : own
     // Running or blocked chats nobody listed (a sub-agent, a teammate) have nothing to show them by.
     if (!group || c.title === undefined) continue
     const workspaceId = c.workspaceId ?? null
@@ -321,7 +327,7 @@ export function buildActiveEntries(input: ActiveInput): ActiveEntry[] {
       projectId: c.notification?.projectId ?? projectOf(workspaceId),
       at: Math.max(c.at, children?.at ?? 0),
     }
-    if (group === "recent") recent.push(entry)
+    if (group === 'recent') recent.push(entry)
     else entries.push(entry)
   }
 
@@ -332,7 +338,7 @@ export function buildActiveEntries(input: ActiveInput): ActiveEntry[] {
 
 /** The Focus view's top section (and the phone's inbox): every row but the plain recent ones. */
 export function focusPriorityEntries(entries: readonly ActiveEntry[]): ActiveEntry[] {
-  return entries.filter((entry) => entry.group !== "recent")
+  return entries.filter((entry) => entry.group !== 'recent')
 }
 
 /** The unread notices behind these rows: what "Mark all read" reads. */
@@ -359,8 +365,8 @@ export function entryNotificationIds(entry: ActiveEntry): number[] {
 export function dismissibleNotification(entry: ActiveEntry): Notification | null {
   const notification = entry.notification
   if (!notification || notification.readAt != null) return null
-  if (entry.group === "running") return null
-  if (entry.group === "needs" && notification.severity !== "action") return null
+  if (entry.group === 'running') return null
+  if (entry.group === 'needs' && notification.severity !== 'action') return null
   return notification
 }
 
@@ -369,8 +375,8 @@ export function activeAttentionCounts(entries: readonly ActiveEntry[]): { needs:
   let needs = 0
   let done = 0
   for (const entry of entries) {
-    if (entry.group === "needs") needs += 1
-    else if (entry.group === "done") done += 1
+    if (entry.group === 'needs') needs += 1
+    else if (entry.group === 'done') done += 1
   }
   return { needs, done }
 }

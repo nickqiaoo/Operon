@@ -23,7 +23,7 @@ export const RIGHT_PANEL_AUTO_CLOSE_BELOW = 320
 // a New chat button joins them on their right, and titlebars beside them start
 // their content past all four.
 const SIDEBAR_TOGGLE_SIZE = 24
-export const SIDEBAR_TOGGLE_LEFT = __APP_TARGET__ !== "web" && isMacPlatform() ? 80 : 12
+export const SIDEBAR_TOGGLE_LEFT = __APP_TARGET__ !== 'web' && isMacPlatform() ? 80 : 12
 const HISTORY_BUTTON_SIZE = 24
 // Codex's spacing; the sidebar's filter / search buttons below use the same
 // gap (ProjectSidebar), so the two pairs line up.
@@ -55,10 +55,7 @@ export const SIDE_FILE_TREE_MIN_WIDTH = 180
 export const SIDE_FILE_TREE_MAX_WIDTH = 420
 
 export const clampSideFileTreeWidth = (value: number) =>
-  Math.max(
-    SIDE_FILE_TREE_MIN_WIDTH,
-    Math.min(SIDE_FILE_TREE_MAX_WIDTH, value)
-  )
+  Math.max(SIDE_FILE_TREE_MIN_WIDTH, Math.min(SIDE_FILE_TREE_MAX_WIDTH, value))
 
 export const BOTTOM_PANEL_DEFAULT_HEIGHT = 280
 export const BOTTOM_PANEL_MIN_HEIGHT = 120
@@ -67,4 +64,4 @@ export const BOTTOM_PANEL_AUTO_CLOSE_BELOW = 160
 
 export const PANEL_ANIMATION_DURATION = 0.22
 
-export const STORAGE_KEY = "operon-app-shell"
+export const STORAGE_KEY = 'operon-app-shell'

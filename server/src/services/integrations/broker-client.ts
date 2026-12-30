@@ -110,15 +110,11 @@ export function claimRoutes(routes: Array<{ kind: StickyRouteKind; key: string }
  * response is Linear's own (status + body), so errors read the same as a
  * direct call would.
  */
-export async function linearGraphQL<T>(
-  orgId: string,
-  query: string,
-  variables?: Record<string, unknown>,
-): Promise<T> {
-  const json = await brokerFetch<{ data?: T; errors?: Array<{ message: string }> }>(
-    '/integrations/linear/graphql',
-    { method: 'POST', body: JSON.stringify({ orgId, query, variables }) },
-  )
+export async function linearGraphQL<T>(orgId: string, query: string, variables?: Record<string, unknown>): Promise<T> {
+  const json = await brokerFetch<{ data?: T; errors?: Array<{ message: string }> }>('/integrations/linear/graphql', {
+    method: 'POST',
+    body: JSON.stringify({ orgId, query, variables }),
+  })
   if (json.errors?.length) {
     throw new Error(json.errors.map((e) => e.message).join('; '))
   }

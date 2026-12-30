@@ -184,43 +184,46 @@ export class AcpConnection {
   }
 
   private createClient(): acp.ClientApp {
-    return acp.client()
-      .onNotification(acp.methods.client.session.update, ({ params }) => {
-        logProviderRaw(this.options.providerId, { dir: 'notify', method: 'session/update', params })
-        const session = this.sessions.get(params.sessionId)
-        if (session) {
-          session.onSessionUpdate(params)
-          return
-        }
-        const queued = this.pendingUpdates.get(params.sessionId) ?? []
-        queued.push(params)
-        this.pendingUpdates.set(params.sessionId, queued)
-      })
-      .onRequest(acp.methods.client.session.requestPermission, ({ params }) => {
-        logProviderRaw(this.options.providerId, { dir: 'request', method: 'session/request_permission', params })
-        const session = this.sessions.get(params.sessionId)
-        if (!session) {
-          // Nobody owns this conversation any more — refusing is the safe answer,
-          // and far better than letting another conversation's policy decide.
-          return { outcome: { outcome: 'cancelled' } }
-        }
-        return session.onRequestPermission(params)
-      })
-      .onRequest(acp.methods.client.elicitation.create, ({ params }) => {
-        logProviderRaw(this.options.providerId, { dir: 'request', method: 'elicitation/create', params })
-        const sessionId = 'sessionId' in params && typeof params.sessionId === 'string' ? params.sessionId : undefined
-        const session = sessionId ? this.sessions.get(sessionId) : undefined
-        if (!session?.onCreateElicitation) {
-          return { action: 'cancel' }
-        }
-        return session.onCreateElicitation(params)
-      })
-      // Fallback: only what no handler above took.
-      .onNotification('*', ({ method, params }) => {
-        if (typeof params !== 'object' || params === null || !('sessionId' in params)) return
-        if (typeof params.sessionId !== 'string') return
-        this.sessions.get(params.sessionId)?.onExtNotification?.(method, params as Record<string, unknown>)
-      })
+    return (
+      acp
+        .client()
+        .onNotification(acp.methods.client.session.update, ({ params }) => {
+          logProviderRaw(this.options.providerId, { dir: 'notify', method: 'session/update', params })
+          const session = this.sessions.get(params.sessionId)
+          if (session) {
+            session.onSessionUpdate(params)
+            return
+          }
+          const queued = this.pendingUpdates.get(params.sessionId) ?? []
+          queued.push(params)
+          this.pendingUpdates.set(params.sessionId, queued)
+        })
+        .onRequest(acp.methods.client.session.requestPermission, ({ params }) => {
+          logProviderRaw(this.options.providerId, { dir: 'request', method: 'session/request_permission', params })
+          const session = this.sessions.get(params.sessionId)
+          if (!session) {
+            // Nobody owns this conversation any more — refusing is the safe answer,
+            // and far better than letting another conversation's policy decide.
+            return { outcome: { outcome: 'cancelled' } }
+          }
+          return session.onRequestPermission(params)
+        })
+        .onRequest(acp.methods.client.elicitation.create, ({ params }) => {
+          logProviderRaw(this.options.providerId, { dir: 'request', method: 'elicitation/create', params })
+          const sessionId = 'sessionId' in params && typeof params.sessionId === 'string' ? params.sessionId : undefined
+          const session = sessionId ? this.sessions.get(sessionId) : undefined
+          if (!session?.onCreateElicitation) {
+            return { action: 'cancel' }
+          }
+          return session.onCreateElicitation(params)
+        })
+        // Fallback: only what no handler above took.
+        .onNotification('*', ({ method, params }) => {
+          if (typeof params !== 'object' || params === null || !('sessionId' in params)) return
+          if (typeof params.sessionId !== 'string') return
+          this.sessions.get(params.sessionId)?.onExtNotification?.(method, params as Record<string, unknown>)
+        })
+    )
   }
 
   private wireStderr(): void {

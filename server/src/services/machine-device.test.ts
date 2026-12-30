@@ -40,27 +40,60 @@ describe('macFamilyFromTypeId', () => {
 
 describe('classifyLinuxDevice', () => {
   it('classifies containers and cloud headless hosts as server', () => {
-    expect(classifyLinuxDevice({
-      inContainer: true, hasBattery: false, hasDesktopSession: false,
-    })).toBe('server')
-    expect(classifyLinuxDevice({
-      inContainer: false, vendor: 'Amazon EC2', productName: 'c7g.xlarge', hasBattery: false, hasDesktopSession: false,
-    })).toBe('server')
-    expect(classifyLinuxDevice({
-      inContainer: false, chassisType: 23, hasBattery: false, hasDesktopSession: false,
-    })).toBe('server')
+    expect(
+      classifyLinuxDevice({
+        inContainer: true,
+        hasBattery: false,
+        hasDesktopSession: false,
+      }),
+    ).toBe('server')
+    expect(
+      classifyLinuxDevice({
+        inContainer: false,
+        vendor: 'Amazon EC2',
+        productName: 'c7g.xlarge',
+        hasBattery: false,
+        hasDesktopSession: false,
+      }),
+    ).toBe('server')
+    expect(
+      classifyLinuxDevice({
+        inContainer: false,
+        chassisType: 23,
+        hasBattery: false,
+        hasDesktopSession: false,
+      }),
+    ).toBe('server')
   })
 
   it('classifies Linux laptops and desktops', () => {
-    expect(classifyLinuxDevice({
-      inContainer: false, chassisType: 10, vendor: 'LENOVO', hasBattery: true, hasDesktopSession: true,
-    })).toBe('linux-laptop')
-    expect(classifyLinuxDevice({
-      inContainer: false, chassisType: 3, vendor: 'ASUS', hasBattery: false, hasDesktopSession: true,
-    })).toBe('linux-desktop')
-    expect(classifyLinuxDevice({
-      inContainer: false, chassisType: 3, vendor: 'ASUS', hasBattery: false, hasDesktopSession: false,
-    })).toBe('linux-desktop')
+    expect(
+      classifyLinuxDevice({
+        inContainer: false,
+        chassisType: 10,
+        vendor: 'LENOVO',
+        hasBattery: true,
+        hasDesktopSession: true,
+      }),
+    ).toBe('linux-laptop')
+    expect(
+      classifyLinuxDevice({
+        inContainer: false,
+        chassisType: 3,
+        vendor: 'ASUS',
+        hasBattery: false,
+        hasDesktopSession: true,
+      }),
+    ).toBe('linux-desktop')
+    expect(
+      classifyLinuxDevice({
+        inContainer: false,
+        chassisType: 3,
+        vendor: 'ASUS',
+        hasBattery: false,
+        hasDesktopSession: false,
+      }),
+    ).toBe('linux-desktop')
   })
 })
 

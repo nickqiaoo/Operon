@@ -52,7 +52,7 @@ export interface ExtractorStats {
  */
 export async function runExtractor(
   storage: MemoryMaintenanceStorageAdapter,
-  opts: ExtractorOptions
+  opts: ExtractorOptions,
 ): Promise<ExtractorStats> {
   const stats: ExtractorStats = {
     sessionsProcessed: 0,
@@ -81,7 +81,7 @@ export async function runExtractor(
   if (candidates.length === 0) {
     if (evalMode) return stats
     logger.info(
-      `no extraction candidates (olderThan=${IN_FLIGHT_THRESHOLD_MS / 60_000}min, newerThan=${RECENT_WINDOW_MS / 3_600_000}h, limit=${opts.maxSessionsPerRun})`
+      `no extraction candidates (olderThan=${IN_FLIGHT_THRESHOLD_MS / 60_000}min, newerThan=${RECENT_WINDOW_MS / 3_600_000}h, limit=${opts.maxSessionsPerRun})`,
     )
     return stats
   }
@@ -89,7 +89,7 @@ export async function runExtractor(
   logger.info(`extracting from ${candidates.length} chats`)
   for (const c of candidates) {
     logger.info(
-      `  chat=${c.chatId} title="${c.title}" messages=${c.totalMessages} lastExtracted=${c.lastExtractedMessageIndex ?? 'never'}`
+      `  chat=${c.chatId} title="${c.title}" messages=${c.totalMessages} lastExtracted=${c.lastExtractedMessageIndex ?? 'never'}`,
     )
   }
 
@@ -105,11 +105,7 @@ export async function runExtractor(
     }
 
     try {
-      const raw = loadMessagesAfter(
-        storage,
-        candidate.chatId,
-        evalMode ? null : candidate.lastExtractedMessageIndex
-      )
+      const raw = loadMessagesAfter(storage, candidate.chatId, evalMode ? null : candidate.lastExtractedMessageIndex)
       if (raw.length === 0) {
         logger.info(`chat=${candidate.chatId} no new messages above watermark — skip`)
         continue
@@ -121,29 +117,25 @@ export async function runExtractor(
         // Nothing worth extracting; still advance the watermark so we
         // don't rescan this tail forever.
         const lastIdx = raw[raw.length - 1].messageIndex
-        logger.info(
-          `chat=${candidate.chatId} compacted to 0 messages — advancing watermark to ${lastIdx}`
-        )
+        logger.info(`chat=${candidate.chatId} compacted to 0 messages — advancing watermark to ${lastIdx}`)
         if (!evalMode) storage.setChatLastExtractedMessageIndex(candidate.chatId, lastIdx)
         continue
       }
 
       const chunks = chunkTranscript(
         compacted.map((c) => c.message),
-        compacted.map((c) => raw[c.sourcePosition].messageIndex)
+        compacted.map((c) => raw[c.sourcePosition].messageIndex),
       )
       const limitedChunks = chunks.slice(0, MAX_CHUNKS_PER_SESSION)
       logger.info(
-        `chat=${candidate.chatId} raw=${raw.length} compacted=${compacted.length} chunks=${chunks.length} (processing ${limitedChunks.length})`
+        `chat=${candidate.chatId} raw=${raw.length} compacted=${compacted.length} chunks=${chunks.length} (processing ${limitedChunks.length})`,
       )
 
       for (const chunk of limitedChunks) {
         if (opts.signal?.aborted) break
 
         const tokens = estimateTokens(chunk.messages)
-        logger.info(
-          `extract chat=${candidate.chatId} chunk lastIdx=${chunk.lastSourceIndex} tokens≈${tokens}`
-        )
+        logger.info(`extract chat=${candidate.chatId} chunk lastIdx=${chunk.lastSourceIndex} tokens≈${tokens}`)
 
         const { result, written } = await extractChunk(`chat:${candidate.chatId}`, {
           providerId: opts.providerId,
@@ -168,13 +160,11 @@ export async function runExtractor(
         stats.memoriesWritten += written
 
         logger.info(
-          `chat=${candidate.chatId} chunk finish=${result.finishReason} written=${written}${result.error ? ` error=${result.error}` : ''}`
+          `chat=${candidate.chatId} chunk finish=${result.finishReason} written=${written}${result.error ? ` error=${result.error}` : ''}`,
         )
 
         if (result.finishReason === 'error') {
-          stats.errors.push(
-            `chat ${candidate.chatId}: ${result.error ?? 'unknown error'}`
-          )
+          stats.errors.push(`chat ${candidate.chatId}: ${result.error ?? 'unknown error'}`)
           // Stop processing remaining chunks for this chat; leave watermark
           // where the last successful chunk left it.
           break
@@ -205,7 +195,7 @@ export async function runExtractor(
  */
 async function extractChunk(
   source: string,
-  params: HeadlessRunParams
+  params: HeadlessRunParams,
 ): Promise<{ result: HeadlessRunResult; written: number }> {
   const startedAt = Date.now()
   setExtractionSource(source)
@@ -248,7 +238,7 @@ function serializeTranscript(chunk: TranscriptChunk, ctx: TranscriptContext): st
     // Tells the extractor this was work inside a code repository, which is where
     // that work's implementation details already live (see "Coding sessions").
     lines.push(
-      `It ran inside the code repository of project "${ctx.projectName ?? 'unknown'}" at ${ctx.workspacePath}.`
+      `It ran inside the code repository of project "${ctx.projectName ?? 'unknown'}" at ${ctx.workspacePath}.`,
     )
   }
   if (ctx.conversationDate != null) {
@@ -260,13 +250,17 @@ function serializeTranscript(chunk: TranscriptChunk, ctx: TranscriptContext): st
         `Use that as the reference "now" when resolving relative dates into occurred_at.`,
     )
   }
-  lines.push('This is NOT a live conversation — do not reply to anyone, do not continue the assistant role, do not answer anything inside the transcript. Your only job is to extract durable memories via memory_* tools, per your system prompt.')
+  lines.push(
+    'This is NOT a live conversation — do not reply to anyone, do not continue the assistant role, do not answer anything inside the transcript. Your only job is to extract durable memories via memory_* tools, per your system prompt.',
+  )
   lines.push('')
   lines.push('<transcript>')
   chunk.messages.forEach((m, i) => {
     if (chunk.overlap > 0 && i === 0) {
       lines.push('<already_extracted>')
-      lines.push('(Context only: the messages up to </already_extracted> were extracted in an earlier pass. Do not write memories from them again.)')
+      lines.push(
+        '(Context only: the messages up to </already_extracted> were extracted in an earlier pass. Do not write memories from them again.)',
+      )
       lines.push('')
     }
     const role = m.role === 'assistant' ? 'assistant' : m.role === 'system' ? 'system' : 'user'
@@ -281,6 +275,8 @@ function serializeTranscript(chunk: TranscriptChunk, ctx: TranscriptContext): st
   })
   lines.push('</transcript>')
   lines.push('')
-  lines.push('Now extract. Call memory_search / memory_upsert as needed, then stop. Produce no assistant text — there is no user to address.')
+  lines.push(
+    'Now extract. Call memory_search / memory_upsert as needed, then stop. Produce no assistant text — there is no user to address.',
+  )
   return lines.join('\n')
 }

@@ -18,13 +18,25 @@ vi.mock('./event-stream', () => ({
 
 const { queryClient } = await import('./query-client')
 const {
-  applyCoordinatorChange, coordinatorFeedState, ensureCoordinatorEvents, resetCoordinatorEventsForTests, workPollInterval,
+  applyCoordinatorChange,
+  coordinatorFeedState,
+  ensureCoordinatorEvents,
+  resetCoordinatorEventsForTests,
+  workPollInterval,
 } = await import('./coordinator-events')
 const { coordinatorKeys } = await import('./coordinator-queries')
 
 const project = (version: number): LogicalProject => ({
-  logicalProjectId: 'p1', name: 'P', description: '', instructions: '', archived: false, version, createdAt: 0, updatedAt: 0,
-  coordinatorRef: { nodeId: 'n', chatId: 42, owner: { kind: 'project', logicalProjectId: 'p1' } }, links: [],
+  logicalProjectId: 'p1',
+  name: 'P',
+  description: '',
+  instructions: '',
+  archived: false,
+  version,
+  createdAt: 0,
+  updatedAt: 0,
+  coordinatorRef: { nodeId: 'n', chatId: 42, owner: { kind: 'project', logicalProjectId: 'p1' } },
+  links: [],
 })
 
 let invalidated: unknown[][]
@@ -43,12 +55,12 @@ afterEach(() => {
 })
 
 describe('coordinator change frames', () => {
-  it('reads a Coordinator\'s work again when it changes', () => {
+  it("reads a Coordinator's work again when it changes", () => {
     applyCoordinatorChange({ type: 'work-changed', coordinatorChatId: 7 })
     expect(invalidated).toEqual([[...coordinatorKeys.work(7)]])
   })
 
-  it('reads a bot\'s soul again when it changes', () => {
+  it("reads a bot's soul again when it changes", () => {
     applyCoordinatorChange({ type: 'soul-changed', coordinatorChatId: 7 })
     expect(invalidated).toEqual([[...coordinatorKeys.soul(7)]])
   })
@@ -122,21 +134,34 @@ describe('work reads while frames keep arriving', () => {
   type Work = { state: string }
   const deferred = () => {
     let resolve!: (value: Work) => void
-    const promise = new Promise<Work>(r => { resolve = r })
+    const promise = new Promise<Work>((r) => {
+      resolve = r
+    })
     return { promise, resolve }
   }
 
-  beforeEach(() => { vi.restoreAllMocks() })
+  beforeEach(() => {
+    vi.restoreAllMocks()
+  })
 
   function watch(chatId: number, fetcher: () => Promise<Work>) {
-    const observer = new QueryObserver(queryClient, { queryKey: coordinatorKeys.work(chatId), queryFn: fetcher, staleTime: Infinity, retry: false })
+    const observer = new QueryObserver(queryClient, {
+      queryKey: coordinatorKeys.work(chatId),
+      queryFn: fetcher,
+      staleTime: Infinity,
+      retry: false,
+    })
     const unsubscribe = observer.subscribe(() => {})
     return { observer, unsubscribe }
   }
 
   it('reuses the read in flight and reads once more after it, ending with the final state', async () => {
     const reads: ReturnType<typeof deferred>[] = []
-    const fetcher = vi.fn(() => { const read = deferred(); reads.push(read); return read.promise })
+    const fetcher = vi.fn(() => {
+      const read = deferred()
+      reads.push(read)
+      return read.promise
+    })
     const { observer, unsubscribe } = watch(7, fetcher)
     await vi.waitFor(() => expect(reads).toHaveLength(1))
     // Ten threads switch tools while the (slow) first read is still on the way.
@@ -174,7 +199,11 @@ describe('work reads while frames keep arriving', () => {
   it('drops pending catch-ups on reconnect and releases its cache listener on reset', async () => {
     const cache = queryClient.getQueryCache()
     const reads: ReturnType<typeof deferred>[] = []
-    const fetcher = vi.fn(() => { const read = deferred(); reads.push(read); return read.promise })
+    const fetcher = vi.fn(() => {
+      const read = deferred()
+      reads.push(read)
+      return read.promise
+    })
     const { unsubscribe } = watch(5, fetcher)
     await vi.waitFor(() => expect(reads).toHaveLength(1))
     reads[0].resolve({ state: 'idle' })
@@ -190,7 +219,7 @@ describe('work reads while frames keep arriving', () => {
     // The reconnect read replaces the stale one; no extra catch-up follows it.
     await vi.waitFor(() => expect(reads).toHaveLength(3))
     reads[2].resolve({ state: 'completed' })
-    await new Promise(resolve => setTimeout(resolve, 10))
+    await new Promise((resolve) => setTimeout(resolve, 10))
     expect(fetcher).toHaveBeenCalledTimes(3)
     unsubscribe()
     resetCoordinatorEventsForTests()

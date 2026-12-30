@@ -1,18 +1,18 @@
-import { CheckCircle2, Circle, Loader2, AlertCircle, MinusCircle, Clock } from "lucide-react"
+import { CheckCircle2, Circle, Loader2, AlertCircle, MinusCircle, Clock } from 'lucide-react'
 
 export function NodeStatusBadge({ status }: { status?: string }) {
   switch (status) {
-    case "success":
+    case 'success':
       return <CheckCircle2 className="h-3 w-3 text-status-ok shrink-0" />
-    case "running":
+    case 'running':
       return <Loader2 className="h-3 w-3 text-status-info animate-spin shrink-0" />
-    case "waiting":
+    case 'waiting':
       return <Clock className="h-3 w-3 text-status-warn shrink-0" />
-    case "error":
+    case 'error':
       return <AlertCircle className="h-3 w-3 text-status-error shrink-0" />
-    case "skipped":
+    case 'skipped':
       return <MinusCircle className="h-3 w-3 text-muted-foreground/70 shrink-0" />
-    case "pending":
+    case 'pending':
       return <Circle className="h-3 w-3 text-muted-foreground/70 shrink-0" />
     default:
       return null

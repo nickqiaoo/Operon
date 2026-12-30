@@ -23,7 +23,7 @@ export async function runBodyOnce(
   body: { nodes: CanvasNode[]; edges: CanvasEdge[] },
   scope: Scope,
   iteration: number,
-  trigger: CanvasRunTrigger
+  trigger: CanvasRunTrigger,
 ): Promise<SubgraphResult> {
   const childRunId = ctx.storage.createCanvasRun(ctx.workflowId, {
     parentRunId: ctx.runId,

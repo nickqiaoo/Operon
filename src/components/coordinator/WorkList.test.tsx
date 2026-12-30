@@ -16,22 +16,42 @@ let root: ReturnType<typeof createRoot> | undefined
 let host: HTMLDivElement
 
 const item = (over: Partial<WorkItem> = {}): WorkItem => ({
-  chat: { nodeId: 'n', chatId: 5 }, title: 'Fix the build', state: 'working', observedAt: Date.now(),
-  allowed: ['inspect', 'send', 'stop'], sources: [], turnId: 't1', linkId: 'link-1', ...over,
+  chat: { nodeId: 'n', chatId: 5 },
+  title: 'Fix the build',
+  state: 'working',
+  observedAt: Date.now(),
+  allowed: ['inspect', 'send', 'stop'],
+  sources: [],
+  turnId: 't1',
+  linkId: 'link-1',
+  ...over,
 })
 
 async function render(content: ReactNode) {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
-  vi.stubGlobal('matchMedia', () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }))
+  vi.stubGlobal('matchMedia', () => ({
+    matches: false,
+    addListener() {},
+    removeListener() {},
+    addEventListener() {},
+    removeEventListener() {},
+  }))
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
   await update(content)
 }
 async function update(content: ReactNode) {
-  await act(async () => root!.render(<QueryClientProvider client={client}><IntlProvider locale="en">{content}</IntlProvider></QueryClientProvider>))
+  await act(async () =>
+    root!.render(
+      <QueryClientProvider client={client}>
+        <IntlProvider locale="en">{content}</IntlProvider>
+      </QueryClientProvider>,
+    ),
+  )
 }
-const q = <T extends Element = HTMLButtonElement>(testId: string) => document.querySelector<T>(`[data-testid="${testId}"]`)
+const q = <T extends Element = HTMLButtonElement>(testId: string) =>
+  document.querySelector<T>(`[data-testid="${testId}"]`)
 
 beforeEach(() => {
   vi.spyOn(api, 'agentList').mockResolvedValue({ agents: [] } as Awaited<ReturnType<typeof api.agentList>>)
@@ -48,11 +68,20 @@ afterEach(async () => {
 
 it('offers only what the server allows, and shows why a run failed', async () => {
   await render(
-    <WorkGroups coordinatorChatId={9} onOpen={vi.fn()} items={[
-      item(),
-      item({ chat: { nodeId: 'n', chatId: 6 }, allowed: ['inspect'] }),
-      item({ chat: { nodeId: 'n', chatId: 7 }, state: 'failed', turnId: undefined, error: 'Rate limited by provider' }),
-    ]} />,
+    <WorkGroups
+      coordinatorChatId={9}
+      onOpen={vi.fn()}
+      items={[
+        item(),
+        item({ chat: { nodeId: 'n', chatId: 6 }, allowed: ['inspect'] }),
+        item({
+          chat: { nodeId: 'n', chatId: 7 },
+          state: 'failed',
+          turnId: undefined,
+          error: 'Rate limited by provider',
+        }),
+      ]}
+    />,
   )
   expect(q('work-follow-up-5')).toBeNull()
   expect(q('work-stop-5')).toBeTruthy()
@@ -63,13 +92,26 @@ it('offers only what the server allows, and shows why a run failed', async () =>
 })
 
 it('offers the same actions in a menu, for touch', async () => {
-  const action = vi.spyOn(api, 'coordinatorAction').mockImplementation(async (_: number, input: WorkActionInput): Promise<WorkActionReceipt> => ({
-    operationId: input.operationId, chat: input.target, state: 'accepted', delivery: 'stopped',
-  }))
-  await render(<WorkGroups coordinatorChatId={9} onOpen={vi.fn()} items={[item(), item({ chat: { nodeId: 'n', chatId: 6 }, allowed: ['inspect'] })]} />)
+  const action = vi
+    .spyOn(api, 'coordinatorAction')
+    .mockImplementation(async (_: number, input: WorkActionInput): Promise<WorkActionReceipt> => ({
+      operationId: input.operationId,
+      chat: input.target,
+      state: 'accepted',
+      delivery: 'stopped',
+    }))
+  await render(
+    <WorkGroups
+      coordinatorChatId={9}
+      onOpen={vi.fn()}
+      items={[item(), item({ chat: { nodeId: 'n', chatId: 6 }, allowed: ['inspect'] })]}
+    />,
+  )
   expect(q('work-more-6')).toBeNull()
-  await act(async () => { q('work-more-5')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
-  const stop = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(el => el.textContent === 'Stop')
+  await act(async () => {
+    q('work-more-5')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  })
+  const stop = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => el.textContent === 'Stop')
   await act(async () => stop!.click())
   expect(action.mock.calls[0][1]).toMatchObject({ action: 'stop', target: { nodeId: 'n', chatId: 5 } })
 })
@@ -82,9 +124,13 @@ it('opens the chat from the row itself', async () => {
 })
 
 it('shows all completed threads when there is no task section below', async () => {
-  const items = Array.from({ length: 8 }, (_, i) => item({
-    chat: { nodeId: 'n', chatId: i + 1 }, state: 'completed', allowed: ['inspect', 'send'],
-  }))
+  const items = Array.from({ length: 8 }, (_, i) =>
+    item({
+      chat: { nodeId: 'n', chatId: i + 1 },
+      state: 'completed',
+      allowed: ['inspect', 'send'],
+    }),
+  )
   await render(<WorkGroups coordinatorChatId={9} onOpen={vi.fn()} items={items} />)
   expect(host.querySelectorAll('[data-testid^="work-row-"]')).toHaveLength(8)
   expect(q('work-show-all')).toBeNull()
@@ -96,7 +142,9 @@ it('holds an unanswered stop on the row and retries it as the same operation', a
   await render(<WorkGroups coordinatorChatId={9} onOpen={vi.fn()} items={[item()]} />)
   await act(async () => q('work-stop-5')!.click())
 
-  await update(<WorkGroups coordinatorChatId={10} onOpen={vi.fn()} items={[item({ allowed: ['inspect'], linkId: undefined })]} />)
+  await update(
+    <WorkGroups coordinatorChatId={10} onOpen={vi.fn()} items={[item({ allowed: ['inspect'], linkId: undefined })]} />,
+  )
   expect(q('work-retry-5')).toBeNull()
   await update(<WorkGroups coordinatorChatId={9} onOpen={vi.fn()} items={[item()]} />)
   expect(q('work-unconfirmed-5')?.textContent).toContain('Stop not confirmed')
@@ -105,7 +153,10 @@ it('holds an unanswered stop on the row and retries it as the same operation', a
   expect(q('work-follow-up-5')).toBeNull()
 
   action.mockImplementation(async (_: number, input: WorkActionInput): Promise<WorkActionReceipt> => ({
-    operationId: input.operationId, chat: input.target, state: 'accepted', delivery: 'stopped',
+    operationId: input.operationId,
+    chat: input.target,
+    state: 'accepted',
+    delivery: 'stopped',
   }))
   await act(async () => q('work-retry-5')!.click())
   expect(action).toHaveBeenCalledTimes(2)
@@ -115,15 +166,28 @@ it('holds an unanswered stop on the row and retries it as the same operation', a
 })
 
 it('says when a machine is unreachable or the list failed to refresh', async () => {
-  await render(<WorkGroups coordinatorChatId={9} onOpen={vi.fn()} items={[item()]} unavailableNodes={['other']} error={new Error('down')} />)
+  await render(
+    <WorkGroups
+      coordinatorChatId={9}
+      onOpen={vi.fn()}
+      items={[item()]}
+      unavailableNodes={['other']}
+      error={new Error('down')}
+    />,
+  )
   expect(q('work-unavailable-nodes')?.textContent).toContain("can't be reached")
   expect(q('work-load-error')?.textContent).toContain("Couldn't refresh")
 })
 
 it('previews four finished threads, searches all of them, and restores the preview on Escape', async () => {
-  const items = Array.from({ length: 6 }, (_, i) => item({
-    title: 'Release ' + i, chat: { nodeId: 'n', chatId: i + 1 }, state: 'completed', allowed: ['inspect'],
-  }))
+  const items = Array.from({ length: 6 }, (_, i) =>
+    item({
+      title: 'Release ' + i,
+      chat: { nodeId: 'n', chatId: i + 1 },
+      state: 'completed',
+      allowed: ['inspect'],
+    }),
+  )
   await render(<WorkGroups coordinatorChatId={9} onOpen={vi.fn()} items={items} previewCompleted />)
   const rows = () => host.querySelectorAll('[data-testid^="work-row-"]')
   expect(rows()).toHaveLength(4)
@@ -135,7 +199,9 @@ it('previews four finished threads, searches all of them, and restores the previ
   })
   expect(rows()).toHaveLength(1)
   expect(q('work-row-6')).toBeTruthy()
-  await act(async () => { input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+  await act(async () => {
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  })
   expect(q('work-search')).toBeNull()
   expect(rows()).toHaveLength(4)
   await act(async () => q('work-show-all')!.click())
@@ -154,13 +220,25 @@ it('keeps completed threads folded while other work needs attention', async () =
 
 it('disables only the offline machine and sends to the exact online node with an equal chat id', async () => {
   const action = vi.spyOn(api, 'coordinatorAction').mockImplementation(async (_, input) => ({
-    operationId: input.operationId, chat: input.target, state: 'accepted' as const,
+    operationId: input.operationId,
+    chat: input.target,
+    state: 'accepted' as const,
   }))
   const remote = item({ chat: { nodeId: 'air', chatId: 5 }, linkId: 'remote' })
-  const machines = [{ nodeId: 'n', label: 'Studio', online: true }, { nodeId: 'air', remoteId: 'air', label: 'Air', online: true }]
+  const machines = [
+    { nodeId: 'n', label: 'Studio', online: true },
+    { nodeId: 'air', remoteId: 'air', label: 'Air', online: true },
+  ]
   const open = vi.fn()
-  const list = (unavailableNodes: string[]) => <WorkGroups coordinatorChatId={9} onOpen={open}
-    items={[item(), remote]} machines={machines} unavailableNodes={unavailableNodes} />
+  const list = (unavailableNodes: string[]) => (
+    <WorkGroups
+      coordinatorChatId={9}
+      onOpen={open}
+      items={[item(), remote]}
+      machines={machines}
+      unavailableNodes={unavailableNodes}
+    />
+  )
   await render(list(['air']))
   const row = () => host.querySelector<HTMLElement>('[data-node-id="air"]')!
   expect(row().textContent).toContain('Offline')
@@ -168,7 +246,10 @@ it('disables only the offline machine and sends to the exact online node with an
   expect(q('work-stop-5')).not.toBeNull()
   await update(list([]))
   await act(async () => row().querySelector<HTMLButtonElement>('[data-testid="work-stop-5"]')!.click())
-  expect(action).toHaveBeenCalledWith(9, expect.objectContaining({ target: remote.chat, linkId: 'remote', expectedTurnId: 't1' }))
+  expect(action).toHaveBeenCalledWith(
+    9,
+    expect.objectContaining({ target: remote.chat, linkId: 'remote', expectedTurnId: 't1' }),
+  )
   expect(row().querySelector('[data-testid="work-follow-up-5"]')).toBeNull()
   await act(async () => row().querySelector<HTMLButtonElement>('[data-testid="work-row-5"]')!.click())
   expect(open).toHaveBeenCalledWith(remote)

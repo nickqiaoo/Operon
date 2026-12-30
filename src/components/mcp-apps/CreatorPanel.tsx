@@ -116,14 +116,17 @@ export function CreatorPanel({
     ]
       .filter(Boolean)
       .join('\n\n')
-    if (!(await confirmDialog({
-      title: intl.formatMessage(
-        { id: 'creator.confirm', defaultMessage: 'Install {name} {version} for all workspaces?' },
-        { name: preview.name, version: preview.version },
-      ),
-      description: details,
-      confirmLabel: intl.formatMessage({ id: 'creator.installApp', defaultMessage: 'Install app' }),
-    }))) return
+    if (
+      !(await confirmDialog({
+        title: intl.formatMessage(
+          { id: 'creator.confirm', defaultMessage: 'Install {name} {version} for all workspaces?' },
+          { name: preview.name, version: preview.version },
+        ),
+        description: details,
+        confirmLabel: intl.formatMessage({ id: 'creator.installApp', defaultMessage: 'Install app' }),
+      }))
+    )
+      return
     setSaving(true)
     try {
       await post('install', { id, chatId, runtimeName })
@@ -204,11 +207,17 @@ export function CreatedAppActions({ app }: { app: CreatedApp }) {
       send: false,
     }).catch((error: Error) => toast.error(error.message))
   const restore = async () => {
-    if (!(await confirmDialog({
-      title: intl.formatMessage({ id: 'creator.restoreTitle', defaultMessage: 'Restore the previous version?' }),
-      description: intl.formatMessage({ id: 'creator.restoreHint', defaultMessage: 'Its tools go back too. Saved app data stays unchanged.' }),
-      confirmLabel: intl.formatMessage({ id: 'creator.restoreVersion', defaultMessage: 'Restore version' }),
-    }))) return
+    if (
+      !(await confirmDialog({
+        title: intl.formatMessage({ id: 'creator.restoreTitle', defaultMessage: 'Restore the previous version?' }),
+        description: intl.formatMessage({
+          id: 'creator.restoreHint',
+          defaultMessage: 'Its tools go back too. Saved app data stays unchanged.',
+        }),
+        confirmLabel: intl.formatMessage({ id: 'creator.restoreVersion', defaultMessage: 'Restore version' }),
+      }))
+    )
+      return
     setBusy(true)
     try {
       await post('restore', { id: app.id, revision: app.revision })

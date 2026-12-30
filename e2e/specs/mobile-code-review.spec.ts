@@ -10,26 +10,67 @@ const bee = { login: 'bee' }
 const now = new Date().toISOString()
 
 const item = (number: number, title: string): PullList['items'][number] => ({
-  url: `https://github.com/acme/operon/pull/${number}`, repo: 'acme/operon', number, title, state: 'OPEN', isDraft: false,
-  author: bee, updatedAt: now, additions: 64, deletions: 12, reviewDecision: 'REVIEW_REQUIRED', checks: 'passed',
+  url: `https://github.com/acme/operon/pull/${number}`,
+  repo: 'acme/operon',
+  number,
+  title,
+  state: 'OPEN',
+  isDraft: false,
+  author: bee,
+  updatedAt: now,
+  additions: 64,
+  deletions: 12,
+  reviewDecision: 'REVIEW_REQUIRED',
+  checks: 'passed',
 })
 
 const pull = (changes: Partial<PullOverview> = {}): PullOverview => ({
   ...item(412, 'Keep the composer above the keyboard when the phone rotates'),
-  body: 'The composer measured the keyboard once.\n\nSee https://github.com/acme/operon/pull/398 for the first try.\n\n' + 'It now follows every resize. '.repeat(12),
-  createdAt: now, headRefName: 'fix/composer-rotation', baseRefName: 'main', headRefOid: 'h1', baseRefOid: 'b1', changedFiles: 4, commentCount: 1,
-  mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', autoMerge: false,
-  runs: [{ name: 'Test', workflow: 'CI', state: 'passed' }, { name: 'Lint', workflow: 'CI', state: 'pending', startedAt: now }],
+  body:
+    'The composer measured the keyboard once.\n\nSee https://github.com/acme/operon/pull/398 for the first try.\n\n' +
+    'It now follows every resize. '.repeat(12),
+  createdAt: now,
+  headRefName: 'fix/composer-rotation',
+  baseRefName: 'main',
+  headRefOid: 'h1',
+  baseRefOid: 'b1',
+  changedFiles: 4,
+  commentCount: 1,
+  mergeable: 'MERGEABLE',
+  mergeStateStatus: 'CLEAN',
+  autoMerge: false,
+  runs: [
+    { name: 'Test', workflow: 'CI', state: 'passed' },
+    { name: 'Lint', workflow: 'CI', state: 'pending', startedAt: now },
+  ],
   reviewers: [{ login: 'wasp' }],
-  activity: [{ kind: 'commit', id: 'c1', author: bee, at: now, sha: 'abcdef1234', message: 'Follow every resize', url }],
-  activityTruncated: false, viewer: { login: 'me', isAuthor: false, canMerge: true, canRequestReviews: true }, mergeMethods: ['squash', 'merge'],
+  activity: [
+    { kind: 'commit', id: 'c1', author: bee, at: now, sha: 'abcdef1234', message: 'Follow every resize', url },
+  ],
+  activityTruncated: false,
+  viewer: { login: 'me', isAuthor: false, canMerge: true, canRequestReviews: true },
+  mergeMethods: ['squash', 'merge'],
   ...changes,
 })
 
-const patch = (path: string, long = '') => `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -10,4 +10,5 @@ export function useKeyboard() {\n   const [height, setHeight] = useState(0)\n-  const [open] = useState(false)\n+  const open = height > 0\n+  const label = "${long || 'keyboard'}"\n   useEffect(() => {\n     return observe(setHeight)\n`
-const file = (path: string, changes: Partial<PullFile> = {}): PullFile => ({ path, status: 'M', additions: 2, deletions: 1, patch: patch(path), sha: 'sha-' + path, ...changes })
+const patch = (path: string, long = '') =>
+  `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -10,4 +10,5 @@ export function useKeyboard() {\n   const [height, setHeight] = useState(0)\n-  const [open] = useState(false)\n+  const open = height > 0\n+  const label = "${long || 'keyboard'}"\n   useEffect(() => {\n     return observe(setHeight)\n`
+const file = (path: string, changes: Partial<PullFile> = {}): PullFile => ({
+  path,
+  status: 'M',
+  additions: 2,
+  deletions: 1,
+  patch: patch(path),
+  sha: 'sha-' + path,
+  ...changes,
+})
 const files = [
-  file('src/hooks/use-keyboard.ts', { patch: patch('src/hooks/use-keyboard.ts', 'a line that is much longer than any phone is wide, so it goes on past the edge of the screen and has to be swiped') }),
+  file('src/hooks/use-keyboard.ts', {
+    patch: patch(
+      'src/hooks/use-keyboard.ts',
+      'a line that is much longer than any phone is wide, so it goes on past the edge of the screen and has to be swiped',
+    ),
+  }),
   file('src/components/mobile/Composer.tsx', { additions: 2400, deletions: 180 }),
   file('assets/keyboard.png', { status: 'A', additions: 0, deletions: 0, patch: '', missing: 'binary' }),
   file('README.md'),
@@ -37,13 +78,38 @@ const files = [
 const above = Array.from({ length: 9 }, (_, i) => `// line ${i + 1}\n`).join('')
 const versions = {
   before: `${above}  const [height, setHeight] = useState(0)\n  const [open] = useState(false)\n  useEffect(() => {\n    return observe(setHeight)\n`,
-  after: above + files[0].patch.split('\n').slice(4).filter((line) => /^[ +]/.test(line)).map((line) => line.slice(1) + '\n').join(''),
+  after:
+    above +
+    files[0].patch
+      .split('\n')
+      .slice(4)
+      .filter((line) => /^[ +]/.test(line))
+      .map((line) => line.slice(1) + '\n')
+      .join(''),
 }
-const threads: PullThread[] = [{
-  id: 't1', path: 'src/hooks/use-keyboard.ts', side: 'RIGHT', line: 11, startLine: null, isResolved: false, isOutdated: false,
-  canResolve: true, canUnresolve: true, canReply: true,
-  comments: [{ id: 'm1', author: bee, at: now, body: 'Is the height ever negative here? iOS reported one while rotating.', url }],
-}]
+const threads: PullThread[] = [
+  {
+    id: 't1',
+    path: 'src/hooks/use-keyboard.ts',
+    side: 'RIGHT',
+    line: 11,
+    startLine: null,
+    isResolved: false,
+    isOutdated: false,
+    canResolve: true,
+    canUnresolve: true,
+    canReply: true,
+    comments: [
+      {
+        id: 'm1',
+        author: bee,
+        at: now,
+        body: 'Is the height ever negative here? iOS reported one while rotating.',
+        url,
+      },
+    ],
+  },
+]
 
 test('a pull request is read, reviewed and merged on the phone', async ({ page }) => {
   fakeOnly()
@@ -76,9 +142,13 @@ test('a pull request is read, reviewed and merged on the phone', async ({ page }
   }
   expect(await scroller.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeGreaterThan(100)
   await inView()
-  await scroller.evaluate((el) => { el.scrollLeft = 300 })
+  await scroller.evaluate((el) => {
+    el.scrollLeft = 300
+  })
   await inView()
-  await scroller.evaluate((el) => { el.scrollLeft = 0 })
+  await scroller.evaluate((el) => {
+    el.scrollLeft = 0
+  })
   // The lines between the changes come when they are asked for.
   await page.locator('[data-expand-button]').first().tap()
   await expect(page.getByText('// line 5')).toBeVisible()
@@ -125,19 +195,32 @@ test('Back goes to where the pull request was opened from', async ({ page }) => 
   await button('Back').click()
   await expect(page.getByRole('heading', { name: 'Code Review' })).toBeVisible()
   await button('Back').click()
-  await expect(page.getByRole('navigation').getByRole('button', { name: 'Focus' })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('navigation').getByRole('button', { name: 'Focus' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  )
 })
 
 test('a conversation is where it was after a pull request opened from it', async ({ page }) => {
   fakeOnly()
   const { workspaceId } = await (await page.request.post(`${api}/test/db/reset`)).json()
   const lines = (from: number) => Array.from({ length: 30 }, (_, i) => `Paragraph ${from + i}.`).join('\n\n')
-  const created = await page.request.post(`${api}/chat-history`, { data: {
-    title: 'Rotation fix', tp: 'chat', workspaceId, providerId: 'fake', messages: [
-      { id: 'asked', role: 'user', parts: [{ type: 'text', text: 'Fix it' }] },
-      { id: 'answered', role: 'assistant', parts: [{ type: 'text', text: `${lines(0)}\n\nOpened ${url} for this.\n\n${lines(30)}` }] },
-    ],
-  } })
+  const created = await page.request.post(`${api}/chat-history`, {
+    data: {
+      title: 'Rotation fix',
+      tp: 'chat',
+      workspaceId,
+      providerId: 'fake',
+      messages: [
+        { id: 'asked', role: 'user', parts: [{ type: 'text', text: 'Fix it' }] },
+        {
+          id: 'answered',
+          role: 'assistant',
+          parts: [{ type: 'text', text: `${lines(0)}\n\nOpened ${url} for this.\n\n${lines(30)}` }],
+        },
+      ],
+    },
+  })
   expect(created.ok()).toBe(true)
   await mountPhone(page)
   const button = (name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' })
@@ -155,7 +238,7 @@ test('a conversation is where it was after a pull request opened from it', async
   await button('Back').click()
   await expect(link).toBeInViewport()
   await page.waitForTimeout(500)
-  expect(Math.abs(await scroller.evaluate((el) => el.scrollTop) - before)).toBeLessThanOrEqual(2)
+  expect(Math.abs((await scroller.evaluate((el) => el.scrollTop)) - before)).toBeLessThanOrEqual(2)
 })
 
 test('a merge that is not allowed says why, and a machine without gh says what to run', async ({ page }) => {
@@ -180,10 +263,12 @@ test('a merge that is not allowed says why, and a machine without gh says what t
 async function mountPhone(page: Page, changes?: Partial<PullOverview>) {
   // The build is still the desktop one: mount the phone shell in it, and tell the shared pages they are on a phone.
   const js = (body: string) => ({ contentType: 'application/javascript', body })
-  await page.route('**/src/Root.tsx*', route => route.fulfill(
-    js('export { MobileApp as default } from "/src/components/mobile/MobileApp.tsx"')))
-  await page.route('**/src/hooks/useIsMobile.ts*', route => route.fulfill(
-    js('export const useIsMobile = () => true; export const useIsMobileShell = () => true')))
+  await page.route('**/src/Root.tsx*', (route) =>
+    route.fulfill(js('export { MobileApp as default } from "/src/components/mobile/MobileApp.tsx"')),
+  )
+  await page.route('**/src/hooks/useIsMobile.ts*', (route) =>
+    route.fulfill(js('export const useIsMobile = () => true; export const useIsMobileShell = () => true')),
+  )
   // GitHub, as the server reads it through `gh`.
   const github = { signedIn: true }
   const writes: Record<string, unknown>[] = []
@@ -191,17 +276,30 @@ async function mountPhone(page: Page, changes?: Partial<PullOverview>) {
     const { pathname, searchParams } = new URL(route.request().url())
     const list: PullList = { items: [item(412, pull().title), item(398, 'Measure the keyboard')], total: 2 }
     switch (pathname.split('/code-review/')[1]) {
-      case 'status': return route.fulfill({ json: { isInstalled: true, isAuthenticated: github.signedIn } })
-      case 'pulls': return route.fulfill({ json: searchParams.get('group') === 'review' ? list : { items: [], total: 0 } })
-      case 'pull': return route.fulfill({ json: searchParams.get('url') === url ? pull(changes) : { ...pull(), ...item(398, 'Measure the keyboard'), body: '' } })
-      case 'files': return route.fulfill({ json: { head: 'h1', base: 'b1', files, truncated: false } })
-      case 'file': return route.fulfill({ json: versions })
-      case 'threads': return route.fulfill({ json: { threads } })
-      case 'report': return route.fulfill({ json: { report: null } })
+      case 'status':
+        return route.fulfill({ json: { isInstalled: true, isAuthenticated: github.signedIn } })
+      case 'pulls':
+        return route.fulfill({ json: searchParams.get('group') === 'review' ? list : { items: [], total: 0 } })
+      case 'pull':
+        return route.fulfill({
+          json:
+            searchParams.get('url') === url
+              ? pull(changes)
+              : { ...pull(), ...item(398, 'Measure the keyboard'), body: '' },
+        })
+      case 'files':
+        return route.fulfill({ json: { head: 'h1', base: 'b1', files, truncated: false } })
+      case 'file':
+        return route.fulfill({ json: versions })
+      case 'threads':
+        return route.fulfill({ json: { threads } })
+      case 'report':
+        return route.fulfill({ json: { report: null } })
       case 'write':
         writes.push(route.request().postDataJSON() as Record<string, unknown>)
         return route.fulfill({ json: { success: true } })
-      default: return route.fallback()
+      default:
+        return route.fallback()
     }
   })
   await page.reload()

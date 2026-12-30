@@ -43,9 +43,9 @@ async function getHighestId(listId: string): Promise<number> {
   try {
     const names = await fs.readdir(dir)
     const ids = names
-      .filter(n => n.endsWith('.json'))
-      .map(n => parseInt(n.replace('.json', ''), 10))
-      .filter(n => !isNaN(n))
+      .filter((n) => n.endsWith('.json'))
+      .map((n) => parseInt(n.replace('.json', ''), 10))
+      .filter((n) => !isNaN(n))
     return ids.length > 0 ? Math.max(...ids) : 0
   } catch {
     return 0
@@ -61,7 +61,13 @@ const listLocks = new Map<string, Promise<void>>()
 function withListLock<T>(listId: string, fn: () => Promise<T>): Promise<T> {
   const prev = listLocks.get(listId) ?? Promise.resolve()
   const next = prev.then(fn, fn)
-  listLocks.set(listId, next.then(() => {}, () => {}))
+  listLocks.set(
+    listId,
+    next.then(
+      () => {},
+      () => {},
+    ),
+  )
   return next
 }
 
@@ -111,8 +117,8 @@ export async function deleteTask(listId: string, taskId: string): Promise<boolea
   // Clean up references in other tasks
   const tasks = await listTasks(listId)
   for (const task of tasks) {
-    const blocks = task.blocks.filter(id => id !== taskId)
-    const blockedBy = task.blockedBy.filter(id => id !== taskId)
+    const blocks = task.blocks.filter((id) => id !== taskId)
+    const blockedBy = task.blockedBy.filter((id) => id !== taskId)
     if (blocks.length !== task.blocks.length || blockedBy.length !== task.blockedBy.length) {
       await updateTask(listId, task.id, { blocks, blockedBy })
     }
@@ -124,10 +130,8 @@ export async function listTasks(listId: string): Promise<TaskRecord[]> {
   const dir = getTaskDir(listId)
   try {
     const names = await fs.readdir(dir)
-    const ids = names
-      .filter(n => n.endsWith('.json'))
-      .map(n => n.replace('.json', ''))
-    const tasks = await Promise.all(ids.map(id => getTask(listId, id)))
+    const ids = names.filter((n) => n.endsWith('.json')).map((n) => n.replace('.json', ''))
+    const tasks = await Promise.all(ids.map((id) => getTask(listId, id)))
     return tasks.filter(Boolean) as TaskRecord[]
   } catch {
     return []

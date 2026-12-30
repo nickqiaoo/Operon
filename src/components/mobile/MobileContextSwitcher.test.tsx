@@ -12,26 +12,36 @@ vi.mock('@/stores/project-store', () => ({
 }))
 vi.mock('./MobileSheet', () => ({ MobileSheet: ({ children }: { children: ReactNode }) => <div>{children}</div> }))
 
-const project = (id: number, name: string, workspaceId: number, workspaceName: string) => ({
-  id, name, rootPath: `/${name}`,
-  workspaces: [{ id: workspaceId, name: workspaceName, worktreePath: `/${name}` }],
-}) as unknown as Project
+const project = (id: number, name: string, workspaceId: number, workspaceName: string) =>
+  ({
+    id,
+    name,
+    rootPath: `/${name}`,
+    workspaces: [{ id: workspaceId, name: workspaceName, worktreePath: `/${name}` }],
+  }) as unknown as Project
 
-const machine = { nodeId: 'node-b', label: 'mac-mini.local', online: true, current: false, paired: true } as DelegationMachine
+const machine = {
+  nodeId: 'node-b',
+  label: 'mac-mini.local',
+  online: true,
+  current: false,
+  paired: true,
+} as DelegationMachine
 
-const render = (machineTrees: { machine: DelegationMachine; projects: Project[] }[]) => renderToStaticMarkup(
-  <IntlProvider locale="en">
-    <MobileContextSwitcher
-      open
-      onClose={() => {}}
-      selectedSpecId={null}
-      onSelectSpec={() => {}}
-      onSelectWorkspace={() => {}}
-      machineTrees={machineTrees}
-      thisMachineLabel="laptop"
-    />
-  </IntlProvider>,
-)
+const render = (machineTrees: { machine: DelegationMachine; projects: Project[] }[]) =>
+  renderToStaticMarkup(
+    <IntlProvider locale="en">
+      <MobileContextSwitcher
+        open
+        onClose={() => {}}
+        selectedSpecId={null}
+        onSelectSpec={() => {}}
+        onSelectWorkspace={() => {}}
+        machineTrees={machineTrees}
+        thisMachineLabel="laptop"
+      />
+    </IntlProvider>,
+  )
 
 describe('mobile context switcher with other machines', () => {
   beforeEach(() => {

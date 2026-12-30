@@ -30,8 +30,16 @@ const PROBE_TIMEOUT_MS = 2_500
 const PROBE_OK_MS = 60_000
 const PROBE_FAILED_MS = 20_000
 
-interface SavedAddress { url: string; at: number }
-interface Probe { url: string; ok: boolean; at: number; error?: string }
+interface SavedAddress {
+  url: string
+  at: number
+}
+interface Probe {
+  url: string
+  ok: boolean
+  at: number
+  error?: string
+}
 
 export type ClientRoute = { kind: 'direct'; base: string; fallback: boolean; lan?: LanEndpoint } | { kind: 'broker' }
 
@@ -74,14 +82,19 @@ export function setAccountless(on: boolean): void {
   resetNetworkRoutes()
 }
 
-export interface LocalMachine { nodeId: string; label: string }
+export interface LocalMachine {
+  nodeId: string
+  label: string
+}
 
 /** The machines this device paired with without an account. */
 export function listLocalMachines(): LocalMachine[] {
   try {
     const parsed = JSON.parse(read(LOCAL_MACHINES_KEY) ?? '[]') as unknown
     return Array.isArray(parsed)
-      ? parsed.filter((item): item is LocalMachine => !!item && typeof item.nodeId === 'string' && typeof item.label === 'string')
+      ? parsed.filter(
+          (item): item is LocalMachine => !!item && typeof item.nodeId === 'string' && typeof item.label === 'string',
+        )
       : []
   } catch {
     return []
@@ -89,7 +102,10 @@ export function listLocalMachines(): LocalMachine[] {
 }
 
 export function rememberLocalMachine(machine: LocalMachine): void {
-  write(LOCAL_MACHINES_KEY, JSON.stringify([...listLocalMachines().filter((item) => item.nodeId !== machine.nodeId), machine]))
+  write(
+    LOCAL_MACHINES_KEY,
+    JSON.stringify([...listLocalMachines().filter((item) => item.nodeId !== machine.nodeId), machine]),
+  )
 }
 
 export function forgetLocalMachine(nodeId: string): void {
@@ -102,14 +118,20 @@ const addressKey = (nodeId: string) => `operon.remote.direct.${nodeId}`
 const modeKey = (nodeId: string) => `operon.remote.route-mode.${nodeId}`
 
 function read(key: string): string | null {
-  try { return localStorage.getItem(key) } catch { return null }
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
 }
 
 function write(key: string, value: string | null): void {
   try {
     if (value === null) localStorage.removeItem(key)
     else localStorage.setItem(key, value)
-  } catch { /* private mode: this session only knows Broker */ }
+  } catch {
+    /* private mode: this session only knows Broker */
+  }
 }
 
 export function getDirectAddress(nodeId: string): string | null {
@@ -145,14 +167,21 @@ export function setRouteMode(nodeId: string, mode: DirectRouteMode): void {
 
 async function probe(fetchImpl: typeof fetch, nodeId: string, url: string): Promise<Probe> {
   const cached = probes.get(nodeId)
-  if (cached && cached.url === url && Date.now() - cached.at < (cached.ok ? PROBE_OK_MS : PROBE_FAILED_MS)) return cached
+  if (cached && cached.url === url && Date.now() - cached.at < (cached.ok ? PROBE_OK_MS : PROBE_FAILED_MS))
+    return cached
   let pending = probing.get(nodeId)
   if (!pending) {
     pending = (async (): Promise<Probe> => {
       try {
-        const response = await fetchImpl(`${url}${DIRECT_PING_PATH}`, { signal: AbortSignal.timeout(PROBE_TIMEOUT_MS), cache: 'no-store', credentials: 'omit', redirect: 'error' })
-        const body = response.ok ? await response.json() as { nodeId?: unknown } : null
-        if (body?.nodeId !== nodeId) return { url, ok: false, at: Date.now(), error: 'Another machine answers at that address' }
+        const response = await fetchImpl(`${url}${DIRECT_PING_PATH}`, {
+          signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+          cache: 'no-store',
+          credentials: 'omit',
+          redirect: 'error',
+        })
+        const body = response.ok ? ((await response.json()) as { nodeId?: unknown }) : null
+        if (body?.nodeId !== nodeId)
+          return { url, ok: false, at: Date.now(), error: 'Another machine answers at that address' }
         return { url, ok: true, at: Date.now() }
       } catch {
         return { url, ok: false, at: Date.now(), error: 'Not reachable over Tailscale' }
@@ -177,19 +206,26 @@ export async function pairingTailscale(nodeId: string, url: string | undefined) 
 }
 
 /** Which way the next request to `nodeId` goes. `fetchImpl` is the unwrapped fetch. */
-export async function routeFor(fetchImpl: typeof fetch, nodeId: string, pairing?: StoredRemotePairing, skipLan = false): Promise<ClientRoute> {
+export async function routeFor(
+  fetchImpl: typeof fetch,
+  nodeId: string,
+  pairing?: StoredRemotePairing,
+  skipLan = false,
+): Promise<ClientRoute> {
   const mode = getRouteMode(nodeId)
   if (mode === 'broker') return { kind: 'broker' }
   const address = getDirectAddress(nodeId)
   const lan = skipLan ? null : await reachableLan(nodeId, mode === 'direct', pairing)
   if (lan) return { kind: 'direct', base: lanOrigin(lan), lan, fallback: !!address || mode === 'auto' }
   if (!address) {
-    if (mode === 'direct') throw new DirectRouteError('Check Local Network or Tailscale in Remote settings on your computer.')
+    if (mode === 'direct')
+      throw new DirectRouteError('Check Local Network or Tailscale in Remote settings on your computer.')
     return { kind: 'broker' }
   }
   const result = await probe(fetchImpl, nodeId, address)
   if (result.ok) return { kind: 'direct', base: address, fallback: mode === 'auto' }
-  if (mode === 'direct') throw new DirectRouteError('Check that both devices can reach each other over Wi-Fi or Tailscale.')
+  if (mode === 'direct')
+    throw new DirectRouteError('Check that both devices can reach each other over Wi-Fi or Tailscale.')
   return { kind: 'broker' }
 }
 
@@ -218,7 +254,11 @@ export function resetNetworkRoutes() {
 }
 
 /** For the Connection setting; `check` probes the address first. */
-export async function clientRouteStatus(fetchImpl: typeof fetch, nodeId: string, check = false): Promise<ClientRouteStatus> {
+export async function clientRouteStatus(
+  fetchImpl: typeof fetch,
+  nodeId: string,
+  check = false,
+): Promise<ClientRouteStatus> {
   const mode = getRouteMode(nodeId)
   const address = getDirectAddress(nodeId) ?? undefined
   if (mode !== 'broker') {
@@ -227,10 +267,18 @@ export async function clientRouteStatus(fetchImpl: typeof fetch, nodeId: string,
   }
   let result = probes.get(nodeId)
   if (check && address && mode !== 'broker') result = await probe(fetchImpl, nodeId, address)
-  const route: ClientRouteStatus['route'] = mode === 'direct' ? (address && result?.ok && result.url === address ? 'direct' : 'unknown')
-    : mode === 'broker' || !address ? 'broker'
-    : result ? (result.ok && result.url === address ? 'direct' : 'broker')
-      : lastRoute.get(nodeId) ?? 'unknown'
+  const route: ClientRouteStatus['route'] =
+    mode === 'direct'
+      ? address && result?.ok && result.url === address
+        ? 'direct'
+        : 'unknown'
+      : mode === 'broker' || !address
+        ? 'broker'
+        : result
+          ? result.ok && result.url === address
+            ? 'direct'
+            : 'broker'
+          : (lastRoute.get(nodeId) ?? 'unknown')
   return {
     mode,
     ...(address ? { address } : {}),

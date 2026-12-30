@@ -8,10 +8,7 @@ test.beforeEach(async () => {
 test('providers tab is reachable and renders', async ({ page }) => {
   await settings.open(page)
   await settings.openTab(page, 'providers')
-  await expect(page.locator('[data-testid="settings-tab-providers"]')).toHaveAttribute(
-    'data-active',
-    'true',
-  )
+  await expect(page.locator('[data-testid="settings-tab-providers"]')).toHaveAttribute('data-active', 'true')
 
   // The providers panel itself always renders some heading or input.
   // We don't assert specific provider text since the list is dynamic; the

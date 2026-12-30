@@ -17,7 +17,7 @@ function fixture(t) {
   return { root, patch }
 }
 
-test('app edits reuse the cache but changes to the patch or CPU select a new runtime', t => {
+test('app edits reuse the cache but changes to the patch or CPU select a new runtime', (t) => {
   const { root, patch } = fixture(t)
   const first = runtimePath(root, 'arm64')
   writeFileSync(join(root, 'main.js'), 'console.log(1)')
@@ -27,27 +27,31 @@ test('app edits reuse the cache but changes to the patch or CPU select a new run
   assert.notEqual(runtimePath(root, 'arm64'), first)
 })
 
-test('the dev entry fails on an empty cache even with npm Electron installed', t => {
+test('the dev entry fails on an empty cache even with npm Electron installed', (t) => {
   fixture(t)
   const result = spawnSync(process.execPath, [join(import.meta.dirname, 'dev.mjs')], {
-    encoding: 'utf8', env: process.env,
+    encoding: 'utf8',
+    env: process.env,
   })
   assert.equal(result.status, 1)
   assert.match(result.stderr, /Missing Operon Electron/)
   assert.match(result.stderr, /npm run electron:restore/)
 })
 
-test('the builder can detect an empty cache but packaging fails for either CPU', t => {
+test('the builder can detect an empty cache but packaging fails for either CPU', (t) => {
   const { root } = fixture(t)
   const packager = { projectDir: root, config: {} }
   assert.equal(resolveRuntime(root, 'arm64', false), undefined)
-  for (const [arch, cpu] of [[1, 'x64'], [3, 'arm64']]) {
+  for (const [arch, cpu] of [
+    [1, 'x64'],
+    [3, 'arm64'],
+  ]) {
     assert.throws(() => beforePack({ arch, packager }), new RegExp('Missing Operon Electron for ' + cpu))
   }
   assert.equal(packager.config.electronDist, undefined)
 })
 
-test('do not silently fall back when the cache is incomplete or the npm pin drifts', t => {
+test('do not silently fall back when the cache is incomplete or the npm pin drifts', (t) => {
   const { root } = fixture(t)
   mkdirSync(runtimePath(root, 'arm64'), { recursive: true })
   assert.throws(() => resolveRuntime(root, 'arm64', false), /Missing Operon Electron/)

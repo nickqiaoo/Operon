@@ -23,14 +23,25 @@ afterEach(() => {
 
 function runningTask() {
   const task = storage.taskCreate({ projectId, title: 'Task', assignedAgentId: agentId })
-  const binding = storage.ensureScopedChat({ agentId, scopeKind: 'task', scopeKey: String(task.id), projectId, status: 'active', firstStartedAt: Date.now() })
+  const binding = storage.ensureScopedChat({
+    agentId,
+    scopeKind: 'task',
+    scopeKey: String(task.id),
+    projectId,
+    status: 'active',
+    firstStartedAt: Date.now(),
+  })
   CHAT_ID = binding.id
   storage.taskUpdate(task.id, { executionChatId: binding.id, status: 'in_progress' }, { type: 'human', name: 'You' })
   return { task, binding }
 }
 
 function ask(approvalId: string): void {
-  const part = { type: 'tool-approval-request', approvalId, toolCall: { toolName: 'AskUserQuestion', input: {} } } as unknown as RuntimeStreamPart
+  const part = {
+    type: 'tool-approval-request',
+    approvalId,
+    toolCall: { toolName: 'AskUserQuestion', input: {} },
+  } as unknown as RuntimeStreamPart
   observePendingInputPart(CHAT_ID, part, { userFacing: false })
 }
 

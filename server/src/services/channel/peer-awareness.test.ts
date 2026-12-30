@@ -16,7 +16,12 @@ const {
 
 const PEER = 2
 
-function msg(id: number, senderType: MessageSenderType, senderId: number | null = null, senderName?: string): ChannelMessage {
+function msg(
+  id: number,
+  senderType: MessageSenderType,
+  senderId: number | null = null,
+  senderName?: string,
+): ChannelMessage {
   return {
     id,
     channelId: 10,
@@ -55,18 +60,21 @@ describe('wake batch', () => {
   })
 
   it('retains an old human message and a mention among forty passive replies', () => {
-    const unread = [msg(51, 'human', null), { ...msg(52, 'agent', PEER), important: true },
-      ...Array.from({length:40}, (_,i) => msg(53+i,'agent',PEER))]
-    const { shown, omitted } = selectWakeMessages(unread,30)
+    const unread = [
+      msg(51, 'human', null),
+      { ...msg(52, 'agent', PEER), important: true },
+      ...Array.from({ length: 40 }, (_, i) => msg(53 + i, 'agent', PEER)),
+    ]
+    const { shown, omitted } = selectWakeMessages(unread, 30)
     expect(shown).toHaveLength(30)
-    expect(shown.slice(0,2).map(m => m.id)).toEqual([51,52])
-    expect(omitted).toEqual(unread.slice(2,14))
+    expect(shown.slice(0, 2).map((m) => m.id)).toEqual([51, 52])
+    expect(omitted).toEqual(unread.slice(2, 14))
   })
 
   it('never settles actionable overflow as omitted', () => {
-    const unread = Array.from({length:35}, (_,i) => msg(i+1,'human',null))
-    const {shown,omitted} = selectWakeMessages(unread,30)
-    expect(shown).toEqual(unread.slice(0,30))
+    const unread = Array.from({ length: 35 }, (_, i) => msg(i + 1, 'human', null))
+    const { shown, omitted } = selectWakeMessages(unread, 30)
+    expect(shown).toEqual(unread.slice(0, 30))
     expect(omitted).toEqual([])
   })
 })

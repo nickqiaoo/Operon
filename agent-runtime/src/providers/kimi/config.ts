@@ -22,7 +22,8 @@ const KIMI_MODELS: Model[] = [
 
 function extractKimiModels(_ctx: AcpDiscoveryContext, preferredModelId?: string): AcpModelDiscovery {
   const availableIds = new Set(KIMI_MODELS.map((m) => m.id))
-  const currentModelId = preferredModelId && availableIds.has(preferredModelId) ? preferredModelId : DEFAULT_KIMI_MODEL_ID
+  const currentModelId =
+    preferredModelId && availableIds.has(preferredModelId) ? preferredModelId : DEFAULT_KIMI_MODEL_ID
   return { models: KIMI_MODELS, currentModelId }
 }
 

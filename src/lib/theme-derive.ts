@@ -1,4 +1,4 @@
-import type { UIThemeColors } from "./ui-themes"
+import type { UIThemeColors } from './ui-themes'
 
 /**
  * Custom UI themes: a preset plus the few values the user may change. Every
@@ -9,7 +9,7 @@ import type { UIThemeColors } from "./ui-themes"
  * of what those 23 presets do, as a share of the way from background to text.
  */
 
-export type ThemeMode = "light" | "dark"
+export type ThemeMode = 'light' | 'dark'
 
 /** What the user sets. Colors are `#rrggbb`, lowercase. */
 export interface ThemeSeed {
@@ -26,8 +26,16 @@ export const DEFAULT_CONTRAST = 50
 export const MIN_TEXT_CONTRAST = 4.5
 
 type Step =
-  | "canvas" | "canvas-muted" | "sidebar" | "muted" | "popover"
-  | "accent" | "secondary" | "border" | "ring" | "muted-foreground"
+  | 'canvas'
+  | 'canvas-muted'
+  | 'sidebar'
+  | 'muted'
+  | 'popover'
+  | 'accent'
+  | 'secondary'
+  | 'border'
+  | 'ring'
+  | 'muted-foreground'
 
 /**
  * Dark must keep background < sidebar < muted <= popover, light the mirror:
@@ -36,12 +44,28 @@ type Step =
  */
 const STEPS: Record<ThemeMode, Record<Step, number>> = {
   dark: {
-    canvas: -0.035, "canvas-muted": -0.005, sidebar: 0.041, muted: 0.068, popover: 0.078,
-    accent: 0.098, secondary: 0.135, border: 0.15, ring: 0.31, "muted-foreground": 0.64,
+    canvas: -0.035,
+    'canvas-muted': -0.005,
+    sidebar: 0.041,
+    muted: 0.068,
+    popover: 0.078,
+    accent: 0.098,
+    secondary: 0.135,
+    border: 0.15,
+    ring: 0.31,
+    'muted-foreground': 0.64,
   },
   light: {
-    canvas: 0, "canvas-muted": 0.05, sidebar: 0.032, muted: 0.058, popover: 0,
-    accent: 0.092, secondary: 0.058, border: 0.15, ring: 0.42, "muted-foreground": 0.62,
+    canvas: 0,
+    'canvas-muted': 0.05,
+    sidebar: 0.032,
+    muted: 0.058,
+    popover: 0,
+    accent: 0.092,
+    secondary: 0.058,
+    border: 0.15,
+    ring: 0.42,
+    'muted-foreground': 0.62,
   },
 }
 
@@ -56,13 +80,13 @@ function mix(from: string, to: string, amount: number): string {
   const target = parseHex(to)
   const channels = parseHex(from).map((value, i) => {
     const mixed = Math.round(value + (target[i] - value) * amount)
-    return Math.max(0, Math.min(255, mixed)).toString(16).padStart(2, "0")
+    return Math.max(0, Math.min(255, mixed)).toString(16).padStart(2, '0')
   })
-  return `#${channels.join("")}`
+  return `#${channels.join('')}`
 }
 
 function withAlpha(hex: string, alpha: number): string {
-  return `rgba(${parseHex(hex).join(", ")}, ${alpha})`
+  return `rgba(${parseHex(hex).join(', ')}, ${alpha})`
 }
 
 function luminance(hex: string): number {
@@ -96,8 +120,9 @@ export function presetSeed(colors: UIThemeColors): ThemeSeed {
 }
 
 export function sameSeed(a: ThemeSeed, b: ThemeSeed): boolean {
-  return a.background === b.background && a.foreground === b.foreground
-    && a.accent === b.accent && a.contrast === b.contrast
+  return (
+    a.background === b.background && a.foreground === b.foreground && a.accent === b.accent && a.contrast === b.contrast
+  )
 }
 
 /** Whether anything but the accent differs from the preset. */
@@ -108,59 +133,60 @@ export function changesSurfaces(seed: ThemeSeed, preset: UIThemeColors): boolean
 
 function deriveSurfaces(mode: ThemeMode, seed: ThemeSeed): Partial<UIThemeColors> {
   const { background, foreground } = seed
-  const dark = mode === "dark"
+  const dark = mode === 'dark'
   const steps = STEPS[mode]
   const push = (seed.contrast - DEFAULT_CONTRAST) / DEFAULT_CONTRAST
   const at = (step: Step) => mix(background, foreground, Math.min(0.9, steps[step] * (1 + push * 0.6)))
 
   // Quiet text never drops below readable, whatever the contrast slider says,
   // as long as the text color itself is readable.
-  let amount = Math.min(0.95, steps["muted-foreground"] * (1 + push * 0.25))
+  let amount = Math.min(0.95, steps['muted-foreground'] * (1 + push * 0.25))
   while (amount < 0.95 && contrastRatio(mix(background, foreground, amount), background) < MIN_TEXT_CONTRAST) {
     amount += 0.01
   }
   const quietText = mix(background, foreground, amount)
 
   return {
-    canvas: at("canvas"),
-    "canvas-muted": at("canvas-muted"),
+    canvas: at('canvas'),
+    'canvas-muted': at('canvas-muted'),
     background,
     foreground,
-    muted: at("muted"),
-    "muted-foreground": quietText,
-    accent: at("accent"),
-    "accent-foreground": foreground,
-    border: at("border"),
+    muted: at('muted'),
+    'muted-foreground': quietText,
+    accent: at('accent'),
+    'accent-foreground': foreground,
+    border: at('border'),
     primary: foreground,
-    "primary-foreground": background,
-    secondary: at("secondary"),
-    "secondary-foreground": foreground,
-    popover: at("popover"),
-    "popover-foreground": foreground,
-    ring: at("ring"),
-    sidebar: at("sidebar"),
-    "sidebar-foreground": foreground,
-    "sidebar-border": at("border"),
+    'primary-foreground': background,
+    secondary: at('secondary'),
+    'secondary-foreground': foreground,
+    popover: at('popover'),
+    'popover-foreground': foreground,
+    ring: at('ring'),
+    sidebar: at('sidebar'),
+    'sidebar-foreground': foreground,
+    'sidebar-border': at('border'),
     tint: foreground,
-    "tint-soft": quietText,
-    "tint-muted": withAlpha(foreground, dark ? 0.1 : 0.08),
-    "tint-fg": background,
-    "scrollbar-thumb": withAlpha(foreground, dark ? 0.18 : 0.15),
+    'tint-soft': quietText,
+    'tint-muted': withAlpha(foreground, dark ? 0.1 : 0.08),
+    'tint-fg': background,
+    'scrollbar-thumb': withAlpha(foreground, dark ? 0.18 : 0.15),
   }
 }
 
 function deriveAccent(mode: ThemeMode, seed: ThemeSeed): Partial<UIThemeColors> {
   const { accent, background, foreground } = seed
-  const dark = mode === "dark"
+  const dark = mode === 'dark'
   const readable = (color: string) => contrastRatio(color, accent)
-  const onAccent = readable("#ffffff") >= 3
-    ? "#ffffff"
-    : [dark ? background : foreground, "#1a1a1a"].sort((a, b) => readable(b) - readable(a))[0]
+  const onAccent =
+    readable('#ffffff') >= 3
+      ? '#ffffff'
+      : [dark ? background : foreground, '#1a1a1a'].sort((a, b) => readable(b) - readable(a))[0]
   return {
     brand: accent,
-    "brand-soft": mix(accent, "#ffffff", dark ? 0.17 : 0.13),
-    "brand-muted": withAlpha(accent, dark ? 0.12 : 0.1),
-    "brand-fg": onAccent,
+    'brand-soft': mix(accent, '#ffffff', dark ? 0.17 : 0.13),
+    'brand-muted': withAlpha(accent, dark ? 0.12 : 0.1),
+    'brand-fg': onAccent,
   }
 }
 

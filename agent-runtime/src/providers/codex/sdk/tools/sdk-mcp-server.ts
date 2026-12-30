@@ -5,30 +5,30 @@
  * The HTTP server is an implementation detail - users just pass tools.
  */
 
-import type { Tool } from './tool-builder.js';
-import { createLocalMcpServer, type LocalMcpServer } from './local-mcp-server.js';
+import type { Tool } from './tool-builder.js'
+import { createLocalMcpServer, type LocalMcpServer } from './local-mcp-server.js'
 
 /**
  * Marker symbol to identify SDK MCP server configs
  */
-export const SDK_MCP_SERVER_MARKER = Symbol.for('codex-sdk-mcp-server');
+export const SDK_MCP_SERVER_MARKER = Symbol.for('codex-sdk-mcp-server')
 
 /**
  * SDK MCP server configuration - passed to provider's mcpServers
  */
 export interface SdkMcpServer {
   /** Marker to identify this as an SDK MCP server */
-  readonly [SDK_MCP_SERVER_MARKER]: true;
+  readonly [SDK_MCP_SERVER_MARKER]: true
   /** Server name */
-  readonly name: string;
+  readonly name: string
   /** Tools to expose */
-  readonly tools: Tool[];
+  readonly tools: Tool[]
   /** Internal: running server instance (set by provider) */
-  _server?: LocalMcpServer;
+  _server?: LocalMcpServer
   /** Internal: start the server and return HTTP config */
-  _start(): Promise<{ transport: 'http'; url: string }>;
+  _start(): Promise<{ transport: 'http'; url: string }>
   /** Internal: stop the server */
-  _stop(): Promise<void>;
+  _stop(): Promise<void>
 }
 
 /**
@@ -36,9 +36,9 @@ export interface SdkMcpServer {
  */
 export interface SdkMcpServerOptions {
   /** Server name for identification */
-  name: string;
+  name: string
   /** Tools to expose */
-  tools: Tool[];
+  tools: Tool[]
 }
 
 /**
@@ -72,10 +72,10 @@ export interface SdkMcpServerOptions {
  * ```
  */
 export function createSdkMcpServer(options: SdkMcpServerOptions): SdkMcpServer {
-  const { name, tools } = options;
+  const { name, tools } = options
 
-  let server: LocalMcpServer | undefined;
-  let startPromise: Promise<{ transport: 'http'; url: string }> | undefined;
+  let server: LocalMcpServer | undefined
+  let startPromise: Promise<{ transport: 'http'; url: string }> | undefined
 
   return {
     [SDK_MCP_SERVER_MARKER]: true as const,
@@ -83,47 +83,47 @@ export function createSdkMcpServer(options: SdkMcpServerOptions): SdkMcpServer {
     tools,
 
     get _server() {
-      return server;
+      return server
     },
 
     set _server(s: LocalMcpServer | undefined) {
-      server = s;
+      server = s
     },
 
     async _start() {
       // Only start once
       if (startPromise) {
-        return startPromise;
+        return startPromise
       }
 
       startPromise = (async () => {
         // Stop existing server if any
         if (server) {
-          await server.stop();
+          await server.stop()
         }
 
         server = await createLocalMcpServer({
           name,
           tools,
-        });
+        })
 
         return {
           transport: 'http' as const,
           url: server.url,
-        };
-      })();
+        }
+      })()
 
-      return startPromise;
+      return startPromise
     },
 
     async _stop() {
       if (server) {
-        await server.stop();
-        server = undefined;
+        await server.stop()
+        server = undefined
       }
-      startPromise = undefined;
+      startPromise = undefined
     },
-  };
+  }
 }
 
 /**
@@ -135,5 +135,5 @@ export function isSdkMcpServer(value: unknown): value is SdkMcpServer {
     value !== null &&
     SDK_MCP_SERVER_MARKER in value &&
     (value as Record<symbol, unknown>)[SDK_MCP_SERVER_MARKER] === true
-  );
+  )
 }

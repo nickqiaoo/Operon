@@ -41,7 +41,12 @@ const pending = new Map<number, Promise<boolean>>()
 
 function truncate(text: string, max: number): string {
   const chars = Array.from(text)
-  return chars.length <= max ? text : `${chars.slice(0, max - 1).join('').trimEnd()}…`
+  return chars.length <= max
+    ? text
+    : `${chars
+        .slice(0, max - 1)
+        .join('')
+        .trimEnd()}…`
 }
 
 /** Lowercase Latin words joined by "-", cut at a word boundary to fit a branch name. */
@@ -71,7 +76,10 @@ export function parseWorkspaceName(raw: string): { title: string; slug: string }
   if (!parsed || typeof parsed !== 'object') return null
   const { title, slug } = parsed as { title?: unknown; slug?: unknown }
   if (typeof title !== 'string') return null
-  const cleanTitle = title.replace(/\s+/g, ' ').replace(/[.。]$/, '').trim()
+  const cleanTitle = title
+    .replace(/\s+/g, ' ')
+    .replace(/[.。]$/, '')
+    .trim()
   if (!cleanTitle) return null
   return {
     title: truncate(cleanTitle, WORKSPACE_TITLE_MAX_CHARS),
@@ -126,7 +134,13 @@ async function nextBranchName(workspace: Workspace, slug: string): Promise<strin
   return current
 }
 
-function run(storage: WorkspaceNamingStorage, workspace: Workspace, context: string, force: boolean, timeoutMs: number): Promise<boolean> {
+function run(
+  storage: WorkspaceNamingStorage,
+  workspace: Workspace,
+  context: string,
+  force: boolean,
+  timeoutMs: number,
+): Promise<boolean> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   const id = workspace.id
@@ -141,13 +155,19 @@ function run(storage: WorkspaceNamingStorage, workspace: Workspace, context: str
       try {
         branch = await nextBranchName(latest, name.slug)
       } catch (err) {
-        console.warn(`[operon] workspace name: could not rename the branch of workspace=${id}:`, err instanceof Error ? err.message : err)
+        console.warn(
+          `[operon] workspace name: could not rename the branch of workspace=${id}:`,
+          err instanceof Error ? err.message : err,
+        )
       }
       const applied = storage.replacePlaceholderWorkspaceName(id, name.title, branch)
       if (applied) attempts.delete(id)
       return applied
     } catch (err) {
-      console.warn(`[operon] workspace name: generation failed for workspace=${id}; keeping the placeholder:`, err instanceof Error ? err.message : err)
+      console.warn(
+        `[operon] workspace name: generation failed for workspace=${id}; keeping the placeholder:`,
+        err instanceof Error ? err.message : err,
+      )
       return false
     } finally {
       clearTimeout(timer)
@@ -164,7 +184,11 @@ function run(storage: WorkspaceNamingStorage, workspace: Workspace, context: str
  * background (the sidebar hears of it through the project-tree feed). Returns
  * that run (true when a name went in), or null when nothing was asked.
  */
-export function nameWorkspaceFromMessage(storage: WorkspaceNamingStorage, workspaceId: number, text: string): Promise<boolean> | null {
+export function nameWorkspaceFromMessage(
+  storage: WorkspaceNamingStorage,
+  workspaceId: number,
+  text: string,
+): Promise<boolean> | null {
   const context = text.trim()
   if (!context) return null
   const workspace = storage.getWorkspace(workspaceId)
@@ -199,7 +223,10 @@ export async function nameWorkspaceBeforePush(storage: WorkspaceNamingStorage, w
 
 async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | undefined> {
   let timer: ReturnType<typeof setTimeout> | undefined
-  const result = await Promise.race([promise, new Promise<undefined>((resolve) => (timer = setTimeout(() => resolve(undefined), ms)))])
+  const result = await Promise.race([
+    promise,
+    new Promise<undefined>((resolve) => (timer = setTimeout(() => resolve(undefined), ms))),
+  ])
   clearTimeout(timer)
   return result
 }

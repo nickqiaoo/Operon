@@ -112,8 +112,7 @@ const buildStructuralKey = (params: HostSessionOptions): string =>
 export class SessionManager {
   private sessions = new Map<number, SessionRecord>()
   private externalPermissionResolver:
-    | ((chatId: number, approvalId: string, decision: PermissionDecision) => boolean)
-    | null = null
+    ((chatId: number, approvalId: string, decision: PermissionDecision) => boolean) | null = null
   private backgroundHandler: ((chatId: number, event: RuntimeBackgroundEvent) => void) | null = null
   private providerEnv: ((providerId: string) => Record<string, string> | undefined) | null = null
 
@@ -127,9 +126,10 @@ export class SessionManager {
     const params = this.withProviderEnv(providerId, requested)
     if (process.platform !== 'win32' || (providerId !== 'claude-code' && providerId !== 'codex')) return { params }
     const source = params.resume ?? params.fork?.from
-    const cliPath = (source && sessionCliPath(providerId, source))
-      || (current?.providerId === providerId && current.cliPath)
-      || this.runtime.context.resolveBinary(providerId)
+    const cliPath =
+      (source && sessionCliPath(providerId, source)) ||
+      (current?.providerId === providerId && current.cliPath) ||
+      this.runtime.context.resolveBinary(providerId)
     if (!cliPath || !params.mcpServers) return { cliPath, params }
     return { cliPath, params: { ...params, mcpServers: wslMcpServers(params.mcpServers, cliPath) } }
   }

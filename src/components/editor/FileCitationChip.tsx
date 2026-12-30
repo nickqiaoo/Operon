@@ -1,18 +1,18 @@
-import { useCallback, type HTMLAttributes, type MouseEvent } from "react"
-import { FileAppIcon } from "@/components/mcp-apps/FileAppIcon"
-import { formatLineLabel, decodeCitation, resolveCitationFile, type FileReference } from "@/lib/file-citation"
-import { useCitationRoot, useFileOpenHandler } from "@/lib/file-open-context"
-import { cn } from "@/lib/utils"
-import { useFileStat } from "@/lib/fs-queries"
+import { useCallback, type HTMLAttributes, type MouseEvent } from 'react'
+import { FileAppIcon } from '@/components/mcp-apps/FileAppIcon'
+import { formatLineLabel, decodeCitation, resolveCitationFile, type FileReference } from '@/lib/file-citation'
+import { useCitationRoot, useFileOpenHandler } from '@/lib/file-open-context'
+import { cn } from '@/lib/utils'
+import { useFileStat } from '@/lib/fs-queries'
 
 function getBasename(path: string): string {
-  const parts = path.replace(/[\\/]+$/, "").split(/[\\/]/)
+  const parts = path.replace(/[\\/]+$/, '').split(/[\\/]/)
   return parts[parts.length - 1] || path
 }
 
 /** Normalizes a model-written path: drops `./` and diff `a/` `b/` prefixes. */
 function cleanPath(path: string): string {
-  return path.replace(/^\.\//, "").replace(/^[ab]\//, "")
+  return path.replace(/^\.\//, '').replace(/^[ab]\//, '')
 }
 
 type FileCitationChipProps = FileReference & {
@@ -41,11 +41,16 @@ export function FileCitationChip({ path, line, endLine, className }: FileCitatio
       e.preventDefault()
       openFile?.(cleanPath(path), line != null && !wholeFile ? { line } : undefined)
     },
-    [openFile, path, line, wholeFile]
+    [openFile, path, line, wholeFile],
   )
 
   if (!openFile || (rootPath !== undefined && (!target || available !== target))) {
-    return <span title={path} className={className}>{basename}{wholeFile || line == null ? '' : `:${line}${endLine != null && endLine !== line ? `-${endLine}` : ''}`}</span>
+    return (
+      <span title={path} className={className}>
+        {basename}
+        {wholeFile || line == null ? '' : `:${line}${endLine != null && endLine !== line ? `-${endLine}` : ''}`}
+      </span>
+    )
   }
 
   return (
@@ -54,8 +59,8 @@ export function FileCitationChip({ path, line, endLine, className }: FileCitatio
       onClick={handleClick}
       title={path}
       className={cn(
-        "inline-flex max-w-full appearance-none items-baseline gap-1 border-0 bg-transparent p-0 align-baseline text-[1em] text-link no-underline transition-colors [font:inherit] [line-height:inherit] hover:text-link/75 active:text-link/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
-        className
+        'inline-flex max-w-full appearance-none items-baseline gap-1 border-0 bg-transparent p-0 align-baseline text-[1em] text-link no-underline transition-colors [font:inherit] [line-height:inherit] hover:text-link/75 active:text-link/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
+        className,
       )}
     >
       <span className="relative top-[0.06em] inline-flex h-[0.78em] w-[0.78em] shrink-0 items-center justify-center">
@@ -75,22 +80,13 @@ export function FileCitationChip({ path, line, endLine, className }: FileCitatio
  * longer guess whether a path-looking token is a real file.
  */
 export function InlineFileCode({ children, className, ...props }: HTMLAttributes<HTMLElement>) {
-  const value =
-    typeof children === "string"
-      ? children
-      : Array.isArray(children)
-        ? children.join("")
-        : ""
+  const value = typeof children === 'string' ? children : Array.isArray(children) ? children.join('') : ''
   const fileRef = value ? decodeCitation(value) : null
   if (fileRef) {
     return <FileCitationChip {...fileRef} />
   }
   return (
-    <code
-      className={cn("rounded bg-muted px-1.5 py-0.5 font-mono text-sm", className)}
-      data-markdown="code"
-      {...props}
-    >
+    <code className={cn('rounded bg-muted px-1.5 py-0.5 font-mono text-sm', className)} data-markdown="code" {...props}>
       {children}
     </code>
   )

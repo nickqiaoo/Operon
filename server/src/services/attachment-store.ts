@@ -36,8 +36,7 @@ export interface StoredAttachment extends AttachmentMeta {
 }
 
 /** `<dir>/ab/cd/abcd…` — sharded so one directory never holds every attachment. */
-const blobPathFor = (hash: string): string =>
-  path.join(ATTACHMENTS_DIR, hash.slice(0, 2), hash.slice(2, 4), hash)
+const blobPathFor = (hash: string): string => path.join(ATTACHMENTS_DIR, hash.slice(0, 2), hash.slice(2, 4), hash)
 
 const metaPathFor = (hash: string): string => `${blobPathFor(hash)}.json`
 
@@ -59,10 +58,7 @@ export const parseAttachmentUrl = (url: string): string | null => {
 }
 
 /** Writes bytes under their content hash. Re-storing identical bytes is a no-op. */
-export function putAttachment(
-  data: Buffer,
-  meta: { mediaType: string; filename?: string },
-): StoredAttachment {
+export function putAttachment(data: Buffer, meta: { mediaType: string; filename?: string }): StoredAttachment {
   const hash = crypto.createHash('sha256').update(data).digest('hex')
   const blobPath = blobPathFor(hash)
 
@@ -125,9 +121,7 @@ export function putDataUrl(dataUrl: string, filename?: string): StoredAttachment
 
   const [, mediaType, base64Marker, payload] = match
   try {
-    const data = base64Marker
-      ? Buffer.from(payload, 'base64')
-      : Buffer.from(decodeURIComponent(payload), 'utf8')
+    const data = base64Marker ? Buffer.from(payload, 'base64') : Buffer.from(decodeURIComponent(payload), 'utf8')
     if (data.byteLength === 0) return null
     return putAttachment(data, { mediaType, filename })
   } catch {

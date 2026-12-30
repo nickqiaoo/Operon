@@ -6,7 +6,10 @@ describe('effortOptionsForModel', () => {
 
   it('offers exactly what the model lists', () => {
     expect(effortOptionsForModel(all, ['max', 'low']).map((option) => option.value)).toEqual(['low', 'max'])
-    expect(effortOptionsForModel([...all].reverse(), ['max', 'low']).map((option) => option.value)).toEqual(['low', 'max'])
+    expect(effortOptionsForModel([...all].reverse(), ['max', 'low']).map((option) => option.value)).toEqual([
+      'low',
+      'max',
+    ])
     expect(effortOptionsForModel(all, [])).toEqual([])
   })
 

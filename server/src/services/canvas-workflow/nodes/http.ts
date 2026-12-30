@@ -4,11 +4,7 @@ import type { NodeExecutorDefinition } from '../types.js'
 
 const BODY_PREVIEW_CHARS = 2048
 
-function buildBody(
-  bodyType: CanvasHttpNodeData['bodyType'],
-  rendered: string,
-  headers: Headers
-): string | undefined {
+function buildBody(bodyType: CanvasHttpNodeData['bodyType'], rendered: string, headers: Headers): string | undefined {
   switch (bodyType) {
     case 'none':
       return undefined
@@ -38,8 +34,7 @@ function buildBody(
  * `{{ env.TOKEN }}` and never sit in the saved workflow.
  */
 export const httpNode: NodeExecutorDefinition = {
-  timeoutMs: (node: CanvasNode) =>
-    (node.data as CanvasHttpNodeData).timeoutMs ?? DEFAULT_NODE_TIMEOUT_MS,
+  timeoutMs: (node: CanvasNode) => (node.data as CanvasHttpNodeData).timeoutMs ?? DEFAULT_NODE_TIMEOUT_MS,
 
   execute: async (ctx) => {
     const data = ctx.node.data as CanvasHttpNodeData

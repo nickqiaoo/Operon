@@ -1,6 +1,6 @@
-import { create } from "zustand"
-import type { BackgroundTaskSummary } from "@shared/background-tasks"
-import { chatKey, replaceNodeEntries, type ChatKey, type ChatRef, type NodeKey } from "@/lib/chat-ref"
+import { create } from 'zustand'
+import type { BackgroundTaskSummary } from '@shared/background-tasks'
+import { chatKey, replaceNodeEntries, type ChatKey, type ChatRef, type NodeKey } from '@/lib/chat-ref'
 
 /**
  * Each conversation's Claude Code task list, mirrored from the chat status stream
@@ -20,7 +20,9 @@ export const useChatBackgroundTaskStore = create<{
       tasksByChat: replaceNodeEntries(
         state.tasksByChat,
         node,
-        chats.filter((chat) => chat.tasks.length > 0).map((chat): [number, BackgroundTaskSummary[]] => [chat.chatId, chat.tasks]),
+        chats
+          .filter((chat) => chat.tasks.length > 0)
+          .map((chat): [number, BackgroundTaskSummary[]] => [chat.chatId, chat.tasks]),
       ),
     })),
   set: (chat, tasks) =>
@@ -39,14 +41,17 @@ const NO_TASKS: BackgroundTaskSummary[] = []
 /** A chat's whole task list, as the session reported it (empty when it has none). */
 export function useChatTasks(chat: ChatRef | undefined): BackgroundTaskSummary[] {
   const key = chat ? chatKey(chat) : undefined
-  return useChatBackgroundTaskStore((state) => (key == null ? NO_TASKS : state.tasksByChat.get(key) ?? NO_TASKS))
+  return useChatBackgroundTaskStore((state) => (key == null ? NO_TASKS : (state.tasksByChat.get(key) ?? NO_TASKS)))
 }
 
 /**
  * The background task an `Agent` call spawned, if the chat reported one. A
  * foreground agent's steps stream inside the turn, so its entry is not one.
  */
-export function useBackgroundTask(chat: ChatRef | undefined, toolUseId: string | undefined): BackgroundTaskSummary | undefined {
+export function useBackgroundTask(
+  chat: ChatRef | undefined,
+  toolUseId: string | undefined,
+): BackgroundTaskSummary | undefined {
   const key = chat ? chatKey(chat) : undefined
   return useChatBackgroundTaskStore((state) =>
     key == null || !toolUseId

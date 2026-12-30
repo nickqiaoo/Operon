@@ -1,7 +1,7 @@
-import { useEffect } from "react"
-import { Style, StatusBar } from "@capacitor/status-bar"
-import { hasNativeTabBar, isNativeApp, NativeShell, nativePlatform } from "@/lib/native"
-import { useThemeStore } from "@/stores/theme-store"
+import { useEffect } from 'react'
+import { Style, StatusBar } from '@capacitor/status-bar'
+import { hasNativeTabBar, isNativeApp, NativeShell, nativePlatform } from '@/lib/native'
+import { useThemeStore } from '@/stores/theme-store'
 
 /**
  * Keep the iOS status bar legible against whatever the app is currently
@@ -20,9 +20,9 @@ export function useNativeStatusBar(): void {
   useEffect(() => {
     if (!isNativeApp()) return
 
-    const media = window.matchMedia("(prefers-color-scheme: dark)")
+    const media = window.matchMedia('(prefers-color-scheme: dark)')
     const apply = () => {
-      const dark = theme === "dark" || (theme === "system" && media.matches)
+      const dark = theme === 'dark' || (theme === 'system' && media.matches)
       // Style.Dark means "content for a dark background", i.e. light glyphs.
       void StatusBar.setStyle({ style: dark ? Style.Dark : Style.Light }).catch(() => {})
       // The native bars and sheets follow the same switch (iOS shell only).
@@ -30,7 +30,7 @@ export function useNativeStatusBar(): void {
       // would also pin the web view's `prefers-color-scheme` (iOS), and this
       // listener would never hear the OS switch again.
       if (hasNativeTabBar()) {
-        void NativeShell.setAppearance({ dark, system: theme === "system" }).catch(() => {})
+        void NativeShell.setAppearance({ dark, system: theme === 'system' }).catch(() => {})
       }
     }
 
@@ -40,12 +40,12 @@ export function useNativeStatusBar(): void {
     // Android additionally paints a status bar background even when
     // overlaying, and defaults it to opaque. Force it transparent or a solid
     // band sits over the app's own header. Not a thing on iOS.
-    if (nativePlatform() === "android") {
-      void StatusBar.setBackgroundColor({ color: "#00000000" }).catch(() => {})
+    if (nativePlatform() === 'android') {
+      void StatusBar.setBackgroundColor({ color: '#00000000' }).catch(() => {})
     }
     apply()
 
-    media.addEventListener("change", apply)
-    return () => media.removeEventListener("change", apply)
+    media.addEventListener('change', apply)
+    return () => media.removeEventListener('change', apply)
   }, [theme])
 }

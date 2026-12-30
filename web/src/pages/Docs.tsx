@@ -73,13 +73,21 @@ interface DocSection {
 }
 
 const docs: DocSection[] = [
-  { slug: 'getting-started', title: { en: 'Getting Started', zh: '快速上手' }, content: { en: gettingStartedEn, zh: gettingStartedZh } },
+  {
+    slug: 'getting-started',
+    title: { en: 'Getting Started', zh: '快速上手' },
+    content: { en: gettingStartedEn, zh: gettingStartedZh },
+  },
   { slug: 'projects', title: { en: 'Projects', zh: 'Projects' }, content: { en: projectsEn, zh: projectsZh } },
   { slug: 'bots', title: { en: 'Bots', zh: 'Bots' }, content: { en: botsEn, zh: botsZh } },
   { slug: 'chat', title: { en: 'Chat', zh: '聊天' }, content: { en: chatEn, zh: chatZh } },
   { slug: 'browser', title: { en: 'Browser', zh: '浏览器' }, content: { en: browserEn, zh: browserZh } },
   { slug: 'chrome', title: { en: 'Chrome', zh: 'Chrome' }, content: { en: chromeEn, zh: chromeZh } },
-  { slug: 'computer-use', title: { en: 'Computer Use', zh: 'Computer Use' }, content: { en: computerUseEn, zh: computerUseZh } },
+  {
+    slug: 'computer-use',
+    title: { en: 'Computer Use', zh: 'Computer Use' },
+    content: { en: computerUseEn, zh: computerUseZh },
+  },
   { slug: 'terminal', title: { en: 'Terminal', zh: '终端' }, content: { en: terminalEn, zh: terminalZh } },
   { slug: 'git', title: { en: 'Git', zh: 'Git' }, content: { en: gitEn, zh: gitZh } },
   { slug: 'channels', title: { en: 'Channels', zh: '频道' }, content: { en: channelsEn, zh: channelsZh } },
@@ -87,19 +95,51 @@ const docs: DocSection[] = [
   { slug: 'sdd', title: { en: 'OperonSpec', zh: 'OperonSpec' }, content: { en: sddEn, zh: sddZh } },
   { slug: 'workflow', title: { en: 'Workflow', zh: '工作流' }, content: { en: workflowEn, zh: workflowZh } },
   { slug: 'memory', title: { en: 'Memory', zh: '记忆' }, content: { en: memoryEn, zh: memoryZh } },
-  { slug: 'external-agents', title: { en: 'External Agents', zh: '外部 Agent' }, content: { en: externalAgentsEn, zh: externalAgentsZh } },
-  { slug: 'mcp-servers', title: { en: 'MCP Servers', zh: 'MCP 服务器' }, content: { en: mcpServersEn, zh: mcpServersZh } },
-  { slug: 'providers', title: { en: 'AI Providers', zh: 'AI Providers' }, content: { en: providersEn, zh: providersZh } },
+  {
+    slug: 'external-agents',
+    title: { en: 'External Agents', zh: '外部 Agent' },
+    content: { en: externalAgentsEn, zh: externalAgentsZh },
+  },
+  {
+    slug: 'mcp-servers',
+    title: { en: 'MCP Servers', zh: 'MCP 服务器' },
+    content: { en: mcpServersEn, zh: mcpServersZh },
+  },
+  {
+    slug: 'providers',
+    title: { en: 'AI Providers', zh: 'AI Providers' },
+    content: { en: providersEn, zh: providersZh },
+  },
   { slug: 'skills', title: { en: 'Skills', zh: '技能' }, content: { en: skillsEn, zh: skillsZh } },
   { slug: 'plugins', title: { en: 'Plugins', zh: '插件' }, content: { en: pluginsEn, zh: pluginsZh } },
   { slug: 'cronjob', title: { en: 'Cronjob', zh: '定时任务' }, content: { en: cronjobEn, zh: cronjobZh } },
   { slug: 'mobile', title: { en: 'Mobile', zh: '移动端' }, content: { en: mobileEn, zh: mobileZh } },
-  { slug: 'remote-access', title: { en: 'Remote Web Access', zh: '远程网页访问' }, content: { en: remoteAccessEn, zh: remoteAccessZh } },
-  { slug: 'im-platforms', title: { en: 'Slack and Telegram', zh: 'Slack 与 Telegram' }, content: { en: imPlatformsEn, zh: imPlatformsZh } },
+  {
+    slug: 'remote-access',
+    title: { en: 'Remote Web Access', zh: '远程网页访问' },
+    content: { en: remoteAccessEn, zh: remoteAccessZh },
+  },
+  {
+    slug: 'im-platforms',
+    title: { en: 'Slack and Telegram', zh: 'Slack 与 Telegram' },
+    content: { en: imPlatformsEn, zh: imPlatformsZh },
+  },
   { slug: 'github', title: { en: 'GitHub', zh: 'GitHub' }, content: { en: githubEn, zh: githubZh } },
-  { slug: 'notifications', title: { en: 'Notifications', zh: '通知' }, content: { en: notificationsEn, zh: notificationsZh } },
-  { slug: 'configuration', title: { en: 'Configuration Files', zh: '配置文件' }, content: { en: configurationEn, zh: configurationZh } },
-  { slug: 'environment', title: { en: 'Environment & Logs', zh: '环境与日志' }, content: { en: environmentEn, zh: environmentZh } },
+  {
+    slug: 'notifications',
+    title: { en: 'Notifications', zh: '通知' },
+    content: { en: notificationsEn, zh: notificationsZh },
+  },
+  {
+    slug: 'configuration',
+    title: { en: 'Configuration Files', zh: '配置文件' },
+    content: { en: configurationEn, zh: configurationZh },
+  },
+  {
+    slug: 'environment',
+    title: { en: 'Environment & Logs', zh: '环境与日志' },
+    content: { en: environmentEn, zh: environmentZh },
+  },
   { slug: 'appearance', title: { en: 'Appearance', zh: '外观' }, content: { en: appearanceEn, zh: appearanceZh } },
 ]
 
@@ -150,7 +190,7 @@ export function Docs() {
           }
         }
       },
-      { root: container, rootMargin: '-80px 0px -60% 0px', threshold: 0 }
+      { root: container, rootMargin: '-80px 0px -60% 0px', threshold: 0 },
     )
 
     const headingEls = container.querySelectorAll('h1, h2, h3')
@@ -177,7 +217,16 @@ export function Docs() {
     // With minHeight the tall chapter list stretches the row past the viewport,
     // the document itself starts scrolling, and the content pane's bottom edge
     // exposes empty background below it.
-    <div style={{ height: '100dvh', overflow: 'hidden', background: 'var(--color-background)', color: 'var(--color-foreground)', display: 'flex', flexDirection: 'column' }}>
+    <div
+      style={{
+        height: '100dvh',
+        overflow: 'hidden',
+        background: 'var(--color-background)',
+        color: 'var(--color-foreground)',
+        display: 'flex',
+        flexDirection: 'column',
+      }}
+    >
       {/* Navbar */}
       <nav
         style={{
@@ -238,7 +287,16 @@ export function Docs() {
               e.currentTarget.style.color = 'var(--color-foreground)'
             }}
           >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
               <circle cx="12" cy="12" r="10" />
               <path d="M2 12h20" />
               <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
@@ -266,7 +324,17 @@ export function Docs() {
         </div>
       </nav>
 
-      <div style={{ display: 'flex', flex: 1, minHeight: 0, overflow: 'hidden', maxWidth: 1200, margin: '0 auto', width: '100%' }}>
+      <div
+        style={{
+          display: 'flex',
+          flex: 1,
+          minHeight: 0,
+          overflow: 'hidden',
+          maxWidth: 1200,
+          margin: '0 auto',
+          width: '100%',
+        }}
+      >
         {/* Left sidebar - chapters */}
         <aside
           className={`docs-sidebar ${sidebarOpen ? 'open' : ''}`}
@@ -279,7 +347,16 @@ export function Docs() {
             minHeight: 0,
           }}
         >
-          <div style={{ padding: '0 16px 12px', fontSize: 11, fontWeight: 500, color: 'var(--color-muted-foreground)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+          <div
+            style={{
+              padding: '0 16px 12px',
+              fontSize: 11,
+              fontWeight: 500,
+              color: 'var(--color-muted-foreground)',
+              textTransform: 'uppercase',
+              letterSpacing: '0.08em',
+            }}
+          >
             Documentation
           </div>
           {docs.map((doc) => (
@@ -326,20 +403,75 @@ export function Docs() {
                   h1: ({ children }) => {
                     const text = String(children)
                     const id = slugify(text)
-                    return <h1 id={id} style={{ fontSize: 36, fontWeight: 600, color: 'var(--color-foreground)', letterSpacing: '-0.02em', marginBottom: 8, marginTop: 0, lineHeight: 1.3 }}>{children}</h1>
+                    return (
+                      <h1
+                        id={id}
+                        style={{
+                          fontSize: 36,
+                          fontWeight: 600,
+                          color: 'var(--color-foreground)',
+                          letterSpacing: '-0.02em',
+                          marginBottom: 8,
+                          marginTop: 0,
+                          lineHeight: 1.3,
+                        }}
+                      >
+                        {children}
+                      </h1>
+                    )
                   },
                   h2: ({ children }) => {
                     const text = String(children)
                     const id = slugify(text)
-                    return <h2 id={id} style={{ fontSize: 22, fontWeight: 600, color: 'var(--color-foreground)', marginTop: 48, marginBottom: 16, paddingTop: 24, borderTop: '1px solid color-mix(in srgb, var(--color-border) 60%, transparent)', lineHeight: 1.4 }}>{children}</h2>
+                    return (
+                      <h2
+                        id={id}
+                        style={{
+                          fontSize: 22,
+                          fontWeight: 600,
+                          color: 'var(--color-foreground)',
+                          marginTop: 48,
+                          marginBottom: 16,
+                          paddingTop: 24,
+                          borderTop: '1px solid color-mix(in srgb, var(--color-border) 60%, transparent)',
+                          lineHeight: 1.4,
+                        }}
+                      >
+                        {children}
+                      </h2>
+                    )
                   },
                   h3: ({ children }) => {
                     const text = String(children)
                     const id = slugify(text)
-                    return <h3 id={id} style={{ fontSize: 17, fontWeight: 600, color: 'var(--color-foreground)', marginTop: 32, marginBottom: 12, lineHeight: 1.4 }}>{children}</h3>
+                    return (
+                      <h3
+                        id={id}
+                        style={{
+                          fontSize: 17,
+                          fontWeight: 600,
+                          color: 'var(--color-foreground)',
+                          marginTop: 32,
+                          marginBottom: 12,
+                          lineHeight: 1.4,
+                        }}
+                      >
+                        {children}
+                      </h3>
+                    )
                   },
                   p: ({ children }) => (
-                    <p style={{ fontSize: 16, lineHeight: 1.8, color: 'var(--color-foreground)', marginBottom: 16, fontWeight: 400 }}>{children}</p>
+                    <p
+                      style={{
+                        fontSize: 16,
+                        lineHeight: 1.8,
+                        color: 'var(--color-foreground)',
+                        marginBottom: 16,
+                        fontWeight: 400,
+                      }}
+                    >
+                      {children}
+                    </p>
                   ),
                   // listStyleType is set explicitly: the global reset strips markers,
                   // which silently turns numbered steps into indented prose.
@@ -350,7 +482,17 @@ export function Docs() {
                     <ol style={{ paddingLeft: 22, marginBottom: 16, listStyleType: 'decimal' }}>{children}</ol>
                   ),
                   li: ({ children }) => (
-                    <li style={{ fontSize: 16, lineHeight: 1.8, color: 'var(--color-foreground)', marginBottom: 4, fontWeight: 400 }}>{children}</li>
+                    <li
+                      style={{
+                        fontSize: 16,
+                        lineHeight: 1.8,
+                        color: 'var(--color-foreground)',
+                        marginBottom: 4,
+                        fontWeight: 400,
+                      }}
+                    >
+                      {children}
+                    </li>
                   ),
                   strong: ({ children }) => (
                     <strong style={{ color: 'var(--color-foreground)', fontWeight: 600 }}>{children}</strong>
@@ -393,9 +535,7 @@ export function Docs() {
                       </code>
                     )
                   },
-                  pre: ({ children }) => (
-                    <pre style={{ marginBottom: 16, overflowX: 'auto' }}>{children}</pre>
-                  ),
+                  pre: ({ children }) => <pre style={{ marginBottom: 16, overflowX: 'auto' }}>{children}</pre>,
                   table: ({ children }) => (
                     <div style={{ overflowX: 'auto', marginBottom: 16 }}>
                       <table
@@ -410,7 +550,11 @@ export function Docs() {
                     </div>
                   ),
                   thead: ({ children }) => (
-                    <thead style={{ borderBottom: '1px solid color-mix(in srgb, var(--color-border) 60%, transparent)' }}>{children}</thead>
+                    <thead
+                      style={{ borderBottom: '1px solid color-mix(in srgb, var(--color-border) 60%, transparent)' }}
+                    >
+                      {children}
+                    </thead>
                   ),
                   th: ({ children }) => (
                     <th
@@ -443,11 +587,19 @@ export function Docs() {
                     // ("#agent-automation"). A bare slug would resolve against the
                     // current URL, so it is turned into a full docs path; anchors
                     // scroll the content pane, because the document itself is fixed.
-                    const linkStyle = { color: 'var(--color-link)', textDecoration: 'underline', textUnderlineOffset: 3 }
+                    const linkStyle = {
+                      color: 'var(--color-link)',
+                      textDecoration: 'underline',
+                      textUnderlineOffset: 3,
+                    }
                     const target = href ?? ''
 
                     if (docs.some((d) => d.slug === target)) {
-                      return <Link to={`/docs/${target}`} style={linkStyle}>{children}</Link>
+                      return (
+                        <Link to={`/docs/${target}`} style={linkStyle}>
+                          {children}
+                        </Link>
+                      )
                     }
 
                     if (target.startsWith('#')) {
@@ -472,7 +624,13 @@ export function Docs() {
                     )
                   },
                   hr: () => (
-                    <hr style={{ border: 'none', borderTop: '1px solid color-mix(in srgb, var(--color-border) 60%, transparent)', margin: '32px 0' }} />
+                    <hr
+                      style={{
+                        border: 'none',
+                        borderTop: '1px solid color-mix(in srgb, var(--color-border) 60%, transparent)',
+                        margin: '32px 0',
+                      }}
+                    />
                   ),
                   blockquote: ({ children }) => (
                     <blockquote
@@ -505,7 +663,16 @@ export function Docs() {
             minHeight: 0,
           }}
         >
-          <div style={{ fontSize: 11, fontWeight: 500, color: 'var(--color-muted-foreground)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 12 }}>
+          <div
+            style={{
+              fontSize: 11,
+              fontWeight: 500,
+              color: 'var(--color-muted-foreground)',
+              textTransform: 'uppercase',
+              letterSpacing: '0.08em',
+              marginBottom: 12,
+            }}
+          >
             {lang === 'en' ? 'On this page' : '本页内容'}
           </div>
           {headings.map((h) => (

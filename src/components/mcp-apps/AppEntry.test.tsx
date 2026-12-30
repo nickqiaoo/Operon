@@ -55,7 +55,9 @@ it('does not start an app in a browser when it needs a program on the computer',
       </IntlProvider>,
     ),
   )
-  await vi.waitFor(() => act(async () => expect(box.textContent).toContain('Open Artifacts only opens in the desktop app')))
+  await vi.waitFor(() =>
+    act(async () => expect(box.textContent).toContain('Open Artifacts only opens in the desktop app')),
+  )
   expect(mocks.call).not.toHaveBeenCalled()
   await act(async () => root.unmount())
   vi.unstubAllGlobals()

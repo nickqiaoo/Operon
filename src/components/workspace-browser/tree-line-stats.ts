@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef } from "react"
-import type { FileTree, FileTreeRowDecoration, FileTreeRowDecorationContext } from "@pierre/trees"
+import { useCallback, useEffect, useRef } from 'react'
+import type { FileTree, FileTreeRowDecoration, FileTreeRowDecorationContext } from '@pierre/trees'
 
 /**
  * `+28 -10` at the end of a changed file's row, shared by the review tab's
@@ -54,7 +54,7 @@ export const LINE_STAT_CSS = `
 `
 
 /** Pierre's icon options, also re-applied to make it redraw the stats. */
-export const TREE_ICONS = { set: "complete" as const, colored: true }
+export const TREE_ICONS = { set: 'complete' as const, colored: true }
 
 /**
  * `+28 -10` beside a changed file, like Codex's review tree. Drawn inside
@@ -64,10 +64,10 @@ export const TREE_ICONS = { set: "complete" as const, colored: true }
 export function lineStatDecoration(stat: LineStat | undefined): FileTreeRowDecoration | null {
   if (stat == null || (stat.additions === 0 && stat.deletions === 0)) return null
   const parts = [
-    ...(stat.additions > 0 ? [{ text: `+${stat.additions}`, color: "var(--color-diff-add)" }] : []),
-    ...(stat.deletions > 0 ? [{ text: `-${stat.deletions}`, color: "var(--color-diff-remove)" }] : []),
+    ...(stat.additions > 0 ? [{ text: `+${stat.additions}`, color: 'var(--color-diff-add)' }] : []),
+    ...(stat.deletions > 0 ? [{ text: `-${stat.deletions}`, color: 'var(--color-diff-remove)' }] : []),
   ]
-  return { text: parts.map((part) => part.text).join(" "), parts }
+  return { text: parts.map((part) => part.text).join(' '), parts }
 }
 
 /**
@@ -80,7 +80,7 @@ export function useLineStatRenderer(lineStats: ReadonlyMap<string, LineStat> | n
   lineStatsRef.current = lineStats
   return useCallback(
     ({ item }: FileTreeRowDecorationContext) =>
-      item.kind === "file" ? lineStatDecoration(lineStatsRef.current?.get(item.path)) : null,
+      item.kind === 'file' ? lineStatDecoration(lineStatsRef.current?.get(item.path)) : null,
     [],
   )
 }
@@ -90,10 +90,7 @@ export function useLineStatRenderer(lineStats: ReadonlyMap<string, LineStat> | n
  * has no call to redraw decorations, so re-apply the unchanged icons, which
  * redraws the rows.
  */
-export function useRedrawOnLineStats(
-  model: FileTree,
-  lineStats: ReadonlyMap<string, LineStat> | null | undefined,
-) {
+export function useRedrawOnLineStats(model: FileTree, lineStats: ReadonlyMap<string, LineStat> | null | undefined) {
   // The first render already drew the stats it was created with.
   const drawnRef = useRef(lineStats)
   useEffect(() => {

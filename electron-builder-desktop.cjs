@@ -12,7 +12,7 @@ module.exports = {
   protocols: base.protocols,
   directories: base.directories,
   files: [
-    ...base.files.filter(glob => !glob.includes('prebuilds/')),
+    ...base.files.filter((glob) => !glob.includes('prebuilds/')),
     `!**/better-sqlite3/prebuilds/!(${process.platform}-x64.node)`,
     '!**/prebuilds/darwin-*/**',
     '!**/prebuilds/android-*/**',

@@ -59,7 +59,7 @@ function evalChatIdsFromEnv(): number[] | undefined {
  */
 export async function runMemoryMaintenance(
   storage: MemoryMaintenanceStorageAdapter,
-  options: MaintenanceRunOptions = {}
+  options: MaintenanceRunOptions = {},
 ): Promise<MaintenanceRunOutcome> {
   if (activeRun) throw new Error('A maintenance run is already in progress')
   activeRun = true
@@ -72,7 +72,7 @@ export async function runMemoryMaintenance(
 
 async function runOnce(
   storage: MemoryMaintenanceStorageAdapter,
-  options: MaintenanceRunOptions
+  options: MaintenanceRunOptions,
 ): Promise<MaintenanceRunOutcome> {
   const config = storage.getMemoryMaintenanceConfig()
   if (!config.enabled) {
@@ -93,12 +93,8 @@ async function runOnce(
   })
 
   return withRunLog(run.id, async () => {
-    logger.info(
-      `start run=${run.id} provider=${providerId} model=${config.modelId ?? 'default'} trigger=${trigger}`
-    )
-    logger.info(
-      `config layer1=${config.layer1Enabled} maxSessions=${config.maxSessionsPerRun}`
-    )
+    logger.info(`start run=${run.id} provider=${providerId} model=${config.modelId ?? 'default'} trigger=${trigger}`)
+    logger.info(`config layer1=${config.layer1Enabled} maxSessions=${config.maxSessionsPerRun}`)
 
     let sessionsProcessed = 0
     let chunksProcessed = 0
@@ -113,7 +109,7 @@ async function runOnce(
       // every chat, find no tools, and finish "successfully" with 0 writes.
       if (config.layer1Enabled && !resolveMcpServersForSession(providerId, { vectorMemory: true })?.memory) {
         throw new Error(
-          `Provider "${providerId}" gets no memory MCP server (it is not wired for MCP, or memory/embedding is disabled), so it cannot write memories`
+          `Provider "${providerId}" gets no memory MCP server (it is not wired for MCP, or memory/embedding is disabled), so it cannot write memories`,
         )
       }
 
@@ -152,7 +148,7 @@ async function runOnce(
       })
 
       logger.info(
-        `done run=${run.id} status=${status} sessions=${sessionsProcessed} chunks=${chunksProcessed} written=${memoriesWritten}`
+        `done run=${run.id} status=${status} sessions=${sessionsProcessed} chunks=${chunksProcessed} written=${memoriesWritten}`,
       )
 
       return {

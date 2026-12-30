@@ -95,9 +95,10 @@ export function nestedCallsOf(metadata: unknown): NestedCallProgress[] | undefin
   return calls.map((call): NestedCallProgress => {
     const entry = (call && typeof call === 'object' ? call : {}) as Record<string, unknown>
     const status = entry.status === 'completed' || entry.status === 'error' ? entry.status : 'running'
-    const input = entry.input && typeof entry.input === 'object' && !Array.isArray(entry.input)
-      ? (entry.input as Record<string, unknown>)
-      : undefined
+    const input =
+      entry.input && typeof entry.input === 'object' && !Array.isArray(entry.input)
+        ? (entry.input as Record<string, unknown>)
+        : undefined
     return { tool: typeof entry.tool === 'string' ? entry.tool : '', status, ...(input ? { input } : {}) }
   })
 }
@@ -137,8 +138,12 @@ export function takeNestedResult(
 ): string | undefined {
   const results = source.read(programCallId)
   const free = (index: number) => !program.consumed.has(index)
-  let index = results.findIndex((result, i) =>
-    free(i) && result.tool === call.toolName && JSON.stringify(stripOpencodeCallerArg(result.args) ?? {}) === call.input)
+  let index = results.findIndex(
+    (result, i) =>
+      free(i) &&
+      result.tool === call.toolName &&
+      JSON.stringify(stripOpencodeCallerArg(result.args) ?? {}) === call.input,
+  )
   if (index < 0) index = results.findIndex((result, i) => free(i) && result.tool === call.toolName)
   if (index < 0) return undefined
   program.consumed.add(index)

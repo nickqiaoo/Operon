@@ -71,9 +71,7 @@ const MANAGED_TARGET_IDS = ['agents', 'grok', 'claude'] as const
 function skillTargets(homeDir: string, dirName: string): string[] {
   const byId = new Map(SKILL_TARGETS.map((t) => [t.id, t]))
   const dirs = new Set(
-    MANAGED_TARGET_IDS.map((id) => byId.get(id)?.globalDir(homeDir)).filter(
-      (dir): dir is string => Boolean(dir),
-    ),
+    MANAGED_TARGET_IDS.map((id) => byId.get(id)?.globalDir(homeDir)).filter((dir): dir is string => Boolean(dir)),
   )
   return [...dirs].map((dir) => path.join(dir, dirName, 'SKILL.md'))
 }

@@ -4,9 +4,9 @@ import { UI_MAX_PROGRAM_LENGTH } from '@shared/ui-program'
 import type { UiInput, UiState } from './frame'
 
 export function loadUiModule(binary?: ArrayBuffer) {
-  return newQuickJSWASMModuleFromVariant(binary
-    ? newVariant(variant, { wasmBinary: binary, wasmLocation: 'inline.wasm' })
-    : variant)
+  return newQuickJSWASMModuleFromVariant(
+    binary ? newVariant(variant, { wasmBinary: binary, wasmLocation: 'inline.wasm' }) : variant,
+  )
 }
 
 // This entire string runs inside QuickJS. The guest gets no references to the

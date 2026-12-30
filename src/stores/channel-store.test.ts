@@ -12,8 +12,10 @@ it('keeps late channel responses, member changes and unread writes on the origin
   const air = createChannelStore('air', left)
   const studio = createChannelStore('studio', right)
   const channel = { id: 1, projectId: 1, name: 'test', description: '', createdAt: 1 }
-  let resolve!: (value: { channels: typeof channel[] }) => void
-  const pending = new Promise<{ channels: typeof channel[] }>(done => { resolve = done })
+  let resolve!: (value: { channels: (typeof channel)[] }) => void
+  const pending = new Promise<{ channels: (typeof channel)[] }>((done) => {
+    resolve = done
+  })
   vi.spyOn(apiFor('air'), 'channelList').mockReturnValue(pending)
   vi.spyOn(apiFor('studio'), 'channelList').mockResolvedValue({ channels: [{ ...channel, description: 'Studio' }] })
   const first = air.getState().loadChannels(null)
@@ -32,7 +34,12 @@ it('keeps late channel responses, member changes and unread writes on the origin
   air.getState().setThreadRootId(42)
   await air.getState().setChannelArchived(1, true)
   expect(archive).toHaveBeenCalledWith(1, true)
-  expect(air.getState()).toMatchObject({ channels: [], activeChannelId: null, threadRootId: null, archivedChannels: [{ id: 1 }] })
+  expect(air.getState()).toMatchObject({
+    channels: [],
+    activeChannelId: null,
+    threadRootId: null,
+    archivedChannels: [{ id: 1 }],
+  })
   await air.getState().setChannelArchived(1, false)
   expect(archive).toHaveBeenCalledWith(1, false)
   expect(air.getState()).toMatchObject({ channels: [{ id: 1 }], archivedChannels: [] })

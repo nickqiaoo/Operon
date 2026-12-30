@@ -56,11 +56,12 @@ function boundaryKey(chunk: UIMessageChunk): string | undefined {
   }
 }
 
-function isToolOutput(chunk: UIMessageChunk): chunk is Extract<
-  UIMessageChunk,
-  { type: 'tool-output-available' | 'tool-output-error' | 'tool-output-denied' }
-> {
-  return chunk.type === 'tool-output-available' || chunk.type === 'tool-output-error' || chunk.type === 'tool-output-denied'
+function isToolOutput(
+  chunk: UIMessageChunk,
+): chunk is Extract<UIMessageChunk, { type: 'tool-output-available' | 'tool-output-error' | 'tool-output-denied' }> {
+  return (
+    chunk.type === 'tool-output-available' || chunk.type === 'tool-output-error' || chunk.type === 'tool-output-denied'
+  )
 }
 
 /** A persistent data part (`data-*` with an id): the SDK replaces it by type + id. */

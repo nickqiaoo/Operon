@@ -1,7 +1,7 @@
-import { useEffect } from "react"
-import { matchesAccelerator } from "./accelerator"
-import { shortcutCommands } from "./commands"
-import { useShortcutsStore } from "@/stores/shortcuts-store"
+import { useEffect } from 'react'
+import { matchesAccelerator } from './accelerator'
+import { shortcutCommands } from './commands'
+import { useShortcutsStore } from '@/stores/shortcuts-store'
 
 /**
  * The app's single keydown listener. Walks the command table, and the first
@@ -31,7 +31,7 @@ export function useGlobalShortcuts(): void {
         return
       }
     }
-    window.addEventListener("keydown", handler)
-    return () => window.removeEventListener("keydown", handler)
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
   }, [overrides])
 }

@@ -8,7 +8,8 @@ import type { AppCallFrame, AppCallOutcome, AppCallRequest } from '../../../../s
  * (`POST /api/mcp-apps/app-calls/:id/claim`) and only that one carries it out.
  */
 export const APP_CALL_TIMEOUT_MS = 30_000
-export const APP_CALL_NO_WINDOW = 'No Operon window is open to show the workflow canvas. Use workflow_get and workflow_update instead.'
+export const APP_CALL_NO_WINDOW =
+  'No Operon window is open to show the workflow canvas. Use workflow_get and workflow_update instead.'
 export const APP_CALL_TIMED_OUT =
   "The workflow canvas didn't respond. Ask the user to open this chat and its workflow panel, then try again."
 export const APP_CALL_CANCELLED = 'Cancelled.'

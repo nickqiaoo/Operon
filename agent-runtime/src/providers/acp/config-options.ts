@@ -11,7 +11,7 @@ export function findConfigOption(
 }
 
 export function configValues(option: SelectOption): acp.SessionConfigSelectOption[] {
-  return option.options.flatMap((entry) => 'options' in entry ? entry.options : [entry])
+  return option.options.flatMap((entry) => ('options' in entry ? entry.options : [entry]))
 }
 
 export function thinkingConfig(options: readonly acp.SessionConfigOption[]): {

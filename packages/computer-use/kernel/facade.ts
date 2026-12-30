@@ -1,20 +1,20 @@
-import { Buffer } from "node:buffer";
-import os from "node:os";
-import type { EmittedImage, KernelInit, PrivilegedMethod } from "../ipc.ts";
+import { Buffer } from 'node:buffer'
+import os from 'node:os'
+import type { EmittedImage, KernelInit, PrivilegedMethod } from '../ipc.ts'
 
 /** The channel the kernel uses to send privileged requests to the host. */
-export type SendRequest = (method: PrivilegedMethod, params: unknown) => Promise<unknown>;
+export type SendRequest = (method: PrivilegedMethod, params: unknown) => Promise<unknown>
 
 interface ConnectionHandlers {
-  data: Array<(buf: Buffer) => void>;
-  error: Array<(err: Error) => void>;
-  close: Array<() => void>;
+  data: Array<(buf: Buffer) => void>
+  error: Array<(err: Error) => void>
+  close: Array<() => void>
   /** Which vm context opened this connection, as an opaque token from
    *  `captureScope`. Socket events arrive on the process message handler, far
    *  outside the execution that created them, so the scope has to be carried
    *  here and re-entered at dispatch or a `write` from a data handler would be
    *  attributed to whichever conversation happens to be running. */
-  scope?: unknown;
+  scope?: unknown
 }
 
 /**
@@ -30,11 +30,11 @@ interface ConnectionHandlers {
  */
 export interface NodeReplFacadeScope {
   /** Turn metadata of the context currently executing. */
-  requestMetaFor?: () => Record<string, unknown>;
+  requestMetaFor?: () => Record<string, unknown>
   /** Opaque token for the context currently executing. */
-  captureScope?: () => unknown;
+  captureScope?: () => unknown
   /** Re-enter a captured context for the duration of `fn`. */
-  runInScope?: (scope: unknown, fn: () => void) => void;
+  runInScope?: (scope: unknown, fn: () => void) => void
 }
 
 /**
@@ -64,69 +64,65 @@ export interface NodeReplFacadeScope {
  *   supplying `undefined` is equivalent to omitting it, and inventing an API
  *   that does nothing would be a lie.
  */
-export function createNodeReplFacade(
-  send: SendRequest,
-  init: KernelInit,
-  scope: NodeReplFacadeScope = {},
-) {
-  const captureScope = scope.captureScope ?? (() => undefined);
-  const runInScope = scope.runInScope ?? ((_s: unknown, fn: () => void) => fn());
-  const connections = new Map<string, ConnectionHandlers>();
+export function createNodeReplFacade(send: SendRequest, init: KernelInit, scope: NodeReplFacadeScope = {}) {
+  const captureScope = scope.captureScope ?? (() => undefined)
+  const runInScope = scope.runInScope ?? ((_s: unknown, fn: () => void) => fn())
+  const connections = new Map<string, ConnectionHandlers>()
   const afterSubmittedCodeHooks = new Set<{
-    run(): Promise<void> | void;
-    timeoutMs?: number;
+    run(): Promise<void> | void
+    timeoutMs?: number
     /** The context that registered it; only that context's exec runs it. */
-    scope?: unknown;
-  }>();
+    scope?: unknown
+  }>()
 
   /** Sentinel for "run every context's hooks", the single-context default. */
-  const ALL_SCOPES = Symbol("all-scopes");
+  const ALL_SCOPES = Symbol('all-scopes')
   /** Used when no per-context resolver is installed (single-context embedding). */
-  let fallbackRequestMeta: Record<string, unknown> = init.requestMeta;
+  let fallbackRequestMeta: Record<string, unknown> = init.requestMeta
 
   const nativePipe = {
     async createConnection(path: string) {
-      const { connectionId } = (await send("nativePipe.connect", { path })) as {
-        connectionId: string;
-      };
-      const handlers: ConnectionHandlers = { data: [], error: [], close: [], scope: captureScope() };
-      connections.set(connectionId, handlers);
+      const { connectionId } = (await send('nativePipe.connect', { path })) as {
+        connectionId: string
+      }
+      const handlers: ConnectionHandlers = { data: [], error: [], close: [], scope: captureScope() }
+      connections.set(connectionId, handlers)
       return {
-        on(event: "data" | "error" | "close", cb: (arg?: unknown) => void) {
-          (handlers[event] as Array<(arg?: unknown) => void>).push(cb);
-          return this;
+        on(event: 'data' | 'error' | 'close', cb: (arg?: unknown) => void) {
+          ;(handlers[event] as Array<(arg?: unknown) => void>).push(cb)
+          return this
         },
         write(bytes: Uint8Array | Buffer | string) {
-          const buf = typeof bytes === "string" ? Buffer.from(bytes) : Buffer.from(bytes);
-          void send("nativePipe.write", { connectionId, dataBase64: buf.toString("base64") });
+          const buf = typeof bytes === 'string' ? Buffer.from(bytes) : Buffer.from(bytes)
+          void send('nativePipe.write', { connectionId, dataBase64: buf.toString('base64') })
         },
         end() {
-          void send("nativePipe.close", { connectionId });
+          void send('nativePipe.close', { connectionId })
         },
-      };
+      }
     },
-  };
+  }
 
   /** Socket events travelling host to kernel are dispatched here to the listeners
- *  of the matching connection. */
+   *  of the matching connection. */
   function dispatchConnectionEvent(evt: {
-    event: "nativePipe.data" | "nativePipe.closed";
-    connectionId: string;
-    dataBase64?: string;
-    error?: string;
+    event: 'nativePipe.data' | 'nativePipe.closed'
+    connectionId: string
+    dataBase64?: string
+    error?: string
   }) {
-    const h = connections.get(evt.connectionId);
-    if (!h) return;
+    const h = connections.get(evt.connectionId)
+    if (!h) return
     runInScope(h.scope, () => {
-      if (evt.event === "nativePipe.data" && evt.dataBase64 != null) {
-        const buf = Buffer.from(evt.dataBase64, "base64");
-        for (const cb of h.data) cb(buf);
-      } else if (evt.event === "nativePipe.closed") {
-        if (evt.error) for (const cb of h.error) cb(new Error(evt.error));
-        for (const cb of h.close) cb();
-        connections.delete(evt.connectionId);
+      if (evt.event === 'nativePipe.data' && evt.dataBase64 != null) {
+        const buf = Buffer.from(evt.dataBase64, 'base64')
+        for (const cb of h.data) cb(buf)
+      } else if (evt.event === 'nativePipe.closed') {
+        if (evt.error) for (const cb of h.error) cb(new Error(evt.error))
+        for (const cb of h.close) cb()
+        connections.delete(evt.connectionId)
       }
-    });
+    })
   }
 
   /**
@@ -139,29 +135,29 @@ export function createNodeReplFacade(
    * socket the host has already closed.
    */
   function forgetConnectionsInScope(target: unknown): string[] {
-    const dropped: string[] = [];
+    const dropped: string[] = []
     for (const [id, h] of connections) {
-      if (h.scope !== target) continue;
-      connections.delete(id);
-      dropped.push(id);
+      if (h.scope !== target) continue
+      connections.delete(id)
+      dropped.push(id)
       runInScope(h.scope, () => {
         for (const cb of h.close) {
           try {
-            cb();
+            cb()
           } catch {
             // A listener of a conversation being torn down must not stop the teardown.
           }
         }
-      });
+      })
     }
-    return dropped;
+    return dropped
   }
 
   /** Drop the after-submitted-code hooks a disposed context registered; only
    *  that context's exec could ever run them. */
   function forgetHooksInScope(target: unknown): void {
     for (const hook of afterSubmittedCodeHooks) {
-      if (hook.scope === target) afterSubmittedCodeHooks.delete(hook);
+      if (hook.scope === target) afterSubmittedCodeHooks.delete(hook)
     }
   }
 
@@ -176,49 +172,45 @@ export function createNodeReplFacade(
    * holding it cannot reach into another conversation's sandbox. With no scope
    * (a single-context embedding) every caller gets the same key.
    */
-  const contextKeys = new WeakMap<object, object>();
-  const defaultContextKey = Object.freeze({});
+  const contextKeys = new WeakMap<object, object>()
+  const defaultContextKey = Object.freeze({})
   function contextKey(): object {
-    const current = captureScope();
-    if (current == null || typeof current !== "object") return defaultContextKey;
-    let key = contextKeys.get(current);
+    const current = captureScope()
+    if (current == null || typeof current !== 'object') return defaultContextKey
+    let key = contextKeys.get(current)
     if (key == null) {
-      key = Object.freeze({});
-      contextKeys.set(current, key);
+      key = Object.freeze({})
+      contextKeys.set(current, key)
     }
-    return key;
+    return key
   }
 
   const nodeRepl = {
     nativePipe,
     launchServices: {
-      openApplication: (target: unknown) => send("launchServices.openApplication", { target }),
+      openApplication: (target: unknown) => send('launchServices.openApplication', { target }),
     },
     /** What the user did lately in the app with this pid; see `UserInput`. */
-    userInput: (pid: number) => send("userInput", { pid }),
-    createElicitation: (request: { message: string; meta?: unknown }) =>
-      send("createElicitation", request),
+    userInput: (pid: number) => send('userInput', { pid }),
+    createElicitation: (request: { message: string; meta?: unknown }) => send('createElicitation', request),
     withSuspendedTimeout: async <T>(fn: () => Promise<T> | T): Promise<T> => {
-      if (typeof fn !== "function") throw new Error("nodeRepl.withSuspendedTimeout expected a function");
-      return await fn();
+      if (typeof fn !== 'function') throw new Error('nodeRepl.withSuspendedTimeout expected a function')
+      return await fn()
     },
     setResponseMeta: (meta: unknown) => {
-      void send("setResponseMeta", { meta });
+      void send('setResponseMeta', { meta })
     },
-    addAfterSubmittedCodeHook: (hook: {
-      run(): Promise<void> | void;
-      timeoutMs?: number;
-    }) => {
-      if (hook == null || typeof hook.run !== "function") {
-        throw new Error("nodeRepl.addAfterSubmittedCodeHook expected a run function");
+    addAfterSubmittedCodeHook: (hook: { run(): Promise<void> | void; timeoutMs?: number }) => {
+      if (hook == null || typeof hook.run !== 'function') {
+        throw new Error('nodeRepl.addAfterSubmittedCodeHook expected a run function')
       }
-      const entry = { run: hook.run.bind(hook), timeoutMs: hook.timeoutMs, scope: captureScope() };
-      afterSubmittedCodeHooks.add(entry);
-      return () => afterSubmittedCodeHooks.delete(entry);
+      const entry = { run: hook.run.bind(hook), timeoutMs: hook.timeoutMs, scope: captureScope() }
+      afterSubmittedCodeHooks.add(entry)
+      return () => afterSubmittedCodeHooks.delete(entry)
     },
-    emitImage: (image: unknown) => send("emitImage", normalizeImage(image)),
+    emitImage: (image: unknown) => send('emitImage', normalizeImage(image)),
     write: (text: string) => {
-      void send("write", { text: String(text) });
+      void send('write', { text: String(text) })
     },
     env: init.env,
     // `requestMeta` is installed below as a getter, not here: it has to resolve
@@ -263,12 +255,12 @@ export function createNodeReplFacade(
      * ability to read and write files on the user's disk.
      */
     config: {
-      readRequirements: () => send("config.readRequirements", {}),
-      read: (opts?: unknown) => send("config.read", opts ?? {}),
-      readToml: (path: string) => send("config.readToml", { path }),
-      writeToml: (path: string, value: unknown) => send("config.writeToml", { path, value }),
+      readRequirements: () => send('config.readRequirements', {}),
+      read: (opts?: unknown) => send('config.read', opts ?? {}),
+      readToml: (path: string) => send('config.readToml', { path }),
+      writeToml: (path: string, value: unknown) => send('config.writeToml', { path, value }),
     },
-  };
+  }
 
   /**
    * Replace `nodeRepl.requestMeta`. The host calls this once per turn.
@@ -280,8 +272,8 @@ export function createNodeReplFacade(
    * enough for the next read to see it.
    */
   const setRequestMeta = (requestMeta: Record<string, unknown>) => {
-    fallbackRequestMeta = requestMeta;
-  };
+    fallbackRequestMeta = requestMeta
+  }
 
   /**
    * The restricted façade model code sees.
@@ -316,7 +308,7 @@ export function createNodeReplFacade(
     tmpDir: init.tmpDir ?? os.tmpdir(),
     homeDir: os.homedir(),
     cwd: process.cwd(),
-  };
+  }
 
   /**
    * `requestMeta` is a getter, not a field.
@@ -328,18 +320,18 @@ export function createNodeReplFacade(
    * tab-lease and ownership key, so that is not a cosmetic mix-up.
    */
   for (const target of [nodeRepl, untrusted] as Record<string, unknown>[]) {
-    Object.defineProperty(target, "requestMeta", {
+    Object.defineProperty(target, 'requestMeta', {
       configurable: true,
       enumerable: true,
       get: () => scope.requestMetaFor?.() ?? fallbackRequestMeta,
-    });
+    })
   }
   // Trusted realm only: model code has no use for it.
-  Object.defineProperty(nodeRepl, "contextKey", {
+  Object.defineProperty(nodeRepl, 'contextKey', {
     configurable: true,
     enumerable: true,
     get: contextKey,
-  });
+  })
 
   /**
    * Run the hooks the finishing context registered — not every context's.
@@ -348,32 +340,29 @@ export function createNodeReplFacade(
    */
   const runAfterSubmittedCodeHooks = async (target: unknown = ALL_SCOPES): Promise<void> => {
     for (const hook of afterSubmittedCodeHooks) {
-      if (target !== ALL_SCOPES && hook.scope !== target) continue;
+      if (target !== ALL_SCOPES && hook.scope !== target) continue
       try {
-        const run = Promise.resolve().then(() => hook.run());
+        const run = Promise.resolve().then(() => hook.run())
         if (hook.timeoutMs == null) {
-          await run;
-          continue;
+          await run
+          continue
         }
-        let timer: ReturnType<typeof setTimeout> | undefined;
+        let timer: ReturnType<typeof setTimeout> | undefined
         try {
           await Promise.race([
             run,
             new Promise<void>((_resolve, reject) => {
-              timer = setTimeout(
-                () => reject(new Error("after-submitted-code hook timed out")),
-                hook.timeoutMs,
-              );
+              timer = setTimeout(() => reject(new Error('after-submitted-code hook timed out')), hook.timeoutMs)
             }),
-          ]);
+          ])
         } finally {
-          if (timer != null) clearTimeout(timer);
+          if (timer != null) clearTimeout(timer)
         }
       } catch {
         // A presentation hook must never turn successful model code into a tool error.
       }
     }
-  };
+  }
 
   return {
     nodeRepl,
@@ -383,54 +372,45 @@ export function createNodeReplFacade(
     forgetHooksInScope,
     setRequestMeta,
     runAfterSubmittedCodeHooks,
-  };
+  }
 }
 
 function normalizeImage(image: unknown): EmittedImage {
-  if (typeof image === "string") return normalizeImageUrl(image);
+  if (typeof image === 'string') return normalizeImageUrl(image)
 
-  if (image && typeof image === "object") {
-    if ("image_url" in image) {
-      return normalizeImageUrl(String((image as { image_url: unknown }).image_url));
+  if (image && typeof image === 'object') {
+    if ('image_url' in image) {
+      return normalizeImageUrl(String((image as { image_url: unknown }).image_url))
     }
-    if ("bytes" in image) {
-      const input = image as { bytes: unknown; mimeType?: unknown };
-      const mimeType =
-        typeof input.mimeType === "string" && input.mimeType.trim() !== ""
-          ? input.mimeType
-          : undefined;
-      return normalizeImageBytes(input.bytes, mimeType);
+    if ('bytes' in image) {
+      const input = image as { bytes: unknown; mimeType?: unknown }
+      const mimeType = typeof input.mimeType === 'string' && input.mimeType.trim() !== '' ? input.mimeType : undefined
+      return normalizeImageBytes(input.bytes, mimeType)
     }
   }
 
-  return normalizeImageBytes(image);
+  return normalizeImageBytes(image)
 }
 
 function normalizeImageUrl(url: string): EmittedImage {
-  const dataUrl = /^data:([^;,]+);base64,([\s\S]*)$/i.exec(url);
+  const dataUrl = /^data:([^;,]+);base64,([\s\S]*)$/i.exec(url)
   if (dataUrl) {
-    return { mimeType: dataUrl[1], dataBase64: dataUrl[2] };
+    return { mimeType: dataUrl[1], dataBase64: dataUrl[2] }
   }
-  return { url };
+  return { url }
 }
 
 function normalizeImageBytes(bytes: unknown, mimeType?: string): EmittedImage {
-  const buf = Buffer.isBuffer(bytes)
-    ? bytes
-    : bytes instanceof Uint8Array
-      ? Buffer.from(bytes)
-      : null;
+  const buf = Buffer.isBuffer(bytes) ? bytes : bytes instanceof Uint8Array ? Buffer.from(bytes) : null
   if (!buf) {
-    throw new Error(
-      "nodeRepl.emitImage expected a URL, bytes, { image_url }, or { bytes, mimeType }",
-    );
+    throw new Error('nodeRepl.emitImage expected a URL, bytes, { image_url }, or { bytes, mimeType }')
   }
-  return { mimeType: mimeType ?? inferMime(buf), dataBase64: buf.toString("base64") };
+  return { mimeType: mimeType ?? inferMime(buf), dataBase64: buf.toString('base64') }
 }
 
 function inferMime(buf: Buffer): string {
-  if (buf[0] === 0x89 && buf[1] === 0x50) return "image/png";
-  if (buf[0] === 0xff && buf[1] === 0xd8) return "image/jpeg";
-  if (buf[0] === 0x52 && buf[1] === 0x49) return "image/webp";
-  throw new Error("nodeRepl.emitImage could not infer MIME (expected PNG/JPEG/WebP)");
+  if (buf[0] === 0x89 && buf[1] === 0x50) return 'image/png'
+  if (buf[0] === 0xff && buf[1] === 0xd8) return 'image/jpeg'
+  if (buf[0] === 0x52 && buf[1] === 0x49) return 'image/webp'
+  throw new Error('nodeRepl.emitImage could not infer MIME (expected PNG/JPEG/WebP)')
 }

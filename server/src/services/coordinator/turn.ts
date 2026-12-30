@@ -29,11 +29,16 @@ export interface CoordinatorTurnReports {
  * delivery; an ordinary user message claims what is waiting (`claimForUser`).
  * A report turn never reports itself onward.
  */
-export function claimCoordinatorTurn(inbox: CoordinatorInbox, chatId: number, requestId: string, options: {
-  delivery?: Delivery
-  claimForUser: boolean
-  skipPersistence?: boolean
-}): CoordinatorTurnReports {
+export function claimCoordinatorTurn(
+  inbox: CoordinatorInbox,
+  chatId: number,
+  requestId: string,
+  options: {
+    delivery?: Delivery
+    claimForUser: boolean
+    skipPersistence?: boolean
+  },
+): CoordinatorTurnReports {
   const delivery = options.delivery ?? (options.claimForUser ? inbox.claim(chatId, requestId, false) : undefined)
   const reportSource = !delivery?.background && !options.skipPersistence ? inbox.source(chatId) : undefined
   return { delivery, reportSource }
@@ -44,8 +49,13 @@ export function claimCoordinatorTurn(inbox: CoordinatorInbox, chatId: number, re
  * turn) or are settled failed (a report turn); the thread's own outcome is
  * recorded unless the user cancelled it.
  */
-export function failCoordinatorStart(inbox: CoordinatorInbox | undefined, reports: CoordinatorTurnReports,
-  requestId: string, cancelled: boolean, error: unknown) {
+export function failCoordinatorStart(
+  inbox: CoordinatorInbox | undefined,
+  reports: CoordinatorTurnReports,
+  requestId: string,
+  cancelled: boolean,
+  error: unknown,
+) {
   try {
     if (reports.delivery) inbox?.unfinished(reports.delivery, 'failed')
     if (reports.reportSource && !cancelled) {
@@ -65,15 +75,23 @@ export function acceptCoordinatorTurn(inbox: CoordinatorInbox | undefined, deliv
  * Re-check right before the model is called, after every await of the setup.
  * A trigger's isolated run stops if its rule was disabled or edited meanwhile.
  */
-export function checkCoordinatorSend(store: CoordinatorStore | undefined, inbox: CoordinatorInbox | undefined, turn: {
-  delivery?: Delivery
-  profile?: CoordinatorProfile
-  chatId: number
-  operationId?: string
-  triggerNotification?: boolean
-}) {
+export function checkCoordinatorSend(
+  store: CoordinatorStore | undefined,
+  inbox: CoordinatorInbox | undefined,
+  turn: {
+    delivery?: Delivery
+    profile?: CoordinatorProfile
+    chatId: number
+    operationId?: string
+    triggerNotification?: boolean
+  },
+) {
   if (turn.delivery) inbox?.sending(turn.delivery)
-  if (turn.profile?.isolatedTrigger && !turn.triggerNotification && !store?.triggerRunActive(turn.chatId, turn.operationId)) {
+  if (
+    turn.profile?.isolatedTrigger &&
+    !turn.triggerNotification &&
+    !store?.triggerRunActive(turn.chatId, turn.operationId)
+  ) {
     throw new Error('Trigger no longer active')
   }
 }
@@ -84,13 +102,20 @@ export function silentReport(delivery: Delivery | undefined, message: UIMessage)
 }
 
 /** What a reply that relayed reports records about them. */
-export function coordinatorReplyMetadata(delivery: Delivery, requestId: string, profile: CoordinatorProfile | undefined) {
+export function coordinatorReplyMetadata(
+  delivery: Delivery,
+  requestId: string,
+  profile: CoordinatorProfile | undefined,
+) {
   return {
-    coordinatorOperationIds: delivery.batch.map(w => w.operationId),
+    coordinatorOperationIds: delivery.batch.map((w) => w.operationId),
     coordinatorRequestId: requestId,
-    ...(profile?.role === 'project' && { projectThreadLinks: delivery.batch.flatMap(w => w.report.linkId ? [w.report.linkId] : []) }),
+    ...(profile?.role === 'project' && {
+      projectThreadLinks: delivery.batch.flatMap((w) => (w.report.linkId ? [w.report.linkId] : [])),
+    }),
     ...(delivery.background && { coordinatorReport: true }),
-    ...(delivery.background && delivery.batch.every(w => w.report.worker === 'heartbeat') && { heartbeatNotice: true }),
+    ...(delivery.background &&
+      delivery.batch.every((w) => w.report.worker === 'heartbeat') && { heartbeatNotice: true }),
   }
 }
 
@@ -100,14 +125,18 @@ export function coordinatorReplyMetadata(delivery: Delivery, requestId: string, 
  * waking the coordinator again. The thread's own outcome is recorded unless
  * the user stopped it.
  */
-export function settleCoordinatorTurn(inbox: CoordinatorInbox | undefined, reports: CoordinatorTurnReports, outcome: {
-  requestId: string
-  message: UIMessage
-  cancelled: boolean
-  error?: string
-  /** What started the turn. */
-  prompt?: UIMessage
-}) {
+export function settleCoordinatorTurn(
+  inbox: CoordinatorInbox | undefined,
+  reports: CoordinatorTurnReports,
+  outcome: {
+    requestId: string
+    message: UIMessage
+    cancelled: boolean
+    error?: string
+    /** What started the turn. */
+    prompt?: UIMessage
+  },
+) {
   const { delivery, reportSource } = reports
   if (delivery) {
     if (outcome.cancelled || outcome.error) inbox?.unfinished(delivery, outcome.cancelled ? 'cancelled' : 'failed')
@@ -115,7 +144,11 @@ export function settleCoordinatorTurn(inbox: CoordinatorInbox | undefined, repor
   }
   if (reportSource && !outcome.cancelled) {
     // Answering another thread is between the two of them; the project chat hears about work.
-    const quiet = silentPeerTurn({ status: outcome.error ? 'failed' : 'completed', prompt: outcome.prompt, message: outcome.message })
+    const quiet = silentPeerTurn({
+      status: outcome.error ? 'failed' : 'completed',
+      prompt: outcome.prompt,
+      message: outcome.message,
+    })
     inbox?.record(reportSource, outcome.requestId, outcome.message, outcome.error, quiet)
   }
 }

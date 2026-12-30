@@ -4,7 +4,9 @@ import path from 'node:path'
 
 const target = process.argv[2] ?? process.platform
 if (target !== process.platform || !['win32', 'linux', 'darwin'].includes(target)) {
-  throw new Error('Build on a native runner for the target OS. Cross-platform native dependencies are not interchangeable.')
+  throw new Error(
+    'Build on a native runner for the target OS. Cross-platform native dependencies are not interchangeable.',
+  )
 }
 process.chdir(path.resolve(import.meta.dirname, '..'))
 const run = (script, ...args) => execFileSync(process.execPath, [script, ...args], { stdio: 'inherit' })
@@ -21,7 +23,14 @@ if (target === 'darwin') {
   run('scripts/fetch-cua-driver.mjs')
   run('scripts/prepare-open-artifacts-runtime.mjs')
   run('node_modules/vite/bin/vite.js', 'build')
-  run('node_modules/electron-builder/cli.js', target === 'win32' ? '--win' : '--linux',
-    '--x64', '--publish', 'never', '--config', 'electron-builder-desktop.cjs')
+  run(
+    'node_modules/electron-builder/cli.js',
+    target === 'win32' ? '--win' : '--linux',
+    '--x64',
+    '--publish',
+    'never',
+    '--config',
+    'electron-builder-desktop.cjs',
+  )
   run('scripts/verify-desktop.mjs')
 }

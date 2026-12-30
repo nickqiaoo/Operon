@@ -39,9 +39,13 @@ test('Escape stops the reply right after clicking send', async ({ page }) => {
   await startHeldReply(page)
   // Window-level Escape listeners (the Session panel) skip events marked as handled.
   await page.evaluate(() => {
-    window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') document.body.dataset.escapeHandled = String(e.defaultPrevented)
-    }, { once: true })
+    window.addEventListener(
+      'keydown',
+      (e) => {
+        if (e.key === 'Escape') document.body.dataset.escapeHandled = String(e.defaultPrevented)
+      },
+      { once: true },
+    )
   })
   await page.keyboard.press('Escape')
   await waitForStreamIdle(page)

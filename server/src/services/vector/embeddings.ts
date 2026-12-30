@@ -29,9 +29,7 @@ export function getEmbeddingConfig(): EmbeddingConfig {
   return { ...DEFAULT_CONFIG, ...stored }
 }
 
-export function updateEmbeddingConfig(
-  config: Partial<EmbeddingConfig>,
-): EmbeddingConfig {
+export function updateEmbeddingConfig(config: Partial<EmbeddingConfig>): EmbeddingConfig {
   if (!kvStore) throw new Error('Embedding config not initialized')
   const current = getEmbeddingConfig()
   const updated = { ...current, ...config }
@@ -50,10 +48,7 @@ export async function generateEmbedding(text: string): Promise<number[] | null> 
   try {
     return await getLocalLLM().embed(text)
   } catch (err) {
-    console.warn(
-      '[Embedding] Failed to generate:',
-      err instanceof Error ? err.message : err,
-    )
+    console.warn('[Embedding] Failed to generate:', err instanceof Error ? err.message : err)
     return null
   }
 }

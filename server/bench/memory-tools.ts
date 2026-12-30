@@ -113,8 +113,7 @@ export function buildOperonMemoryTools(engine: MemoryEngine): Tool[] {
       types: typesParam,
       limit: z.number().optional().describe('Max number of pages to return (default 10).'),
     }),
-    execute: async (args) =>
-      dispatchMemoryTool(engine, 'memory_search', args as Record<string, unknown>),
+    execute: async (args) => dispatchMemoryTool(engine, 'memory_search', args as Record<string, unknown>),
   })
 
   const upsert = tool({

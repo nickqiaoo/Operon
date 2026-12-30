@@ -1,10 +1,7 @@
-import { useTabsStore, getAllPanels } from "@/stores/tabs-store"
-import { useEditorStore } from "@/stores/editor-store"
-import type { Api } from "@/lib/api"
-import {
-  TerminalInstance,
-  type TerminalBounds,
-} from "./TerminalInstance"
+import { useTabsStore, getAllPanels } from '@/stores/tabs-store'
+import { useEditorStore } from '@/stores/editor-store'
+import type { Api } from '@/lib/api'
+import { TerminalInstance, type TerminalBounds } from './TerminalInstance'
 
 /**
  * Singleton terminal manager. Same lifecycle pattern as BrowserManager:
@@ -22,9 +19,9 @@ class TerminalManagerImpl {
   private readonly boundsState = new Map<string, TerminalBounds>()
 
   constructor() {
-    if (typeof window === "undefined") return
-    window.addEventListener("focus", this.resyncAll)
-    document.addEventListener("visibilitychange", this.onVisibilityChange)
+    if (typeof window === 'undefined') return
+    window.addEventListener('focus', this.resyncAll)
+    document.addEventListener('visibilitychange', this.onVisibilityChange)
     useTabsStore.subscribe(this.reapOrphans)
   }
 
@@ -79,7 +76,7 @@ class TerminalManagerImpl {
   // ------------------------------------------------------------------------
 
   private readonly onVisibilityChange = () => {
-    if (document.visibilityState === "visible") this.resyncAll()
+    if (document.visibilityState === 'visible') this.resyncAll()
   }
 
   private readonly resyncAll = () => {
@@ -100,7 +97,7 @@ class TerminalManagerImpl {
     // must not dispose terminals belonging to a still-open inactive workspace.
     for (const panel of getAllPanels()) {
       for (const tab of panel.tabs) {
-        if (tab.payload.type === "terminal") {
+        if (tab.payload.type === 'terminal') {
           liveIds.add(tab.payload.terminalId)
         }
       }
@@ -109,13 +106,10 @@ class TerminalManagerImpl {
     // panel store. Include them — current workspace + every saved workspace —
     // so switching panels/workspaces doesn't reap a still-open editor terminal.
     const editor = useEditorStore.getState()
-    const editorTabSets = [
-      editor.tabs,
-      ...Object.values(editor.workspaceStates).map((s) => s.tabs),
-    ]
+    const editorTabSets = [editor.tabs, ...Object.values(editor.workspaceStates).map((s) => s.tabs)]
     for (const tabSet of editorTabSets) {
       for (const tab of tabSet) {
-        if (tab.type === "terminal" && tab.terminalId != null) {
+        if (tab.type === 'terminal' && tab.terminalId != null) {
           liveIds.add(tab.terminalId)
         }
       }

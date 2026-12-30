@@ -1,8 +1,8 @@
-import { formatAccelerator } from "@/lib/shortcuts/accelerator"
-import { commandIdForTabType, defaultKeysFor } from "@/lib/shortcuts/commands"
-import { useShortcutsStore } from "@/stores/shortcuts-store"
-import { cn } from "@/lib/utils"
-import type { TabType } from "./types"
+import { formatAccelerator } from '@/lib/shortcuts/accelerator'
+import { commandIdForTabType, defaultKeysFor } from '@/lib/shortcuts/commands'
+import { useShortcutsStore } from '@/stores/shortcuts-store'
+import { cn } from '@/lib/utils'
+import type { TabType } from './types'
 
 const NO_KEYS: string[] = []
 
@@ -15,7 +15,7 @@ export function CommandKeys({ commandId, className }: { commandId: string | unde
   // Both branches return references the store already holds, so this selector
   // is identity-stable between unrelated store updates.
   const bindings = useShortcutsStore((s) =>
-    commandId == null ? NO_KEYS : (s.overrides[commandId] ?? defaultKeysFor(commandId))
+    commandId == null ? NO_KEYS : (s.overrides[commandId] ?? defaultKeysFor(commandId)),
   )
 
   const first = bindings[0]
@@ -24,8 +24,8 @@ export function CommandKeys({ commandId, className }: { commandId: string | unde
   return (
     <kbd
       className={cn(
-        "shrink-0 rounded-md bg-muted px-1.5 py-0.5 font-sans text-[11px] leading-4 text-muted-foreground",
-        className
+        'shrink-0 rounded-md bg-muted px-1.5 py-0.5 font-sans text-[11px] leading-4 text-muted-foreground',
+        className,
       )}
     >
       {formatAccelerator(first)}

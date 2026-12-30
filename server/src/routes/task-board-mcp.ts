@@ -8,11 +8,7 @@
 import type { ProposedItemInput } from '../services/task-subtasks.js'
 import { Hono, type Context } from 'hono'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
-import {
-  CallToolRequestSchema,
-  ListToolsRequestSchema,
-  type Tool,
-} from '@modelcontextprotocol/sdk/types.js'
+import { CallToolRequestSchema, ListToolsRequestSchema, type Tool } from '@modelcontextprotocol/sdk/types.js'
 import type {
   ScopedChatStorageAdapter,
   ChannelStorageAdapter,
@@ -57,8 +53,14 @@ const TOOLS: Tool[] = [
       type: 'object',
       properties: {
         task: { type: 'number', description: 'Task number, e.g. 42' },
-        offset: { type: 'number', description: 'Line to start from (1-based), as given by the previous page. Default 1.' },
-        limit: { type: 'number', description: 'Most lines to return (default 200, max 1000). A page also stops at about 12,000 characters.' },
+        offset: {
+          type: 'number',
+          description: 'Line to start from (1-based), as given by the previous page. Default 1.',
+        },
+        limit: {
+          type: 'number',
+          description: 'Most lines to return (default 200, max 1000). A page also stops at about 12,000 characters.',
+        },
       },
       required: ['task'],
     },
@@ -79,11 +81,20 @@ const TOOLS: Tool[] = [
         title: { type: 'string', description: "Short title, in the user's language" },
         description: {
           type: 'string',
-          description: 'Everything the agent doing it needs, including what was decided in this chat: it will not see this conversation',
+          description:
+            'Everything the agent doing it needs, including what was decided in this chat: it will not see this conversation',
         },
         priority: { type: 'number', description: '0 none, 1 low, 2 medium, 3 high, 4 urgent' },
-        parent: { type: 'number', description: "Number of a top-level task. Makes this its sub-task: its agent also reads the parent's description, so what the parts share belongs there." },
-        blocked_by: { type: 'array', items: { type: 'number' }, description: 'Numbers of tasks that must be done before this one can be dispatched.' },
+        parent: {
+          type: 'number',
+          description:
+            "Number of a top-level task. Makes this its sub-task: its agent also reads the parent's description, so what the parts share belongs there.",
+        },
+        blocked_by: {
+          type: 'array',
+          items: { type: 'number' },
+          description: 'Numbers of tasks that must be done before this one can be dispatched.',
+        },
       },
       required: ['title', 'description'],
     },
@@ -104,7 +115,7 @@ const TOOLS: Tool[] = [
           type: 'string',
           enum: ['new', 'shared'],
           description:
-            'new (default): its own worktree and branch, merged when the user marks it done. shared: the project\'s existing main workspace, no branch of its own — only when the user asked for it.',
+            "new (default): its own worktree and branch, merged when the user marks it done. shared: the project's existing main workspace, no branch of its own — only when the user asked for it.",
         },
       },
       required: ['task', 'assignee'],
@@ -132,8 +143,7 @@ const TOOLS: Tool[] = [
   },
   {
     name: TASKBOARD_TOOLS.commentProjectTask,
-    description:
-      "Post a progress update or comment to a shared project task's activity feed.",
+    description: "Post a progress update or comment to a shared project task's activity feed.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -146,7 +156,7 @@ const TOOLS: Tool[] = [
   {
     name: TASKBOARD_TOOLS.proposeSubtasks,
     description:
-      "For the agent working on a Taskboard task: when the user asks (usually in a comment) for parts of the work to go to other agents, propose them as sub-tasks instead of doing those parts yourself. " +
+      'For the agent working on a Taskboard task: when the user asks (usually in a comment) for parts of the work to go to other agents, propose them as sub-tasks instead of doing those parts yourself. ' +
       "Before proposing, use update_project_task to put what all the parts must agree on (goal, shared conventions, what is out of scope) in this task's description: every sub-task's agent reads it, and is told when it changes. They do not see this task's comments or your conversation, so anything decided there has to be written into the description to count. " +
       'Write one item per piece of work with everything else its agent needs. ' +
       'Set assignee only to an agent the user named (names from list_project_agents), and workspace only when the user said where it should run ("new" = its own worktree, "shared" = the existing workspace); leave either out otherwise, never guess. ' +
@@ -164,7 +174,10 @@ const TOOLS: Tool[] = [
             properties: {
               title: { type: 'string', description: "Short title, in the user's language" },
               description: { type: 'string', description: 'The full brief for the agent doing it' },
-              assignee: { type: 'string', description: 'Agent the user named for it, with or without @; omit if they did not say' },
+              assignee: {
+                type: 'string',
+                description: 'Agent the user named for it, with or without @; omit if they did not say',
+              },
               workspace: {
                 type: 'string',
                 enum: ['new', 'shared'],
@@ -189,7 +202,8 @@ const TOOLS: Tool[] = [
         title: { type: 'string', description: 'Pull request title' },
         body: {
           type: 'string',
-          description: 'Pull request description in markdown: what changed and why, how it was tested, the Linear issue URL.',
+          description:
+            'Pull request description in markdown: what changed and why, how it was tested, the Linear issue URL.',
         },
         branch: {
           type: 'string',
@@ -208,10 +222,7 @@ type TaskBoardRouteStorage = TaskStorageAdapter &
   Pick<ScopedChatStorageAdapter, 'getScopedChat' | 'getChatScope'>
 
 function buildTaskBoardMcpServer(board: TaskBoardService, agentId: number): Server {
-  const server = new Server(
-    { name: 'taskboard', version: '1.0.0' },
-    { capabilities: { tools: {} } },
-  )
+  const server = new Server({ name: 'taskboard', version: '1.0.0' }, { capabilities: { tools: {} } })
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOLS }))
 
@@ -243,12 +254,14 @@ function parseProposedItems(raw: unknown): ProposedItemInput[] {
     if (!item || typeof item !== 'object') return []
     const { title, description, assignee, workspace } = item as Record<string, unknown>
     if (typeof title !== 'string') return []
-    return [{
-      title,
-      description: typeof description === 'string' ? description : '',
-      ...(typeof assignee === 'string' && assignee.trim() ? { assignee } : {}),
-      ...(workspace === 'new' || workspace === 'shared' ? { workspace } : {}),
-    }]
+    return [
+      {
+        title,
+        description: typeof description === 'string' ? description : '',
+        ...(typeof assignee === 'string' && assignee.trim() ? { assignee } : {}),
+        ...(workspace === 'new' || workspace === 'shared' ? { workspace } : {}),
+      },
+    ]
   })
 }
 
@@ -263,8 +276,7 @@ async function dispatch(
       return board.list({
         status: typeof args.status === 'string' ? (args.status as TaskStatus) : undefined,
         priority: typeof args.priority === 'number' ? (args.priority as TaskPriority) : undefined,
-        assignedAgentId:
-          typeof args.assignee_agent_id === 'number' ? args.assignee_agent_id : undefined,
+        assignedAgentId: typeof args.assignee_agent_id === 'number' ? args.assignee_agent_id : undefined,
       })
 
     case TASKBOARD_TOOLS.getProjectTask:
@@ -342,7 +354,7 @@ export function taskBoardMcpRoutes(storage: TaskBoardRouteStorage) {
     const sessionId = Number(c.req.query('sessionChatId'))
     const scope = sessionId && storage.getChatScope(sessionId)
     if (scope && (scope.closedAt != null || scope.agentId !== agentId || scope.projectId !== projectId)) {
-      return c.json({error:'session_closed'},403)
+      return c.json({ error: 'session_closed' }, 403)
     }
     const sourceChatIdRaw = c.req.query('sourceChatId')
     const sourceChatId = sourceChatIdRaw ? parseInt(sourceChatIdRaw, 10) : undefined

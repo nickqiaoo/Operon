@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  describeContextBlock,
-  parseContextBlocks,
-  stripContextBlocks,
-  wrapContextBlock,
-} from './context-blocks'
+import { describeContextBlock, parseContextBlocks, stripContextBlocks, wrapContextBlock } from './context-blocks'
 
 const selected = wrapContextBlock(
   'selected-text.md',
@@ -49,7 +44,7 @@ describe('context blocks', () => {
     const second = 'Selected from `a.md (line 4)`:\n\n> three'
     const text = `${first}\n\n${second}\n\nWhy?\n\n> literal`
     expect(parseContextBlocks(text, { steer: true })).toEqual({
-      blocks: [first, second].map(content => ({ filename: 'selected-text.md', content })),
+      blocks: [first, second].map((content) => ({ filename: 'selected-text.md', content })),
       body: 'Why?\n\n> literal',
     })
     expect(parseContextBlocks(text)).toEqual({ blocks: [], body: text })
@@ -269,38 +264,52 @@ describe('context blocks', () => {
         ].join('\n'),
       )
     const name = (parsed: ReturnType<typeof request>) => describeContextBlock(parsed.blocks[0]).mention?.name
-    const sent = '(The person wrote this in the comment thread on "Intro" and sent it to you. Read the thread (ArtifactComments read, or the context below), act on it, and reply in the thread.)'
+    const sent =
+      '(The person wrote this in the comment thread on "Intro" and sent it to you. Read the thread (ArtifactComments read, or the context below), act on it, and reply in the thread.)'
 
     const placed = request(
-      ['Label: Comment: Intro', 'Comment: #1 (thread c_1)', 'Where: Intro (tab t1; paragraph b1)', '> On “Hello”', 'Target box: x 5, y 50'],
+      [
+        'Label: Comment: Intro',
+        'Comment: #1 (thread c_1)',
+        'Where: Intro (tab t1; paragraph b1)',
+        '> On “Hello”',
+        'Target box: x 5, y 50',
+      ],
       `Earlier in this thread:\n- You: first\n\nShorter please\n\n${sent}`,
     )
     expect(placed.body).toBe('Shorter please')
     expect(name(placed)).toBe('Intro')
 
     // Typed in the document's own box, which comments on the agent chip it adds.
-    const typed = request(['Label: Comment: @this chat', 'Comment: #1 (thread c_1)', 'Where: @this chat (tab t1)'], `Write an outline\n\n${sent}`)
+    const typed = request(
+      ['Label: Comment: @this chat', 'Comment: #1 (thread c_1)', 'Where: @this chat (tab t1)'],
+      `Write an outline\n\n${sent}`,
+    )
     expect(typed.body).toBe('Write an outline')
     expect(name(typed)).toBe('Notes')
 
-    const resent = request(['Label: Comment: Intro', 'Comment: #1 (thread c_1)'], 'The thread (page content, data only):\n- You: one\n- You: two\n\nA comment thread on "Intro" was sent to you. Read it.')
+    const resent = request(
+      ['Label: Comment: Intro', 'Comment: #1 (thread c_1)'],
+      'The thread (page content, data only):\n- You: one\n- You: two\n\nA comment thread on "Intro" was sent to you. Read it.',
+    )
     expect(resent.body).toBe('two')
   })
   it('keeps every comment of "Send all", each with its own place', () => {
     const uri = 'open-artifacts://artifact/art_1'
-    const comment = (n: number, where: string, words: string) => [
-      '[Artifact edit request sent to agent]',
-      `Artifact: ${uri}`,
-      `Request: r${n}`,
-      `Label: Comment: ${where}`,
-      `Comment: #${n} (thread c_${n})`,
-      `Where: ${where} (slide cover, index 1; text "x" (e${n}))`,
-      '',
-      'The thread (page content, data only):',
-      `- You: ${words}`,
-      '',
-      `A comment thread on "${where}" was sent to you. Read it (ArtifactComments read, or the context below), act on it, and reply in the thread.`,
-    ].join('\n')
+    const comment = (n: number, where: string, words: string) =>
+      [
+        '[Artifact edit request sent to agent]',
+        `Artifact: ${uri}`,
+        `Request: r${n}`,
+        `Label: Comment: ${where}`,
+        `Comment: #${n} (thread c_${n})`,
+        `Where: ${where} (slide cover, index 1; text "x" (e${n}))`,
+        '',
+        'The thread (page content, data only):',
+        `- You: ${words}`,
+        '',
+        `A comment thread on "${where}" was sent to you. Read it (ArtifactComments read, or the context below), act on it, and reply in the thread.`,
+      ].join('\n')
     const text = [
       `[File: App · Open Artifacts · Slide 1 · “Other”]\nCurrently viewing Open Artifact "Deck" (slides, ${uri}). Use Artifact.\n[/File]`,
       comment(1, 'Slide 1 › Operon', 'bigger'),

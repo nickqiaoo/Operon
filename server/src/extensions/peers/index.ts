@@ -27,9 +27,14 @@ export default peers((host) => {
     ...options,
     // A teammate's prompt is its own, which replaces the harness default that holds these.
     ...(teammates && {
-      teammates: Object.fromEntries(Object.entries(teammates).map(([type, session]) => [
-        type, typeof session === 'function' ? session : { ...session, config: { ...session.config, appendSystemPrompt: withStandingAgentInstructions() } },
-      ])),
+      teammates: Object.fromEntries(
+        Object.entries(teammates).map(([type, session]) => [
+          type,
+          typeof session === 'function'
+            ? session
+            : { ...session, config: { ...session.config, appendSystemPrompt: withStandingAgentInstructions() } },
+        ]),
+      ),
     }),
   }
 })

@@ -4,7 +4,10 @@ vi.mock('../task-events.js', () => ({ broadcastTask: vi.fn() }))
 vi.mock('../notification-service.js', () => ({ notifyTaskStatusChange: vi.fn() }))
 vi.mock('../../gateway/surfaces/surface-sync.js', () => ({ mirrorAgentComment: vi.fn() }))
 vi.mock('../../gateway/surfaces/pull-request-tool.js', () => ({ submitPullRequest: vi.fn() }))
-vi.mock('../channel/agent-orchestrator.js', () => ({ maybeAutoDispatchTask: vi.fn(async () => {}), maybeAutoIntegrate: vi.fn() }))
+vi.mock('../channel/agent-orchestrator.js', () => ({
+  maybeAutoDispatchTask: vi.fn(async () => {}),
+  maybeAutoIntegrate: vi.fn(),
+}))
 vi.mock('../ai/state.js', () => ({ getChatStorage: () => null }))
 vi.mock('../ai/providers.js', () => ({ getProviders: () => [] }))
 vi.mock('../spec/build-run.js', () => ({ isReviewedTicket: () => false }))
@@ -30,9 +33,18 @@ describe('the board from a chat', () => {
   beforeEach(() => vi.clearAllMocks())
 
   it('creates a plain task from a direct chat, with what the transcript card needs', () => {
-    const result = new TaskBoardService(storage, 5).createTask({ title: ' Add divide ', description: 'Details', priority: 2 }, 2)
+    const result = new TaskBoardService(storage, 5).createTask(
+      { title: ' Add divide ', description: 'Details', priority: 2 },
+      2,
+    )
     expect(taskCreate).toHaveBeenCalledWith({
-      projectId: 5, title: 'Add divide', description: 'Details', priority: 2, createdBy: 'agent', actorId: 2, actorName: 'Workspace Assistant',
+      projectId: 5,
+      title: 'Add divide',
+      description: 'Details',
+      priority: 2,
+      createdBy: 'agent',
+      actorId: 2,
+      actorName: 'Workspace Assistant',
     })
     expect(result.structured).toEqual({ kind: 'created-task', taskId: 71, taskNumber: 8, title: 'Add divide' })
   })

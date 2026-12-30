@@ -17,7 +17,10 @@ import {
   refreshCodexModels,
 } from './session.js'
 
-export class CodexRuntimeProvider implements RuntimeProviderFactory<SessionOptions & CodexSessionOptions, CodexSessionNative> {
+export class CodexRuntimeProvider implements RuntimeProviderFactory<
+  SessionOptions & CodexSessionOptions,
+  CodexSessionNative
+> {
   static readonly providerInfo: ProviderInfo = { id: 'codex', label: 'Codex', logo: 'openai' }
   readonly providerInfo = CodexRuntimeProvider.providerInfo
 
@@ -51,7 +54,12 @@ export class CodexRuntimeProvider implements RuntimeProviderFactory<SessionOptio
       const codexPath = this.ctx.resolveBinary('codex')
       if (codexPath) {
         const wsl = parseWslPath(codexPath)
-        const skills = await listSkills({ acquire: settings => codexAccounts(this.ctx).acquire(settings), codexPath, cwds: [wsl ? toWslPath(this.cwd, wsl.distro) : this.cwd], env: this.ctx.env() })
+        const skills = await listSkills({
+          acquire: (settings) => codexAccounts(this.ctx).acquire(settings),
+          codexPath,
+          cwds: [wsl ? toWslPath(this.cwd, wsl.distro) : this.cwd],
+          env: this.ctx.env(),
+        })
         slashCommands = skills.map((skill) => ({
           name: skill.name,
           description: skill.description,
@@ -128,7 +136,19 @@ export class CodexRuntimeProvider implements RuntimeProviderFactory<SessionOptio
 
 /** Codex extras that need no session. */
 export interface CodexNative {
-  readonly accounts: Pick<CodexAccounts, 'subscribeSelection' | 'getState' | 'startLogin' | 'cancelLogin' | 'select' | 'setAutomatic' | 'setRotation' | 'reorder' | 'redeemReset' | 'remove'>
+  readonly accounts: Pick<
+    CodexAccounts,
+    | 'subscribeSelection'
+    | 'getState'
+    | 'startLogin'
+    | 'cancelLogin'
+    | 'select'
+    | 'setAutomatic'
+    | 'setRotation'
+    | 'reorder'
+    | 'redeemReset'
+    | 'remove'
+  >
   /**
    * Every rate-limit bucket on the signed-in account; null when Codex cannot
    * answer. `maxAgeMs` bounds how stale a cached read may be (0 = read now).
@@ -141,18 +161,23 @@ export type CodexEffort = 'low' | 'medium' | 'high' | 'xhigh' | (string & {})
 
 /** Codex, driven through `codex app-server`. */
 export const codex = () =>
-  defineProvider<'codex', {
-    mode: CodexModeId
-    effort: CodexEffort
-    options: CodexSessionOptions
-    sessionNative: CodexSessionNative
-    native: CodexNative
-  }>({
+  defineProvider<
+    'codex',
+    {
+      mode: CodexModeId
+      effort: CodexEffort
+      options: CodexSessionOptions
+      sessionNative: CodexSessionNative
+      native: CodexNative
+    }
+  >({
     id: 'codex',
     info: CodexRuntimeProvider.providerInfo,
     create: (ctx) => new CodexRuntimeProvider(ctx),
     native: (ctx) => ({
-      get accounts() { return codexAccounts(ctx) },
+      get accounts() {
+        return codexAccounts(ctx)
+      },
       accountUsage: (maxAgeMs) => getCodexAccountUsage(ctx, maxAgeMs),
     }),
   })

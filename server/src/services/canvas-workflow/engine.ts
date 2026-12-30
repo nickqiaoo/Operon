@@ -1,9 +1,4 @@
-import type {
-  CanvasAISessionNodeData,
-  CanvasEdge,
-  CanvasNode,
-  CanvasWorkflow,
-} from '../../types/canvas-workflow.js'
+import type { CanvasAISessionNodeData, CanvasEdge, CanvasNode, CanvasWorkflow } from '../../types/canvas-workflow.js'
 import { collectSessionParentIds } from './nodes/ai.js'
 import { getNodeExecutor } from './nodes/registry.js'
 import { buildScope, getNodeName, renderTemplate, type Scope } from './template.js'
@@ -85,7 +80,10 @@ interface ExecutionState {
   controller: AbortController
 }
 
-function buildGraph(nodes: CanvasNode[], edges: CanvasEdge[]): {
+function buildGraph(
+  nodes: CanvasNode[],
+  edges: CanvasEdge[],
+): {
   predecessors: Map<string, Set<string>>
   successors: Map<string, Set<string>>
 } {
@@ -113,18 +111,16 @@ function buildGraph(nodes: CanvasNode[], edges: CanvasEdge[]): {
     const count = (sessionChildCount.get(data.parentNodeId) ?? 0) + 1
     sessionChildCount.set(data.parentNodeId, count)
     if (count > 1) {
-      throw new Error(`Node "${data.parentNodeId}" has multiple session children. Each node can only have one session continuation.`)
+      throw new Error(
+        `Node "${data.parentNodeId}" has multiple session children. Each node can only have one session continuation.`,
+      )
     }
   }
 
   return { predecessors, successors }
 }
 
-function initExecutionState(
-  nodes: CanvasNode[],
-  edges: CanvasEdge[],
-  options: SubgraphRunOptions
-): ExecutionState {
+function initExecutionState(nodes: CanvasNode[], edges: CanvasEdge[], options: SubgraphRunOptions): ExecutionState {
   const { predecessors, successors } = buildGraph(nodes, edges)
   const channels = new Map<string, NodeChannel>()
   const leafNodes = new Set<string>()
@@ -173,7 +169,7 @@ function initExecutionState(
 function recordNodeResult(
   state: ExecutionState,
   nodeId: string,
-  result: Parameters<CombinedStorage['updateCanvasNodeResult']>[2]
+  result: Parameters<CombinedStorage['updateCanvasNodeResult']>[2],
 ): void {
   if (state.options.recordNodeResults === false) return
   state.options.storage.updateCanvasNodeResult(state.options.runId, nodeId, result)
@@ -192,7 +188,7 @@ function releaseSuccessors(
   nodeId: string,
   state: ExecutionState,
   completed: boolean,
-  takenHandles?: Set<string>
+  takenHandles?: Set<string>,
 ): void {
   const drawn = state.edgesBySource.get(nodeId) ?? []
   for (const successorId of state.successors.get(nodeId) ?? []) {
@@ -201,9 +197,10 @@ function releaseSuccessors(
     if (!completed) continue
 
     const edgesToSuccessor = drawn.filter((edge) => edge.target === successorId)
-    const taken = edgesToSuccessor.length === 0
-      || takenHandles === undefined
-      || edgesToSuccessor.some((edge) => edge.sourceHandle === undefined || takenHandles.has(edge.sourceHandle))
+    const taken =
+      edgesToSuccessor.length === 0 ||
+      takenHandles === undefined ||
+      edgesToSuccessor.some((edge) => edge.sourceHandle === undefined || takenHandles.has(edge.sourceHandle))
     if (taken) channel.completedPredecessors.add(nodeId)
   }
 }
@@ -251,10 +248,12 @@ function allSettled(state: ExecutionState): boolean {
 
 async function waitForAnyCompletion(state: ExecutionState): Promise<string> {
   const entries = Array.from(state.runningPromises.entries())
-  return Promise.race(entries.map(async ([nodeId, promise]) => {
-    await promise
-    return nodeId
-  }))
+  return Promise.race(
+    entries.map(async ([nodeId, promise]) => {
+      await promise
+      return nodeId
+    }),
+  )
 }
 
 function resolveWorkspaceCwd(storage: CombinedStorage, workspaceId?: number): string {
@@ -278,23 +277,27 @@ async function executeNode(nodeId: string, state: ExecutionState): Promise<void>
     const scope = buildScope(state.options.scope, state.outputs, state.nodes)
     const label = `${node.type} node "${getNodeName(node, nodeId)}"`
 
-    const output = await withTimeout(async (signal) => {
-      const ctx: NodeExecutionContext = {
-        nodeId,
-        node,
-        runId,
-        workflowId,
-        workspaceId,
-        cwd: resolveWorkspaceCwd(storage, workspaceId),
-        options: state.options,
-        scope,
-        render: (template) => renderTemplate(template, scope),
-        run: state.shared,
-        storage,
-        signal,
-      }
-      return truncateOutput(await definition.execute(ctx))
-    }, definition.timeoutMs?.(node), label)
+    const output = await withTimeout(
+      async (signal) => {
+        const ctx: NodeExecutionContext = {
+          nodeId,
+          node,
+          runId,
+          workflowId,
+          workspaceId,
+          cwd: resolveWorkspaceCwd(storage, workspaceId),
+          options: state.options,
+          scope,
+          render: (template) => renderTemplate(template, scope),
+          run: state.shared,
+          storage,
+          signal,
+        }
+        return truncateOutput(await definition.execute(ctx))
+      },
+      definition.timeoutMs?.(node),
+      label,
+    )
 
     channel.status = 'completed'
     state.outputs.set(nodeId, output)
@@ -340,7 +343,7 @@ async function disposeSharedSessions(state: ExecutionState): Promise<void> {
 export async function runSubgraph(
   nodes: CanvasNode[],
   edges: CanvasEdge[],
-  options: SubgraphRunOptions
+  options: SubgraphRunOptions,
 ): Promise<SubgraphResult> {
   const state = initExecutionState(nodes, edges, options)
 
@@ -359,12 +362,7 @@ export async function runSubgraph(
       const completedNodeId = await waitForAnyCompletion(state)
       state.runningPromises.delete(completedNodeId)
       const channel = state.channels.get(completedNodeId)!
-      releaseSuccessors(
-        completedNodeId,
-        state,
-        channel.status === 'completed',
-        state.takenHandles.get(completedNodeId)
-      )
+      releaseSuccessors(completedNodeId, state, channel.status === 'completed', state.takenHandles.get(completedNodeId))
     }
 
     return {

@@ -12,7 +12,9 @@ export function buildAgentTimeline(records: SpecAgentRun[], live: boolean, now: 
   const agents: TimelineAgent[] = timed.map((agent, index) => {
     const running = live && agent.state === 'running' && agent.endedAt == null
     const start = Math.max(0, (agent.startedAt! - origin) / 1000)
-    const end = running ? undefined : Math.max(start, ((agent.endedAt ?? (agent.state === 'running' ? stoppedAt : agent.startedAt!)) - origin) / 1000)
+    const end = running
+      ? undefined
+      : Math.max(start, ((agent.endedAt ?? (agent.state === 'running' ? stoppedAt : agent.startedAt!)) - origin) / 1000)
     const provider = agent.agentType ?? agent.chats?.at(-1)?.providerId ?? ''
     const label = fileCitationsToText(agent.label)
     const suffix = ` · ${provider}`
@@ -31,7 +33,9 @@ export function buildAgentTimeline(records: SpecAgentRun[], live: boolean, now: 
   const elapsed = Math.max(0, ...agents.map((agent) => agent.end ?? Math.max(agent.start, (now - origin) / 1000)))
   // Union of recorded activity intervals. Gaps are workflow intervals, not
   // invented coordinator model calls or inferred agent-to-agent dependencies.
-  const intervals = agents.map((agent) => ({ start: agent.start, end: agent.end ?? Infinity })).sort((a, b) => a.start - b.start)
+  const intervals = agents
+    .map((agent) => ({ start: agent.start, end: agent.end ?? Infinity }))
+    .sort((a, b) => a.start - b.start)
   const merged: { start: number; end: number }[] = []
   for (const interval of intervals) {
     const previous = merged.at(-1)

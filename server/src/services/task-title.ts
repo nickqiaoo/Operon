@@ -26,7 +26,12 @@ export function isTaskTitlePending(taskId: number): boolean {
 
 function truncate(text: string, max = TASK_TITLE_MAX_CHARS): string {
   const chars = Array.from(text)
-  return chars.length <= max ? text : `${chars.slice(0, max - 1).join('').trimEnd()}…`
+  return chars.length <= max
+    ? text
+    : `${chars
+        .slice(0, max - 1)
+        .join('')
+        .trimEnd()}…`
 }
 
 /** One line of markdown as plain text: no heading / list / quote markers, emphasis, code ticks or link targets. */
@@ -87,13 +92,19 @@ async function generateTitle(description: string, cwd: string, signal: AbortSign
   const config = getCommitMessageConfig()
   const providerId = config.providerId || 'claude'
   const modelId = config.modelId || undefined
-  const body = description.length > MAX_DESCRIPTION_CHARS ? `${description.slice(0, MAX_DESCRIPTION_CHARS)}\n…` : description
+  const body =
+    description.length > MAX_DESCRIPTION_CHARS ? `${description.slice(0, MAX_DESCRIPTION_CHARS)}\n…` : description
   const prompt = `Write a title for the task described below.\n\nRules:\n- ${RULES}\n\n# Description\n${body}`
   return cleanGeneratedTitle(await runOneShotPrompt({ prompt, cwd, providerId, modelId, signal }))
 }
 
 /** Put the generated title in, unless the placeholder was edited meanwhile. True when it went in. */
-export function applyGeneratedTitle(storage: TaskTitleStorage, taskId: number, placeholder: string, title: string): boolean {
+export function applyGeneratedTitle(
+  storage: TaskTitleStorage,
+  taskId: number,
+  placeholder: string,
+  title: string,
+): boolean {
   if (!title || title === placeholder) return false
   if (!storage.taskReplaceAutoTitle(taskId, placeholder, title)) return false
   broadcastTask(storage, taskId)
@@ -122,7 +133,10 @@ export function startTaskTitleGeneration(storage: TaskTitleStorage, taskId: numb
         console.log(`[operon] task title: task=${taskId} title was edited meanwhile; dropped the generated one`)
       }
     } catch (err) {
-      console.warn(`[operon] task title: generation failed for task=${taskId}; keeping the placeholder:`, err instanceof Error ? err.message : err)
+      console.warn(
+        `[operon] task title: generation failed for task=${taskId}; keeping the placeholder:`,
+        err instanceof Error ? err.message : err,
+      )
     } finally {
       clearTimeout(timer)
       pending.delete(taskId)

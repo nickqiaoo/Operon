@@ -40,23 +40,20 @@ export type RewindTarget = {
   cwd: string
 }
 
-export function useRewindController({
-  dbChatId,
-  coordinator,
-}: {
-  coordinator?: { cwd?: string }
-  dbChatId?: number
-}) {
+export function useRewindController({ dbChatId, coordinator }: { coordinator?: { cwd?: string }; dbChatId?: number }) {
   const api = useChatApi()
   const intl = useIntl()
   const [rewindTarget, setRewindTarget] = useState<RewindTarget | null>(null)
   const [rewindedCheckpoint, setRewindedCheckpoint] = useState<RewindedCheckpoint | null>(null)
   const [pendingConflicts, setPendingConflicts] = useState<PendingConflicts | null>(null)
 
-  const handleRewindToCheckpoint = useCallback((userMessageId: string, mode: RewindMode) => {
-    const cwd = coordinator ? coordinator.cwd : useProjectStore.getState().getActiveWorkspace()?.worktreePath ?? '.'
-    if (cwd) setRewindTarget({ messageId: userMessageId, mode, cwd })
-  }, [coordinator])
+  const handleRewindToCheckpoint = useCallback(
+    (userMessageId: string, mode: RewindMode) => {
+      const cwd = coordinator ? coordinator.cwd : (useProjectStore.getState().getActiveWorkspace()?.worktreePath ?? '.')
+      if (cwd) setRewindTarget({ messageId: userMessageId, mode, cwd })
+    },
+    [coordinator],
+  )
 
   const reportFailure = useCallback(() => {
     toast.error(intl.formatMessage({ id: 'editor.rewind.failed', defaultMessage: 'Could not take the changes back' }))
@@ -87,14 +84,12 @@ export function useRewindController({
         setRewindedCheckpoint((previous) => ({
           messageId,
           written: result.written && [
-            ...(previous?.messageId === messageId ? previous.written ?? [] : []),
+            ...(previous?.messageId === messageId ? (previous.written ?? []) : []),
             ...result.written,
           ],
           // A forced second pass takes its own backup, but undo has to reach the
           // state from before the first pass — so keep the original.
-          backupSnapshotId: previous?.messageId === messageId
-            ? previous.backupSnapshotId
-            : result.backupSnapshotId!,
+          backupSnapshotId: previous?.messageId === messageId ? previous.backupSnapshotId : result.backupSnapshotId!,
           filesChanged: [
             ...(previous?.messageId === messageId ? previous.filesChanged : []),
             ...(result.filesChanged ?? []),
@@ -106,20 +101,23 @@ export function useRewindController({
     [api, dbChatId, reportFailure],
   )
 
-  const confirmRewind = useCallback(async (selection: RewindSelection) => {
-    if (!rewindTarget) return
-    const { messageId, cwd } = rewindTarget
+  const confirmRewind = useCallback(
+    async (selection: RewindSelection) => {
+      if (!rewindTarget) return
+      const { messageId, cwd } = rewindTarget
 
-    try {
-      const skipped = await runRewind(messageId, cwd, selection)
-      if (skipped.length > 0) setPendingConflicts({ messageId, cwd, files: skipped })
-    } catch (err) {
-      console.error('[Rewind] Error:', err)
-      reportFailure()
-    } finally {
-      setRewindTarget(null)
-    }
-  }, [reportFailure, rewindTarget, runRewind])
+      try {
+        const skipped = await runRewind(messageId, cwd, selection)
+        if (skipped.length > 0) setPendingConflicts({ messageId, cwd, files: skipped })
+      } catch (err) {
+        console.error('[Rewind] Error:', err)
+        reportFailure()
+      } finally {
+        setRewindTarget(null)
+      }
+    },
+    [reportFailure, rewindTarget, runRewind],
+  )
 
   const cancelRewind = useCallback(() => setRewindTarget(null), [])
 
@@ -156,10 +154,16 @@ export function useRewindController({
       if (result.success) {
         setRewindedCheckpoint(null)
         if (result.skipped?.length) {
-          toast.warning(intl.formatMessage({
-            id: 'editor.rewind.undoSkipped',
-            defaultMessage: '{count, plural, one {# file was} other {# files were}} edited after the rewind and left as is: {files}',
-          }, { count: result.skipped.length, files: result.skipped.join(', ') }))
+          toast.warning(
+            intl.formatMessage(
+              {
+                id: 'editor.rewind.undoSkipped',
+                defaultMessage:
+                  '{count, plural, one {# file was} other {# files were}} edited after the rewind and left as is: {files}',
+              },
+              { count: result.skipped.length, files: result.skipped.join(', ') },
+            ),
+          )
         }
       } else {
         console.error('[Rewind] Undo failed:', result.message)

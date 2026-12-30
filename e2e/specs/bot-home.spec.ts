@@ -12,8 +12,10 @@ test.describe('Bot home and sidebar', () => {
     await page.reload()
     const home = page.getByTestId('bot-home-page')
     let release!: () => void
-    const ready = new Promise<void>(resolve => { release = resolve })
-    await page.route(/\/api\/chat-history\/\d+\?limit=/, async route => {
+    const ready = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    await page.route(/\/api\/chat-history\/\d+\?limit=/, async (route) => {
       await ready
       await route.continue()
     })
@@ -27,7 +29,7 @@ test.describe('Bot home and sidebar', () => {
     const welcome = home.getByTestId('coordinator-welcome')
     await expect(welcome.getByTestId('bot-presence')).toBeVisible()
     await expect(home.getByTestId('bot-title')).toHaveCount(0)
-    const offset = await welcome.evaluate(el => {
+    const offset = await welcome.evaluate((el) => {
       const area = el.getBoundingClientRect()
       const group = el.firstElementChild!.getBoundingClientRect()
       return Math.abs(group.top + group.height / 2 - area.top - area.height / 2)
@@ -38,7 +40,12 @@ test.describe('Bot home and sidebar', () => {
   test('profile files and webhook controls stay in their panels, with consistent empty views', async ({ page }) => {
     const port = Number(process.env.PW_CI_SERVER_PORT ?? 4100)
     const created = await page.request.post(`http://127.0.0.1:${port}/api/agents`, {
-      data: { name: 'Alex', provider: 'fake', model: 'fake-1', instructions: 'Review changes and prepare release notes for the desktop app.' },
+      data: {
+        name: 'Alex',
+        provider: 'fake',
+        model: 'fake-1',
+        instructions: 'Review changes and prepare release notes for the desktop app.',
+      },
     })
     expect(created.ok()).toBeTruthy()
     await page.reload()
@@ -52,21 +59,21 @@ test.describe('Bot home and sidebar', () => {
     await expect(soul).toBeEnabled()
     await expect(memory).toBeEnabled()
     expect((await memory.boundingBox())!.y).toBeGreaterThan((await soul.boundingBox())!.y)
-    await expect.poll(() => panel.evaluate(el => el.clientWidth)).toBe(400)
+    await expect.poll(() => panel.evaluate((el) => el.clientWidth)).toBe(400)
     const handle = panel.locator(':scope > [role=separator]')
     await handle.hover()
     const rect = (await panel.boundingBox())!
     await page.mouse.down()
     await page.mouse.move(rect.x + rect.width - 322, rect.y + rect.height / 2, { steps: 12 })
     await page.mouse.up()
-    await expect.poll(() => panel.evaluate(el => Math.abs(el.clientWidth - 322))).toBeLessThan(2)
+    await expect.poll(() => panel.evaluate((el) => Math.abs(el.clientWidth - 322))).toBeLessThan(2)
     await expect(details).toBeVisible()
-    expect(await details.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+    expect(await details.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
     await tab('Schedule').click()
     const schedules = page.getByTestId('bot-schedules')
     const hooks = schedules.getByRole('button', { name: 'Webhook triggers' })
     await expect(schedules.getByRole('switch', { name: 'Heartbeat' })).toBeVisible()
-    expect(await schedules.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+    expect(await schedules.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
     await hooks.click()
     const dialog = page.getByRole('dialog', { name: 'Webhook triggers' })
     await expect(dialog.getByRole('combobox', { name: 'Action' })).toHaveText('Wake main chat')
@@ -105,7 +112,9 @@ test.describe('Bot home and sidebar', () => {
     await first.getByRole('button', { name: 'Pin to sidebar' }).click()
     await expect(pins).toHaveText('Astra')
     await expect(sidebar.getByRole('button', { name: 'Astra', exact: true })).toHaveCount(1)
-    await directory.getByRole('button', { name: 'Reorder Pip' }).dragTo(directory.getByRole('button', { name: 'Reorder Alex' }), { steps: 10 })
+    await directory
+      .getByRole('button', { name: 'Reorder Pip' })
+      .dragTo(directory.getByRole('button', { name: 'Reorder Alex' }), { steps: 10 })
     await expect(rows).toContainText(['Astra', 'Pip', 'Alex'])
     await page.reload()
     await expect(pins).toHaveText('Astra')
@@ -145,12 +154,15 @@ test.describe('Bot home and sidebar', () => {
     await expect(page.getByPlaceholder('Message Alex…')).toBeVisible()
     await expect(names).toHaveText(['Pip', 'Alex'])
     const details = page.getByTestId('bot-details')
-    const starts = await sidebar.locator('[data-testid="sidebar-new-chat"], [data-testid^="sidebar-bot-"]').evaluateAll(rows =>
-      rows.map(row => {
-        const icon = row.querySelector('svg')!.getBoundingClientRect()
-        const label = row.querySelector('span.truncate')!.getBoundingClientRect()
-        return [icon.left + icon.width / 2, label.left]
-      }))
+    const starts = await sidebar
+      .locator('[data-testid="sidebar-new-chat"], [data-testid^="sidebar-bot-"]')
+      .evaluateAll((rows) =>
+        rows.map((row) => {
+          const icon = row.querySelector('svg')!.getBoundingClientRect()
+          const label = row.querySelector('span.truncate')!.getBoundingClientRect()
+          return [icon.left + icon.width / 2, label.left]
+        }),
+      )
     expect(starts).toHaveLength(3)
     expect(starts[1]).toEqual(starts[0])
     expect(starts[2]).toEqual(starts[0])
@@ -167,7 +179,8 @@ test.describe('Bot home and sidebar', () => {
     const notes = files.getByRole('textbox', { name: 'feedback_releases.md' })
     const index = files.getByRole('button', { name: 'memory.md', exact: true })
     const entry = '- [Releases](feedback_releases.md) — Release summaries'
-    const body = '---\nname: releases\ndescription: Release summaries\ntype: feedback\n---\n\nKeep release summaries short.'
+    const body =
+      '---\nname: releases\ndescription: Release summaries\ntype: feedback\n---\n\nKeep release summaries short.'
     async function openProfile(name: string, hasMessages = false) {
       const home = page.getByTestId('bot-home-page')
       if (hasMessages) await home.getByTestId('bot-title').filter({ hasText: name }).click()
@@ -181,16 +194,20 @@ test.describe('Bot home and sidebar', () => {
     await expect(form.locator('button:visible')).toHaveCount(2)
     await expect(form).not.toContainText('Managed in Bot settings')
     await tab('Files').click()
-    await expect.poll(() => tab('Files').evaluate(button => {
-      const strip = button.parentElement!
-      return strip.scrollWidth - strip.clientWidth
-    })).toBe(0)
+    await expect
+      .poll(() =>
+        tab('Files').evaluate((button) => {
+          const strip = button.parentElement!
+          return strip.scrollWidth - strip.clientWidth
+        }),
+      )
+      .toBe(0)
     await expect(tab('Files')).toHaveText('Files')
     await page.getByTestId('new-tab-trigger-right').click()
     const panel = page.locator('[data-app-shell-focus-area="right-panel"]')
-    await expect.poll(() => panel.evaluate(el => el.clientWidth)).toBeGreaterThan(400)
+    await expect.poll(() => panel.evaluate((el) => el.clientWidth)).toBeGreaterThan(400)
     await tab('Details').click()
-    await expect.poll(() => panel.evaluate(el => el.clientWidth)).toBe(400)
+    await expect.poll(() => panel.evaluate((el) => el.clientWidth)).toBe(400)
     const header = details.locator('header')
     await expect(header.getByRole('button', { name: 'Edit bot' })).toBeVisible()
     await expect(header.getByRole('button', { name: 'Unpin from sidebar' })).toBeVisible()
@@ -315,11 +332,19 @@ test('Bot details scope messaging setup to the current bot', async ({ page }) =>
   const { agent } = await created.json()
   const bot = { id: 32, username: 'test_bot', firstName: 'Telegram QA' }
   const access = { shareMain: false, workspaces: false, diff: false, rooms: [] }
-  const provider = { id: 99, source: 'telegram', displayName: bot.firstName, enabled: true, agentId: agent.id, connected: true, access }
+  const provider = {
+    id: 99,
+    source: 'telegram',
+    displayName: bot.firstName,
+    enabled: true,
+    agentId: agent.id,
+    connected: true,
+    access,
+  }
   let linked = false
   let pairing = false
   let confirmed = false
-  await page.route('**/api/admin/im/**', async route => {
+  await page.route('**/api/admin/im/**', async (route) => {
     const request = route.request()
     const path = new URL(request.url()).pathname
     if (path.endsWith('/validate-token')) return route.fulfill({ json: { bot } })

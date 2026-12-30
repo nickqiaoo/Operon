@@ -21,7 +21,8 @@ if (spawnSync('xcrun', ['metal', '--version'], { stdio: 'inherit' }).status !== 
 // fresh source trees outside the app, while honoring relocated checkouts.
 const legacy = join(root, '.build/electron-focus-45')
 const defaultBase = existsSync(join(legacy, 'checkout/.gclient'))
-  ? legacy : resolve(root, '..', `.${basename(root)}-electron-focus-45`)
+  ? legacy
+  : resolve(root, '..', `.${basename(root)}-electron-focus-45`)
 const base = resolve(process.env.OPERON_ELECTRON_BUILD_DIR ?? defaultBase)
 const tools = join(base, 'depot_tools')
 const toolsRevision = 'be8aec34dad7e6c813e9f62e657c187b5936b30d'
@@ -46,34 +47,58 @@ function run(cwd, command, ...args) {
   execFileSync(command, args, { cwd, env, stdio: 'inherit' })
 }
 function checkedOut() {
-  return existsSync(join(electron, '.git')) &&
+  return (
+    existsSync(join(electron, '.git')) &&
     execFileSync('git', ['rev-parse', 'HEAD'], { cwd: electron, encoding: 'utf8' }).trim() === revision
+  )
 }
 
 if (!existsSync(join(tools, 'gclient'))) {
   run(base, 'git', 'init', tools)
-  run(tools, 'git', 'fetch', '--depth=1', 'https://chromium.googlesource.com/chromium/tools/depot_tools.git', toolsRevision)
+  run(
+    tools,
+    'git',
+    'fetch',
+    '--depth=1',
+    'https://chromium.googlesource.com/chromium/tools/depot_tools.git',
+    toolsRevision,
+  )
   run(tools, 'git', 'checkout', '--detach', toolsRevision)
 }
-if (!existsSync(join(tools, '.cipd_bin/vpython3')) ||
-    !existsSync(join(tools, 'python3_bin_reldir.txt'))) {
+if (!existsSync(join(tools, '.cipd_bin/vpython3')) || !existsSync(join(tools, 'python3_bin_reldir.txt'))) {
   run(tools, './ensure_bootstrap')
   if (!existsSync(join(tools, 'python3_bin_reldir.txt'))) {
     throw Error('depot_tools Python initialization failed')
   }
 }
 if (!existsSync(join(checkout, '.gclient'))) {
-  run(checkout, 'gclient', 'config', '--name=src/electron', '--unmanaged',
-    `https://github.com/electron/electron.git@v${version}`)
+  run(
+    checkout,
+    'gclient',
+    'config',
+    '--name=src/electron',
+    '--unmanaged',
+    `https://github.com/electron/electron.git@v${version}`,
+  )
 }
 
-const patched = () => existsSync(join(src, '.git')) && spawnSync('git', ['apply', '--reverse', '--check', patch],
-  { cwd: src, env, stdio: 'ignore' }).status === 0
+const patched = () =>
+  existsSync(join(src, '.git')) &&
+  spawnSync('git', ['apply', '--reverse', '--check', patch], { cwd: src, env, stdio: 'ignore' }).status === 0
 if (!checkedOut() || !patched()) {
   if (existsSync(join(electron, '.git')) && !checkedOut()) throw Error('Unexpected Electron checkout')
   // On an existing shallow checkout a tag can trigger a full origin fetch.
-  run(checkout, 'gclient', 'sync', '--no-history', '--shallow', '--jobs=4', '--nohooks',
-    '--revision', `src@${chromiumRevision}`)
+  run(
+    checkout,
+    'gclient',
+    'sync',
+    '--no-history',
+    '--shallow',
+    '--jobs=4',
+    '--nohooks',
+    '--revision',
+    `src@${chromiumRevision}`,
+  )
   if (!checkedOut() || !readFileSync(join(electron, 'DEPS'), 'utf8').includes(`'${chromium}'`)) {
     throw Error('Unexpected Electron or Chromium revision')
   }
@@ -88,7 +113,9 @@ const args = [
   'import("//electron/build/args/release.gn")',
   `override_electron_version="${version}"`,
   `target_cpu="${arch}"`,
-  'symbol_level=0', 'blink_symbol_level=0', 'v8_symbol_level=0',
+  'symbol_level=0',
+  'blink_symbol_level=0',
+  'v8_symbol_level=0',
   'use_remoteexec=false',
 ].join('\n')
 run(src, 'gn', 'gen', output, `--args=${args}`)

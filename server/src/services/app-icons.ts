@@ -52,16 +52,17 @@ export function appIdentity(bundleId: string): Promise<AppIdentity | null> {
     })
     identities.set(bundleId, identity)
     // Not installed, or a failed read: may be there next time.
-    void identity.then((found) => { if (!found) identities.delete(bundleId) })
+    void identity.then((found) => {
+      if (!found) identities.delete(bundleId)
+    })
   }
   return identity
 }
 
 async function readAppIdentity(bundleId: string): Promise<AppIdentity | null> {
-  const { stdout } = await run(
-    '/usr/bin/osascript',
-    ['-l', 'JavaScript', '-e', SCRIPT, bundleId, String(ICON_SIZE)],
-    { timeout: 10_000, maxBuffer: 4 * 1024 * 1024 },
-  )
-  return stdout.trim() ? JSON.parse(stdout) as AppIdentity : null
+  const { stdout } = await run('/usr/bin/osascript', ['-l', 'JavaScript', '-e', SCRIPT, bundleId, String(ICON_SIZE)], {
+    timeout: 10_000,
+    maxBuffer: 4 * 1024 * 1024,
+  })
+  return stdout.trim() ? (JSON.parse(stdout) as AppIdentity) : null
 }

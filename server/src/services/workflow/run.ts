@@ -13,12 +13,7 @@ import { deliverWorkflowResult } from './completion.js'
 import { buildHooks, type WorkflowRunContext } from './engine-hooks.js'
 import { workflowJournalStore } from './journal-store.js'
 import { registerWorkflowAbort, unregisterWorkflowAbort } from './registry.js'
-import {
-  appendEvent,
-  markExecuting,
-  readRunView,
-  unmarkExecuting,
-} from './store.js'
+import { appendEvent, markExecuting, readRunView, unmarkExecuting } from './store.js'
 import { RunEventWriter } from './writer.js'
 
 export interface StartRunParams {

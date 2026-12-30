@@ -12,9 +12,10 @@ import {
 } from './session.js'
 import { readOpencodeSubagentTranscript, type OpencodeSubagentTranscript } from './subagent-transcript.js'
 
-export class OpencodeRuntimeProvider
-  implements RuntimeProviderFactory<SessionOptions & OpencodeSessionOptions, OpencodeSessionNative>
-{
+export class OpencodeRuntimeProvider implements RuntimeProviderFactory<
+  SessionOptions & OpencodeSessionOptions,
+  OpencodeSessionNative
+> {
   static readonly providerInfo: ProviderInfo = {
     id: 'opencode',
     label: 'OpenCode',
@@ -46,14 +47,21 @@ export class OpencodeRuntimeProvider
         cwd: this.cwd,
       })
       const [skills, commands] = await Promise.all([
-        clientManager.listSkills(this.cwd), clientManager.listCommands(this.cwd),
+        clientManager.listSkills(this.cwd),
+        clientManager.listCommands(this.cwd),
       ])
       const entries: ProviderDescriptor['slashCommands'] = skills.map((skill) => ({
         name: skill.name,
         description: skill.description,
         type: 'skill' as const,
       }))
-      entries.push(...commands.map((command) => ({ name: command.name, description: command.description ?? '', type: 'command' as const })))
+      entries.push(
+        ...commands.map((command) => ({
+          name: command.name,
+          description: command.description ?? '',
+          type: 'command' as const,
+        })),
+      )
       slashCommands = [...new Map(entries.map((entry) => [entry.name, entry])).values()]
     } catch {
       slashCommands = []
@@ -72,13 +80,17 @@ export class OpencodeRuntimeProvider
       logo: 'opencode',
       models,
       modelsPending: !catalog,
-      thinkingLevels: [...new Set(models.flatMap((model) => model.supportedEffortLevels ?? []))].sort(byEffort).map((id) => ({ id, name: effortLevelName(id) })),
+      thinkingLevels: [...new Set(models.flatMap((model) => model.supportedEffortLevels ?? []))]
+        .sort(byEffort)
+        .map((id) => ({ id, name: effortLevelName(id) })),
       modes: [
         { id: 'build', name: 'Build', description: 'Building with approval requests' },
         { id: 'plan', name: 'Plan', description: 'Planning and analysis' },
         { id: 'fullAccess', name: 'Full Access', description: 'No approval needed' },
       ],
-      commands: slashCommands.filter((entry) => entry.type === 'command').map((entry) => ({ id: entry.name, name: entry.name, description: entry.description })),
+      commands: slashCommands
+        .filter((entry) => entry.type === 'command')
+        .map((entry) => ({ id: entry.name, name: entry.name, description: entry.description })),
       slashCommands,
       currentModelId: this.currentModelId,
       currentModeId: this.currentModeId,
@@ -118,13 +130,16 @@ export interface OpencodeNative {
 
 /** OpenCode, driven through one `opencode serve` shared by the runtime's sessions. */
 export const opencode = () =>
-  defineProvider<'opencode', {
-    mode: OpencodeMode
-    effort: EffortLevel
-    options: OpencodeSessionOptions
-    sessionNative: OpencodeSessionNative
-    native: OpencodeNative
-  }>({
+  defineProvider<
+    'opencode',
+    {
+      mode: OpencodeMode
+      effort: EffortLevel
+      options: OpencodeSessionOptions
+      sessionNative: OpencodeSessionNative
+      native: OpencodeNative
+    }
+  >({
     id: 'opencode',
     info: OpencodeRuntimeProvider.providerInfo,
     create: (ctx) => new OpencodeRuntimeProvider(ctx),

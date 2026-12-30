@@ -31,11 +31,20 @@ vi.mock('./tailscale.js', () => ({
   },
 }))
 vi.mock('../gateway/saas/config.js', () => ({ getSaasConfig: () => ({ nodeId: 'a'.repeat(32) }) }))
-vi.mock('./api-token.js', () => ({ API_TOKEN_HEADER: 'x-operon-token', getApiToken: () => 'token', isApiTokenAuthDisabled: () => false }))
-vi.mock('./machine-peers.js', () => ({ getMachinePeerLabel: () => null, isTrustedPeer: () => false, trustedPeerIds: () => [] }))
+vi.mock('./api-token.js', () => ({
+  API_TOKEN_HEADER: 'x-operon-token',
+  getApiToken: () => 'token',
+  isApiTokenAuthDisabled: () => false,
+}))
+vi.mock('./machine-peers.js', () => ({
+  getMachinePeerLabel: () => null,
+  isTrustedPeer: () => false,
+  trustedPeerIds: () => [],
+}))
 vi.mock('./remote-e2ee.js', () => ({ getConfirmedRemoteDeviceKeys: () => null, getRemoteE2EEMode: () => 'required' }))
 
-const { directLinkTestUtils, getDirectLinkStatus, initDirectLink, ownPhoneAddress, setDirectLinkSettings } = await import('./direct-link.js')
+const { directLinkTestUtils, getDirectLinkStatus, initDirectLink, ownPhoneAddress, setDirectLinkSettings } =
+  await import('./direct-link.js')
 
 function freePort(): Promise<number> {
   return new Promise((resolve) => {
@@ -50,7 +59,12 @@ let port: number
 
 beforeEach(async () => {
   const kv = new Map<string, unknown>()
-  initDirectLink({ get: <T>(key: string) => kv.get(key) as T | undefined, set: (key, value) => { kv.set(key, value) } })
+  initDirectLink({
+    get: <T>(key: string) => kv.get(key) as T | undefined,
+    set: (key, value) => {
+      kv.set(key, value)
+    },
+  })
   process.env.OPERON_PORT = '3999'
   cli.info = { state: 'running', ipv4: '100.100.0.9', dnsName: 'my-mac.tail1234.ts.net', https: true }
   cli.serve.clear()
@@ -69,7 +83,11 @@ describe('the phone address', () => {
     await setDirectLinkSettings({ enabled: true, port })
     expect(cli.calls).toEqual([`publish ${port + 1} http://127.0.0.1:${port}`])
     expect(ownPhoneAddress()).toBe(`https://my-mac.tail1234.ts.net:${port + 1}`)
-    expect((await getDirectLinkStatus()).phones).toEqual({ enabled: true, httpsPort: port + 1, address: `https://my-mac.tail1234.ts.net:${port + 1}` })
+    expect((await getDirectLinkStatus()).phones).toEqual({
+      enabled: true,
+      httpsPort: port + 1,
+      address: `https://my-mac.tail1234.ts.net:${port + 1}`,
+    })
     // The loopback side Serve proxies to is really listening.
     const ping = await fetch(`http://127.0.0.1:${port}/direct/ping`)
     expect(await ping.json()).toEqual({ v: 1, nodeId: 'a'.repeat(32) })

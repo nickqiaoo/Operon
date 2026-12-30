@@ -18,9 +18,7 @@ const { ClaudeUsageProbe, mapUsageToRateLimitWindows, mapPushedRateLimitWindows 
 const RETRY_MAX_MS = 60 * 60_000
 
 /** A `/usage` response carrying the fields the probe reads; the rest is unused. */
-const usageResponse = (
-  overrides: Partial<SDKControlGetUsageResponse> = {},
-): SDKControlGetUsageResponse =>
+const usageResponse = (overrides: Partial<SDKControlGetUsageResponse> = {}): SDKControlGetUsageResponse =>
   ({
     subscription_type: 'pro',
     rate_limits_available: true,
@@ -276,16 +274,12 @@ describe('mapPushedRateLimitWindows', () => {
   })
 
   it('leaves an already-percent utilization alone', () => {
-    const windows = mapPushedRateLimitWindows(
-      pushInfo({ unifiedWindows: { five_hour: { utilization: 56 } } }),
-    )
+    const windows = mapPushedRateLimitWindows(pushInfo({ unifiedWindows: { five_hour: { utilization: 56 } } }))
     expect(windows?.five_hour.utilization).toBe(56)
   })
 
   it('treats a full window as 100, not 1', () => {
-    const windows = mapPushedRateLimitWindows(
-      pushInfo({ unifiedWindows: { five_hour: { utilization: 1 } } }),
-    )
+    const windows = mapPushedRateLimitWindows(pushInfo({ unifiedWindows: { five_hour: { utilization: 1 } } }))
     expect(windows?.five_hour.utilization).toBe(100)
   })
 })
@@ -305,9 +299,7 @@ describe('mapUsageToRateLimitWindows', () => {
 
   it('returns null when the account reports no plan limits', () => {
     expect(
-      mapUsageToRateLimitWindows(
-        usageResponse({ rate_limits_available: false, rate_limits: undefined }),
-      ),
+      mapUsageToRateLimitWindows(usageResponse({ rate_limits_available: false, rate_limits: undefined })),
     ).toBeNull()
   })
 })
@@ -443,10 +435,7 @@ describe('ClaudeUsageProbe backoff', () => {
   })
 
   it('serves the last good snapshot while backing off', async () => {
-    const usage = vi
-      .fn()
-      .mockResolvedValueOnce(usageResponse())
-      .mockRejectedValue(new Error('CLI died'))
+    const usage = vi.fn().mockResolvedValueOnce(usageResponse()).mockRejectedValue(new Error('CLI died'))
     queryMock.mockImplementation(() => fakeQuery(usage))
     const probe = new ClaudeUsageProbe(ctx)
 

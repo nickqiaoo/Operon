@@ -1,6 +1,6 @@
-import { defineMessages, type MessageDescriptor } from "react-intl"
-import type { GitStatus } from "@pierre/trees"
-import type { DiffScope } from "./types"
+import { defineMessages, type MessageDescriptor } from 'react-intl'
+import type { GitStatus } from '@pierre/trees'
+import type { DiffScope } from './types'
 
 export const LARGE_DIFF_FILE_COUNT_THRESHOLD = 128
 export const LARGE_DIFF_CHANGED_LINE_THRESHOLD = 9_000
@@ -80,68 +80,66 @@ export const DIFF_SCROLLBAR_CSS = `
 }
 `
 
-
 export const SCOPE_MESSAGES: Record<DiffScope, MessageDescriptor> = defineMessages({
-  unstaged: { id: "review.scope.unstaged", defaultMessage: "Unstaged" },
-  staged: { id: "review.scope.staged", defaultMessage: "Staged" },
-  commit: { id: "review.scope.commit", defaultMessage: "Commit" },
-  branch: { id: "review.scope.branch", defaultMessage: "Branch" },
-  lastTurn: { id: "review.scope.lastTurn", defaultMessage: "Last turn" },
+  unstaged: { id: 'review.scope.unstaged', defaultMessage: 'Unstaged' },
+  staged: { id: 'review.scope.staged', defaultMessage: 'Staged' },
+  commit: { id: 'review.scope.commit', defaultMessage: 'Commit' },
+  branch: { id: 'review.scope.branch', defaultMessage: 'Branch' },
+  lastTurn: { id: 'review.scope.lastTurn', defaultMessage: 'Last turn' },
 })
 
 export const EMPTY_TITLE: Record<DiffScope, MessageDescriptor> = defineMessages({
   lastTurn: {
-    id: "review.empty.lastTurn.title",
-    defaultMessage: "No changes this turn",
+    id: 'review.empty.lastTurn.title',
+    defaultMessage: 'No changes this turn',
   },
   staged: {
-    id: "review.empty.staged.title",
-    defaultMessage: "No staged changes",
+    id: 'review.empty.staged.title',
+    defaultMessage: 'No staged changes',
   },
   branch: {
-    id: "review.empty.branch.title",
-    defaultMessage: "No differences from base",
+    id: 'review.empty.branch.title',
+    defaultMessage: 'No differences from base',
   },
   commit: {
-    id: "review.empty.commit.title",
-    defaultMessage: "This commit has no changes",
+    id: 'review.empty.commit.title',
+    defaultMessage: 'This commit has no changes',
   },
   unstaged: {
-    id: "review.empty.unstaged.title",
-    defaultMessage: "No pending changes",
+    id: 'review.empty.unstaged.title',
+    defaultMessage: 'No pending changes',
   },
 })
 
 export const EMPTY_HINT: Record<DiffScope, MessageDescriptor> = defineMessages({
   lastTurn: {
-    id: "review.empty.lastTurn.hint",
+    id: 'review.empty.lastTurn.hint',
     defaultMessage: "The last turn didn't modify any files.",
   },
   staged: {
-    id: "review.empty.staged.hint",
-    defaultMessage: "Stage edits to see them here.",
+    id: 'review.empty.staged.hint',
+    defaultMessage: 'Stage edits to see them here.',
   },
   branch: {
-    id: "review.empty.branch.hint",
-    defaultMessage: "This branch matches its base.",
+    id: 'review.empty.branch.hint',
+    defaultMessage: 'This branch matches its base.',
   },
   commit: {
-    id: "review.empty.commit.hint",
-    defaultMessage: "The selected commit is empty.",
+    id: 'review.empty.commit.hint',
+    defaultMessage: 'The selected commit is empty.',
   },
   unstaged: {
-    id: "review.empty.unstaged.hint",
-    defaultMessage: "The working tree matches HEAD.",
+    id: 'review.empty.unstaged.hint',
+    defaultMessage: 'The working tree matches HEAD.',
   },
 })
 
 /** Build per-file changes for a ref range (branch/commit scopes). */
 
 export const PIERRE_GIT_STATUS: Record<string, GitStatus> = {
-  A: "added",
-  D: "deleted",
-  M: "modified",
-  R: "renamed",
-  "?": "untracked",
+  A: 'added',
+  D: 'deleted',
+  M: 'modified',
+  R: 'renamed',
+  '?': 'untracked',
 }
-

@@ -5,7 +5,20 @@ declare const __ENABLE_MEMORY__: boolean
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { createNodeWebSocket } from '@hono/node-ws'
-import type { ScopedChatStorageAdapter, CanvasWorkflowStorageAdapter, ChannelStorageAdapter, ChatStorageAdapter, CheckpointStorageAdapter, CronjobStorageAdapter, IMStorageAdapter, MemoryMaintenanceStorageAdapter, NotificationStorageAdapter, ProjectStorageAdapter, StorageAdapter, TaskStorageAdapter } from './storage/interface.js'
+import type {
+  ScopedChatStorageAdapter,
+  CanvasWorkflowStorageAdapter,
+  ChannelStorageAdapter,
+  ChatStorageAdapter,
+  CheckpointStorageAdapter,
+  CronjobStorageAdapter,
+  IMStorageAdapter,
+  MemoryMaintenanceStorageAdapter,
+  NotificationStorageAdapter,
+  ProjectStorageAdapter,
+  StorageAdapter,
+  TaskStorageAdapter,
+} from './storage/interface.js'
 import { gitRoutes } from './routes/git.js'
 import { agentHookRoutes } from './routes/agent-hooks.js'
 import { gitWatchRoutes } from './routes/git-watch.js'
@@ -146,7 +159,18 @@ import { initDirectLink } from './services/direct-link.js'
 import { initLocalIdentity } from './services/local-identity.js'
 
 export interface AppDeps {
-  storage: StorageAdapter & ChatStorageAdapter & CronjobStorageAdapter & CanvasWorkflowStorageAdapter & ProjectStorageAdapter & ChannelStorageAdapter & TaskStorageAdapter & NotificationStorageAdapter & CheckpointStorageAdapter & IMStorageAdapter & ScopedChatStorageAdapter & MemoryMaintenanceStorageAdapter
+  storage: StorageAdapter &
+    ChatStorageAdapter &
+    CronjobStorageAdapter &
+    CanvasWorkflowStorageAdapter &
+    ProjectStorageAdapter &
+    ChannelStorageAdapter &
+    TaskStorageAdapter &
+    NotificationStorageAdapter &
+    CheckpointStorageAdapter &
+    IMStorageAdapter &
+    ScopedChatStorageAdapter &
+    MemoryMaintenanceStorageAdapter
   /**
    * Optional reseed hook. When set together with `OPERON_ENABLE_FAKE_RUNTIME=1`,
    * the app mounts /api/test/* routes that let e2e specs reset state in
@@ -322,21 +346,24 @@ export async function createApp(deps: AppDeps) {
   // means an arbitrary web page can no longer read responses — defense in depth
   // on top of the api-token gate, and what keeps a leaked ?token= URL from
   // being exploitable from a drive-by page.
-  app.use('*', cors({
-    origin: (origin) => {
-      if (origin === 'null' || origin === 'file://') return origin
-      return /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(origin) ? origin : ''
-    },
-    exposeHeaders: [
-      'X-Chat-Id',
-      'X-Turn-Id',
-      'X-Message-Id',
-      'X-Operon-E2EE',
-      'X-Operon-E2EE-Context',
-      'X-Operon-E2EE-Framing',
-      'X-Operon-Inner-Content-Type',
-    ],
-  }))
+  app.use(
+    '*',
+    cors({
+      origin: (origin) => {
+        if (origin === 'null' || origin === 'file://') return origin
+        return /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(origin) ? origin : ''
+      },
+      exposeHeaders: [
+        'X-Chat-Id',
+        'X-Turn-Id',
+        'X-Message-Id',
+        'X-Operon-E2EE',
+        'X-Operon-E2EE-Context',
+        'X-Operon-E2EE-Framing',
+        'X-Operon-Inner-Content-Type',
+      ],
+    }),
+  )
   // Token first: an unauthenticated caller learns nothing about E2EE state.
   // Remote (tunneled) requests pass because the tunnel agent injects the token
   // after the broker strips nothing — see tunnel-agent/src/forward.ts.
@@ -346,12 +373,15 @@ export async function createApp(deps: AppDeps) {
   app.use('/api/*', createApiTokenMiddleware())
   stopRemoteAgents?.()
   stopRemoteAgents = initRemoteAgents(deps.storage)
-  app.use('/api/*', createRemoteE2EEMiddleware({
-    acceptsMachines: () => delegationHost.accepting(),
-    // The results of agents this machine's conversations started elsewhere,
-    // and what the machines paired with this one know of the others.
-    alwaysFromMachines: (path) => path === DELEGATED_AGENT_EVENTS_PATH || path === MACHINE_PEER_SYNC_PATH,
-  }))
+  app.use(
+    '/api/*',
+    createRemoteE2EEMiddleware({
+      acceptsMachines: () => delegationHost.accepting(),
+      // The results of agents this machine's conversations started elsewhere,
+      // and what the machines paired with this one know of the others.
+      alwaysFromMachines: (path) => path === DELEGATED_AGENT_EVENTS_PATH || path === MACHINE_PEER_SYNC_PATH,
+    }),
+  )
 
   app.onError((err, c) => {
     if (err instanceof CoordinatorError) return c.json({ code: err.code, message: err.message }, err.status)
@@ -376,21 +406,24 @@ export async function createApp(deps: AppDeps) {
     lifecycle.setInbox(inbox)
     inbox.recover()
     startTriggers(store)
-    startPullMonitor(store,selfNodeId())
+    startPullMonitor(store, selfNodeId())
     recoverExternalResults(store)
     recoverTaskInbox(store)
     initTaskConversations(store)
     lifecycle.run('remote-operations', monitorRemoteOperations(store, selfNodeId()))
     for (const { parent, nodeId, operationId } of store.recoverOperations()) {
       if (nodeId !== selfNodeId()) continue
-      void new CoordinatorService(store, nodeId).startPrepared(parent, operationId)
-        .catch(error => console.warn('[coordinators] dispatch recovery failed', error))
+      void new CoordinatorService(store, nodeId)
+        .startPrepared(parent, operationId)
+        .catch((error) => console.warn('[coordinators] dispatch recovery failed', error))
     }
-    void recoverDirect(store,selfNodeId()).catch(err => console.error('[Inbox] Direct recovery failed',err))
+    void recoverDirect(store, selfNodeId()).catch((err) => console.error('[Inbox] Direct recovery failed', err))
     app.route('/api', coordinatorRoutes(deps.storage.coordinators))
   }
   // Kept as values: /api/events opens their feeds in process (see routes/events.ts).
-  const scheduledMessages = new ScheduledMessages(deps.storage, payload => enrichChatAgentContext(payload, deps.storage))
+  const scheduledMessages = new ScheduledMessages(deps.storage, (payload) =>
+    enrichChatAgentContext(payload, deps.storage),
+  )
   const ai = aiRoutes(deps.storage, scheduledMessages)
   const tasks = taskRoutes(deps.storage)
   const inbox = notificationRoutes(deps.storage)
@@ -402,19 +435,22 @@ export async function createApp(deps: AppDeps) {
   const openArtifactsRuntime = createOpenArtifactsRuntime(deps.storage)
   const openArtifactsHost = openArtifactsHostRoutes(openArtifactsRuntime)
   const coordinators = deps.storage.coordinators
-  app.route('/api/events', eventRoutes({
-    ...(coordinators && { coordinators: () => coordinatorEvents(coordinators) }),
-    'codex-selection': () => codexAccounts.request('/selection'),
-    'chat-status': () => ai.request('/chat/status'),
-    workflow: (query) => ai.request(`/workflow/feed?limit=${encodeURIComponent(query.get('limit') ?? '30')}`),
-    'external-agents': () => externalAgents.request('/feed'),
-    tasks: () => tasks.request('/stream'),
-    inbox: () => inbox.request('/stream'),
-    projects: () => projects.request('/stream'),
-    cronjobs: () => cronjobs.request('/stream'),
-    'app-calls': () => mcpApps.request('/app-calls/stream'),
-    'open-artifacts': () => openArtifactsHost.request('/actions/stream'),
-  }))
+  app.route(
+    '/api/events',
+    eventRoutes({
+      ...(coordinators && { coordinators: () => coordinatorEvents(coordinators) }),
+      'codex-selection': () => codexAccounts.request('/selection'),
+      'chat-status': () => ai.request('/chat/status'),
+      workflow: (query) => ai.request(`/workflow/feed?limit=${encodeURIComponent(query.get('limit') ?? '30')}`),
+      'external-agents': () => externalAgents.request('/feed'),
+      tasks: () => tasks.request('/stream'),
+      inbox: () => inbox.request('/stream'),
+      projects: () => projects.request('/stream'),
+      cronjobs: () => cronjobs.request('/stream'),
+      'app-calls': () => mcpApps.request('/app-calls/stream'),
+      'open-artifacts': () => openArtifactsHost.request('/actions/stream'),
+    }),
+  )
   app.route('/api/ai', ai)
   app.route('/api/agent-hooks', agentHookRoutes())
   app.route('/api/voice', voiceRoutes(deps.storage))
@@ -526,7 +562,7 @@ export async function createApp(deps: AppDeps) {
 
   let interactiveDispatcher: InteractiveDispatcher
   const permissionHandler = createPermissionHandler({
-    source: key => imRegistry.getProvider(Number(key.split(':')[0]))?.source,
+    source: (key) => imRegistry.getProvider(Number(key.split(':')[0]))?.source,
     sessionConfigStore,
     runApprovalResponse: (channelKey, approvalId, approved, reason) => {
       void interactiveDispatcher.runApprovalResponse(channelKey, approvalId, approved, reason)
@@ -548,10 +584,7 @@ export async function createApp(deps: AppDeps) {
 
   if (process.env.OPERON_ENABLE_FAKE_RUNTIME === '1' && deps.reseed) {
     const { testControlRoutes } = await import('./routes/test-control.js')
-    app.route(
-      '/api/test',
-      testControlRoutes({ storage: deps.storage as SqliteStorage, reseed: deps.reseed }),
-    )
+    app.route('/api/test', testControlRoutes({ storage: deps.storage as SqliteStorage, reseed: deps.reseed }))
   }
 
   // Reset stale agent sessions to idle (do NOT auto-wake on restart)

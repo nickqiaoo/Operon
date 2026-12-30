@@ -36,14 +36,15 @@ const PROVIDER_LOGO_NAMES = {
   'github-copilot': 'copilot',
   cursor: 'cursor',
   antigravity: 'antigravity',
-} as const;
+} as const
 
-export type ProviderLogo = typeof PROVIDER_LOGO_NAMES[keyof typeof PROVIDER_LOGO_NAMES]
+export type ProviderLogo = (typeof PROVIDER_LOGO_NAMES)[keyof typeof PROVIDER_LOGO_NAMES]
 export const PROVIDER_LOGOS = [...new Set(Object.values(PROVIDER_LOGO_NAMES))]
 
 /** Same asset names in the renderer, the notification sheet and the native shells. */
 export function providerLogoName(id?: string | null): ProviderLogo | null {
   const key = id?.toLowerCase()
   return key && Object.hasOwn(PROVIDER_LOGO_NAMES, key)
-    ? PROVIDER_LOGO_NAMES[key as keyof typeof PROVIDER_LOGO_NAMES] : null
+    ? PROVIDER_LOGO_NAMES[key as keyof typeof PROVIDER_LOGO_NAMES]
+    : null
 }

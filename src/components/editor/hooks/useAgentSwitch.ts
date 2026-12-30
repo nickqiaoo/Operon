@@ -49,7 +49,13 @@ export function useAgentSwitch({
     try {
       const result = await api.aiCCDynamicSet({ chatId, providerId: pending.providerId, modelId: pending.id })
       if (!result.success) {
-        toast.error(result.error ?? intl.formatMessage({ id: 'editor.agentSwitch.failed', defaultMessage: 'Could not move this chat to another agent.' }))
+        toast.error(
+          result.error ??
+            intl.formatMessage({
+              id: 'editor.agentSwitch.failed',
+              defaultMessage: 'Could not move this chat to another agent.',
+            }),
+        )
         return
       }
       onSwitched(pending)
@@ -60,15 +66,18 @@ export function useAgentSwitch({
   }, [api, chatId, intl, onSwitched, pending])
 
   const currentAgent = providers?.find((provider) => provider.id === providerId)?.label
-  return useMemo(() => ({
-    otherAgentModels,
-    currentAgent,
-    requestSwitch: setPending,
-    dialog: {
-      target: pending,
-      saving,
-      onCancel: () => setPending(null),
-      onConfirm: () => void confirm(),
-    },
-  }), [otherAgentModels, currentAgent, pending, saving, confirm])
+  return useMemo(
+    () => ({
+      otherAgentModels,
+      currentAgent,
+      requestSwitch: setPending,
+      dialog: {
+        target: pending,
+        saving,
+        onCancel: () => setPending(null),
+        onConfirm: () => void confirm(),
+      },
+    }),
+    [otherAgentModels, currentAgent, pending, saving, confirm],
+  )
 }

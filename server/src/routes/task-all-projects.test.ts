@@ -1,12 +1,12 @@
-import { describe, expect, it, vi } from "vitest"
-import type { TaskEvent } from "../services/channel-bus.js"
-import { emitTaskEvent, onTaskEvent } from "../services/channel-bus.js"
-import { taskRoutes } from "./task.js"
+import { describe, expect, it, vi } from 'vitest'
+import type { TaskEvent } from '../services/channel-bus.js'
+import { emitTaskEvent, onTaskEvent } from '../services/channel-bus.js'
+import { taskRoutes } from './task.js'
 
 type Storage = Parameters<typeof taskRoutes>[0]
 
 // The board over every project asks for its tasks and labels without a projectId.
-describe("task list reads without ?projectId=", () => {
+describe('task list reads without ?projectId=', () => {
   const storage = () => ({
     taskList: vi.fn(() => []),
     taskListLabelDefs: vi.fn(() => []),
@@ -14,15 +14,15 @@ describe("task list reads without ?projectId=", () => {
 
   it("lists every project's tasks", async () => {
     const s = storage()
-    const response = await taskRoutes(s as unknown as Storage).request("/?includeArchived=1")
+    const response = await taskRoutes(s as unknown as Storage).request('/?includeArchived=1')
 
     expect(response.status).toBe(200)
     expect(s.taskList).toHaveBeenCalledWith({ projectId: undefined, includeArchived: true })
   })
 
-  it("still scopes to one project when given", async () => {
+  it('still scopes to one project when given', async () => {
     const s = storage()
-    await taskRoutes(s as unknown as Storage).request("/?projectId=4")
+    await taskRoutes(s as unknown as Storage).request('/?projectId=4')
 
     expect(s.taskList).toHaveBeenCalledWith({ projectId: 4 })
   })
@@ -31,13 +31,13 @@ describe("task list reads without ?projectId=", () => {
     const s = storage()
     const routes = taskRoutes(s as unknown as Storage)
 
-    await routes.request("/labels")
+    await routes.request('/labels')
 
     expect(s.taskListLabelDefs).toHaveBeenCalledWith(undefined)
   })
 })
 
-describe("task events", () => {
+describe('task events', () => {
   it("reach a subscriber to every project as well as the project's own", () => {
     const all: TaskEvent[] = []
     const one: TaskEvent[] = []
@@ -47,7 +47,7 @@ describe("task events", () => {
       onTaskEvent(7, (e) => one.push(e)),
       onTaskEvent(8, (e) => other.push(e)),
     ]
-    const event = { type: "task_upsert", task: { id: 1, projectId: 7 } } as unknown as TaskEvent
+    const event = { type: 'task_upsert', task: { id: 1, projectId: 7 } } as unknown as TaskEvent
 
     emitTaskEvent(7, event)
     unsubs.forEach((u) => u())

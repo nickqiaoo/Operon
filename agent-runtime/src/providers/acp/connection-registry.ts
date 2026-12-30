@@ -46,13 +46,7 @@ const connections = new Map<string, Entry>()
 const logger = createRuntimeLogger('acp-connections')
 
 function connectionKey(options: AcquireAcpOptions): string {
-  return JSON.stringify([
-    options.providerId,
-    options.command,
-    options.args,
-    options.cwd,
-    options.env,
-  ])
+  return JSON.stringify([options.providerId, options.command, options.args, options.cwd, options.env])
 }
 
 export async function acquireAcpConnection(options: AcquireAcpOptions): Promise<AcpLease> {
@@ -93,9 +87,7 @@ export async function acquireAcpConnection(options: AcquireAcpOptions): Promise<
     }
     connections.set(key, entry)
   } else {
-    logger.info(
-      `Reusing ${options.providerId} ACP agent for conversation #${entry.refCount + 1}`,
-    )
+    logger.info(`Reusing ${options.providerId} ACP agent for conversation #${entry.refCount + 1}`)
   }
 
   return leaseEntry(key, entry)

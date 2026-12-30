@@ -31,8 +31,12 @@ it('removes the retired Assistant without touching ordinary schedules, notificat
     `)
     runMigrations(db)
     runMigrations(db)
-    expect(db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'assistant_%'").all()).toEqual([])
-    expect(db.prepare('SELECT id, enabled, next_run_at FROM cronjobs').all()).toEqual([{ id: 2, enabled: 1, next_run_at: 12 }])
+    expect(db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'assistant_%'").all()).toEqual(
+      [],
+    )
+    expect(db.prepare('SELECT id, enabled, next_run_at FROM cronjobs').all()).toEqual([
+      { id: 2, enabled: 1, next_run_at: 12 },
+    ])
     expect(db.prepare('SELECT cronjob_id FROM cronjob_runs').pluck().all()).toEqual([2])
     expect(db.prepare('SELECT kind FROM notifications').pluck().all()).toEqual(['task_done'])
     expect(db.prepare('SELECT key FROM kv').pluck().all()).toEqual(['other'])

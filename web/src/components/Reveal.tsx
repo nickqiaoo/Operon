@@ -7,15 +7,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
  * index.css, and only ever reveals — it never hides content again on the way
  * back up, which would read as flicker.
  */
-export function Reveal({
-  children,
-  delay = 0,
-  style,
-}: {
-  children: ReactNode
-  delay?: number
-  style?: CSSProperties
-}) {
+export function Reveal({ children, delay = 0, style }: { children: ReactNode; delay?: number; style?: CSSProperties }) {
   const ref = useRef<HTMLDivElement>(null)
   const [visible, setVisible] = useState(() => typeof IntersectionObserver === 'undefined')
 
@@ -34,7 +26,7 @@ export function Reveal({
       },
       // Trigger a little before the element is fully on screen so the content
       // has finished settling by the time the user is actually looking at it.
-      { rootMargin: '0px 0px 10% 0px', threshold: 0.02 }
+      { rootMargin: '0px 0px 10% 0px', threshold: 0.02 },
     )
 
     observer.observe(el)

@@ -22,13 +22,22 @@ export async function createChatWorkspace(
 
 /** Callers must resolve and authorize this local repository before provisioning. */
 export async function createRepositoryWorkspace(
-  storage: ChatWorkspaceStorage, chatId: number, projectId: number, input: { name: string; base?: string },
+  storage: ChatWorkspaceStorage,
+  chatId: number,
+  projectId: number,
+  input: { name: string; base?: string },
 ) {
   const ws = await provisionWorkspace(storage, {
-    projectId, name: input.name, originChatId: chatId, ...(input.base ? { base: input.base } : {}),
+    projectId,
+    name: input.name,
+    originChatId: chatId,
+    ...(input.base ? { base: input.base } : {}),
   })
   return {
-    workspace_id: ws.id, name: ws.name, branch: ws.branchName, worktree_path: ws.worktreePath,
+    workspace_id: ws.id,
+    name: ws.name,
+    branch: ws.branchName,
+    worktree_path: ws.worktreePath,
     ...(input.base ? { base_branch: input.base } : {}),
   }
 }

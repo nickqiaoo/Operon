@@ -24,22 +24,12 @@ const TARGETS: { id: TargetId; icon: ReactNode; calls: string[] }[] = [
   {
     id: 'chrome',
     icon: <TabIcon />,
-    calls: [
-      'chrome.tabs()',
-      "chrome.claim('Analytics · Weekly')",
-      "chrome.click('Export CSV')",
-      'chrome.read()',
-    ],
+    calls: ['chrome.tabs()', "chrome.claim('Analytics · Weekly')", "chrome.click('Export CSV')", 'chrome.read()'],
   },
   {
     id: 'mac',
     icon: <WindowIcon />,
-    calls: [
-      "app.open('Numbers')",
-      "app.menu('File › Export To › PDF')",
-      "app.hotkey('cmd+s')",
-      'app.verify()',
-    ],
+    calls: ["app.open('Numbers')", "app.menu('File › Export To › PDF')", "app.hotkey('cmd+s')", 'app.verify()'],
   },
 ]
 
@@ -114,7 +104,6 @@ const COPY = {
   },
 }
 
-
 export function BrowserComputerSection() {
   const [activeId, setActiveId] = useState<TargetId>('browser')
   const active = TARGETS.find((target) => target.id === activeId) ?? TARGETS[0]
@@ -130,7 +119,8 @@ export function BrowserComputerSection() {
         <div className="max-w-2xl">
           <Eyebrow>{t.eyebrow}</Eyebrow>
           <Title>
-            {t.titleA}<Muted>{t.titleB}</Muted>
+            {t.titleA}
+            <Muted>{t.titleB}</Muted>
           </Title>
           <Lead>{t.lead}</Lead>
         </div>
@@ -147,7 +137,9 @@ export function BrowserComputerSection() {
                   onClick={() => setActiveId(target.id)}
                   className={cn(
                     'inline-flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-[12.5px] transition-colors',
-                    target.id === activeId ? 'bg-muted text-foreground' : 'text-muted-foreground hover:bg-secondary-hover hover:text-foreground',
+                    target.id === activeId
+                      ? 'bg-muted text-foreground'
+                      : 'text-muted-foreground hover:bg-secondary-hover hover:text-foreground',
                   )}
                 >
                   {target.icon}
@@ -219,7 +211,17 @@ function TargetPreview({ id, labels }: { id: TargetId; labels: { numbers: string
 
 function GlobeIcon() {
   return (
-    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <svg
+      width="13"
+      height="13"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
       <circle cx="12" cy="12" r="9" />
       <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
     </svg>
@@ -228,7 +230,17 @@ function GlobeIcon() {
 
 function TabIcon() {
   return (
-    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <svg
+      width="13"
+      height="13"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
       <rect x="3" y="5" width="18" height="14" rx="2" />
       <path d="M3 9h18M8 5v4" />
     </svg>
@@ -237,7 +249,17 @@ function TabIcon() {
 
 function WindowIcon() {
   return (
-    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <svg
+      width="13"
+      height="13"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
       <rect x="3" y="4" width="18" height="16" rx="2" />
       <path d="M3 8h18" />
       <circle cx="6" cy="6" r=".5" fill="currentColor" />

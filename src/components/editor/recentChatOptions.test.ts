@@ -1,8 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
-import {
-  getRecentChatOptions,
-  updateRecentChatOptions,
-} from "./recentChatOptions"
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { getRecentChatOptions, updateRecentChatOptions } from './recentChatOptions'
 
 class MemoryStorage implements Storage {
   private values = new Map<string, string>()
@@ -33,49 +30,49 @@ class MemoryStorage implements Storage {
 }
 
 beforeEach(() => {
-  vi.stubGlobal("localStorage", new MemoryStorage())
+  vi.stubGlobal('localStorage', new MemoryStorage())
 })
 
-describe("recent chat options", () => {
-  it("merges preferences independently for each provider", () => {
-    updateRecentChatOptions("codex", { modelId: "gpt-5", modeId: "plan" })
-    updateRecentChatOptions("codex", { thinkingEffort: "high" })
-    updateRecentChatOptions("claude-code", { modeId: "acceptEdits" })
+describe('recent chat options', () => {
+  it('merges preferences independently for each provider', () => {
+    updateRecentChatOptions('codex', { modelId: 'gpt-5', modeId: 'plan' })
+    updateRecentChatOptions('codex', { thinkingEffort: 'high' })
+    updateRecentChatOptions('claude-code', { modeId: 'acceptEdits' })
 
-    expect(getRecentChatOptions("codex")).toEqual({
-      modelId: "gpt-5",
-      modeId: "plan",
-      thinkingEffort: "high",
+    expect(getRecentChatOptions('codex')).toEqual({
+      modelId: 'gpt-5',
+      modeId: 'plan',
+      thinkingEffort: 'high',
     })
-    expect(getRecentChatOptions("claude-code")).toEqual({
-      modeId: "acceptEdits",
+    expect(getRecentChatOptions('claude-code')).toEqual({
+      modeId: 'acceptEdits',
     })
   })
 
-  it("ignores malformed stored values", () => {
+  it('ignores malformed stored values', () => {
     localStorage.setItem(
-      "operon.chat.recent-options:v1",
+      'operon.chat.recent-options:v1',
       JSON.stringify({
-        codex: { modelId: 123, modeId: "fullAccess" },
-        broken: "not-an-object",
+        codex: { modelId: 123, modeId: 'fullAccess' },
+        broken: 'not-an-object',
       }),
     )
 
-    expect(getRecentChatOptions("codex")).toEqual({ modeId: "fullAccess" })
-    expect(getRecentChatOptions("broken")).toEqual({})
+    expect(getRecentChatOptions('codex')).toEqual({ modeId: 'fullAccess' })
+    expect(getRecentChatOptions('broken')).toEqual({})
   })
 
-  it("stays non-fatal when storage is unavailable", () => {
-    vi.stubGlobal("localStorage", {
+  it('stays non-fatal when storage is unavailable', () => {
+    vi.stubGlobal('localStorage', {
       getItem: () => {
-        throw new Error("storage disabled")
+        throw new Error('storage disabled')
       },
       setItem: () => {
-        throw new Error("storage disabled")
+        throw new Error('storage disabled')
       },
     })
 
-    expect(getRecentChatOptions("codex")).toEqual({})
-    expect(() => updateRecentChatOptions("codex", { modeId: "plan" })).not.toThrow()
+    expect(getRecentChatOptions('codex')).toEqual({})
+    expect(() => updateRecentChatOptions('codex', { modeId: 'plan' })).not.toThrow()
   })
 })

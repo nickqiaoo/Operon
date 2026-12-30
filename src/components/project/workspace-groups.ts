@@ -1,4 +1,4 @@
-import type { Project, Workspace } from "@/stores/project-store"
+import type { Project, Workspace } from '@/stores/project-store'
 
 export interface WorkspaceGroups {
   /** What the project lists: every workspace that is not a spec's ticket. */
@@ -29,8 +29,11 @@ export function groupSpecWorkspaces(
   const tickets = new Map<number, Workspace[]>()
   for (const w of workspaces) {
     // Hide the whole spec tree, so its tickets do not reappear as loose workspaces.
-    if ((w.task?.specStage != null && hiddenSpecs.has(w.task.id)) ||
-      (w.task?.parentTaskId != null && hiddenSpecs.has(w.task.parentTaskId))) continue
+    if (
+      (w.task?.specStage != null && hiddenSpecs.has(w.task.id)) ||
+      (w.task?.parentTaskId != null && hiddenSpecs.has(w.task.parentTaskId))
+    )
+      continue
     const parent = w.task?.parentTaskId != null ? specWorkspace.get(w.task.parentTaskId) : undefined
     if (parent == null) {
       top.push(w)
@@ -46,9 +49,12 @@ export function groupSpecWorkspaces(
 
 /** Active specs stay discoverable even without a workspace; completed ones are opt-in. */
 export function sidebarSpecShortcuts(project: Project, shownIds: readonly number[], hiddenIds: readonly number[]) {
-  return (project.specs ?? []).filter((spec) =>
-    (spec.specStage !== 'done' || shownIds.includes(spec.id)) && !hiddenIds.includes(spec.id) && spec.archivedAt == null &&
-    !project.workspaces.some((workspace) => workspace.task?.id === spec.id),
+  return (project.specs ?? []).filter(
+    (spec) =>
+      (spec.specStage !== 'done' || shownIds.includes(spec.id)) &&
+      !hiddenIds.includes(spec.id) &&
+      spec.archivedAt == null &&
+      !project.workspaces.some((workspace) => workspace.task?.id === spec.id),
   )
 }
 
@@ -69,15 +75,18 @@ export function projectSidebarEntries(project: Project, shownIds: readonly numbe
     }
   }
   return {
-    workspaces: project.workspaces.filter((workspace) =>
-      workspace.originChatId == null &&
-      workspace.task?.archivedAt == null &&
-      workspace.task?.specStage == null &&
-      (workspace.task?.parentTaskId == null || !specsById.has(workspace.task.parentTaskId)),
+    workspaces: project.workspaces.filter(
+      (workspace) =>
+        workspace.originChatId == null &&
+        workspace.task?.archivedAt == null &&
+        workspace.task?.specStage == null &&
+        (workspace.task?.parentTaskId == null || !specsById.has(workspace.task.parentTaskId)),
     ),
-    specs: [...specsById.values()].filter((spec) =>
-      !hiddenIds.includes(spec.id) && spec.archivedAt == null &&
-      (spec.specStage !== 'done' || withWorkspace.has(spec.id) || shownIds.includes(spec.id)),
+    specs: [...specsById.values()].filter(
+      (spec) =>
+        !hiddenIds.includes(spec.id) &&
+        spec.archivedAt == null &&
+        (spec.specStage !== 'done' || withWorkspace.has(spec.id) || shownIds.includes(spec.id)),
     ),
     dispatched: project.workspaces.filter((workspace) => workspace.originChatId != null),
   }

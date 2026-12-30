@@ -21,7 +21,12 @@
  * so the progress card and the Workflow tab show the whole spec in one place.
  */
 
-import type { ChatStorageAdapter, ScopedChatStorageAdapter, ChannelStorageAdapter, NotificationStorageAdapter } from '../../storage/interface.js'
+import type {
+  ChatStorageAdapter,
+  ScopedChatStorageAdapter,
+  ChannelStorageAdapter,
+  NotificationStorageAdapter,
+} from '../../storage/interface.js'
 import type { Task } from '../../types/task.js'
 import type { SpecRun, SpecRunConfig, SpecRuling, SpecSeat, SpecTicket, SpecTicketBuild } from '../../types/spec.js'
 import { appendEvent, markExecuting, readRunView, unmarkExecuting } from '../workflow/store.js'
@@ -69,7 +74,12 @@ const REVIEWER_ACTOR = { type: 'agent' as const, id: null, name: 'OperonSpec rev
 // The spec row's build state
 // ---------------------------------------------------------------------------
 
-export function patchTicket(storage: BuildStorage, specId: number, taskId: number, patch: Partial<SpecTicketBuild>): SpecTicketBuild | null {
+export function patchTicket(
+  storage: BuildStorage,
+  specId: number,
+  taskId: number,
+  patch: Partial<SpecTicketBuild>,
+): SpecTicketBuild | null {
   const run = storage.specRunGet(specId)
   if (!run) return null
   const build = run.build.map((b) => (b.taskId === taskId ? { ...b, ...patch } : b))
@@ -106,12 +116,14 @@ export function frontier(
     // A blocker that is not in this spec (deleted, moved) cannot hold it back.
     return status == null || status === 'done' || status === 'cancelled'
   }
-  return build
-    .filter((b) => b.state === 'waiting' && tasks.get(b.taskId)?.status === 'todo')
-    .filter((b) => (tasks.get(b.taskId)?.blockedBy ?? []).every(finished))
-    // A ticket just handed to another agent was under way: it goes first.
-    .sort((a, b) => Number(b.handedOver != null) - Number(a.handedOver != null))
-    .slice(0, slots)
+  return (
+    build
+      .filter((b) => b.state === 'waiting' && tasks.get(b.taskId)?.status === 'todo')
+      .filter((b) => (tasks.get(b.taskId)?.blockedBy ?? []).every(finished))
+      // A ticket just handed to another agent was under way: it goes first.
+      .sort((a, b) => Number(b.handedOver != null) - Number(a.handedOver != null))
+      .slice(0, slots)
+  )
 }
 
 // ---------------------------------------------------------------------------
@@ -129,7 +141,11 @@ export interface TicketAssignment {
  * Called once gate 1 created the ticket subtasks: give every ticket its builder
  * and reviewer, then start the ones that can start.
  */
-export async function startBuild(storage: BuildStorage, spec: Task, tickets: readonly TicketAssignment[]): Promise<void> {
+export async function startBuild(
+  storage: BuildStorage,
+  spec: Task,
+  tickets: readonly TicketAssignment[],
+): Promise<void> {
   const run = storage.specRunGet(spec.id)
   if (!run) return
   const config = withBuildDefaults(run.config)
@@ -157,7 +173,12 @@ export async function addTicket(storage: BuildStorage, spec: Task, ticket: SpecT
   if (!run || !specWs) throw new Error(`spec #${spec.number} has no build to add a ticket to`)
   const loc: SpecLocation = { taskId: spec.id, taskNumber: spec.number, worktreePath: specWs.worktreePath }
   const tickets = (await readSpecJson<SpecTicket[]>(loc, SPEC_FILES.tickets)) ?? []
-  await writeSpecFiles(storage, loc, { [SPEC_FILES.tickets]: JSON.stringify([...tickets, ticket], null, 2) }, `ticket ${ticket.key}`)
+  await writeSpecFiles(
+    storage,
+    loc,
+    { [SPEC_FILES.tickets]: JSON.stringify([...tickets, ticket], null, 2) },
+    `ticket ${ticket.key}`,
+  )
   const config = withBuildDefaults(run.config)
   const agent = getOrCreateSpecBuilder(storage, config.implementer)
   const blockedBy = ticket.blockedBy
@@ -173,7 +194,13 @@ export async function addTicket(storage: BuildStorage, spec: Task, ticket: SpecT
     createdBy: 'agent',
     actorName: 'OperonSpec',
   })
-  const entry: SpecTicketBuild = { key: ticket.key, taskId: child.id, ...builderFields(config, config.implementer), rounds: 0, state: 'waiting' }
+  const entry: SpecTicketBuild = {
+    key: ticket.key,
+    taskId: child.id,
+    ...builderFields(config, config.implementer),
+    rounds: 0,
+    state: 'waiting',
+  }
   storage.specRunUpdate(spec.id, { build: [...(storage.specRunGet(spec.id)?.build ?? []), entry] })
   broadcastTask(storage, child.id)
   return child
@@ -213,7 +240,11 @@ export async function advance(storage: BuildStorage, specId: number): Promise<vo
   const run = storage.specRunGet(specId)
   if (!run || run.stage !== 'building' || run.build.length === 0) return
   if (await specDesignChanged(storage, specId)) return
-  const tasks = new Map(run.build.map((b) => [b.taskId, storage.taskGet(b.taskId)] as const).filter((e): e is [number, Task] => e[1] != null))
+  const tasks = new Map(
+    run.build
+      .map((b) => [b.taskId, storage.taskGet(b.taskId)] as const)
+      .filter((e): e is [number, Task] => e[1] != null),
+  )
   const ready = frontier(run.build, tasks, withBuildDefaults(run.config).concurrency)
   // Claimed before any await, so an event landing meanwhile sees them taken.
   for (const ticket of ready) patchTicket(storage, specId, ticket.taskId, { state: 'building' })
@@ -222,13 +253,24 @@ export async function advance(storage: BuildStorage, specId: number): Promise<vo
     const task = tasks.get(ticket.taskId)
     try {
       if (task?.assignedAgentId == null) throw new Error('no builder assigned')
-      await dispatchProjectTask(ticket.taskId, task.assignedAgentId, ticket.handedOver ? handoverNote(task.number, ticket.handedOver) : undefined)
+      await dispatchProjectTask(
+        ticket.taskId,
+        task.assignedAgentId,
+        ticket.handedOver ? handoverNote(task.number, ticket.handedOver) : undefined,
+      )
       if (ticket.handedOver) patchTicket(storage, specId, ticket.taskId, { handedOver: undefined })
       if (spec) sessionFor(storage, spec).startTicket(ticket, buildLabel(ticket))
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err)
       console.error(`[Spec] could not start ticket ${ticket.key}:`, err)
-      if (spec) await blockTicket(storage, spec, ticket.taskId, `Could not start: ${reason}`, `Ticket ${ticket.key} could not start: ${reason}`)
+      if (spec)
+        await blockTicket(
+          storage,
+          spec,
+          ticket.taskId,
+          `Could not start: ${reason}`,
+          `Ticket ${ticket.key} could not start: ${reason}`,
+        )
     }
   }
   if (ready.length > 0) broadcastTask(storage, specId)
@@ -239,7 +281,10 @@ export async function advance(storage: BuildStorage, specId: number): Promise<vo
 // ---------------------------------------------------------------------------
 
 /** The spec a ticket belongs to, with its build entry — null for any other task. */
-function ticketOf(storage: BuildStorage, taskId: number): { ticket: Task; spec: Task; run: SpecRun; entry: SpecTicketBuild } | null {
+function ticketOf(
+  storage: BuildStorage,
+  taskId: number,
+): { ticket: Task; spec: Task; run: SpecRun; entry: SpecTicketBuild } | null {
   const ticket = storage.taskGet(taskId)
   if (!ticket || ticket.parentTaskId == null) return null
   const spec = storage.taskGet(ticket.parentTaskId)
@@ -313,7 +358,10 @@ async function reviewTicket(storage: BuildStorage, taskId: number): Promise<void
     const reason = err instanceof Error ? err.message : String(err)
     const stopped = session.stopped
     // Paused: the ticket stays "reviewing" with no review running; Resume runs it again.
-    storage.specRunUpdate(spec.id, stopped ? { stage: 'stopped' } : { stage: 'failed', error: `Reviewing ${entry.key} failed: ${reason}` })
+    storage.specRunUpdate(
+      spec.id,
+      stopped ? { stage: 'stopped' } : { stage: 'failed', error: `Reviewing ${entry.key} failed: ${reason}` },
+    )
     if (!stopped) {
       storage.taskAppendActivity(spec.id, {
         kind: 'system',
@@ -324,7 +372,10 @@ async function reviewTicket(storage: BuildStorage, taskId: number): Promise<void
     }
     broadcastTask(storage, spec.id)
     if (!stopped) {
-      await onStepFailed(storage, spec, `reviewing ${entry.key} (${entry.reviewer})`, reason, { role: 'reviewer', ticketNumber: ticket.number })
+      await onStepFailed(storage, spec, `reviewing ${entry.key} (${entry.reviewer})`, reason, {
+        role: 'reviewer',
+        ticketNumber: ticket.number,
+      })
     }
   } finally {
     reviewing.delete(taskId)
@@ -344,7 +395,9 @@ async function runReview(
   const loc: SpecLocation = { taskId: spec.id, taskNumber: spec.number, worktreePath: specWs.worktreePath }
 
   // What is reviewed must be what gets merged: commit whatever the implementer left uncommitted.
-  await commit(ticketWs.worktreePath, `spec(task #${ticket.number}): ready for review`, { includeUnstaged: true }).catch(() => undefined)
+  await commit(ticketWs.worktreePath, `spec(task #${ticket.number}): ready for review`, {
+    includeUnstaged: true,
+  }).catch(() => undefined)
   const head = await getHeadSha(ticketWs.worktreePath)
   if (!head) throw new Error(`ticket #${ticket.number}'s branch has no commits`)
 
@@ -440,14 +493,27 @@ async function settleReview(
     const reason = result.designBroken.trim()
     comment(`The design cannot be built as written:\n\n${reason}`)
     patchTicket(storage, spec.id, ticket.id, { state: 'blocked', blockedReason: `Design problem: ${reason}` })
-    storage.specRunUpdate(spec.id, { stage: 'stopped', error: `Ticket ${entry.key}'s review found a problem in the design itself: ${reason}` })
-    notifySpec(storage, spec, 'spec_blocked', `The design of #${spec.number} needs you — ${entry.key}: ${reason.slice(0, 140)}`)
+    storage.specRunUpdate(spec.id, {
+      stage: 'stopped',
+      error: `Ticket ${entry.key}'s review found a problem in the design itself: ${reason}`,
+    })
+    notifySpec(
+      storage,
+      spec,
+      'spec_blocked',
+      `The design of #${spec.number} needs you — ${entry.key}: ${reason.slice(0, 140)}`,
+    )
     broadcastTask(storage, spec.id)
     return
   }
 
   if (blocking.length === 0) {
-    comment(['Review passed.', ...(minor.length > 0 ? ['', 'Minor, not blocking:', ...minor.map((i) => `- ${formatIssue(i)}`)] : [])].join('\n'))
+    comment(
+      [
+        'Review passed.',
+        ...(minor.length > 0 ? ['', 'Minor, not blocking:', ...minor.map((i) => `- ${formatIssue(i)}`)] : []),
+      ].join('\n'),
+    )
     patchTicket(storage, spec.id, ticket.id, { openIssues: undefined })
     const landed = await landSpecTicket(ticket.id, REVIEWER_ACTOR)
     if (!landed.ok && !('handedBack' in landed)) {
@@ -482,9 +548,15 @@ async function settleReview(
     patchTicket(storage, spec.id, ticket.id, { rounds: round, state: 'building', openIssues: issues })
     storage.taskUpdate(ticket.id, { status: 'in_progress' }, { type: 'system', name: 'OperonSpec' })
     // Enqueue synchronously in the same transaction. The scheduled turn runs after commit.
-    const delivery = ticket.executionChatId == null ? false : wakeTaskChat(
-      ticket.executionChatId, reworkMessage(ticket.number, round, blocking), [], `review/${ticket.id}/${round}`,
-    )
+    const delivery =
+      ticket.executionChatId == null
+        ? false
+        : wakeTaskChat(
+            ticket.executionChatId,
+            reworkMessage(ticket.number, round, blocking),
+            [],
+            `review/${ticket.id}/${round}`,
+          )
     return { delivery }
   }
   const { delivery } = storage.coordinators ? storage.coordinators.write(prepare) : prepare()
@@ -508,8 +580,18 @@ async function settleReview(
  * MAX_COORDINATOR_RETRIES times, it cannot be woken, or its turn ends without
  * acting (onCoordinatorTurnEnded). `notice` is what the user is told.
  */
-export async function blockTicket(storage: BuildStorage, spec: Task, taskId: number, reason: string, notice: string): Promise<void> {
-  const entry = patchTicket(storage, spec.id, taskId, { state: 'blocked', blockedReason: reason, coordinator: undefined })
+export async function blockTicket(
+  storage: BuildStorage,
+  spec: Task,
+  taskId: number,
+  reason: string,
+  notice: string,
+): Promise<void> {
+  const entry = patchTicket(storage, spec.id, taskId, {
+    state: 'blocked',
+    blockedReason: reason,
+    coordinator: undefined,
+  })
   sessions.get(spec.id)?.endTicket(taskId, { error: reason })
   broadcastTask(storage, spec.id)
   const retries = entry?.retries ?? 0
@@ -552,7 +634,12 @@ export async function blockTicket(storage: BuildStorage, spec: Task, taskId: num
  * ticket "building" with nobody working on it. Block it at once so the
  * coordinator can decide how to proceed, including whether to retry.
  */
-export async function onTicketTurnEnded(storage: BuildStorage, taskId: number, error?: string, executionChatId?: number): Promise<void> {
+export async function onTicketTurnEnded(
+  storage: BuildStorage,
+  taskId: number,
+  error?: string,
+  executionChatId?: number,
+): Promise<void> {
   // A session the task was taken off (handed to another agent) speaks for nobody.
   if (executionChatId != null && storage.taskGet(taskId)?.executionChatId !== executionChatId) return
   const found = ticketOf(storage, taskId)
@@ -563,7 +650,8 @@ export async function onTicketTurnEnded(storage: BuildStorage, taskId: number, e
   // An approval that was still open when the turn ended counts as at work: the
   // implementer stopped without handing in. One it asked for itself waits on the human.
   if (ticket.status !== 'in_progress' && !(ticket.status === 'needs_input' && isAutoNeedsInput(storage, taskId))) return
-  const block = (reason: string) => blockTicket(storage, spec, taskId, reason, `Ticket #${ticket.number} stopped: ${reason}`)
+  const block = (reason: string) =>
+    blockTicket(storage, spec, taskId, reason, `Ticket #${ticket.number} stopped: ${reason}`)
   if (error) {
     await block(`Its session failed: ${error}`)
     await advance(storage, spec.id)
@@ -582,7 +670,12 @@ export async function onTicketTurnEnded(storage: BuildStorage, taskId: number, e
  * what it unblocked; once every ticket is in, the change as a whole goes to review.
  */
 export async function onTicketLanded(storage: BuildStorage, specId: number, taskId: number): Promise<void> {
-  patchTicket(storage, specId, taskId, { state: 'merged', openIssues: undefined, blockedReason: undefined, coordinator: undefined })
+  patchTicket(storage, specId, taskId, {
+    state: 'merged',
+    openIssues: undefined,
+    blockedReason: undefined,
+    coordinator: undefined,
+  })
   // A person's Done can land a ticket straight from building.
   const landed = () => sessions.get(specId)?.endTicket(taskId, { preview: 'Merged' })
   const children = storage.taskListChildren(specId)
@@ -621,7 +714,11 @@ export async function onTicketLanded(storage: BuildStorage, specId: number, task
  * branch), since a merge can drop either side's work.
  */
 export function onTicketSentBack(storage: BuildStorage, specId: number, taskId: number): void {
-  const entry = patchTicket(storage, specId, taskId, { state: 'building', reviewedSha: undefined, openIssues: undefined })
+  const entry = patchTicket(storage, specId, taskId, {
+    state: 'building',
+    reviewedSha: undefined,
+    openIssues: undefined,
+  })
   const spec = storage.taskGet(specId)
   if (entry && spec) sessionFor(storage, spec).startTicket(entry, buildLabel(entry, 'merge conflict'))
   broadcastTask(storage, specId)
@@ -660,7 +757,11 @@ export async function resumeBuild(storage: BuildStorage, specId: number, wake = 
   const before = storage.specRunGet(specId)
   // Everything merged already: what stopped was the review of the whole change.
   const children = storage.taskListChildren(specId)
-  if ((before?.build.length ?? 0) > 0 && children.length > 0 && children.every((c) => c.status === 'done' || c.status === 'cancelled')) {
+  if (
+    (before?.build.length ?? 0) > 0 &&
+    children.length > 0 &&
+    children.every((c) => c.status === 'done' || c.status === 'cancelled')
+  ) {
     onAllTicketsMerged(storage, specId)
     return
   }
@@ -814,7 +915,10 @@ export class BuildSession {
     this.writer?.emit({
       kind: 'agent',
       index,
-      patch: outcome.error != null ? { state: 'error', error: outcome.error, endedAt } : { state: 'done', resultPreview: outcome.preview, endedAt },
+      patch:
+        outcome.error != null
+          ? { state: 'error', error: outcome.error, endedAt }
+          : { state: 'done', resultPreview: outcome.preview, endedAt },
     })
     this.closeIfIdle()
   }
@@ -923,7 +1027,11 @@ export function sessionFor(storage: BuildStorage, spec: Task): BuildSession {
  * gate 2, got a stuck ticket moving — so the row stops asking. Same as an
  * answered approval: marked read, kept in the inbox's history.
  */
-export function settleSpecNotice(storage: NotificationStorageAdapter, specId: number, kind: 'spec_gate' | 'spec_blocked'): void {
+export function settleSpecNotice(
+  storage: NotificationStorageAdapter,
+  specId: number,
+  kind: 'spec_gate' | 'spec_blocked',
+): void {
   try {
     const readIds = storage.notificationMarkReadBySource(`spec:${specId}`, kind)
     for (const id of readIds) {

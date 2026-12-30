@@ -91,9 +91,20 @@ export function createTaskStore(nodeId?: string) {
       // that opened first) and refreshes underneath; a new scope starts clean.
       const same = get().projectId === projectId && (get().tasks.length > 0 || !!get().syncedAt)
       const seq = ++listRequestSeq
-      set((s) => same
-        ? { projectId, loading: false }
-        : { projectId, loading: true, tasks: [], labels: [], syncedAt: undefined, loadFailed: false, detail: null, detailPending: s.detailPending })
+      set((s) =>
+        same
+          ? { projectId, loading: false }
+          : {
+              projectId,
+              loading: true,
+              tasks: [],
+              labels: [],
+              syncedAt: undefined,
+              loadFailed: false,
+              detail: null,
+              detailPending: s.detailPending,
+            },
+      )
       const atStart = get().tasks
       try {
         const [{ tasks }, { labels }] = await Promise.all([
@@ -105,7 +116,13 @@ export function createTaskStore(nodeId?: string) {
         // Another project was opened (or this one reloaded) while this was on its
         // way: a late answer must not paint the previous project's board.
         if (seq !== listRequestSeq) return
-        set({ tasks: reconcileSnapshot(atStart, get().tasks, tasks), labels, loading: false, syncedAt: Date.now(), loadFailed: false })
+        set({
+          tasks: reconcileSnapshot(atStart, get().tasks, tasks),
+          labels,
+          loading: false,
+          syncedAt: Date.now(),
+          loadFailed: false,
+        })
       } catch {
         if (seq === listRequestSeq) set({ loading: false, loadFailed: true })
       }
@@ -149,16 +166,18 @@ export function createTaskStore(nodeId?: string) {
       // Optimistic
       set((s) => ({
         tasks: s.tasks.map((t) => (t.id === taskId ? { ...t, ...patchFields(updates) } : t)),
-        detail:
-          s.detail && s.detail.id === taskId ? { ...s.detail, ...patchFields(updates) } : s.detail,
+        detail: s.detail && s.detail.id === taskId ? { ...s.detail, ...patchFields(updates) } : s.detail,
       }))
       const optimistic = get()
       try {
         const { task } = await api.taskUpdate(taskId, updates)
         // Reaching a terminal state is the outcome of the work, as opposed to the
         // creation events that only record it being started.
-        if (updates.status && updates.status !== prevStatus
-          && (updates.status === 'done' || updates.status === 'cancelled')) {
+        if (
+          updates.status &&
+          updates.status !== prevStatus &&
+          (updates.status === 'done' || updates.status === 'cancelled')
+        ) {
           trackEvent('task_status_settled', { status: updates.status, from: prevStatus })
         }
         set((s) => ({
@@ -181,12 +200,20 @@ export function createTaskStore(nodeId?: string) {
       const ownStamp = stampOf.get(taskId)
       const affectedIds = archived
         ? taskSubtreeIds(prev, taskId)
-        : new Set([...taskSubtreeIds(prev, taskId)].filter((id) => id === taskId || (ownStamp != null && stampOf.get(id) === ownStamp)))
+        : new Set(
+            [...taskSubtreeIds(prev, taskId)].filter(
+              (id) => id === taskId || (ownStamp != null && stampOf.get(id) === ownStamp),
+            ),
+          )
       // Optimistic — the whole subtree leaves (or returns to) the default view immediately.
       set((s) => ({
-        tasks: s.tasks.map((t) => affectedIds.has(t.id) && (!archived || t.archivedAt == null) ? { ...t, archivedAt } : t),
-        detail: s.detail && affectedIds.has(s.detail.id) && (!archived || s.detail.archivedAt == null)
-          ? { ...s.detail, archivedAt } : s.detail,
+        tasks: s.tasks.map((t) =>
+          affectedIds.has(t.id) && (!archived || t.archivedAt == null) ? { ...t, archivedAt } : t,
+        ),
+        detail:
+          s.detail && affectedIds.has(s.detail.id) && (!archived || s.detail.archivedAt == null)
+            ? { ...s.detail, archivedAt }
+            : s.detail,
       }))
       const optimistic = get()
       try {
@@ -198,7 +225,9 @@ export function createTaskStore(nodeId?: string) {
         if (!tasks) {
           const snapshot = await api.taskList(task.projectId, { includeArchived: true })
           const subtree = archived ? taskSubtreeIds(snapshot.tasks, taskId) : new Set([taskId])
-          const descendants = snapshot.tasks.filter((row) => subtree.has(row.id) && row.id !== taskId && row.archivedAt == null)
+          const descendants = snapshot.tasks.filter(
+            (row) => subtree.has(row.id) && row.id !== taskId && row.archivedAt == null,
+          )
           if (archived && descendants.length > 0) {
             await Promise.all(descendants.map((row) => api.taskSetArchived(row.id, true)))
             const [freshList, freshDetail] = await Promise.all([
@@ -212,11 +241,16 @@ export function createTaskStore(nodeId?: string) {
           }
         }
         const updated = new Map(tasks.map((row) => [row.id, row]))
-        if (!nodeId) for (const row of tasks) useProjectStore.getState().setWorkspaceTaskArchived(row.id, row.archivedAt)
+        if (!nodeId)
+          for (const row of tasks) useProjectStore.getState().setWorkspaceTaskArchived(row.id, row.archivedAt)
         set((s) => ({
           tasks: s.tasks.map((t) => updated.get(t.id) ?? t),
-          detail: s.detail?.id === taskId ? task : s.detail && updated.has(s.detail.id)
-            ? { ...s.detail, ...updated.get(s.detail.id) } : s.detail,
+          detail:
+            s.detail?.id === taskId
+              ? task
+              : s.detail && updated.has(s.detail.id)
+                ? { ...s.detail, ...updated.get(s.detail.id) }
+                : s.detail,
         }))
       } catch (e) {
         set((s) => rollback(s, optimistic, prev, prevDetail))
@@ -249,7 +283,8 @@ export function createTaskStore(nodeId?: string) {
       // If this task's detail is open, refetch it to pull fresh activity-feed rows
       // (status/dispatch/comment events the agent just produced).
       const { detail } = get()
-      if (detail?.id === task.id && (!get().detailPending || get().detailPending?.id === task.id)) void get().openDetail(task.id)
+      if (detail?.id === task.id && (!get().detailPending || get().detailPending?.id === task.id))
+        void get().openDetail(task.id)
     },
 
     comment: async (taskId, body, attachments) => {
@@ -257,7 +292,7 @@ export function createTaskStore(nodeId?: string) {
       set((s) => ({
         detail:
           s.detail && s.detail.id === taskId
-            ? { ...s.detail, activity: [...s.detail.activity.filter(a => a.id !== activity.id), activity] }
+            ? { ...s.detail, activity: [...s.detail.activity.filter((a) => a.id !== activity.id), activity] }
             : s.detail,
       }))
     },
@@ -282,9 +317,9 @@ export function createTaskStore(nodeId?: string) {
 // A list request may have left before a push or optimistic edit arrived.
 function reconcileSnapshot(start: TaskListItem[], current: TaskListItem[], snapshot: TaskListItem[]) {
   if (start === current) return snapshot
-  const before = new Map(start.map(t => [t.id, t]))
-  const changes = new Map(current.filter(t => before.get(t.id) !== t).map(t => [t.id, t]))
-  const rows = snapshot.map(row => {
+  const before = new Map(start.map((t) => [t.id, t]))
+  const changes = new Map(current.filter((t) => before.get(t.id) !== t).map((t) => [t.id, t]))
+  const rows = snapshot.map((row) => {
     const changed = changes.get(row.id)
     changes.delete(row.id)
     return changed && changed.updatedAt >= row.updatedAt ? changed : row
@@ -294,10 +329,10 @@ function reconcileSnapshot(start: TaskListItem[], current: TaskListItem[], snaps
 
 function rollback(current: TaskStore, optimistic: TaskStore, tasks: TaskListItem[], detail: TaskDetail | null) {
   // A concurrent mutation, event or navigation may already have replaced a row.
-  const before = new Map(tasks.map(t => [t.id, t]))
-  const after = new Map(optimistic.tasks.map(t => [t.id, t]))
+  const before = new Map(tasks.map((t) => [t.id, t]))
+  const after = new Map(optimistic.tasks.map((t) => [t.id, t]))
   return {
-    tasks: current.tasks.map(t => t === after.get(t.id) ? before.get(t.id) ?? t : t),
+    tasks: current.tasks.map((t) => (t === after.get(t.id) ? (before.get(t.id) ?? t) : t)),
     detail: current.detail === optimistic.detail ? detail : current.detail,
   }
 }

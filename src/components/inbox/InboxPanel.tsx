@@ -1,19 +1,19 @@
-import { useMemo } from "react"
-import { defineMessages, FormattedMessage } from "react-intl"
-import { CheckCheck, Inbox as InboxIcon } from "lucide-react"
-import { useFocusPriority, useLocationLabel } from "@/components/active/ActiveConversations"
-import { unreadNotificationIds, type ActiveEntry } from "@/lib/active-conversations"
-import { useInboxUnread } from "@/lib/inbox-queries"
-import { useInboxStore } from "@/stores/inbox-store"
-import { FocusInboxRow } from "./InboxItem"
-import { EmptyState } from "@/components/ui/empty-state"
+import { useMemo } from 'react'
+import { defineMessages, FormattedMessage } from 'react-intl'
+import { CheckCheck, Inbox as InboxIcon } from 'lucide-react'
+import { useFocusPriority, useLocationLabel } from '@/components/active/ActiveConversations'
+import { unreadNotificationIds, type ActiveEntry } from '@/lib/active-conversations'
+import { useInboxUnread } from '@/lib/inbox-queries'
+import { useInboxStore } from '@/stores/inbox-store'
+import { FocusInboxRow } from './InboxItem'
+import { EmptyState } from '@/components/ui/empty-state'
 
 // Same ids as the desktop's Focus view, so both read the same in every locale.
 export const focusInboxMessages = defineMessages({
-  title: { id: "sidebar.focus", defaultMessage: "Focus" },
-  markAllRead: { id: "focus.markAllRead", defaultMessage: "Mark all read" },
-  empty: { id: "focus.nothingPending", defaultMessage: "Nothing waiting on you" },
-  loading: { id: "inbox.loading", defaultMessage: "Loading…" },
+  title: { id: 'sidebar.focus', defaultMessage: 'Focus' },
+  markAllRead: { id: 'focus.markAllRead', defaultMessage: 'Mark all read' },
+  empty: { id: 'focus.nothingPending', defaultMessage: 'Nothing waiting on you' },
+  loading: { id: 'inbox.loading', defaultMessage: 'Loading…' },
 })
 
 /**
@@ -45,7 +45,9 @@ export function InboxPanel({ onOpen }: InboxPanelProps) {
   return (
     <div className="flex h-full min-h-0 w-full flex-col">
       <div className="flex items-center justify-between px-3 pt-3 pb-2">
-        <span className="text-sm font-semibold text-foreground/90"><FormattedMessage {...focusInboxMessages.title} /></span>
+        <span className="text-sm font-semibold text-foreground/90">
+          <FormattedMessage {...focusInboxMessages.title} />
+        </span>
         <button
           type="button"
           data-testid="focus-inbox-mark-all-read"
@@ -60,7 +62,9 @@ export function InboxPanel({ onOpen }: InboxPanelProps) {
 
       <div className="min-h-0 flex-1 overflow-y-auto scroll-fade-y px-1.5 pb-2">
         {isPending && entries.length === 0 ? (
-          <div className="px-3 py-10 text-center text-sm text-muted-foreground"><FormattedMessage {...focusInboxMessages.loading} /></div>
+          <div className="px-3 py-10 text-center text-sm text-muted-foreground">
+            <FormattedMessage {...focusInboxMessages.loading} />
+          </div>
         ) : entries.length === 0 ? (
           <EmptyState icon={InboxIcon} title={<FormattedMessage {...focusInboxMessages.empty} />} />
         ) : (

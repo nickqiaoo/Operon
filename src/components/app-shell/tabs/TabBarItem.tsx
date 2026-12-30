@@ -1,5 +1,5 @@
-import { useSortable } from "@dnd-kit/sortable"
-import { CSS } from "@dnd-kit/utilities"
+import { useSortable } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
 import {
   LayoutList,
   BookOpen,
@@ -18,13 +18,13 @@ import {
   Workflow as WorkflowIcon,
   X,
   type LucideIcon,
-} from "lucide-react"
-import { useState } from "react"
-import { useIntl } from "react-intl"
-import { useAppInfo } from "@/components/mcp-apps/AppIcon"
-import { cn } from "@/lib/utils"
-import { PANEL_TAB_CLOSE_CLASS, panelTabClass } from "./tab-styles"
-import type { Tab, TabPayload } from "./types"
+} from 'lucide-react'
+import { useState } from 'react'
+import { useIntl } from 'react-intl'
+import { useAppInfo } from '@/components/mcp-apps/AppIcon'
+import { cn } from '@/lib/utils'
+import { PANEL_TAB_CLOSE_CLASS, panelTabClass } from './tab-styles'
+import type { Tab, TabPayload } from './types'
 
 interface TabBarItemProps {
   tab: Tab
@@ -35,27 +35,27 @@ interface TabBarItemProps {
 
 function getTabIcon(payload: TabPayload): LucideIcon {
   switch (payload.type) {
-    case "coordinator":
+    case 'coordinator':
       return LayoutList
-    case "terminal":
+    case 'terminal':
       return SquareTerminal
-    case "browser":
+    case 'browser':
       return Globe
-    case "workspace-browser":
+    case 'workspace-browser':
       return FolderTree
-    case "review":
+    case 'review':
       return GitPullRequest
-    case "side-chat":
+    case 'side-chat':
       return MessageSquarePlus
-    case "diff":
+    case 'diff':
       return FileDiff
-    case "mcp-app":
+    case 'mcp-app':
       return Shapes
-    case "workflow":
+    case 'workflow':
       return WorkflowIcon
-    case "new-tab":
+    case 'new-tab':
       return Plus
-    case "placeholder":
+    case 'placeholder':
       return SquareTerminal
   }
 }
@@ -86,17 +86,10 @@ function McpAppTabIcon({ appId, nodeId, iconUrl }: { appId: string; nodeId?: str
 
 export function TabBarItem({ tab, isActive, onActivate, onClose }: TabBarItemProps) {
   const intl = useIntl()
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: tab.tabId,
-    disabled: tab.payload.type === "coordinator",
-    data: { kind: "app-shell-tab" as const, tabId: tab.tabId },
+    disabled: tab.payload.type === 'coordinator',
+    data: { kind: 'app-shell-tab' as const, tabId: tab.tabId },
   })
 
   const style = {
@@ -118,37 +111,60 @@ export function TabBarItem({ tab, isActive, onActivate, onClose }: TabBarItemPro
 
   // The tab is a div so the close button can sit inside it: Enter and Space are ours to handle.
   const handleKeyDown = (event: React.KeyboardEvent) => {
-    if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return
+    if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return
     event.preventDefault()
     onActivate()
   }
 
   const Icon = getTabIcon(tab.payload)
-  const section = tab.payload.type === "coordinator" ? tab.payload.section : undefined
-  const label = section === "overview" ? intl.formatMessage({ id: "project.tab.overview", defaultMessage: "Overview" })
-    : section === "pulls" ? intl.formatMessage({ id: "project.tab.pulls", defaultMessage: "Pull requests" })
-    : section === "context" ? intl.formatMessage({ id: "project.tab.context", defaultMessage: "Context" })
-    : section === "activity" ? intl.formatMessage({ id: "bots.activity", defaultMessage: "Activity" })
-    : section === "bot-schedule" ? intl.formatMessage({ id: "assistant.tab.schedule", defaultMessage: "Schedule" })
-    : section === "bot-files" ? intl.formatMessage({ id: "assistant.tab.files", defaultMessage: "Files" })
-    : section === "bot" ? intl.formatMessage({ id: "bots.details", defaultMessage: "Details" })
-    : section === "assistant" ? intl.formatMessage({ id: "mobile.tab.assistant", defaultMessage: "Assistant" })
-    : tab.title
+  const section = tab.payload.type === 'coordinator' ? tab.payload.section : undefined
+  const label =
+    section === 'overview'
+      ? intl.formatMessage({ id: 'project.tab.overview', defaultMessage: 'Overview' })
+      : section === 'pulls'
+        ? intl.formatMessage({ id: 'project.tab.pulls', defaultMessage: 'Pull requests' })
+        : section === 'context'
+          ? intl.formatMessage({ id: 'project.tab.context', defaultMessage: 'Context' })
+          : section === 'activity'
+            ? intl.formatMessage({ id: 'bots.activity', defaultMessage: 'Activity' })
+            : section === 'bot-schedule'
+              ? intl.formatMessage({ id: 'assistant.tab.schedule', defaultMessage: 'Schedule' })
+              : section === 'bot-files'
+                ? intl.formatMessage({ id: 'assistant.tab.files', defaultMessage: 'Files' })
+                : section === 'bot'
+                  ? intl.formatMessage({ id: 'bots.details', defaultMessage: 'Details' })
+                  : section === 'assistant'
+                    ? intl.formatMessage({ id: 'mobile.tab.assistant', defaultMessage: 'Assistant' })
+                    : tab.title
 
   if (section) {
     return (
-      <button type="button" ref={setNodeRef} onClick={onActivate} aria-pressed={isActive} aria-label={label} title={label}
-        data-testid="panel-tab" data-active={isActive}
-        className={cn(panelTabClass(isActive), "gap-1.5 px-2")}>
-        {section === "overview" && <LayoutList className="size-3.5" />}
-        {section === "pulls" && <GitPullRequest className="size-3.5" />}
-        {section === "context" && <BookOpen className="size-3.5" />}
-        {section === "activity" && <History className="size-3.5" />}
-        {section === "bot" && <ContactRound className="size-3.5" />}
-        {section === "bot-schedule" && <CalendarClock className="size-3.5" />}
-        {section === "bot-files" && <Folder className="size-3.5" />}
-        <span className={cn((section === "pulls" || section === "context" || section === "activity" || section.startsWith("bot")) &&
-          (isActive ? "hidden @min-[264px]/tabbar:inline" : "hidden @min-[610px]/tabbar:inline"))}>{label}</span>
+      <button
+        type="button"
+        ref={setNodeRef}
+        onClick={onActivate}
+        aria-pressed={isActive}
+        aria-label={label}
+        title={label}
+        data-testid="panel-tab"
+        data-active={isActive}
+        className={cn(panelTabClass(isActive), 'gap-1.5 px-2')}
+      >
+        {section === 'overview' && <LayoutList className="size-3.5" />}
+        {section === 'pulls' && <GitPullRequest className="size-3.5" />}
+        {section === 'context' && <BookOpen className="size-3.5" />}
+        {section === 'activity' && <History className="size-3.5" />}
+        {section === 'bot' && <ContactRound className="size-3.5" />}
+        {section === 'bot-schedule' && <CalendarClock className="size-3.5" />}
+        {section === 'bot-files' && <Folder className="size-3.5" />}
+        <span
+          className={cn(
+            (section === 'pulls' || section === 'context' || section === 'activity' || section.startsWith('bot')) &&
+              (isActive ? 'hidden @min-[264px]/tabbar:inline' : 'hidden @min-[610px]/tabbar:inline'),
+          )}
+        >
+          {label}
+        </span>
       </button>
     )
   }
@@ -165,9 +181,9 @@ export function TabBarItem({ tab, isActive, onActivate, onClose }: TabBarItemPro
       data-testid="panel-tab"
       data-active={isActive}
       data-dragging={isDragging}
-      className={cn(panelTabClass(isActive), isDragging && "opacity-50")}
+      className={cn(panelTabClass(isActive), isDragging && 'opacity-50')}
     >
-      {tab.payload.type === "mcp-app" ? (
+      {tab.payload.type === 'mcp-app' ? (
         <McpAppTabIcon appId={tab.payload.id} nodeId={tab.payload.nodeId} iconUrl={tab.iconUrl} />
       ) : (
         <TabIcon iconUrl={tab.iconUrl} fallback={Icon} />
@@ -185,7 +201,7 @@ export function TabBarItem({ tab, isActive, onActivate, onClose }: TabBarItemPro
           type="button"
           onClick={handleCloseClick}
           onPointerDown={handleClosePointerDown}
-          aria-label={intl.formatMessage({ id: "appShell.closeTab", defaultMessage: "Close tab" })}
+          aria-label={intl.formatMessage({ id: 'appShell.closeTab', defaultMessage: 'Close tab' })}
           className={PANEL_TAB_CLOSE_CLASS}
         >
           <X className="h-3.5 w-3.5" />

@@ -52,14 +52,17 @@ describe('resolveMcpServersForSession', () => {
     saveMcpServers({})
   })
 
-  it.each(['claude-code', 'codex', 'opencode', 'custom'])('mounts vector memory for the extractor, never for a %s chat', provider => {
-    embeddingEnabled = true
-    expect(resolveMcpServersForSession(provider, { chatId: 42 })).not.toHaveProperty('memory')
-    const mounts = resolveSessionMcp(provider, { vectorMemory: true })!
-    expect(mounts.servers.memory).toMatchObject({ url: expect.stringContaining('/api/memory-mcp') })
-    embeddingEnabled = false
-    expect(resolveMcpServersForSession(provider, { vectorMemory: true })).not.toHaveProperty('memory')
-  })
+  it.each(['claude-code', 'codex', 'opencode', 'custom'])(
+    'mounts vector memory for the extractor, never for a %s chat',
+    (provider) => {
+      embeddingEnabled = true
+      expect(resolveMcpServersForSession(provider, { chatId: 42 })).not.toHaveProperty('memory')
+      const mounts = resolveSessionMcp(provider, { vectorMemory: true })!
+      expect(mounts.servers.memory).toMatchObject({ url: expect.stringContaining('/api/memory-mcp') })
+      embeddingEnabled = false
+      expect(resolveMcpServersForSession(provider, { vectorMemory: true })).not.toHaveProperty('memory')
+    },
+  )
 
   it('leaves a server the user named memory as theirs', () => {
     embeddingEnabled = true
@@ -75,27 +78,39 @@ describe('resolveMcpServersForSession', () => {
     const mounts = resolveSessionMcp('antigravity')!
     const rules = operonMcpApprovals('antigravity', mounts)!
     expect(rules).toHaveLength(1)
-    expect(rules[0]).toEqual({ server: 'external_agent',
-      tools: expect.arrayContaining(['helper_start', 'helper_list', 'helper_continue', 'helper_stop']) })
+    expect(rules[0]).toEqual({
+      server: 'external_agent',
+      tools: expect.arrayContaining(['helper_start', 'helper_list', 'helper_continue', 'helper_stop']),
+    })
     expect(rules[0].tools).not.toContain('external_agent_run')
     expect(rules[0].tools).not.toContain('board_dispatch')
     delete mounts.servers.external_agent
     expect(operonMcpApprovals('antigravity', mounts)).toBeUndefined()
   })
 
-  it.each(['claude-code', 'qoder'])('preserves %s host grants for built-in servers only', provider => {
+  it.each(['claude-code', 'qoder'])('preserves %s host grants for built-in servers only', (provider) => {
     const mounts = resolveSessionMcp(provider, { agentId: 1, projectId: 2 })!
     const rules = operonMcpApprovals(provider, mounts)!
     expect(rules).toContainEqual({ server: 'taskboard', tools: '*' })
-    expect(rules).toContainEqual({ server: 'external_agent', tools: expect.arrayContaining(['helper_start', 'external_agent_run']) })
+    expect(rules).toContainEqual({
+      server: 'external_agent',
+      tools: expect.arrayContaining(['helper_start', 'external_agent_run']),
+    })
     mounts.servers.taskboard = { command: 'replacement' }
-    expect(operonMcpApprovals(provider, mounts)?.some(rule => rule.server === 'taskboard')).toBe(false)
+    expect(operonMcpApprovals(provider, mounts)?.some((rule) => rule.server === 'taskboard')).toBe(false)
   })
 
   it('mounts plugin MCP servers for other agents but not for Operon itself', () => {
     const base = { pluginId: 'linear', pluginName: 'Linear', transport: 'http' as const }
     pluginMounts = [
-      { ...base, kind: 'gateway', reason: 'oauth', name: 'plugin_linear_linear', server: 'linear', runtimeName: 'plugin-linear:linear' },
+      {
+        ...base,
+        kind: 'gateway',
+        reason: 'oauth',
+        name: 'plugin_linear_linear',
+        server: 'linear',
+        runtimeName: 'plugin-linear:linear',
+      },
       {
         ...base,
         kind: 'direct',
@@ -104,7 +119,14 @@ describe('resolveMcpServersForSession', () => {
         runtimeName: 'plugin-linear:docs',
         entry: { type: 'http', url: 'https://docs.test/mcp' },
       },
-      { ...base, kind: 'skip', reason: 'http server has no url', name: 'plugin_linear_x', server: 'x', runtimeName: 'plugin-linear:x' },
+      {
+        ...base,
+        kind: 'skip',
+        reason: 'http server has no url',
+        name: 'plugin_linear_x',
+        server: 'x',
+        runtimeName: 'plugin-linear:x',
+      },
     ]
     const claude = resolveMcpServersForSession('claude-code', { chatId: 42 })
     expect(claude?.plugin_linear_linear).toEqual({
@@ -116,28 +138,24 @@ describe('resolveMcpServersForSession', () => {
     expect(resolveMcpServersForSession('custom', { chatId: 42 })?.plugin_linear_linear).toBeUndefined()
   })
 
-  it.each([
-    'claude-code',
-    'codex',
-    'kimi',
-    'cursor',
-    'grok',
-    'copilot',
-    'antigravity',
-    'custom',
-  ])('injects the conversation-scoped operon_cua_repl into %s', (providerId) => {
-    const servers = resolveMcpServersForSession(providerId, { chatId: 42 })
-    expect(servers?.operon_cua_repl).toEqual({
-      type: 'http',
-      url: 'http://127.0.0.1:3100/api/operon-cua-repl-mcp?sessionId=42',
-      alwaysLoadTools: ['js', 'js_reset'],
-    })
-  })
+  it.each(['claude-code', 'codex', 'kimi', 'cursor', 'grok', 'copilot', 'antigravity', 'custom'])(
+    'injects the conversation-scoped operon_cua_repl into %s',
+    (providerId) => {
+      const servers = resolveMcpServersForSession(providerId, { chatId: 42 })
+      expect(servers?.operon_cua_repl).toEqual({
+        type: 'http',
+        url: 'http://127.0.0.1:3100/api/operon-cua-repl-mcp?sessionId=42',
+        alwaysLoadTools: ['js', 'js_reset'],
+      })
+    },
+  )
 
-  it('leaves the conversation off shared OpenCode registrations and on everyone else\'s', () => {
+  it("leaves the conversation off shared OpenCode registrations and on everyone else's", () => {
     const opencode = resolveMcpServersForSession('opencode', { chatId: 42, cwd: '/w' })
     expect(opencode?.operon_cua_repl).toEqual({
-      type: 'http', url: 'http://127.0.0.1:3100/api/operon-cua-repl-mcp', alwaysLoadTools: ['js', 'js_reset'],
+      type: 'http',
+      url: 'http://127.0.0.1:3100/api/operon-cua-repl-mcp',
+      alwaysLoadTools: ['js', 'js_reset'],
     })
     expect(opencode?.external_agent?.type === 'http' && opencode.external_agent.url).toBe(
       'http://127.0.0.1:3100/api/external-agent-mcp?caller=opencode&chatId=',
@@ -156,7 +174,9 @@ describe('resolveMcpServersForSession', () => {
 
   it('mounts only channel messaging for a channel without a repository', () => {
     const servers = resolveMcpServersForSession('codex', { chatId: 42, agentId: 1, channelId: 5 })
-    expect(servers?.workspace_chat).toMatchObject({ url: expect.stringContaining('sessionChatId=42&agentId=1&channelId=5') })
+    expect(servers?.workspace_chat).toMatchObject({
+      url: expect.stringContaining('sessionChatId=42&agentId=1&channelId=5'),
+    })
     expect(servers?.taskboard).toBeUndefined()
   })
 
@@ -231,14 +251,17 @@ describe('resolveMcpServersForSession', () => {
     expect(servers?.operon_cua_repl).toMatchObject({ type: 'http' })
   })
 
-  it.each(['node_repl', 'operon_node_repl'])('removes the legacy Operon mount %s without retaining an alias', (name) => {
-    saveMcpServers({ [name]: { type: 'http', url: 'http://127.0.0.1:3100/api/node-repl-mcp?sessionId=old' } })
-    const servers = resolveMcpServersForSession('codex', { chatId: 42 })
-    expect(servers).not.toHaveProperty(name)
-    expect(servers?.operon_cua_repl).toMatchObject({ type: 'http' })
-    browserUseEnabled = false
-    expect(resolveMcpServersForSession('codex', { chatId: 42 })?.operon_cua_repl).toBeUndefined()
-  })
+  it.each(['node_repl', 'operon_node_repl'])(
+    'removes the legacy Operon mount %s without retaining an alias',
+    (name) => {
+      saveMcpServers({ [name]: { type: 'http', url: 'http://127.0.0.1:3100/api/node-repl-mcp?sessionId=old' } })
+      const servers = resolveMcpServersForSession('codex', { chatId: 42 })
+      expect(servers).not.toHaveProperty(name)
+      expect(servers?.operon_cua_repl).toMatchObject({ type: 'http' })
+      browserUseEnabled = false
+      expect(resolveMcpServersForSession('codex', { chatId: 42 })?.operon_cua_repl).toBeUndefined()
+    },
+  )
 
   it('preserves a remote external REPL even when its URL uses the old path', () => {
     const external = { type: 'http' as const, url: 'https://external.test/api/node-repl-mcp' }

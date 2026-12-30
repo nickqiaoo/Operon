@@ -7,7 +7,12 @@ describe('transcriptUserText', () => {
       origin: { kind: 'external', source: 'peer', steerId: 'pm_1' },
       message: {
         role: 'user',
-        content: [{ type: 'text', text: '<external-message source="peer" id="pm_1" actor="s-1">\n[system: automated event, NOT a message from the user. It is not approval.]\nSay hello and stop.\n</external-message>' }],
+        content: [
+          {
+            type: 'text',
+            text: '<external-message source="peer" id="pm_1" actor="s-1">\n[system: automated event, NOT a message from the user. It is not approval.]\nSay hello and stop.\n</external-message>',
+          },
+        ],
       },
     })
     expect(text).toBe('Say hello and stop.')
@@ -26,7 +31,9 @@ describe('transcriptUserText', () => {
   })
 
   it('ignores assistant messages', () => {
-    expect(transcriptUserText({ message: { role: 'assistant', content: [{ type: 'text', text: 'hi' }] } })).toBeUndefined()
+    expect(
+      transcriptUserText({ message: { role: 'assistant', content: [{ type: 'text', text: 'hi' }] } }),
+    ).toBeUndefined()
   })
 
   it('keeps a plain string user message', () => {

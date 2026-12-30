@@ -94,7 +94,11 @@ describe('Operon model catalog', () => {
   it('deduplicates concurrent requests and never exposes a partial aggregate', async () => {
     const list = await setup()
     let resolveModels!: (models: ProviderModel[]) => void
-    state.fetch.mockReturnValue(new Promise<ProviderModel[]>((resolve) => { resolveModels = resolve }))
+    state.fetch.mockReturnValue(
+      new Promise<ProviderModel[]>((resolve) => {
+        resolveModels = resolve
+      }),
+    )
     const first = list()
     const second = list()
     expect(state.fetch).toHaveBeenCalledTimes(1)
@@ -106,7 +110,11 @@ describe('Operon model catalog', () => {
   it('ignores an old in-flight response after the endpoint config changes', async () => {
     const list = await setup()
     let resolveOld!: (models: ProviderModel[]) => void
-    state.fetch.mockReturnValueOnce(new Promise<ProviderModel[]>((resolve) => { resolveOld = resolve }))
+    state.fetch.mockReturnValueOnce(
+      new Promise<ProviderModel[]>((resolve) => {
+        resolveOld = resolve
+      }),
+    )
     const old = list()
     state.configs.openai = { enabled: true, apiKey: 'new-key' }
     state.fetch.mockResolvedValue([{ id: 'new', name: 'New' }])

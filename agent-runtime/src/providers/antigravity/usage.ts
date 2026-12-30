@@ -83,18 +83,21 @@ export function parseAntigravityUsage(output: string): AcpQuotaBucket[] | null {
     const buckets: unknown[] = Array.isArray(group.buckets) ? group.buckets : []
     return buckets.filter(isRecord).flatMap((bucket): AcpQuotaBucket[] => {
       if (typeof bucket.name !== 'string') return []
-      const percent = typeof bucket.remaining_fraction === 'number'
-        ? bucket.remaining_fraction * 100
-        : textPercents.get(`${groupName}\t${bucket.name}`)
+      const percent =
+        typeof bucket.remaining_fraction === 'number'
+          ? bucket.remaining_fraction * 100
+          : textPercents.get(`${groupName}\t${bucket.name}`)
       // An untouched window has no reset yet and reports the Unix epoch.
       const resetsAt = typeof bucket.reset_time === 'string' ? Date.parse(bucket.reset_time) : 0
-      return [{
-        group: groupName,
-        label: bucket.name,
-        ...(percent !== undefined ? { remainingPercent: Math.max(0, Math.min(100, percent)) } : {}),
-        ...(resetsAt > 0 ? { resetsAt } : {}),
-        ...(bucket.disabled === true ? { disabled: true } : {}),
-      }]
+      return [
+        {
+          group: groupName,
+          label: bucket.name,
+          ...(percent !== undefined ? { remainingPercent: Math.max(0, Math.min(100, percent)) } : {}),
+          ...(resetsAt > 0 ? { resetsAt } : {}),
+          ...(bucket.disabled === true ? { disabled: true } : {}),
+        },
+      ]
     })
   })
 }

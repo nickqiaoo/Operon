@@ -86,14 +86,12 @@ async function pathExists(path: string): Promise<boolean | null> {
   }
 }
 
-async function resolveGitDirs(
-  root: string
-): Promise<{ gitDir: string; commonDir: string }> {
-  const { stdout } = await execAsync(
-    'git rev-parse --absolute-git-dir --git-common-dir',
-    { cwd: root }
-  )
-  const lines = stdout.split('\n').map((l) => l.trim()).filter(Boolean)
+async function resolveGitDirs(root: string): Promise<{ gitDir: string; commonDir: string }> {
+  const { stdout } = await execAsync('git rev-parse --absolute-git-dir --git-common-dir', { cwd: root })
+  const lines = stdout
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
   const gitDir = lines[0] ?? join(root, '.git')
   let commonDir = lines[1] ?? gitDir
   if (!isAbsolute(commonDir)) commonDir = resolve(root, commonDir)
@@ -114,7 +112,7 @@ class GitRepoWatcher {
 
   constructor(
     private readonly root: string,
-    private readonly emit: (event: GitRepoChangedEvent) => void
+    private readonly emit: (event: GitRepoChangedEvent) => void,
   ) {
     this.emitHeadChangedDebounced = debounce(() => this.emitRepoChanged('head'), DEBOUNCE_MS)
     this.emitIndexChangedDebounced = debounce(() => this.emitRepoChanged('index'), DEBOUNCE_MS)
@@ -135,7 +133,7 @@ class GitRepoWatcher {
       this.root,
       'working-tree',
       this.emitWorkingTreeChangedDebounced,
-      (changedPath) => !this.isGitInternalPath(changedPath)
+      (changedPath) => !this.isGitInternalPath(changedPath),
     )
   }
 
@@ -148,11 +146,7 @@ class GitRepoWatcher {
     this.watchTargets.length = 0
   }
 
-  private tryWatchFile(
-    filePath: string,
-    changeType: GitChangeType,
-    onChange: () => void
-  ): void {
+  private tryWatchFile(filePath: string, changeType: GitChangeType, onChange: () => void): void {
     const target: WatchTarget = {
       changeType,
       watchPath: dirname(filePath),
@@ -169,7 +163,7 @@ class GitRepoWatcher {
     dir: string,
     changeType: GitChangeType,
     onChange: () => void,
-    shouldHandleChangedPath: (absolutePath: string) => boolean
+    shouldHandleChangedPath: (absolutePath: string) => boolean,
   ): void {
     const target: WatchTarget = {
       changeType,
@@ -185,20 +179,16 @@ class GitRepoWatcher {
 
   private startLocalWatch(target: WatchTarget): void {
     try {
-      const watcher = watch(
-        target.watchPath,
-        { recursive: target.recursive },
-        (_event, filename) => {
-          if (filename == null) {
-            this.handleFileWatchEvent(target)
-            return
-          }
-          const changedPath = resolve(target.watchPath, filename.toString())
-          if (target.shouldHandleChangedPath(changedPath)) {
-            this.handleFileWatchEvent(target, [changedPath])
-          }
+      const watcher = watch(target.watchPath, { recursive: target.recursive }, (_event, filename) => {
+        if (filename == null) {
+          this.handleFileWatchEvent(target)
+          return
         }
-      )
+        const changedPath = resolve(target.watchPath, filename.toString())
+        if (target.shouldHandleChangedPath(changedPath)) {
+          this.handleFileWatchEvent(target, [changedPath])
+        }
+      })
       target.fsWatcher = watcher
       watcher.on('error', (error) => {
         console.warn('[git-repo-watcher] watch failed', target.watchPath, error)
@@ -231,10 +221,7 @@ class GitRepoWatcher {
 
     let changedPaths: string[] | undefined
     if (changeType === 'working-tree') {
-      changedPaths =
-        this.pendingWorkingTreePaths != null
-          ? [...this.pendingWorkingTreePaths]
-          : undefined
+      changedPaths = this.pendingWorkingTreePaths != null ? [...this.pendingWorkingTreePaths] : undefined
       this.pendingWorkingTreePaths = new Set()
     }
 
@@ -287,9 +274,7 @@ function broadcast(event: GitRepoChangedEvent): void {
   for (const listener of listeners) listener(event)
 }
 
-export function addEventListener(
-  listener: (event: GitRepoChangedEvent) => void
-): () => void {
+export function addEventListener(listener: (event: GitRepoChangedEvent) => void): () => void {
   listeners.add(listener)
   return () => {
     listeners.delete(listener)

@@ -32,9 +32,12 @@ it('returns 416 for a seek beyond EOF', async () => {
   expect(response.status).toBe(416)
 })
 it('detects binary text previews and preserves extensionless text', async () => {
-  const preview = (path: string) => app.request('/read-file', {
-    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path, preview: true }),
-  })
+  const preview = (path: string) =>
+    app.request('/read-file', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ path, preview: true }),
+    })
   expect((await preview(asset)).status).toBe(415)
   const path = join(dir, 'README')
   await writeFile(path, '中文 README')
@@ -44,10 +47,12 @@ it('detects binary text previews and preserves extensionless text', async () => 
 it('limits automatic visualization previews to small HTML files in the workspace, including through links', async () => {
   const root = join(dir, 'project')
   await mkdir(root)
-  const preview = (path: string) => app.request('/read-file', {
-    method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ path, preview: true, visualizationRoot: root }),
-  })
+  const preview = (path: string) =>
+    app.request('/read-file', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ path, preview: true, visualizationRoot: root }),
+    })
   const fragment = '<button>Next</button>'
   const valid = join(root, 'loop.html')
   const outside = join(dir, 'outside.html')

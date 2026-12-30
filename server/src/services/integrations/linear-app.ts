@@ -133,7 +133,14 @@ export async function createLinearIssue(
   const data = await linearGraphQL<{
     issueCreate: {
       success: boolean
-      issue: { id: string; identifier: string; url: string; title: string; team: { id: string }; project: { id: string } | null } | null
+      issue: {
+        id: string
+        identifier: string
+        url: string
+        title: string
+        team: { id: string }
+        project: { id: string } | null
+      } | null
     }
   }>(
     orgId,

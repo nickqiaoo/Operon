@@ -47,7 +47,9 @@ function completedTextDetails(item: Pick<AgentMessage, 'phase' | 'delivery' | 'q
   const questions = item.delivery === 'async' ? item.questions : undefined
   return {
     ...(item.phase ? { phase: item.phase } : {}),
-    ...(questions?.length ? { questions: questions.map(({ title, options }) => ({ title, options: options ?? [] })) } : {}),
+    ...(questions?.length
+      ? { questions: questions.map(({ title, options }) => ({ title, options: options ?? [] })) }
+      : {}),
   }
 }
 
@@ -127,9 +129,10 @@ function itemToActivity(
         type: 'tool_call',
         content: 'edit_file',
         displayName: 'Edit',
-        description: Array.isArray(item.changes) && item.changes[0]
-          ? String((item.changes[0] as Record<string, unknown>).path ?? '')
-          : undefined,
+        description:
+          Array.isArray(item.changes) && item.changes[0]
+            ? String((item.changes[0] as Record<string, unknown>).path ?? '')
+            : undefined,
         args: JSON.stringify({ changes: item.changes }),
         status,
       }
@@ -241,10 +244,7 @@ export class NotificationRouter {
     this.emitSubAgentProgress(collabCallId, tracking.finalStatus)
   }
 
-  private emitSubAgentProgress(
-    collabCallId: string,
-    state: 'running' | 'completed' | 'error',
-  ): void {
+  private emitSubAgentProgress(collabCallId: string, state: 'running' | 'completed' | 'error'): void {
     const tracking = this.subAgentTracker.get(collabCallId)
     if (!tracking) return
     this.emitter.emitToolResult(
@@ -313,11 +313,10 @@ export class NotificationRouter {
     const sameThread = (left: string, right: string) => String(left) === String(right)
     const sameTurn = (left: string, right: string) => String(left) === String(right)
     const normalizeType = (type: string) => type.toLowerCase()
-    const isAgentMessage = (item: { type: string }): item is AgentMessage =>
-      normalizeType(item.type) === 'agentmessage'
-    const isReasoning = (
-      item: { type: string },
-    ): item is { type: string; id: string; summary: string[] | string; content: string[] | string } =>
+    const isAgentMessage = (item: { type: string }): item is AgentMessage => normalizeType(item.type) === 'agentmessage'
+    const isReasoning = (item: {
+      type: string
+    }): item is { type: string; id: string; summary: string[] | string; content: string[] | string } =>
       normalizeType(item.type) === 'reasoning'
     const isPlanItem = (item: { type: string }): item is { type: string; id: string; text: string } =>
       normalizeType(item.type) === 'plan'
@@ -346,8 +345,8 @@ export class NotificationRouter {
     }
 
     const handleReasoningDelta = (params: unknown, isSummary: boolean) => {
-      const payload =
-        params as ReasoningTextDeltaNotification['params'] | ReasoningSummaryTextDeltaNotification['params']
+      const payload = params as
+        ReasoningTextDeltaNotification['params'] | ReasoningSummaryTextDeltaNotification['params']
       if (!sameThread(payload.threadId, threadId) || !sameTurn(payload.turnId, turnId)) return
       this.reasoningItemIdsWithDelta.add(String(payload.itemId))
       const delta = 'delta' in payload ? payload.delta : ''
@@ -501,85 +500,94 @@ export class NotificationRouter {
     )
 
     this.unsubscribers.push(
-      this.client.onRequest('item/commandExecution/requestApproval', async (params): Promise<CommandExecutionRequestApprovalResponse | typeof REQUEST_NOT_HANDLED> => {
-        const payload = params as CommandExecutionRequestApprovalNotification['params']
-        if (!sameThread(payload.threadId, threadId) || !sameTurn(payload.turnId, turnId)) {
-          return REQUEST_NOT_HANDLED
-        }
-        {
-          if (!this.emittedToolCallIds.has(payload.itemId)) {
-            const toolInput = safeJsonStringify({ command: payload.command, cwd: payload.cwd })
+      this.client.onRequest(
+        'item/commandExecution/requestApproval',
+        async (params): Promise<CommandExecutionRequestApprovalResponse | typeof REQUEST_NOT_HANDLED> => {
+          const payload = params as CommandExecutionRequestApprovalNotification['params']
+          if (!sameThread(payload.threadId, threadId) || !sameTurn(payload.turnId, turnId)) {
+            return REQUEST_NOT_HANDLED
+          }
+          {
+            if (!this.emittedToolCallIds.has(payload.itemId)) {
+              const toolInput = safeJsonStringify({ command: payload.command, cwd: payload.cwd })
+              this.emitter.flushText()
+              this.emitter.flushReasoning()
+              this.emitter.emitToolInput(payload.itemId, 'exec', toolInput, true)
+              this.emitter.emitToolCall(payload.itemId, 'exec', toolInput, true)
+              this.emittedToolCallIds.add(payload.itemId)
+            }
+            this.emitter.emitApprovalRequest(payload.itemId, codexCommandApproval(payload).options)
+          }
+          if (this.options.onCommandApproval) return this.options.onCommandApproval(payload)
+          return { decision: 'decline' }
+        },
+      ),
+      this.client.onRequest(
+        'item/fileChange/requestApproval',
+        async (params): Promise<FileChangeRequestApprovalResponse | typeof REQUEST_NOT_HANDLED> => {
+          const payload = params as FileChangeRequestApprovalNotification['params']
+          if (!sameThread(payload.threadId, threadId) || !sameTurn(payload.turnId, turnId)) {
+            return REQUEST_NOT_HANDLED
+          }
+          {
+            if (!this.emittedToolCallIds.has(payload.itemId)) {
+              const toolInput = safeJsonStringify({ changes: payload.changes ?? [] })
+              this.emitter.flushText()
+              this.emitter.flushReasoning()
+              this.emitter.emitToolInput(payload.itemId, 'patch', toolInput, true)
+              this.emitter.emitToolCall(payload.itemId, 'patch', toolInput, true)
+              this.emittedToolCallIds.add(payload.itemId)
+            }
+            this.emitter.emitApprovalRequest(payload.itemId, codexFileChangeApproval(payload).options)
+          }
+          if (this.options.onFileChangeApproval) return this.options.onFileChangeApproval(payload)
+          return { decision: 'decline' }
+        },
+      ),
+      this.client.onRequest(
+        'item/tool/requestUserInput',
+        async (params): Promise<ToolRequestUserInputResponse | typeof REQUEST_NOT_HANDLED> => {
+          const payload = params as ToolRequestUserInputParams
+          if (!sameThread(payload.threadId, threadId) || !sameTurn(payload.turnId, turnId)) {
+            return REQUEST_NOT_HANDLED
+          }
+          {
+            const questions = payload.questions.map((question) => ({
+              id: question.id,
+              question: question.question,
+              header: question.header,
+              options: (question.options ?? []).map((option) => ({
+                label: option.label,
+                description: option.description,
+              })),
+              multiSelect: false,
+              isSecret: question.isSecret,
+            }))
+            const toolInput = JSON.stringify({ questions })
             this.emitter.flushText()
             this.emitter.flushReasoning()
-            this.emitter.emitToolInput(payload.itemId, 'exec', toolInput, true)
-            this.emitter.emitToolCall(payload.itemId, 'exec', toolInput, true)
+            this.emitter.emitToolInput(payload.itemId, 'AskUserQuestion', toolInput, true)
+            this.emitter.emitToolCall(payload.itemId, 'AskUserQuestion', toolInput, true)
             this.emittedToolCallIds.add(payload.itemId)
+            this.emitter.emitApprovalRequest(payload.itemId)
           }
-          this.emitter.emitApprovalRequest(payload.itemId, codexCommandApproval(payload).options)
-        }
-        if (this.options.onCommandApproval) return this.options.onCommandApproval(payload)
-        return { decision: 'decline' }
-      }),
-      this.client.onRequest('item/fileChange/requestApproval', async (params): Promise<FileChangeRequestApprovalResponse | typeof REQUEST_NOT_HANDLED> => {
-        const payload = params as FileChangeRequestApprovalNotification['params']
-        if (!sameThread(payload.threadId, threadId) || !sameTurn(payload.turnId, turnId)) {
-          return REQUEST_NOT_HANDLED
-        }
-        {
-          if (!this.emittedToolCallIds.has(payload.itemId)) {
-            const toolInput = safeJsonStringify({ changes: payload.changes ?? [] })
-            this.emitter.flushText()
-            this.emitter.flushReasoning()
-            this.emitter.emitToolInput(payload.itemId, 'patch', toolInput, true)
-            this.emitter.emitToolCall(payload.itemId, 'patch', toolInput, true)
-            this.emittedToolCallIds.add(payload.itemId)
+
+          const response = this.options.onToolRequestUserInput
+            ? await this.options.onToolRequestUserInput(payload)
+            : { answers: {} }
+
+          if (sameThread(payload.threadId, threadId) && sameTurn(payload.turnId, turnId)) {
+            this.emitter.emitToolResult(
+              payload.itemId,
+              'AskUserQuestion',
+              { answers: response.answers } as Record<string, unknown>,
+              false,
+              true,
+            )
           }
-          this.emitter.emitApprovalRequest(payload.itemId, codexFileChangeApproval(payload).options)
-        }
-        if (this.options.onFileChangeApproval) return this.options.onFileChangeApproval(payload)
-        return { decision: 'decline' }
-      }),
-      this.client.onRequest('item/tool/requestUserInput', async (params): Promise<ToolRequestUserInputResponse | typeof REQUEST_NOT_HANDLED> => {
-        const payload = params as ToolRequestUserInputParams
-        if (!sameThread(payload.threadId, threadId) || !sameTurn(payload.turnId, turnId)) {
-          return REQUEST_NOT_HANDLED
-        }
-        {
-          const questions = payload.questions.map((question) => ({
-            id: question.id,
-            question: question.question,
-            header: question.header,
-            options: (question.options ?? []).map((option) => ({
-              label: option.label,
-              description: option.description,
-            })),
-            multiSelect: false,
-            isSecret: question.isSecret,
-          }))
-          const toolInput = JSON.stringify({ questions })
-          this.emitter.flushText()
-          this.emitter.flushReasoning()
-          this.emitter.emitToolInput(payload.itemId, 'AskUserQuestion', toolInput, true)
-          this.emitter.emitToolCall(payload.itemId, 'AskUserQuestion', toolInput, true)
-          this.emittedToolCallIds.add(payload.itemId)
-          this.emitter.emitApprovalRequest(payload.itemId)
-        }
-
-        const response = this.options.onToolRequestUserInput
-          ? await this.options.onToolRequestUserInput(payload)
-          : { answers: {} }
-
-        if (sameThread(payload.threadId, threadId) && sameTurn(payload.turnId, turnId)) {
-          this.emitter.emitToolResult(
-            payload.itemId,
-            'AskUserQuestion',
-            { answers: response.answers } as Record<string, unknown>,
-            false,
-            true,
-          )
-        }
-        return response
-      }),
+          return response
+        },
+      ),
     )
 
     this.unsubscribers.push(

@@ -3,16 +3,30 @@ import WebSocket from 'ws'
 import { voiceProviders } from '@shared/voice'
 import type { LiveEvent, LiveOptions, VoiceUpdate } from './provider.js'
 
-export async function connectQwen({ settings, key, instructions, context, sdp, signal, receive, disconnected }: LiveOptions) {
+export async function connectQwen({
+  settings,
+  key,
+  instructions,
+  context,
+  sdp,
+  signal,
+  receive,
+  disconnected,
+}: LiveOptions) {
   const config = {
     type: 'session.update',
     session: {
-      model: voiceProviders.qwen.model, delegation: { type: 'client' },
-      voice: settings.voices.qwen, modalities: ['text', 'audio'],
-      instructions: [instructions, context,
+      model: voiceProviders.qwen.model,
+      delegation: { type: 'client' },
+      voice: settings.voices.qwen,
+      modalities: ['text', 'audio'],
+      instructions: [
+        instructions,
+        context,
         'Respond aloud to the current speaker. Answer greetings and audio checks directly. If speech is unclear, ask a short clarifying question aloud.',
       ].join('\n'),
-      turn_detection: { type: 'duplex' }, transport: { type: 'rtc', sdp },
+      turn_detection: { type: 'duplex' },
+      transport: { type: 'rtc', sdp },
     },
   }
   const headers = { Authorization: 'Bearer ' + key }
@@ -36,9 +50,13 @@ export async function connectQwen({ settings, key, instructions, context, sdp, s
       reject(Error('Voice connection closed during setup.'))
       disconnected()
     })
-    socket.on('message', raw => {
+    socket.on('message', (raw) => {
       let event: LiveEvent & { reason?: string; session?: { transport?: { sdp?: string } } }
-      try { event = JSON.parse(raw.toString()) } catch { return }
+      try {
+        event = JSON.parse(raw.toString())
+      } catch {
+        return
+      }
       if (event.type === 'session.created') send(config)
       if (event.type === 'session.updated' && event.session?.transport?.sdp) {
         resolve(event.session.transport.sdp.trim().replace(/\r?\n/g, '\r\n') + '\r\n')
@@ -61,11 +79,18 @@ export async function connectQwen({ settings, key, instructions, context, sdp, s
       // Without an ID Qwen interprets our reply as new user input.
       if (!update.delegationId) return
       send({
-        type: update.kind === 'progress' ? 'session.thinking.append'
-          : update.kind === 'question' ? 'session.instruction.append' : 'session.commentary.append',
-        delegation_id: update.delegationId, content: update.text,
+        type:
+          update.kind === 'progress'
+            ? 'session.thinking.append'
+            : update.kind === 'question'
+              ? 'session.instruction.append'
+              : 'session.commentary.append',
+        delegation_id: update.delegationId,
+        content: update.text,
       })
     },
-    close() { send({ type: 'session.close' }) },
+    close() {
+      send({ type: 'session.close' })
+    },
   }
 }

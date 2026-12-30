@@ -13,8 +13,17 @@ const human = vi.hoisted(() => ({
   ghPrCreate: vi.fn(),
   prepare: vi.fn(),
 }))
-vi.mock('../git.js', () => ({ isGitRepo: human.isGitRepo, worktreeList: human.worktreeList, getDefaultBaseBranch: async () => 'main' }))
-vi.mock('../integrations/gh-cli.js', () => ({ getGhStatus: human.ghStatus, ghPrList: human.ghPrList, ghPrView: vi.fn(), ghPrCreate: human.ghPrCreate }))
+vi.mock('../git.js', () => ({
+  isGitRepo: human.isGitRepo,
+  worktreeList: human.worktreeList,
+  getDefaultBaseBranch: async () => 'main',
+}))
+vi.mock('../integrations/gh-cli.js', () => ({
+  getGhStatus: human.ghStatus,
+  ghPrList: human.ghPrList,
+  ghPrView: vi.fn(),
+  ghPrCreate: human.ghPrCreate,
+}))
 vi.mock('../integrations/github-pr.js', () => ({ prepareBranchForPr: human.prepare }))
 vi.mock('../task-human-actions.js', () => ({ updateTaskAsHuman: human.update, commentOnTaskAsHuman: human.comment }))
 vi.mock('../workspace-provision.js', () => ({ provisionWorkspace: human.provision }))
@@ -30,11 +39,14 @@ function storage() {
     createProject: vi.fn((input: { name: string; rootPath: string }) => ({ id: 9, ...input })),
     createWorkspace: vi.fn((projectId: number, input: { name: string }) => ({ id: 90, projectId, ...input })),
     getWorkspace: (id: number) =>
-      id === 6 ? { id: 6, projectId: 5, name: 'main', branchName: 'main', worktreePath: '/src/xui' }
-      : id === 66 ? { id: 66, projectId: 5, name: 'login', branchName: 'login', worktreePath: '/wt/login' }
-      : null,
+      id === 6
+        ? { id: 6, projectId: 5, name: 'main', branchName: 'main', worktreePath: '/src/xui' }
+        : id === 66
+          ? { id: 66, projectId: 5, name: 'login', branchName: 'login', worktreePath: '/wt/login' }
+          : null,
     taskSurfaceList: () => [{ kind: 'github_pr', externalId: 'o/xui#12', url: 'https://github.com/o/xui/pull/12' }],
-    getProject: (id: number) => (id === 5 ? { id: 5, name: 'xui', rootPath: '/src/xui', createdAt: 0, updatedAt: 0 } : null),
+    getProject: (id: number) =>
+      id === 5 ? { id: 5, name: 'xui', rootPath: '/src/xui', createdAt: 0, updatedAt: 0 } : null,
     taskGetByNumber: (projectId: number, number: number) => (projectId === 5 && number === 7 ? task : null),
     taskGet: () => ({ ...task, status: 'done' }),
     taskCreate: vi.fn((input: { title: string }) => ({ id: 71, number: 8, title: input.title })),
@@ -43,7 +55,11 @@ function storage() {
       { id: 4, name: 'Workspace Assistant', provider: 'codex', model: 'gpt-5', hidden: true },
     ],
     getAgentByName: (name: string) =>
-      name === 'builder' ? { id: 3, name, hidden: false } : name === 'Workspace Assistant' ? { id: 4, name, hidden: true } : undefined,
+      name === 'builder'
+        ? { id: 3, name, hidden: false }
+        : name === 'Workspace Assistant'
+          ? { id: 4, name, hidden: true }
+          : undefined,
   } as unknown as OperonActionsStorage & { taskCreate: ReturnType<typeof vi.fn> }
 }
 
@@ -59,7 +75,9 @@ describe('handing a board task to an agent', () => {
   it('assigns and starts it the way the user would, under the assistant’s name', async () => {
     const s = withTask(todo)
     human.update.mockResolvedValue({ ok: true })
-    expect(await createOperonActions(s, () => '小Q').boardDispatch(5, 7, '@builder')).toBe('Dispatched task #7 to @builder; it is starting in its own worktree.')
+    expect(await createOperonActions(s, () => '小Q').boardDispatch(5, 7, '@builder')).toBe(
+      'Dispatched task #7 to @builder; it is starting in its own worktree.',
+    )
     expect(human.update).toHaveBeenCalledWith(s, todo, { assignedAgentId: 3, status: 'in_progress' }, '小Q')
   })
 
@@ -68,8 +86,12 @@ describe('handing a board task to an agent', () => {
     await expect(actions(todo).boardDispatch(5, 7, 'Workspace Assistant')).rejects.toThrow('There is no agent')
     await expect(actions(todo).boardDispatch(5, 7, 'nobody')).rejects.toThrow('There is no agent')
     await expect(actions(task).boardDispatch(5, 7, 'builder')).rejects.toThrow('only a todo task')
-    await expect(actions({ ...todo, specStage: 'designing' } as Task).boardDispatch(5, 7, 'builder')).rejects.toThrow('is a spec')
-    await expect(actions({ ...todo, assignedAgentId: 9 } as Task).boardDispatch(5, 7, 'builder')).rejects.toThrow('already assigned')
+    await expect(actions({ ...todo, specStage: 'designing' } as Task).boardDispatch(5, 7, 'builder')).rejects.toThrow(
+      'is a spec',
+    )
+    await expect(actions({ ...todo, assignedAgentId: 9 } as Task).boardDispatch(5, 7, 'builder')).rejects.toThrow(
+      'already assigned',
+    )
     expect(human.update).not.toHaveBeenCalled()
   })
 })
@@ -88,9 +110,15 @@ describe('createOperonActions', () => {
 
   it('creates a workspace on a new branch', async () => {
     human.provision.mockResolvedValue({ id: 66, name: 'login', branchName: 'login', worktreePath: '/wt/5-xui/login' })
-    const text = await createOperonActions(storage(), () => '小Q').createWorkspace({ projectId: 5, name: 'login', base: 'main' })
+    const text = await createOperonActions(storage(), () => '小Q').createWorkspace({
+      projectId: 5,
+      name: 'login',
+      base: 'main',
+    })
     expect(human.provision).toHaveBeenCalledWith(expect.anything(), { projectId: 5, name: 'login', base: 'main' })
-    expect(text).toBe('Created workspace 66 "login" in project "xui" on a new branch login from main, at /wt/5-xui/login.')
+    expect(text).toBe(
+      'Created workspace 66 "login" in project "xui" on a new branch login from main, at /wt/5-xui/login.',
+    )
   })
 
   it('changes the board the way the user does, under the assistant’s name', async () => {
@@ -105,9 +133,17 @@ describe('createOperonActions', () => {
     expect(actions.boardComment(5, 7, 'looks good')).toBe('Commented on task #7; its agent was told.')
     expect(human.comment).toHaveBeenCalledWith(s, task, 'looks good', '小Q')
 
-    expect(actions.boardCreate(5, { title: 'Add divide', priority: 2 })).toBe('Created task #8 "Add divide" (todo). The user sees a card with a Dispatch button for it in this thread.')
+    expect(actions.boardCreate(5, { title: 'Add divide', priority: 2 })).toBe(
+      'Created task #8 "Add divide" (todo). The user sees a card with a Dispatch button for it in this thread.',
+    )
     expect(card).toHaveBeenCalledWith({ projectId: 5, taskId: 71, taskNumber: 8, title: 'Add divide' })
-    expect(s.taskCreate).toHaveBeenCalledWith({ projectId: 5, title: 'Add divide', priority: 2, createdBy: 'human', actorName: '小Q' })
+    expect(s.taskCreate).toHaveBeenCalledWith({
+      projectId: 5,
+      title: 'Add divide',
+      priority: 2,
+      createdBy: 'human',
+      actorName: '小Q',
+    })
     expect(human.broadcast).toHaveBeenCalledWith(s, 71)
   })
 
@@ -119,11 +155,16 @@ describe('createOperonActions', () => {
   })
 
   it('adds a repository on disk as a project with a workspace per worktree, and refuses what it should not', async () => {
-    const s = storage() as unknown as OperonActionsStorage & { createProject: ReturnType<typeof vi.fn>; createWorkspace: ReturnType<typeof vi.fn> }
+    const s = storage() as unknown as OperonActionsStorage & {
+      createProject: ReturnType<typeof vi.fn>
+      createWorkspace: ReturnType<typeof vi.fn>
+    }
     const actions = createOperonActions(s, () => '小Q')
     await expect(actions.addProject({ path: 'relative/dir' })).rejects.toThrow('full path')
     expect(await actions.addProject({ path: '/src/xui/' })).toBe('Project 5 "xui" is already at /src/xui.')
-    await expect(actions.addProject({ path: '/new/x', cloneUrl: 'file:///etc' })).rejects.toThrow('https://, ssh:// or git@')
+    await expect(actions.addProject({ path: '/new/x', cloneUrl: 'file:///etc' })).rejects.toThrow(
+      'https://, ssh:// or git@',
+    )
     human.isGitRepo.mockResolvedValueOnce(false)
     await expect(actions.addProject({ path: '/not/a/repo' })).rejects.toThrow('is not a git repository')
     expect(s.createProject).not.toHaveBeenCalled()
@@ -132,7 +173,9 @@ describe('createOperonActions', () => {
       { path: '/src/api', branch: 'refs/heads/main', head: 'a', detached: false },
       { path: '/wt/api-fix', branch: 'refs/heads/fix', head: 'b', detached: false },
     ])
-    expect(await actions.addProject({ path: '/src/api' })).toBe('Added project 9 "api" at /src/api, with workspace 90 "main", workspace 90 "fix".')
+    expect(await actions.addProject({ path: '/src/api' })).toBe(
+      'Added project 9 "api" at /src/api, with workspace 90 "main", workspace 90 "fix".',
+    )
     expect(s.createWorkspace).toHaveBeenCalledWith(9, { name: 'fix', branchName: 'fix', worktreePath: '/wt/api-fix' })
   })
 
@@ -142,8 +185,14 @@ describe('createOperonActions', () => {
     expect(human.prepare).not.toHaveBeenCalled()
 
     human.ghPrCreate.mockResolvedValue({ number: 12, url: 'https://github.com/o/xui/pull/12', title: 'Fix login' })
-    expect(await actions.githubPrCreate(66, { title: 'Fix login' })).toBe('Opened pull request #12 from login into main: https://github.com/o/xui/pull/12')
-    expect(human.prepare).toHaveBeenCalledWith('/wt/login', { branchName: 'login', baseBranch: 'main', commitMessage: 'Fix login' })
+    expect(await actions.githubPrCreate(66, { title: 'Fix login' })).toBe(
+      'Opened pull request #12 from login into main: https://github.com/o/xui/pull/12',
+    )
+    expect(human.prepare).toHaveBeenCalledWith('/wt/login', {
+      branchName: 'login',
+      baseBranch: 'main',
+      commitMessage: 'Fix login',
+    })
 
     human.ghStatus.mockResolvedValueOnce({ isInstalled: true, isAuthenticated: false })
     await expect(actions.githubPrs(5)).rejects.toThrow('gh auth login')
@@ -151,7 +200,19 @@ describe('createOperonActions', () => {
 
   it('lists pull requests by where they stand', async () => {
     human.ghPrList.mockResolvedValue([
-      { number: 12, title: 'Fix login', url: 'u12', state: 'OPEN', isDraft: false, headRefName: 'login', baseRefName: 'main', author: 'nick', updatedAt: '', reviewDecision: 'CHANGES_REQUESTED', checks: { passed: 3, failed: ['test'], pending: 0 } },
+      {
+        number: 12,
+        title: 'Fix login',
+        url: 'u12',
+        state: 'OPEN',
+        isDraft: false,
+        headRefName: 'login',
+        baseRefName: 'main',
+        author: 'nick',
+        updatedAt: '',
+        reviewDecision: 'CHANGES_REQUESTED',
+        checks: { passed: 3, failed: ['test'], pending: 0 },
+      },
     ])
     expect(await createOperonActions(storage(), () => '小Q').githubPrs(5)).toBe(
       '- #12 "Fix login" · open · changes requested · checks: 1 failing (test) · login → main · by nick · u12',
@@ -159,7 +220,9 @@ describe('createOperonActions', () => {
   })
 
   it('shows where a board task is linked outside the app', async () => {
-    vi.spyOn((await import('../agent-comm/task-board-service.js')).TaskBoardService.prototype, 'get').mockResolvedValue('# Task #7: Ship login')
+    vi.spyOn((await import('../agent-comm/task-board-service.js')).TaskBoardService.prototype, 'get').mockResolvedValue(
+      '# Task #7: Ship login',
+    )
     expect(await createOperonActions(storage(), () => '小Q').boardGet(5, 7)).toBe(
       '# Task #7: Ship login\n\n## Linked\n- Pull request o/xui#12 https://github.com/o/xui/pull/12',
     )
@@ -169,7 +232,18 @@ describe('createOperonActions', () => {
 describe('the board, a page at a time', () => {
   const statuses = ['todo', 'in_progress', 'done', 'cancelled'] as const
   // 30 tasks, #1–#30, taking the four statuses in turn: 16 open, 7 done, 7 cancelled.
-  const tasks = Array.from({ length: 30 }, (_, i) => ({ id: 100 + i, projectId: 5, number: i + 1, title: `T${i + 1}`, status: statuses[i % 4], assignedAgentId: null }) as Task)
+  const tasks = Array.from(
+    { length: 30 },
+    (_, i) =>
+      ({
+        id: 100 + i,
+        projectId: 5,
+        number: i + 1,
+        title: `T${i + 1}`,
+        status: statuses[i % 4],
+        assignedAgentId: null,
+      }) as Task,
+  )
   const withBoard = () =>
     ({
       ...storage(),
@@ -191,7 +265,11 @@ describe('the board, a page at a time', () => {
     const actions = createOperonActions(withBoard(), () => '小Q')
     expect(actions.boardList(5, { status: 'all', offset: 0, limit: 50 }).split('\n')[0]).toBe('## Tasks (30)')
     expect(actions.boardList(5, { status: 'done', offset: 0, limit: 50 }).split('\n')[0]).toBe('## Tasks (7)')
-    expect(createOperonActions({ ...withBoard(), taskList: () => [] } as unknown as OperonActionsStorage, () => '小Q').boardList(5, { offset: 0, limit: 10 }))
-      .toBe('No open tasks.')
+    expect(
+      createOperonActions(
+        { ...withBoard(), taskList: () => [] } as unknown as OperonActionsStorage,
+        () => '小Q',
+      ).boardList(5, { offset: 0, limit: 10 }),
+    ).toBe('No open tasks.')
   })
 })

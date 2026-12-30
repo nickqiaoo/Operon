@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from "react"
-import { useIntl } from "react-intl"
-import { Workflow as WorkflowIcon } from "lucide-react"
-import { api, type WorkflowRunView } from "@/lib/api"
-import { useWorkflowRunsStore } from "@/stores/workflow-runs-store"
-import { WorkflowRunDetail } from "@/components/editor/components/WorkflowRunDetail"
-import { EmptyState } from "@/components/ui/empty-state"
+import { useEffect, useMemo, useState } from 'react'
+import { useIntl } from 'react-intl'
+import { Workflow as WorkflowIcon } from 'lucide-react'
+import { api, type WorkflowRunView } from '@/lib/api'
+import { useWorkflowRunsStore } from '@/stores/workflow-runs-store'
+import { WorkflowRunDetail } from '@/components/editor/components/WorkflowRunDetail'
+import { EmptyState } from '@/components/ui/empty-state'
 
 /**
  * The workflow panel tab — recent runs, with each live one's sub-agent work.
@@ -63,7 +63,7 @@ export function WorkflowTab() {
       <EmptyState
         className="h-full"
         icon={WorkflowIcon}
-        title={intl.formatMessage({ id: "workflow.tab.empty", defaultMessage: "No workflows yet." })}
+        title={intl.formatMessage({ id: 'workflow.tab.empty', defaultMessage: 'No workflows yet.' })}
       />
     )
   }
@@ -72,16 +72,16 @@ export function WorkflowTab() {
     <div className="h-full overflow-y-auto">
       <div className="divide-y divide-border/40">
         {visible.map((run) => (
-            <WorkflowRunDetail
-              key={run.runId}
-              // One view, from the node's fold. There is no fresher local copy to
-              // prefer any more — the global feed re-sends this run on every change.
-              run={run}
-              fallbackName={run.name}
-              // With room to breathe, a single run opens expanded; several stay
-              // collapsed so the list itself is still scannable.
-              defaultOpen={visible.length === 1}
-            />
+          <WorkflowRunDetail
+            key={run.runId}
+            // One view, from the node's fold. There is no fresher local copy to
+            // prefer any more — the global feed re-sends this run on every change.
+            run={run}
+            fallbackName={run.name}
+            // With room to breathe, a single run opens expanded; several stay
+            // collapsed so the list itself is still scannable.
+            defaultOpen={visible.length === 1}
+          />
         ))}
       </div>
     </div>

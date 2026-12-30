@@ -30,11 +30,21 @@ export function collectTemplateFields(node: CanvasNode): TemplateField[] {
   }
 
   switch (node.type) {
-    case 'ai': add('prompt', (node.data as CanvasAINodeData).userPrompt); break
-    case 'ai-session': add('prompt', (node.data as CanvasAISessionNodeData).prompt); break
-    case 'shell': add('command', (node.data as CanvasShellNodeData).command); break
-    case 'template': add('template', (node.data as CanvasTemplateNodeData).template); break
-    case 'code': void (node.data as CanvasCodeNodeData); break
+    case 'ai':
+      add('prompt', (node.data as CanvasAINodeData).userPrompt)
+      break
+    case 'ai-session':
+      add('prompt', (node.data as CanvasAISessionNodeData).prompt)
+      break
+    case 'shell':
+      add('command', (node.data as CanvasShellNodeData).command)
+      break
+    case 'template':
+      add('template', (node.data as CanvasTemplateNodeData).template)
+      break
+    case 'code':
+      void (node.data as CanvasCodeNodeData)
+      break
     case 'if': {
       for (const c of (node.data as CanvasIfNodeData).cases ?? []) {
         try {
@@ -51,10 +61,15 @@ export function collectTemplateFields(node: CanvasNode): TemplateField[] {
       add('body', data.body)
       for (const h of data.headers ?? []) add(`header ${h.key}`, h.value)
       if (data.auth?.type === 'bearer') add('token', data.auth.token)
-      if (data.auth?.type === 'basic') { add('username', data.auth.username); add('password', data.auth.password) }
+      if (data.auth?.type === 'basic') {
+        add('username', data.auth.username)
+        add('password', data.auth.password)
+      }
       break
     }
-    case 'end': for (const o of (node.data as CanvasEndNodeData).outputs ?? []) add(`output ${o.key}`, o.value); break
+    case 'end':
+      for (const o of (node.data as CanvasEndNodeData).outputs ?? []) add(`output ${o.key}`, o.value)
+      break
     case 'iteration': {
       const data = node.data as CanvasIterationNodeData
       add('items', data.source)
@@ -64,17 +79,33 @@ export function collectTemplateFields(node: CanvasNode): TemplateField[] {
     case 'loop': {
       const data = node.data as CanvasLoopNodeData
       try {
-        add('exit condition', compileConditionGroup({ expression: data.until, conditions: data.untilConditions, combinator: data.untilCombinator }), 'condition')
+        add(
+          'exit condition',
+          compileConditionGroup({
+            expression: data.until,
+            conditions: data.untilConditions,
+            combinator: data.untilCombinator,
+          }),
+          'condition',
+        )
       } catch (error) {
         fields.push({ label: 'exit condition', template: `__invalid__ ${(error as Error).message}`, kind: 'condition' })
       }
-      for (const v of data.variables ?? []) { add(`${v.name} initial`, v.initial); add(`${v.name} next`, v.next) }
+      for (const v of data.variables ?? []) {
+        add(`${v.name} initial`, v.initial)
+        add(`${v.name} next`, v.next)
+      }
       add('output', data.output)
       break
     }
-    case 'subworkflow': for (const i of (node.data as CanvasSubWorkflowNodeData).inputs ?? []) add(`variable ${i.key}`, i.value); break
-    case 'approval': add('message', (node.data as CanvasApprovalNodeData).message); break
-    default: break
+    case 'subworkflow':
+      for (const i of (node.data as CanvasSubWorkflowNodeData).inputs ?? []) add(`variable ${i.key}`, i.value)
+      break
+    case 'approval':
+      add('message', (node.data as CanvasApprovalNodeData).message)
+      break
+    default:
+      break
   }
   return fields
 }

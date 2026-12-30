@@ -13,12 +13,7 @@ import { resumeThread } from '../coordinator/thread-peers.js'
 import { RuntimeInjectionUnavailableError, type AgentInput, type InputDeliveryReceipt } from '@operon/agent-runtime'
 import type { AccountRateLimitsReadResult } from '@operon/agent-runtime/codex'
 import type { AcpAccountUsage } from '@operon/agent-runtime/acp'
-import type {
-  DetailedContextUsage,
-  SessionPatch,
-  RuntimeGoal,
-  RuntimeUsageLimits,
-} from '@operon/agent-runtime'
+import type { DetailedContextUsage, SessionPatch, RuntimeGoal, RuntimeUsageLimits } from '@operon/agent-runtime'
 
 // Throttles how often we actually poll, and nothing else — a cache hit still
 // answers from the probe's live snapshot below, so a `rate_limit_event` that
@@ -48,7 +43,12 @@ export function handleSessionCleanup(chatId: number): boolean {
   const sessionManager = getSessionManager()
   // A tab only observes these agents; their workflow or task owns their lifecycle.
   const meta = getChatStorage()?.getChatMeta(chatId)
-  if (meta?.tp === 'workflow-agent' || meta?.metadata?.workflowAgent || meta?.metadata?.externalAgent || isAgentOwnedChat(chatId)) {
+  if (
+    meta?.tp === 'workflow-agent' ||
+    meta?.metadata?.workflowAgent ||
+    meta?.metadata?.externalAgent ||
+    isAgentOwnedChat(chatId)
+  ) {
     console.log(`[Adapter] Skipping cleanup for agent-owned session chatId=${chatId}`)
     return true
   }
@@ -106,11 +106,12 @@ export async function injectIntoChat(
     return { success: false, delivery: 'not-sent', error: 'Archived Assistant chats are read-only' }
   }
   const scope = getChatStorage()?.coordinators?.storage?.getChatScope?.(chatId)
-  if (scope?.closedAt != null || (scope && options?.userFacing)) return { success: false, delivery: 'not-sent', error: 'Managed chat' }
+  if (scope?.closedAt != null || (scope && options?.userFacing))
+    return { success: false, delivery: 'not-sent', error: 'Managed chat' }
   const saving = options?.userFacing && pendingVoiceSave(chatId)
   if (saving) await saving
   const trimmed = content.trim()
-  const files = options?.files ?? options?.message?.parts.filter(part => part.type === 'file') ?? []
+  const files = options?.files ?? options?.message?.parts.filter((part) => part.type === 'file') ?? []
   if (!trimmed && files.length === 0) {
     return { success: false, delivery: 'not-sent', error: 'Message is empty' }
   }
@@ -148,10 +149,12 @@ export async function injectIntoChat(
     const steerId = options?.message?.id ?? options?.messageId ?? randomUUID()
     const base = createSteerUserMessage(trimmed, turnMessageId, steerId, files)
     // Attachments reach the agent the way a turn's own do: images inline, other files as path notes.
-    const original: AgentInput = files.length === 0
-      ? trimmed
-      : latestUserInput(await convertToModelMessages(normalizeUiMessagesFileAttachments([base])))
-    const userInput = options?.userFacing || (options?.message?.metadata as { source?: string } | undefined)?.source === 'voice'
+    const original: AgentInput =
+      files.length === 0
+        ? trimmed
+        : latestUserInput(await convertToModelMessages(normalizeUiMessagesFileAttachments([base])))
+    const userInput =
+      options?.userFacing || (options?.message?.metadata as { source?: string } | undefined)?.source === 'voice'
     const background = userInput ? withVoiceBackground(getChatStorage(), chatId, steerId, original) : undefined
     if (scope && !getChatStorage()?.coordinators?.storage.getScopedChat(chatId)) throw new Error('Chat closed')
     const input = background?.input ?? original
@@ -162,7 +165,13 @@ export async function injectIntoChat(
       if (receipt?.mode) mode = receipt.mode
     } catch (error) {
       // 'auto' may try the other operation only after a definite pre-send rejection.
-      if (requested !== 'auto' || mode !== 'steer' || !session.runtime.followup || !(error instanceof RuntimeInjectionUnavailableError)) throw error
+      if (
+        requested !== 'auto' ||
+        mode !== 'steer' ||
+        !session.runtime.followup ||
+        !(error instanceof RuntimeInjectionUnavailableError)
+      )
+        throw error
       mode = 'followup'
       await session.runtime.followup(input, { id: steerId })
     }
@@ -170,9 +179,12 @@ export async function injectIntoChat(
     clearTurnAssignment(chatId)
     resumeThread(getChatStorage()?.coordinators, chatId, options?.message ?? base)
     background?.accepted?.()
-    const generated = { ...base, metadata: { ...(base.metadata as Record<string, unknown> | undefined), deliveryMode: mode } }
+    const generated = {
+      ...base,
+      metadata: { ...(base.metadata as Record<string, unknown> | undefined), deliveryMode: mode },
+    }
     const steerMessage = options?.message
-      ? { ...options.message, metadata: { ...options.message.metadata ?? {}, ...generated.metadata ?? {} } }
+      ? { ...options.message, metadata: { ...(options.message.metadata ?? {}), ...(generated.metadata ?? {}) } }
       : generated
     if (userInput) notifyTypedInput(chatId, steerMessage)
     const persistResult = persistInjectedUserMessage(chatId, steerMessage)
@@ -183,8 +195,11 @@ export async function injectIntoChat(
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Failed to inject message'
     console.error(`[AI] Inject failed for chat ${chatId}:`, error)
-    return { success: false, delivery: accepted ? 'accepted' :
-      error instanceof RuntimeInjectionUnavailableError ? 'not-sent' : 'unknown', error: message }
+    return {
+      success: false,
+      delivery: accepted ? 'accepted' : error instanceof RuntimeInjectionUnavailableError ? 'not-sent' : 'unknown',
+      error: message,
+    }
   }
 }
 
@@ -272,18 +287,16 @@ export async function getClaudeUsageLimits(options?: { force?: boolean }): Promi
   if (!force && state.pending) {
     try {
       const data = await state.pending
-      return data
-        ? { success: true, data }
-        : { success: false, error: 'No Claude usage data available' }
+      return data ? { success: true, data } : { success: false, error: 'No Claude usage data available' }
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
-      return state.cached
-        ? { success: true, data: state.cached.data }
-        : { success: false, error: message }
+      return state.cached ? { success: true, data: state.cached.data } : { success: false, error: message }
     }
   }
 
-  const request = getRuntime().native('claude-code').accountUsage(force ? { force: true } : undefined)
+  const request = getRuntime()
+    .native('claude-code')
+    .accountUsage(force ? { force: true } : undefined)
   state.pending = request
   try {
     const data = await request
@@ -297,9 +310,7 @@ export async function getClaudeUsageLimits(options?: { force?: boolean }): Promi
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
     console.error('[AI] getClaudeUsageLimits failed:', message)
-    return state.cached
-      ? { success: true, data: state.cached.data }
-      : { success: false, error: message }
+    return state.cached ? { success: true, data: state.cached.data } : { success: false, error: message }
   } finally {
     if (state.pending === request) {
       state.pending = undefined
@@ -329,7 +340,9 @@ export async function getCodexUsageLimits(options?: { force?: boolean }): Promis
   if (!force && idleWsl('codex')) return { success: true }
   // Each app-server already coalesces reads. Keep that cache scoped to the current selection.
   try {
-    const data = await getRuntime().native('codex').accountUsage(force ? 0 : undefined)
+    const data = await getRuntime()
+      .native('codex')
+      .accountUsage(force ? 0 : undefined)
     return data ? { success: true, data } : { success: false, error: 'No Codex usage data available' }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
@@ -350,7 +363,9 @@ export async function getAntigravityUsageLimits(options?: { force?: boolean }): 
   error?: string
 }> {
   try {
-    const data = await getRuntime().native('antigravity').accountUsage(options?.force ? { force: true } : undefined)
+    const data = await getRuntime()
+      .native('antigravity')
+      .accountUsage(options?.force ? { force: true } : undefined)
     return { success: true, data }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
@@ -371,7 +386,9 @@ export async function getGrokUsageLimits(options?: { force?: boolean }): Promise
   error?: string
 }> {
   try {
-    const data = await getRuntime().native('grok').accountUsage(options?.force ? { force: true } : undefined)
+    const data = await getRuntime()
+      .native('grok')
+      .accountUsage(options?.force ? { force: true } : undefined)
     return { success: true, data }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
@@ -484,9 +501,7 @@ export async function getChatGoal(
  * Clear the thread goal and abort any in-flight goal pursuit (toggle off /
  * delete from the banner).
  */
-export async function clearChatGoal(
-  chatId: number,
-): Promise<{ success: boolean; error?: string }> {
+export async function clearChatGoal(chatId: number): Promise<{ success: boolean; error?: string }> {
   const sessionManager = getSessionManager()
   const session = await goalSessionForChat(chatId)
   if (!session) return { success: true }

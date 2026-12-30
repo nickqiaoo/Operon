@@ -7,11 +7,23 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useChatTransport } from '@/lib/chat-api-context'
 import { confirmDialog } from '@/lib/confirm-dialog'
-import { deleteSshEnvironment, saveSshEnvironment, sshEnvironmentsQuery, testSshEnvironment, type SshEnvironmentInput } from '@/lib/ssh-environments'
+import {
+  deleteSshEnvironment,
+  saveSshEnvironment,
+  sshEnvironmentsQuery,
+  testSshEnvironment,
+  type SshEnvironmentInput,
+} from '@/lib/ssh-environments'
 import type { SshEnvironmentProfile } from '@shared/ssh-environment'
 
 const emptyProfile: SshEnvironmentInput = {
-  name: '', host: '', port: 22, username: '', cwd: '', hostFingerprint: '', keyPath: '',
+  name: '',
+  host: '',
+  port: 22,
+  username: '',
+  cwd: '',
+  hostFingerprint: '',
+  keyPath: '',
 }
 
 const fields = [
@@ -33,8 +45,11 @@ export function SshEnvironmentSettings() {
   const [feedback, setFeedback] = useState<{ text: string; error?: boolean }>()
   const [hostKey, setHostKey] = useState<{ fingerprint: string; action: 'test' | 'save' }>()
   const savedProfile = profiles.find(({ id }) => id === editing?.id)
-  const canUseSavedPassword = savedProfile?.authMethod === 'password' && editing !== undefined &&
-    savedProfile.host === editing.profile.host.trim() && savedProfile.port === editing.profile.port &&
+  const canUseSavedPassword =
+    savedProfile?.authMethod === 'password' &&
+    editing !== undefined &&
+    savedProfile.host === editing.profile.host.trim() &&
+    savedProfile.port === editing.profile.port &&
     savedProfile.username === editing.profile.username.trim() &&
     (!editing.profile.hostFingerprint.trim() || savedProfile.hostFingerprint === editing.profile.hostFingerprint.trim())
 
@@ -60,15 +75,19 @@ export function SshEnvironmentSettings() {
       if (action === 'delete') {
         await deleteSshEnvironment(editing.id, transport)
       } else {
-        const result = action === 'test'
-          ? await testSshEnvironment(editing.id, profile, transport)
-          : await saveSshEnvironment(editing.id, profile, transport)
+        const result =
+          action === 'test'
+            ? await testSshEnvironment(editing.id, profile, transport)
+            : await saveSshEnvironment(editing.id, profile, transport)
         if ('status' in result) {
           setHostKey({ fingerprint: result.fingerprint, action })
           return
         }
         if ('success' in result) {
-          setEditing({ ...editing, profile: { ...profile, hostFingerprint: result.fingerprint || profile.hostFingerprint } })
+          setEditing({
+            ...editing,
+            profile: { ...profile, hostFingerprint: result.fingerprint || profile.hostFingerprint },
+          })
           setFeedback({ text: 'Connection successful.' })
           return
         }
@@ -83,12 +102,16 @@ export function SshEnvironmentSettings() {
   }
 
   const remove = async () => {
-    if (!editing || !(await confirmDialog({
-      title: `Remove “${savedProfile?.name || 'this environment'}”?`,
-      description: 'Chats using this environment will need it to reconnect.',
-      confirmLabel: 'Remove environment',
-      destructive: true,
-    }))) return
+    if (
+      !editing ||
+      !(await confirmDialog({
+        title: `Remove “${savedProfile?.name || 'this environment'}”?`,
+        description: 'Chats using this environment will need it to reconnect.',
+        confirmLabel: 'Remove environment',
+        destructive: true,
+      }))
+    )
+      return
     void run('delete', editing.profile)
   }
 
@@ -103,15 +126,24 @@ export function SshEnvironmentSettings() {
     <section className="space-y-3" aria-labelledby="ssh-environments-heading">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="space-y-1">
-          <h3 id="ssh-environments-heading" className="text-sm font-medium"><FormattedMessage id="settings.ssh.title" defaultMessage="SSH environments" /></h3>
-          <p className="text-xs text-muted-foreground"><FormattedMessage id="settings.ssh.description" defaultMessage="Run Operon chats in a remote working directory over SSH." /></p>
+          <h3 id="ssh-environments-heading" className="text-sm font-medium">
+            <FormattedMessage id="settings.ssh.title" defaultMessage="SSH environments" />
+          </h3>
+          <p className="text-xs text-muted-foreground">
+            <FormattedMessage
+              id="settings.ssh.description"
+              defaultMessage="Run Operon chats in a remote working directory over SSH."
+            />
+          </p>
         </div>
         <Button type="button" variant="outline" size="sm" disabled={pending || isLoading} onClick={() => edit()}>
           <Plus className="size-3.5" /> <FormattedMessage id="settings.ssh.add" defaultMessage="Add environment" />
         </Button>
       </div>
       {isError && (
-        <Button type="button" variant="ghost" size="sm" onClick={() => void refetch()}><FormattedMessage id="environmentPicker.loadFailed" defaultMessage="Could not load environments. Retry" /></Button>
+        <Button type="button" variant="ghost" size="sm" onClick={() => void refetch()}>
+          <FormattedMessage id="environmentPicker.loadFailed" defaultMessage="Could not load environments. Retry" />
+        </Button>
       )}
       {profiles.map((profile) => (
         <button
@@ -125,7 +157,9 @@ export function SshEnvironmentSettings() {
           <Server className="size-4 shrink-0 text-muted-foreground" />
           <span className="min-w-0">
             <span className="block truncate text-sm">{profile.name}</span>
-            <span className="block truncate text-xs text-muted-foreground">{profile.username}@{profile.host}:{profile.port} · {profile.cwd}</span>
+            <span className="block truncate text-xs text-muted-foreground">
+              {profile.username}@{profile.host}:{profile.port} · {profile.cwd}
+            </span>
           </span>
         </button>
       ))}
@@ -134,7 +168,9 @@ export function SshEnvironmentSettings() {
           <fieldset disabled={pending} className="grid gap-3 sm:grid-cols-2">
             {fields.map(({ key, label, placeholder }) => (
               <div key={key} className="min-w-0 space-y-1.5">
-                <label htmlFor={`ssh-${key}`} className="text-xs font-medium">{label}</label>
+                <label htmlFor={`ssh-${key}`} className="text-xs font-medium">
+                  {label}
+                </label>
                 <Input
                   id={`ssh-${key}`}
                   type={key === 'port' ? 'number' : 'text'}
@@ -153,42 +189,69 @@ export function SshEnvironmentSettings() {
                     updateProfile(profile)
                   }}
                 />
-                {key === 'hostFingerprint' && <p className="text-xs text-muted-foreground"><FormattedMessage id="settings.ssh.hostKeyHint" defaultMessage="Leave blank to use your OpenSSH known hosts or confirm the key on first connection." /></p>}
+                {key === 'hostFingerprint' && (
+                  <p className="text-xs text-muted-foreground">
+                    <FormattedMessage
+                      id="settings.ssh.hostKeyHint"
+                      defaultMessage="Leave blank to use your OpenSSH known hosts or confirm the key on first connection."
+                    />
+                  </p>
+                )}
               </div>
             ))}
             <div className="min-w-0 space-y-1.5">
-              <label htmlFor="ssh-authentication" className="text-xs font-medium"><FormattedMessage id="settings.providers.authMethod" defaultMessage="Authentication" /></label>
+              <label htmlFor="ssh-authentication" className="text-xs font-medium">
+                <FormattedMessage id="settings.providers.authMethod" defaultMessage="Authentication" />
+              </label>
               <Select
                 value={editing.profile.authMethod ?? 'key'}
                 disabled={pending}
                 onValueChange={(value) => {
-                  if (value === 'key' || value === 'password') updateProfile({ ...editing.profile, authMethod: value, password: undefined })
+                  if (value === 'key' || value === 'password')
+                    updateProfile({ ...editing.profile, authMethod: value, password: undefined })
                 }}
               >
-                <SelectTrigger id="ssh-authentication" className="w-full"><SelectValue /></SelectTrigger>
+                <SelectTrigger id="ssh-authentication" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="key"><FormattedMessage id="settings.ssh.keyOrAgent" defaultMessage="Private key or SSH agent" /></SelectItem>
-                  <SelectItem value="password"><FormattedMessage id="web.auth.login.password" defaultMessage="Password" /></SelectItem>
+                  <SelectItem value="key">
+                    <FormattedMessage id="settings.ssh.keyOrAgent" defaultMessage="Private key or SSH agent" />
+                  </SelectItem>
+                  <SelectItem value="password">
+                    <FormattedMessage id="web.auth.login.password" defaultMessage="Password" />
+                  </SelectItem>
                 </SelectContent>
               </Select>
             </div>
             {editing.profile.authMethod === 'password' ? (
               <div className="min-w-0 space-y-1.5">
-                <label htmlFor="ssh-password" className="text-xs font-medium"><FormattedMessage id="web.auth.login.password" defaultMessage="Password" /></label>
+                <label htmlFor="ssh-password" className="text-xs font-medium">
+                  <FormattedMessage id="web.auth.login.password" defaultMessage="Password" />
+                </label>
                 <Input
                   id="ssh-password"
                   type="password"
                   autoComplete="new-password"
                   maxLength={1024}
                   required={!canUseSavedPassword}
-                  placeholder={canUseSavedPassword ? intl.formatMessage({ id: 'settings.ssh.keepPassword', defaultMessage: 'Leave blank to keep the saved password' }) : undefined}
+                  placeholder={
+                    canUseSavedPassword
+                      ? intl.formatMessage({
+                          id: 'settings.ssh.keepPassword',
+                          defaultMessage: 'Leave blank to keep the saved password',
+                        })
+                      : undefined
+                  }
                   value={editing.profile.password ?? ''}
                   onChange={(event) => updateProfile({ ...editing.profile, password: event.target.value || undefined })}
                 />
               </div>
             ) : (
               <div className="min-w-0 space-y-1.5">
-                <label htmlFor="ssh-keyPath" className="text-xs font-medium"><FormattedMessage id="settings.ssh.keyPath" defaultMessage="Private key path" /></label>
+                <label htmlFor="ssh-keyPath" className="text-xs font-medium">
+                  <FormattedMessage id="settings.ssh.keyPath" defaultMessage="Private key path" />
+                </label>
                 <Input
                   id="ssh-keyPath"
                   placeholder="~/.ssh/id_ed25519"
@@ -197,11 +260,23 @@ export function SshEnvironmentSettings() {
                   value={editing.profile.keyPath}
                   onChange={(event) => updateProfile({ ...editing.profile, keyPath: event.target.value })}
                 />
-                <p className="text-xs text-muted-foreground"><FormattedMessage id="settings.ssh.keyPathHint" defaultMessage="Path on the Operon host. Leave blank to use its SSH agent." /></p>
+                <p className="text-xs text-muted-foreground">
+                  <FormattedMessage
+                    id="settings.ssh.keyPathHint"
+                    defaultMessage="Path on the Operon host. Leave blank to use its SSH agent."
+                  />
+                </p>
               </div>
             )}
           </fieldset>
-          {feedback && <p role={feedback.error ? 'alert' : 'status'} className={feedback.error ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'}>{feedback.text}</p>}
+          {feedback && (
+            <p
+              role={feedback.error ? 'alert' : 'status'}
+              className={feedback.error ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'}
+            >
+              {feedback.text}
+            </p>
+          )}
           {hostKey && (
             <div className="space-y-2 py-3">
               <div role="status" className="space-y-1 text-xs">
@@ -213,9 +288,19 @@ export function SshEnvironmentSettings() {
                   />
                 </p>
                 <p className="break-all font-mono">{hostKey.fingerprint}</p>
-                <p className="text-muted-foreground"><FormattedMessage id="settings.ssh.compareFingerprint" defaultMessage="Compare this fingerprint with a trusted source before continuing." /></p>
+                <p className="text-muted-foreground">
+                  <FormattedMessage
+                    id="settings.ssh.compareFingerprint"
+                    defaultMessage="Compare this fingerprint with a trusted source before continuing."
+                  />
+                </p>
               </div>
-              <Button type="button" variant="outline" size="sm" onClick={() => void run(hostKey.action, { ...editing.profile, hostFingerprint: hostKey.fingerprint })}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void run(hostKey.action, { ...editing.profile, hostFingerprint: hostKey.fingerprint })}
+              >
                 {hostKey.action === 'test'
                   ? intl.formatMessage({ id: 'settings.ssh.trustTest', defaultMessage: 'Trust and test' })
                   : intl.formatMessage({ id: 'settings.ssh.trustSave', defaultMessage: 'Trust and save' })}
@@ -224,11 +309,26 @@ export function SshEnvironmentSettings() {
           )}
           <div className="flex flex-wrap justify-end gap-2">
             {editing.saved && (
-              <Button type="button" size="sm" variant="ghost" className="h-8" disabled={pending} onClick={() => void remove()}><FormattedMessage id="common.remove" defaultMessage="Remove" /></Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="h-8"
+                disabled={pending}
+                onClick={() => void remove()}
+              >
+                <FormattedMessage id="common.remove" defaultMessage="Remove" />
+              </Button>
             )}
-            <Button type="button" size="sm" variant="ghost" disabled={pending} onClick={() => setEditing(undefined)}><FormattedMessage id="common.cancel" defaultMessage="Cancel" /></Button>
-            <Button type="submit" value="test" size="sm" variant="ghost" disabled={pending}><FormattedMessage id="settings.ssh.test" defaultMessage="Test connection" /></Button>
-            <Button type="submit" value="save" size="sm" variant="secondary" disabled={pending}><FormattedMessage id="common.save" defaultMessage="Save" /></Button>
+            <Button type="button" size="sm" variant="ghost" disabled={pending} onClick={() => setEditing(undefined)}>
+              <FormattedMessage id="common.cancel" defaultMessage="Cancel" />
+            </Button>
+            <Button type="submit" value="test" size="sm" variant="ghost" disabled={pending}>
+              <FormattedMessage id="settings.ssh.test" defaultMessage="Test connection" />
+            </Button>
+            <Button type="submit" value="save" size="sm" variant="secondary" disabled={pending}>
+              <FormattedMessage id="common.save" defaultMessage="Save" />
+            </Button>
           </div>
         </form>
       )}

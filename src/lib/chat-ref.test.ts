@@ -113,7 +113,12 @@ describe('per-machine maps', () => {
   ])
 
   it('reads one machine by bare chat id', () => {
-    expect(nodeEntries(map, LOCAL_NODE)).toEqual(new Map([[1, 'local 1'], [2, 'local 2']]))
+    expect(nodeEntries(map, LOCAL_NODE)).toEqual(
+      new Map([
+        [1, 'local 1'],
+        [2, 'local 2'],
+      ]),
+    )
     expect(nodeEntries(map, NODE)).toEqual(new Map([[1, 'remote 1']]))
     expect(nodeChatIds(new Set(map.keys()), NODE)).toEqual(new Set([1]))
   })

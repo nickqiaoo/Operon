@@ -1,5 +1,5 @@
-import { useActiveAttentionCounts } from "@/components/active/ActiveConversations"
-import { attentionOf, hasUnread, useChannelUnreadMap } from "@/lib/channel-queries"
+import { useActiveAttentionCounts } from '@/components/active/ActiveConversations'
+import { attentionOf, hasUnread, useChannelUnreadMap } from '@/lib/channel-queries'
 
 /** Things waiting on the user (`action`) and replies they have not read (`count`). */
 export interface Attention {
@@ -23,10 +23,10 @@ export function useChannelsAttention(): Attention {
   return { action, count }
 }
 
-export function useSidebarAttention(): "action" | "unread" | null {
+export function useSidebarAttention(): 'action' | 'unread' | null {
   const chats = useActiveAttentionCounts()
   const channels = useChannelsAttention()
-  if (chats.needs + channels.action > 0) return "action"
-  if (chats.done + channels.count > 0) return "unread"
+  if (chats.needs + channels.action > 0) return 'action'
+  if (chats.done + channels.count > 0) return 'unread'
   return null
 }

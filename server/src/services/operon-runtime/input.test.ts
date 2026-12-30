@@ -3,7 +3,7 @@ import type { ModelMessage } from 'ai'
 import type { ImageContent } from 'operon-agents'
 import { buildAgentInput, parseSlashCommand, isSupportedCommand } from './session.js'
 
-const user = (content: ModelMessage['content']): ModelMessage => ({ role: 'user', content } as ModelMessage)
+const user = (content: ModelMessage['content']): ModelMessage => ({ role: 'user', content }) as ModelMessage
 
 describe('buildAgentInput', () => {
   it('returns a plain string for text-only string content', () => {
@@ -11,7 +11,12 @@ describe('buildAgentInput', () => {
   })
 
   it('joins text parts into a string when there are no images', () => {
-    const input = buildAgentInput([user([{ type: 'text', text: 'a' }, { type: 'text', text: 'b' }] as never)])
+    const input = buildAgentInput([
+      user([
+        { type: 'text', text: 'a' },
+        { type: 'text', text: 'b' },
+      ] as never),
+    ])
     expect(input).toBe('a\nb')
   })
 
@@ -23,7 +28,10 @@ describe('buildAgentInput', () => {
   it('emits a Message[] with text + ImageContent for image parts (data URL)', () => {
     const dataUrl = 'data:image/png;base64,AAAA'
     const input = buildAgentInput([
-      user([{ type: 'text', text: 'look' }, { type: 'image', image: dataUrl }] as never),
+      user([
+        { type: 'text', text: 'look' },
+        { type: 'image', image: dataUrl },
+      ] as never),
     ])
     expect(Array.isArray(input)).toBe(true)
     const msg = (input as Array<{ role: string; content: unknown[] }>)[0]
@@ -35,23 +43,27 @@ describe('buildAgentInput', () => {
   })
 
   it('handles file parts with raw base64 + mediaType', () => {
-    const input = buildAgentInput([
-      user([{ type: 'file', mediaType: 'image/jpeg', data: 'Zm9v' }] as never),
-    ])
+    const input = buildAgentInput([user([{ type: 'file', mediaType: 'image/jpeg', data: 'Zm9v' }] as never)])
     const msg = (input as Array<{ content: ImageContent[] }>)[0]
     expect(msg.content[0]).toEqual({ type: 'image', data: 'Zm9v', mimeType: 'image/jpeg' })
   })
 
   it('skips remote image URLs the framework cannot fetch (falls back to text)', () => {
     const input = buildAgentInput([
-      user([{ type: 'text', text: 'hi' }, { type: 'image', image: 'https://example.com/x.png' }] as never),
+      user([
+        { type: 'text', text: 'hi' },
+        { type: 'image', image: 'https://example.com/x.png' },
+      ] as never),
     ])
     expect(input).toBe('hi')
   })
 
   it('skips non-image file parts', () => {
     const input = buildAgentInput([
-      user([{ type: 'text', text: 'doc' }, { type: 'file', mediaType: 'application/pdf', data: 'JVBER' }] as never),
+      user([
+        { type: 'text', text: 'doc' },
+        { type: 'file', mediaType: 'application/pdf', data: 'JVBER' },
+      ] as never),
     ])
     expect(input).toBe('doc')
   })
@@ -67,7 +79,10 @@ describe('parseSlashCommand', () => {
   })
 
   it('preserves arg casing/spacing after the name', () => {
-    expect(parseSlashCommand('/compact  Keep the API surface  ')).toEqual({ name: 'compact', args: 'Keep the API surface' })
+    expect(parseSlashCommand('/compact  Keep the API surface  ')).toEqual({
+      name: 'compact',
+      args: 'Keep the API surface',
+    })
   })
 
   it('returns null for non-command text', () => {

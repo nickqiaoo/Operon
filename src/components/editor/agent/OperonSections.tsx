@@ -41,7 +41,13 @@ import { type Resource, SectionLink, StateRow, relTime } from './section-state'
  * showed only a truncated sentence. It moves to the row's tooltip and to the detail
  * view, where there is room to read the whole file.
  */
-export function SkillsSection({ res, onSelect }: { res: Resource<{ skills: OperonSkillDTO[] }>; onSelect: (skill: OperonSkillDTO) => void }) {
+export function SkillsSection({
+  res,
+  onSelect,
+}: {
+  res: Resource<{ skills: OperonSkillDTO[] }>
+  onSelect: (skill: OperonSkillDTO) => void
+}) {
   const [expanded, setExpanded] = useState(false)
   const skills = res.data?.skills ?? []
 
@@ -53,7 +59,11 @@ export function SkillsSection({ res, onSelect }: { res: Resource<{ skills: Opero
       expanded={expanded}
       onToggle={() => setExpanded((v) => !v)}
     >
-      <StateRow res={res} empty={skills.length === 0} emptyText={<FormattedMessage id="editor.session.skillsEmpty" defaultMessage="No skills available." />} />
+      <StateRow
+        res={res}
+        empty={skills.length === 0}
+        emptyText={<FormattedMessage id="editor.session.skillsEmpty" defaultMessage="No skills available." />}
+      />
       {/* Capped so a long skill list can't push the other sections off-screen. */}
       <div className={cn(ROWS, 'code-scrollbar max-h-64 overflow-y-auto')}>
         {skills.map((s) => (
@@ -62,10 +72,17 @@ export function SkillsSection({ res, onSelect }: { res: Resource<{ skills: Opero
             type="button"
             onClick={() => onSelect(s)}
             title={s.description || s.source}
-            className={cn(ROW, 'group -mx-1 flex w-full items-center gap-2 rounded px-1 text-left hover:bg-secondary-hover')}
+            className={cn(
+              ROW,
+              'group -mx-1 flex w-full items-center gap-2 rounded px-1 text-left hover:bg-secondary-hover',
+            )}
           >
             <span className="min-w-0 flex-1 truncate text-foreground/85">{s.name}</span>
-            {s.disableModelInvocation && <span className="shrink-0 text-[11px] text-muted-foreground"><FormattedMessage id="editor.session.manualOnly" defaultMessage="manual" /></span>}
+            {s.disableModelInvocation && (
+              <span className="shrink-0 text-[11px] text-muted-foreground">
+                <FormattedMessage id="editor.session.manualOnly" defaultMessage="manual" />
+              </span>
+            )}
             <ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground/70 opacity-0 transition-opacity group-hover:opacity-100" />
           </button>
         ))}
@@ -100,7 +117,11 @@ export function SubagentsSection({ res }: { res: Resource<{ subagents: OperonSub
       expanded={expanded}
       onToggle={() => setExpanded((v) => !v)}
     >
-      <StateRow res={res} empty={subagents.length === 0} emptyText={<FormattedMessage id="editor.session.subagentsEmpty" defaultMessage="No delegated agents." />} />
+      <StateRow
+        res={res}
+        empty={subagents.length === 0}
+        emptyText={<FormattedMessage id="editor.session.subagentsEmpty" defaultMessage="No delegated agents." />}
+      />
       <div className={ROWS}>
         {subagents.map((s) => (
           <div key={s.agentId} className={cn(ROW, '-mx-1 rounded px-1')} title={s.description || s.address}>
@@ -161,9 +182,20 @@ export function CronSection({ chatId, res }: { chatId: number; res: Resource<{ t
         {tasks.map((t) => (
           <div key={t.id} className={ROW}>
             <div className="flex items-center gap-2">
-              <code className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">{t.cron}</code>
-              <span className="flex-1 text-[11px] text-muted-foreground"><FormattedMessage id="editor.session.nextRun" defaultMessage="next {time}" values={{ time: relTime(t.nextFireAt) }} /></span>
-              <IconButton onClick={() => remove(t.id)} label={intl.formatMessage({ id: 'editor.session.deleteSchedule', defaultMessage: 'Delete schedule' })}>
+              <code className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                {t.cron}
+              </code>
+              <span className="flex-1 text-[11px] text-muted-foreground">
+                <FormattedMessage
+                  id="editor.session.nextRun"
+                  defaultMessage="next {time}"
+                  values={{ time: relTime(t.nextFireAt) }}
+                />
+              </span>
+              <IconButton
+                onClick={() => remove(t.id)}
+                label={intl.formatMessage({ id: 'editor.session.deleteSchedule', defaultMessage: 'Delete schedule' })}
+              >
                 <Trash2 className="h-3.5 w-3.5" />
               </IconButton>
             </div>
@@ -177,17 +209,29 @@ export function CronSection({ chatId, res }: { chatId: number; res: Resource<{ t
             <Input
               value={cron}
               onChange={(e) => setCron(e.target.value)}
-              placeholder={intl.formatMessage({ id: 'editor.session.cronPlaceholder', defaultMessage: 'Cron, e.g. 0 9 * * *' })}
+              placeholder={intl.formatMessage({
+                id: 'editor.session.cronPlaceholder',
+                defaultMessage: 'Cron, e.g. 0 9 * * *',
+              })}
               className="h-7 px-2.5 text-xs md:text-xs"
             />
             <Input
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
-              placeholder={intl.formatMessage({ id: 'editor.session.promptPlaceholder', defaultMessage: 'Prompt to run' })}
+              placeholder={intl.formatMessage({
+                id: 'editor.session.promptPlaceholder',
+                defaultMessage: 'Prompt to run',
+              })}
               className="h-7 px-2.5 text-xs md:text-xs"
             />
             <div className="flex items-center gap-2">
-              <Button size="sm" variant="secondary" className="h-7 gap-1.5 text-xs" onClick={create} disabled={busy || !cron.trim() || !prompt.trim()}>
+              <Button
+                size="sm"
+                variant="secondary"
+                className="h-7 gap-1.5 text-xs"
+                onClick={create}
+                disabled={busy || !cron.trim() || !prompt.trim()}
+              >
                 {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
                 <FormattedMessage id="common.create" defaultMessage="Create" />
               </Button>
@@ -203,7 +247,10 @@ export function CronSection({ chatId, res }: { chatId: number; res: Resource<{ t
         <button
           type="button"
           onClick={() => setAdding(true)}
-          className={cn(INDENT, 'flex w-full items-center gap-1 py-1.5 text-left text-xs text-muted-foreground hover:text-foreground')}
+          className={cn(
+            INDENT,
+            'flex w-full items-center gap-1 py-1.5 text-left text-xs text-muted-foreground hover:text-foreground',
+          )}
         >
           <Plus className="h-3 w-3" />
           <FormattedMessage id="editor.session.newSchedule" defaultMessage="New schedule" />
@@ -229,7 +276,11 @@ export function PluginsSection({ res }: { res: Resource<OperonPluginDTO[]> }) {
       expanded={expanded}
       onToggle={() => setExpanded((v) => !v)}
     >
-      <StateRow res={res} empty={plugins.length === 0} emptyText={<FormattedMessage id="editor.session.pluginsEmpty" defaultMessage="No plugins installed." />} />
+      <StateRow
+        res={res}
+        empty={plugins.length === 0}
+        emptyText={<FormattedMessage id="editor.session.pluginsEmpty" defaultMessage="No plugins installed." />}
+      />
       <div className={ROWS}>
         {plugins.map((p) => (
           <button
@@ -243,7 +294,10 @@ export function PluginsSection({ res }: { res: Resource<OperonPluginDTO[]> }) {
                 : openPluginsPage(p.id)
             }
             title={p.originalSource ?? p.source}
-            className={cn(ROW, 'group -mx-1 flex w-full items-center gap-2 rounded px-1 text-left hover:bg-secondary-hover')}
+            className={cn(
+              ROW,
+              'group -mx-1 flex w-full items-center gap-2 rounded px-1 text-left hover:bg-secondary-hover',
+            )}
           >
             <span className="min-w-0 flex-1 truncate text-foreground/85">{p.displayName}</span>
             {/* The counts sit on the same line as the name now. As a second line they
@@ -255,7 +309,11 @@ export function PluginsSection({ res }: { res: Resource<OperonPluginDTO[]> }) {
                 values={{ skills: p.skillCount, enabled: p.enabledMcpServerCount, total: p.mcpServerCount }}
               />
             </span>
-            {!p.enabled && <span className="shrink-0 text-[11px] text-muted-foreground"><FormattedMessage id="editor.session.disabled" defaultMessage="disabled" /></span>}
+            {!p.enabled && (
+              <span className="shrink-0 text-[11px] text-muted-foreground">
+                <FormattedMessage id="editor.session.disabled" defaultMessage="disabled" />
+              </span>
+            )}
             {p.hasErrors && <AlertTriangle className="h-3 w-3 shrink-0 text-status-warn" />}
             {p.github ? (
               <ExternalLink className="h-3 w-3 shrink-0 text-muted-foreground/70 opacity-0 transition-opacity group-hover:opacity-100" />
@@ -265,7 +323,10 @@ export function PluginsSection({ res }: { res: Resource<OperonPluginDTO[]> }) {
           </button>
         ))}
       </div>
-      <SectionLink onClick={() => openPluginsPage()} label={<FormattedMessage id="editor.session.managePlugins" defaultMessage="Manage plugins" />} />
+      <SectionLink
+        onClick={() => openPluginsPage()}
+        label={<FormattedMessage id="editor.session.managePlugins" defaultMessage="Manage plugins" />}
+      />
     </Section>
   )
 }
@@ -287,7 +348,16 @@ export function ExtensionsSection({ res }: { res: Resource<{ extensions: OperonS
       expanded={expanded}
       onToggle={() => setExpanded((v) => !v)}
     >
-      <StateRow res={res} empty={list.length === 0} emptyText={<FormattedMessage id="editor.session.extensionsEmpty" defaultMessage="No extensions attached to this session." />} />
+      <StateRow
+        res={res}
+        empty={list.length === 0}
+        emptyText={
+          <FormattedMessage
+            id="editor.session.extensionsEmpty"
+            defaultMessage="No extensions attached to this session."
+          />
+        }
+      />
       <div className={ROWS}>
         {list.map((e) => (
           <button
@@ -295,19 +365,27 @@ export function ExtensionsSection({ res }: { res: Resource<{ extensions: OperonS
             type="button"
             onClick={() => openSettingsTab('extensions')}
             title={e.uses.length > 0 ? `uses ${e.uses.join(', ')}` : undefined}
-            className={cn(ROW, 'group -mx-1 flex w-full items-center gap-2 rounded px-1 text-left hover:bg-secondary-hover')}
+            className={cn(
+              ROW,
+              'group -mx-1 flex w-full items-center gap-2 rounded px-1 text-left hover:bg-secondary-hover',
+            )}
           >
             <span className="min-w-0 flex-1 truncate text-foreground/85">{e.id}</span>
             <span className="shrink-0 text-[11px] text-muted-foreground">
-              {e.builtin
-                ? <FormattedMessage id="editor.session.builtin" defaultMessage="built-in" />
-                : <FormattedMessage id="editor.session.fileExt" defaultMessage="file" />}
+              {e.builtin ? (
+                <FormattedMessage id="editor.session.builtin" defaultMessage="built-in" />
+              ) : (
+                <FormattedMessage id="editor.session.fileExt" defaultMessage="file" />
+              )}
             </span>
             <ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground/70 opacity-0 transition-opacity group-hover:opacity-100" />
           </button>
         ))}
       </div>
-      <SectionLink onClick={() => openSettingsTab('extensions')} label={<FormattedMessage id="editor.session.manageExtensions" defaultMessage="Load or configure in Settings" />} />
+      <SectionLink
+        onClick={() => openSettingsTab('extensions')}
+        label={<FormattedMessage id="editor.session.manageExtensions" defaultMessage="Load or configure in Settings" />}
+      />
     </Section>
   )
 }

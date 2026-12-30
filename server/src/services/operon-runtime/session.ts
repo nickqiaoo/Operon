@@ -1,6 +1,18 @@
 import { joinInputs, QueuedFollowup, RuntimeInjectionUnavailableError, type QueuedInput } from '@operon/agent-runtime'
 import type { ModelMessage } from 'ai'
-import { SessionClosedError, SessionInterruptedError, type AgentInput, type ApprovalResponse, type HarnessSession, type ImageContent, type Message, type PermissionMode, type QuestionResult, type TextContent, type ThinkingLevel as EngineThinkingLevel } from 'operon-agents'
+import {
+  SessionClosedError,
+  SessionInterruptedError,
+  type AgentInput,
+  type ApprovalResponse,
+  type HarnessSession,
+  type ImageContent,
+  type Message,
+  type PermissionMode,
+  type QuestionResult,
+  type TextContent,
+  type ThinkingLevel as EngineThinkingLevel,
+} from 'operon-agents'
 import type {
   AgentInput as RuntimeAgentInput,
   AgentSession,
@@ -99,7 +111,11 @@ function latestUserText(messages: ModelMessage[]): string {
     const m = messages[i]
     if (m?.role !== 'user') continue
     if (typeof m.content === 'string') return m.content.trim()
-    return m.content.map((p) => (p.type === 'text' ? p.text : '')).filter(Boolean).join('\n').trim()
+    return m.content
+      .map((p) => (p.type === 'text' ? p.text : ''))
+      .filter(Boolean)
+      .join('\n')
+      .trim()
   }
   return ''
 }
@@ -180,7 +196,13 @@ function toImageContent(part: unknown): ImageContent | undefined {
     if (inner.type === 'url') return toImageContent({ ...p, data: inner.url })
     const innerData = inner.data ?? inner.base64
     if (typeof innerData === 'string') base64 = innerData.replace(/\s+/g, '')
-    mime = mime ?? (typeof inner.mediaType === 'string' ? inner.mediaType : typeof inner.mimeType === 'string' ? inner.mimeType : undefined)
+    mime =
+      mime ??
+      (typeof inner.mediaType === 'string'
+        ? inner.mediaType
+        : typeof inner.mimeType === 'string'
+          ? inner.mimeType
+          : undefined)
   }
 
   if (!base64) return undefined
@@ -251,7 +273,9 @@ export class OperonRuntimeSession implements AgentSession<OperonSessionNative> {
     this.harness = harness
     this.currentModelId = modelId
     this.currentModeId = modeId
-    this.subagents = new OperonBackgroundSubagents(harness, (tasks) => this.backgroundListener?.({ type: 'tasks', tasks }))
+    this.subagents = new OperonBackgroundSubagents(harness, (tasks) =>
+      this.backgroundListener?.({ type: 'tasks', tasks }),
+    )
   }
 
   /**
@@ -277,7 +301,9 @@ export class OperonRuntimeSession implements AgentSession<OperonSessionNative> {
   private followupsInTurn = 0
 
   send(input: RuntimeAgentInput, options?: SendOptions): AsyncIterable<RuntimeStreamPart> {
-    return this.attachmentFollowups.run(input, options, (next, opts) => this.runTurn([{ role: 'user', content: next }], opts?.signal))
+    return this.attachmentFollowups.run(input, options, (next, opts) =>
+      this.runTurn([{ role: 'user', content: next }], opts?.signal),
+    )
   }
 
   readonly goal: GoalControl = {
@@ -292,7 +318,8 @@ export class OperonRuntimeSession implements AgentSession<OperonSessionNative> {
     clear: async () => {
       await this.harness.goal.cancel()
     },
-    run: (objective, options) => this.runTurn([{ role: 'user', content: objective }], options?.signal, { asGoal: true }),
+    run: (objective, options) =>
+      this.runTurn([{ role: 'user', content: objective }], options?.signal, { asGoal: true }),
   }
 
   private async *runTurn(
@@ -441,7 +468,9 @@ export class OperonRuntimeSession implements AgentSession<OperonSessionNative> {
     return { delivery: 'accepted' as const, mode: 'followup' as const, ...(options?.id ? { id: options.id } : {}) }
   }
 
-  async inject(content: string, options?: InjectOptions): Promise<void> { await this.steer(content, options) }
+  async inject(content: string, options?: InjectOptions): Promise<void> {
+    await this.steer(content, options)
+  }
 
   async withdrawSteer(id: string): Promise<boolean> {
     // Input with images waits here, not in the engine (see `steer`).
@@ -481,7 +510,11 @@ export class OperonRuntimeSession implements AgentSession<OperonSessionNative> {
     return true
   }
 
-  private async deliverInput(content: string, options: InjectOptions | undefined, mode: 'steer' | 'followup'): Promise<void> {
+  private async deliverInput(
+    content: string,
+    options: InjectOptions | undefined,
+    mode: 'steer' | 'followup',
+  ): Promise<void> {
     const trimmed = content.trim()
     if (!trimmed) return
     if (this.harness.status.state !== 'running') {

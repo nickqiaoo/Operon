@@ -1,11 +1,11 @@
-import { CompactToolCall } from './compact-tool/CompactToolCall';
-import type { PermissionDecide } from './permission-utils';
-import { ReadImagesRow, type ToolImage } from './ReadImages';
-import type { ToolPartLike } from './toolName';
+import { CompactToolCall } from './compact-tool/CompactToolCall'
+import type { PermissionDecide } from './permission-utils'
+import { ReadImagesRow, type ToolImage } from './ReadImages'
+import type { ToolPartLike } from './toolName'
 
-export { imageReadPathOf, toolImagesOf } from './ReadImages';
+export { imageReadPathOf, toolImagesOf } from './ReadImages'
 
-type ImageReadPart = ToolPartLike & { state?: string; toolCallId?: string };
+type ImageReadPart = ToolPartLike & { state?: string; toolCallId?: string }
 
 /**
  * A tool call with pictures standing on its own (the streaming tail, a work
@@ -21,15 +21,20 @@ export function ImageReadRenderer({
   partIndex,
   onPermissionDecide,
 }: {
-  toolPart: ImageReadPart;
-  images: ToolImage[];
-  messageId: string;
-  partIndex: number;
-  onPermissionDecide: PermissionDecide;
+  toolPart: ImageReadPart
+  images: ToolImage[]
+  messageId: string
+  partIndex: number
+  onPermissionDecide: PermissionDecide
 }) {
   return (
     <ReadImagesRow images={images}>
-      <CompactToolCall toolPart={toolPart} messageId={messageId} partIndex={partIndex} onPermissionDecide={onPermissionDecide} />
+      <CompactToolCall
+        toolPart={toolPart}
+        messageId={messageId}
+        partIndex={partIndex}
+        onPermissionDecide={onPermissionDecide}
+      />
     </ReadImagesRow>
-  );
+  )
 }

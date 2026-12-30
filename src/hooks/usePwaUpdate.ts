@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react"
-import { registerSW } from "virtual:pwa-register"
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { registerSW } from 'virtual:pwa-register'
 
 export interface PwaUpdateState {
   updateAvailable: boolean
@@ -14,10 +14,10 @@ export function usePwaUpdate(): PwaUpdateState {
   const lastUpdateCheckRef = useRef(0)
 
   const checkForUpdate = useCallback(() => {
-    if (__APP_TARGET__ !== "web") return
-    if (typeof window === "undefined") return
-    if (!("serviceWorker" in navigator)) return
-    if (document.visibilityState !== "visible") return
+    if (__APP_TARGET__ !== 'web') return
+    if (typeof window === 'undefined') return
+    if (!('serviceWorker' in navigator)) return
+    if (document.visibilityState !== 'visible') return
 
     const now = Date.now()
     if (now - lastUpdateCheckRef.current < 3000) return
@@ -26,7 +26,7 @@ export function usePwaUpdate(): PwaUpdateState {
     const updateRegistration = (registration: ServiceWorkerRegistration | null | undefined) => {
       if (!registration) return
       void registration.update().catch((error: unknown) => {
-        console.warn("[pwa] foreground update check failed", error)
+        console.warn('[pwa] foreground update check failed', error)
       })
     }
 
@@ -35,13 +35,16 @@ export function usePwaUpdate(): PwaUpdateState {
       return
     }
 
-    void navigator.serviceWorker.getRegistration().then(updateRegistration).catch((error: unknown) => {
-      console.warn("[pwa] service worker lookup failed", error)
-    })
+    void navigator.serviceWorker
+      .getRegistration()
+      .then(updateRegistration)
+      .catch((error: unknown) => {
+        console.warn('[pwa] service worker lookup failed', error)
+      })
   }, [])
 
   useEffect(() => {
-    if (__APP_TARGET__ !== "web") return
+    if (__APP_TARGET__ !== 'web') return
 
     updateRef.current = registerSW({
       immediate: true,
@@ -53,22 +56,22 @@ export function usePwaUpdate(): PwaUpdateState {
         setUpdateAvailable(true)
       },
       onRegisterError(error) {
-        console.warn("[pwa] service worker registration failed", error)
+        console.warn('[pwa] service worker registration failed', error)
       },
     })
 
     const onVisibilityChange = () => {
-      if (document.visibilityState === "visible") checkForUpdate()
+      if (document.visibilityState === 'visible') checkForUpdate()
     }
 
-    document.addEventListener("visibilitychange", onVisibilityChange)
-    window.addEventListener("focus", checkForUpdate)
-    window.addEventListener("pageshow", checkForUpdate)
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    window.addEventListener('focus', checkForUpdate)
+    window.addEventListener('pageshow', checkForUpdate)
 
     return () => {
-      document.removeEventListener("visibilitychange", onVisibilityChange)
-      window.removeEventListener("focus", checkForUpdate)
-      window.removeEventListener("pageshow", checkForUpdate)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      window.removeEventListener('focus', checkForUpdate)
+      window.removeEventListener('pageshow', checkForUpdate)
     }
   }, [checkForUpdate])
 

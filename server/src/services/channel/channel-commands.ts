@@ -62,7 +62,13 @@ export async function handleChannelSlashCommand(
     const ownerId = storage.getThread(rootId)?.ownerAgentId ?? null
     const inThread = targets.length > 0 ? targets : memberAgents.filter((a) => a.id === ownerId)
     if (inThread.length === 0) {
-      postSystem(storage, channelId, 'Mention an agent to reset its session in this thread, e.g. `@Codex /reset`.', emit, rootId)
+      postSystem(
+        storage,
+        channelId,
+        'Mention an agent to reset its session in this thread, e.g. `@Codex /reset`.',
+        emit,
+        rootId,
+      )
       return true
     }
     const reset: string[] = []

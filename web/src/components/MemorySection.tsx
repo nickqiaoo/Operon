@@ -34,19 +34,26 @@ export function MemorySection() {
   return (
     <Section id="memory">
       <Reveal>
-        <Split copy={<>
-          <Eyebrow>{memory.eyebrow}</Eyebrow>
-          <Title>{memory.title}</Title>
-          <Lead>{memory.desc}</Lead>
-        </>} visual={<ul className="space-y-2">
-          {memory.items.map(item => (
-            <li key={item.text} className="flex items-center gap-3 rounded-lg bg-sidebar px-4 py-3 text-[13px]">
-              <span className="shrink-0 text-muted-foreground">{item.kind}</span>
-              <span className="flex-1">{item.text}</span>
-              <span className="shrink-0 text-muted-foreground">{item.date}</span>
-            </li>
-          ))}
-        </ul>} />
+        <Split
+          copy={
+            <>
+              <Eyebrow>{memory.eyebrow}</Eyebrow>
+              <Title>{memory.title}</Title>
+              <Lead>{memory.desc}</Lead>
+            </>
+          }
+          visual={
+            <ul className="space-y-2">
+              {memory.items.map((item) => (
+                <li key={item.text} className="flex items-center gap-3 rounded-lg bg-sidebar px-4 py-3 text-[13px]">
+                  <span className="shrink-0 text-muted-foreground">{item.kind}</span>
+                  <span className="flex-1">{item.text}</span>
+                  <span className="shrink-0 text-muted-foreground">{item.date}</span>
+                </li>
+              ))}
+            </ul>
+          }
+        />
       </Reveal>
     </Section>
   )

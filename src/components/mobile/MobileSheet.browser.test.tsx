@@ -19,15 +19,17 @@ async function openSheet() {
   const host = document.body.appendChild(document.createElement('div'))
   const root = createRoot(host)
   const onClose = vi.fn()
-  await act(async () => root.render(
-    <IntlProvider locale="en">
-      <MobileSheet open onClose={onClose} title="Sheet">
-        <div data-testid="scroller" style={{ height: 200, overflowY: 'auto' }}>
-          <div style={{ height: 2000 }}>Long content</div>
-        </div>
-      </MobileSheet>
-    </IntlProvider>,
-  ))
+  await act(async () =>
+    root.render(
+      <IntlProvider locale="en">
+        <MobileSheet open onClose={onClose} title="Sheet">
+          <div data-testid="scroller" style={{ height: 200, overflowY: 'auto' }}>
+            <div style={{ height: 2000 }}>Long content</div>
+          </div>
+        </MobileSheet>
+      </IntlProvider>,
+    ),
+  )
   const sheet = document.querySelector<HTMLElement>('[data-slot=mobile-sheet-content]')!
   const scroller = document.querySelector<HTMLElement>('[data-testid=scroller]')!
   await expect.poll(() => Math.abs(offsetY(sheet)), { timeout: 3000 }).toBeLessThan(0.05)
@@ -64,7 +66,9 @@ async function drag(target: Element, from: number, to: number, { steps = 8, paus
     moves.push(touch(target, 'touchmove', from + ((to - from) * i) / steps))
   }
   if (pause) await sleep(pause)
-  await act(async () => { touch(target, 'touchend', to) })
+  await act(async () => {
+    touch(target, 'touchend', to)
+  })
   return moves
 }
 
@@ -78,7 +82,9 @@ it('follows a pull down from the handle and closes past the threshold', async ()
   expect(offsetY(sheet)).toBeCloseTo(60, 0)
   // Held still before lifting: no speed, so 60px is not enough to close.
   await sleep(120)
-  await act(async () => { touch(handle, 'touchend', 400) })
+  await act(async () => {
+    touch(handle, 'touchend', 400)
+  })
   expect(onClose).not.toHaveBeenCalled()
   await drag(handle, 300, 500)
   expect(onClose).toHaveBeenCalledOnce()
@@ -124,7 +130,9 @@ it('stretches a little, with resistance, when pulled up past rest', async () => 
   const stretched = -offsetY(sheet)
   expect(stretched).toBeGreaterThan(20)
   expect(stretched).toBeLessThan(72)
-  await act(async () => { touch(handle, 'touchend', 200) })
+  await act(async () => {
+    touch(handle, 'touchend', 200)
+  })
   await expect.poll(() => offsetY(sheet), { timeout: 3000 }).toBeCloseTo(0, 0)
 })
 
@@ -136,13 +144,15 @@ it('opens an expandable sheet to full height on a pull up, and back to rest on a
     host.remove()
   }
   const onClose = vi.fn()
-  await act(async () => root.render(
-    <IntlProvider locale="en">
-      <MobileSheet open onClose={onClose} title="Sheet" expandable>
-        <div>Properties</div>
-      </MobileSheet>
-    </IntlProvider>,
-  ))
+  await act(async () =>
+    root.render(
+      <IntlProvider locale="en">
+        <MobileSheet open onClose={onClose} title="Sheet" expandable>
+          <div>Properties</div>
+        </MobileSheet>
+      </IntlProvider>,
+    ),
+  )
   const sheet = document.querySelector<HTMLElement>('[data-slot=mobile-sheet-content]')!
   const viewport = window.innerHeight
   await expect.poll(() => Math.abs(offsetY(sheet)), { timeout: 3000 }).toBeLessThan(0.05)

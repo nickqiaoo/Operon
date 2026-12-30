@@ -36,15 +36,19 @@ export function MachineSwitcher({ machine }: { machine: MachineActions }) {
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <button type="button" className="flex size-8 items-center justify-center rounded-lg hover:bg-row-hover"
-          aria-label={intl.formatMessage({ id: 'web.accountMenu', defaultMessage: 'Account' })}>
+        <button
+          type="button"
+          className="flex size-8 items-center justify-center rounded-lg hover:bg-row-hover"
+          aria-label={intl.formatMessage({ id: 'web.accountMenu', defaultMessage: 'Account' })}
+        >
           <UserRound className="size-4" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="end">
         <PairingItems machine={machine} />
         <DropdownMenuItem onSelect={machine.onSignOut}>
-          <LogOut />{intl.formatMessage({ id: 'web.auth.signOut', defaultMessage: 'Sign out' })}
+          <LogOut />
+          {intl.formatMessage({ id: 'web.auth.signOut', defaultMessage: 'Sign out' })}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -54,23 +58,37 @@ export function MachineSwitcher({ machine }: { machine: MachineActions }) {
 function PairingItems({ machine }: { machine: MachineActions }) {
   const intl = useIntl()
   const { data, refetch } = useQuery(delegationMachinesQuery())
-  const onPaired = () => { void refetch() }
-  if (isAccountless()) return (
-    <DropdownMenuItem onSelect={() => machine.onPairMachine({
-      label: intl.formatMessage({ id: 'web.auth.accountless.yourMachine', defaultMessage: 'your machine' }), onPaired,
-    })}>
-      <Monitor />{intl.formatMessage({ id: 'web.auth.accountless.pair', defaultMessage: 'Pair a machine' })}
-    </DropdownMenuItem>
-  )
-  const unpaired = data?.machines.filter(m => m.online && !m.current && m.paired === false) ?? []
-  if (!unpaired.length) return null
-  return <>
-    <DropdownMenuLabel>{intl.formatMessage({ id: 'web.auth.accountless.pair', defaultMessage: 'Pair a machine' })}</DropdownMenuLabel>
-    {unpaired.map(({ nodeId, label }) => (
-      <DropdownMenuItem key={nodeId} onSelect={() => machine.onPairMachine({ nodeId, label, onPaired })}>
-        <Monitor />{label} · {nodeId.slice(0, 8)}
+  const onPaired = () => {
+    void refetch()
+  }
+  if (isAccountless())
+    return (
+      <DropdownMenuItem
+        onSelect={() =>
+          machine.onPairMachine({
+            label: intl.formatMessage({ id: 'web.auth.accountless.yourMachine', defaultMessage: 'your machine' }),
+            onPaired,
+          })
+        }
+      >
+        <Monitor />
+        {intl.formatMessage({ id: 'web.auth.accountless.pair', defaultMessage: 'Pair a machine' })}
       </DropdownMenuItem>
-    ))}
-    <DropdownMenuSeparator />
-  </>
+    )
+  const unpaired = data?.machines.filter((m) => m.online && !m.current && m.paired === false) ?? []
+  if (!unpaired.length) return null
+  return (
+    <>
+      <DropdownMenuLabel>
+        {intl.formatMessage({ id: 'web.auth.accountless.pair', defaultMessage: 'Pair a machine' })}
+      </DropdownMenuLabel>
+      {unpaired.map(({ nodeId, label }) => (
+        <DropdownMenuItem key={nodeId} onSelect={() => machine.onPairMachine({ nodeId, label, onPaired })}>
+          <Monitor />
+          {label} · {nodeId.slice(0, 8)}
+        </DropdownMenuItem>
+      ))}
+      <DropdownMenuSeparator />
+    </>
+  )
 }

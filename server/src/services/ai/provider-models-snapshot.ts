@@ -15,8 +15,15 @@ export function readModelMenu(id: string): ModelMenu | undefined {
     const menu: ModelMenu = JSON.parse(readFileSync(join(directory, id + '.json'), 'utf8'))
     if (menu.category !== 'model' || !Array.isArray(menu.options) || !menu.options.length) return
     if (menu.currentValue !== undefined && typeof menu.currentValue !== 'string') return
-    if (menu.options.every(item => typeof item.value === 'string' && typeof item.name === 'string' &&
-        (!item.supportedEffortLevels || Array.isArray(item.supportedEffortLevels)))) return menu
+    if (
+      menu.options.every(
+        (item) =>
+          typeof item.value === 'string' &&
+          typeof item.name === 'string' &&
+          (!item.supportedEffortLevels || Array.isArray(item.supportedEffortLevels)),
+      )
+    )
+      return menu
   } catch {
     // Missing or incomplete snapshots are cache misses.
   }

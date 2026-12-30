@@ -6,7 +6,11 @@ import type {
 } from '../../storage/interface.js'
 import type { Task, TaskPriority, TaskStatus, TaskSurface } from '../../types/task.js'
 import { isValidTaskTransition } from '../../types/task.js'
-import { getLinearAppConfig, getLinearPublishTeam, rememberLinearPublishTeam } from '../../services/integration-config.js'
+import {
+  getLinearAppConfig,
+  getLinearPublishTeam,
+  rememberLinearPublishTeam,
+} from '../../services/integration-config.js'
 import {
   createLinearComment,
   createLinearIssue,
@@ -84,7 +88,11 @@ async function teamStates(orgId: string, teamId: string): Promise<LinearWorkflow
 // ---- snapshot helpers ----
 
 function issueSurface(taskId: number): TaskSurface | null {
-  return storage().taskSurfaceList(taskId).find((s) => s.kind === 'linear_issue') ?? null
+  return (
+    storage()
+      .taskSurfaceList(taskId)
+      .find((s) => s.kind === 'linear_issue') ?? null
+  )
 }
 
 function snapshotOf(surface: TaskSurface): SyncedSnapshot {
@@ -239,14 +247,27 @@ export async function applyIssueChange(change: InboundIssueChange): Promise<void
  * PATCH goes through. On failure the snapshot is left alone, so the next
  * broadcast writes the task's real status back to Linear — the reconcile.
  */
-async function applyStatusFromLinear(task: Task, status: TaskStatus, actorName: string, surface: TaskSurface): Promise<void> {
+async function applyStatusFromLinear(
+  task: Task,
+  status: TaskStatus,
+  actorName: string,
+  surface: TaskSurface,
+): Promise<void> {
   const st = storage()
   const actor = { type: 'human' as const, id: null, name: actorName }
   const note = (body: string) =>
-    st.taskAppendActivity(task.id, { kind: 'system', actorType: 'system', actorName: 'system', body, meta: { source: 'linear_issue' } })
+    st.taskAppendActivity(task.id, {
+      kind: 'system',
+      actorType: 'system',
+      actorName: 'system',
+      body,
+      meta: { source: 'linear_issue' },
+    })
 
   if (!isValidTaskTransition(task.status, status)) {
-    note(`Linear moved the issue to ${status}, but ${task.status} → ${status} is not allowed here; the issue will be set back.`)
+    note(
+      `Linear moved the issue to ${status}, but ${task.status} → ${status} is not allowed here; the issue will be set back.`,
+    )
     return
   }
   if (status === 'done') {
@@ -265,9 +286,13 @@ async function applyStatusFromLinear(task: Task, status: TaskStatus, actorName: 
   if (status === 'in_progress') {
     // Dragging the issue to In Progress on Linear starts the agent, the same
     // way the board does.
-    void maybeAutoDispatchTask(task.id).catch((err) => console.error('[Surfaces] auto-dispatch after Linear move failed:', err))
+    void maybeAutoDispatchTask(task.id).catch((err) =>
+      console.error('[Surfaces] auto-dispatch after Linear move failed:', err),
+    )
   } else if (status === 'in_review') {
-    void maybeAutoIntegrate(task.id, status, actor).catch((err) => console.error('[Surfaces] auto-integrate after Linear move failed:', err))
+    void maybeAutoIntegrate(task.id, status, actor).catch((err) =>
+      console.error('[Surfaces] auto-integrate after Linear move failed:', err),
+    )
   }
 }
 
@@ -278,7 +303,13 @@ export function isMirroredComment(commentId: string): boolean {
 }
 
 /** A plain issue comment from Linear (not an agent-session reply) → activity. */
-export function recordLinearComment(input: { issueId: string; commentId: string; authorName: string; body: string; actor: string }): void {
+export function recordLinearComment(input: {
+  issueId: string
+  commentId: string
+  authorName: string
+  body: string
+  actor: string
+}): void {
   const st = storage()
   if (input.commentId && mirroredCommentIds.has(input.commentId)) return
   const surface = st.taskSurfaceFind('linear_issue', input.issueId)
@@ -477,4 +508,3 @@ async function createIssueFor(task: Task, opts: PublishOpts): Promise<PublishedI
   broadcastTask(st, task.id)
   return { id: issue.id, identifier: issue.identifier, url: issue.url, title: issue.title }
 }
-

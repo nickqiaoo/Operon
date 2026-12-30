@@ -226,11 +226,7 @@ export class CopilotMessageMapper {
 
   // --- tools ----------------------------------------------------------------
 
-  private onToolStart(
-    toolCallId: string,
-    toolName: string,
-    args: CopilotJsonValue | undefined,
-  ): RuntimeStreamPart[] {
+  private onToolStart(toolCallId: string, toolName: string, args: CopilotJsonValue | undefined): RuntimeStreamPart[] {
     const parts: RuntimeStreamPart[] = []
     // A tool call ends any open assistant text/reasoning block first.
     this.closeReasoning(parts)
@@ -249,7 +245,9 @@ export class CopilotMessageMapper {
     return parts
   }
 
-  private onToolComplete(event: Extract<CopilotSessionEvent, { type: 'tool.execution_complete' }>): RuntimeStreamPart[] {
+  private onToolComplete(
+    event: Extract<CopilotSessionEvent, { type: 'tool.execution_complete' }>,
+  ): RuntimeStreamPart[] {
     const { toolCallId, success, result, error } = event.data
     const toolName = this.toolNames.get(toolCallId) ?? 'tool'
     const input = this.toolInputs.get(toolCallId) ?? '{}'

@@ -6,7 +6,9 @@ import { defineConfig } from '@playwright/test'
 const TEST_MODE = process.env.OPERON_TEST_MODE === 'real' ? 'real' : 'fake'
 // Legacy: PLAYWRIGHT_CI=1 still implies fake mode. New code should set
 // OPERON_TEST_MODE=fake (or omit, since fake is default).
-const ENABLE_AUTOSTART = TEST_MODE === 'fake' && (process.env.PLAYWRIGHT_CI === '1' || process.env.CI === '1' || !process.env.OPERON_TEST_MODE_NO_AUTOSTART)
+const ENABLE_AUTOSTART =
+  TEST_MODE === 'fake' &&
+  (process.env.PLAYWRIGHT_CI === '1' || process.env.CI === '1' || !process.env.OPERON_TEST_MODE_NO_AUTOSTART)
 const CI_RENDERER_PORT = Number(process.env.PW_CI_RENDERER_PORT ?? 4101)
 const CI_SERVER_PORT = Number(process.env.PW_CI_SERVER_PORT ?? 4100)
 

@@ -22,7 +22,8 @@ const COPY = {
     openWeb: 'Open web app',
     platforms: 'Free · macOS · Windows · Linux · iOS · Android · Web',
     demoLabel: 'Interactive preview of the Operon desktop app',
-    demoHint: 'A live preview, not a video. Click Start 2 threads or a thread card, or switch to the Board, a Bot or Focus in the sidebar.',
+    demoHint:
+      'A live preview, not a video. Click Start 2 threads or a thread card, or switch to the Board, a Bot or Focus in the sidebar.',
     alt: 'An Operon project: the main conversation started two threads on their own branches and both reported back',
   },
   zh: {
@@ -39,7 +40,6 @@ const COPY = {
   },
 }
 
-
 /**
  * Settled, centred hero: what it is, who it works with, and the product
  * itself — a real capture from a demo profile, in the visitor's theme.
@@ -49,13 +49,18 @@ export function HeroSection() {
   const t = useCopy(COPY)
 
   return (
-    <section id="top" className="relative overflow-hidden bg-gradient-to-b from-sidebar to-background pt-28 pb-16 md:pt-36 md:pb-24">
+    <section
+      id="top"
+      className="relative overflow-hidden bg-gradient-to-b from-sidebar to-background pt-28 pb-16 md:pt-36 md:pb-24"
+    >
       <div className="mx-auto max-w-6xl px-4 text-center md:px-8">
         <a
           href="#projects"
           className="mx-auto mb-7 inline-flex max-w-full items-center gap-2 rounded-full border border-border/60 bg-background py-1 pr-3 pl-1 text-[13px] text-muted-foreground shadow-card transition-colors hover:bg-secondary-hover hover:text-foreground"
         >
-          <span className="shrink-0 whitespace-nowrap rounded-full bg-brand-muted px-2 py-0.5 text-[12px] font-medium text-brand">{t.newLabel}</span>
+          <span className="shrink-0 whitespace-nowrap rounded-full bg-brand-muted px-2 py-0.5 text-[12px] font-medium text-brand">
+            {t.newLabel}
+          </span>
           <span className="sm:hidden">{t.shortBadge}</span>
           <span className="hidden sm:inline">{t.badge}</span>
           <ArrowIcon size={13} />
@@ -102,9 +107,15 @@ export function HeroSection() {
         </div>
         <ZoomablePicture className="mx-auto mt-8 block w-full md:hidden">
           <source media="(prefers-color-scheme: dark)" srcSet={heroDark} />
-          <img src={heroLight} alt={t.alt} width={2304} height={1440} fetchPriority="high" className="block h-auto w-full" />
+          <img
+            src={heroLight}
+            alt={t.alt}
+            width={2304}
+            height={1440}
+            fetchPriority="high"
+            className="block h-auto w-full"
+          />
         </ZoomablePicture>
-
 
         <div className="mx-auto mt-10 flex max-w-5xl flex-wrap items-center justify-center gap-x-5 gap-y-3 text-muted-foreground">
           {AGENT_MARKS.map((mark) => (

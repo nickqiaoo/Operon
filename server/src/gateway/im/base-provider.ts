@@ -91,7 +91,9 @@ export abstract class BaseIMProvider implements IMProvider {
         const { sourceTs } = await this.send(ref, text)
         return sourceTs || undefined
       },
-      abort: () => { aborted = true },
+      abort: () => {
+        aborted = true
+      },
     }
   }
 
@@ -108,12 +110,7 @@ export abstract class BaseIMProvider implements IMProvider {
   /** Providers without deletion support leave the status message in place. */
   async deleteToolNotification(_ref: ChannelRef, _messageId: string): Promise<void> {}
 
-  askChoice(
-    ref: ChannelRef,
-    question: string,
-    choices: Choice[],
-    options: AskChoiceOptions = {},
-  ): Promise<string> {
+  askChoice(ref: ChannelRef, question: string, choices: Choice[], options: AskChoiceOptions = {}): Promise<string> {
     const key = this.channelKey(ref)
     if (this.capabilities.has('buttons')) {
       return this.paginator.start(key, question, choices, this.renderChoices(ref), {

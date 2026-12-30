@@ -10,11 +10,15 @@ test('Remote can pair a phone on Wi-Fi without signing in or enabling Tailscale'
   const lan = { hosts: ['192.168.2.14'], port: 47422, pin: 'c'.repeat(64) }
   const state: DirectLinkStatus = {
     lan: { enabled: false, addresses: [] },
-    enabled: false, port: 47420, tailscale: { state: 'not_found' }, peers: [],
-    phones: { enabled: false, httpsPort: 47421 }, broker: { enabled: false, signedIn: false },
+    enabled: false,
+    port: 47420,
+    tailscale: { state: 'not_found' },
+    peers: [],
+    phones: { enabled: false, httpsPort: 47421 },
+    broker: { enabled: false, signedIn: false },
   }
   const changes: unknown[] = []
-  await page.route('**/api/delegations/local/direct*', route => {
+  await page.route('**/api/delegations/local/direct*', (route) => {
     if (route.request().method() === 'POST') {
       const input = route.request().postDataJSON() as { lan: boolean }
       changes.push(input)
@@ -23,14 +27,21 @@ test('Remote can pair a phone on Wi-Fi without signing in or enabling Tailscale'
     return route.fulfill({ json: state })
   })
   const payload: RemotePairingQrPayload = {
-    v: 1, nodeId: 'e'.repeat(32), desktopId: crypto.randomUUID(), desktopName: 'Test computer',
-    pairingSecret: Buffer.alloc(32, 1).toString('base64'), pairingId: crypto.randomUUID(),
-    nodeFingerprint: 'f'.repeat(64), nodePublicKey: Buffer.alloc(32, 2).toString('base64'),
-    expiresAt: Date.now() + 300_000, lan,
+    v: 1,
+    nodeId: 'e'.repeat(32),
+    desktopId: crypto.randomUUID(),
+    desktopName: 'Test computer',
+    pairingSecret: Buffer.alloc(32, 1).toString('base64'),
+    pairingId: crypto.randomUUID(),
+    nodeFingerprint: 'f'.repeat(64),
+    nodePublicKey: Buffer.alloc(32, 2).toString('base64'),
+    expiresAt: Date.now() + 300_000,
+    lan,
   }
-  await page.route('**/api/e2ee/pair/start', route => state.lan?.enabled
-    ? route.fulfill({ json: payload }) : route.fulfill({ status: 409 }))
-  await page.route('**/api/e2ee/pair/session/**', route => route.fulfill({ json: { status: 'waiting' } }))
+  await page.route('**/api/e2ee/pair/start', (route) =>
+    state.lan?.enabled ? route.fulfill({ json: payload }) : route.fulfill({ status: 409 }),
+  )
+  await page.route('**/api/e2ee/pair/session/**', (route) => route.fulfill({ json: { status: 'waiting' } }))
 
   await settings.open(page)
   await settings.openTab(page, 'saas')
@@ -69,11 +80,17 @@ test('Remote can pair a phone on Wi-Fi without signing in or enabling Tailscale'
 test('Remote belongs to the selected machine and stays usable here while Broker is down', async ({ page }) => {
   fakeOnly()
   // Broker lists this machine as offline once its own connection drops.
-  await page.route('**/api/delegations/local/machines', route => route.fulfill({ json: { machines: [
-    { nodeId: 'a'.repeat(32), label: 'Studio', online: false, current: true },
-    { nodeId: 'b'.repeat(32), label: 'Air', online: true, current: false, paired: true },
-    { nodeId: 'c'.repeat(32), label: 'Cloud', online: true, current: false, paired: true, device: 'server' },
-  ] } }))
+  await page.route('**/api/delegations/local/machines', (route) =>
+    route.fulfill({
+      json: {
+        machines: [
+          { nodeId: 'a'.repeat(32), label: 'Studio', online: false, current: true },
+          { nodeId: 'b'.repeat(32), label: 'Air', online: true, current: false, paired: true },
+          { nodeId: 'c'.repeat(32), label: 'Cloud', online: true, current: false, paired: true, device: 'server' },
+        ],
+      },
+    }),
+  )
   await settings.open(page)
   await settings.openTab(page, 'saas')
   await page.getByRole('button', { name: 'Show code' }).click({ trial: true })

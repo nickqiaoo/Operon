@@ -205,10 +205,7 @@ export interface RegisterAppDocumentResult {
 
 let ipcRegistered = false
 
-export function registerMcpAppSandboxIpc(
-  mainWindow: BrowserWindow,
-  isAppFullscreen: () => boolean,
-): void {
+export function registerMcpAppSandboxIpc(mainWindow: BrowserWindow, isAppFullscreen: () => boolean): void {
   fullscreenMainWindow = mainWindow
   fullscreenProbe = isAppFullscreen
   installGuestGuards()
@@ -216,42 +213,39 @@ export function registerMcpAppSandboxIpc(
   if (ipcRegistered) return
   ipcRegistered = true
 
-  ipcMain.handle(
-    'mcp-app:register-document',
-    (event, payload: RegisterAppDocumentInput): RegisterAppDocumentResult => {
-      if (
-        !fullscreenMainWindow ||
-        event.sender !== fullscreenMainWindow.webContents ||
-        event.senderFrame !== fullscreenMainWindow.webContents.mainFrame
-      ) {
-        throw new Error('MCP App document registration requires the main window')
-      }
-      if (typeof payload?.html !== 'string') {
-        throw new Error('MCP App document requires html string')
-      }
-      const docId = randomUUID()
-      const appSlug = sanitizeAppSlug(payload.appId)
-      const partition = `${MCP_APP_PARTITION_PREFIX}${appSlug}`
-      const hostUrl = `${MCP_APP_HOST_SCHEME}://sandbox/${docId}`
-      const contentOrigin = `${MCP_APP_CONTENT_SCHEME}://${appSlug}`
-      const contentUrl = `${contentOrigin}/${docId}`
-      const cspHeader = appPolicy(payload.csp ?? {})
+  ipcMain.handle('mcp-app:register-document', (event, payload: RegisterAppDocumentInput): RegisterAppDocumentResult => {
+    if (
+      !fullscreenMainWindow ||
+      event.sender !== fullscreenMainWindow.webContents ||
+      event.senderFrame !== fullscreenMainWindow.webContents.mainFrame
+    ) {
+      throw new Error('MCP App document registration requires the main window')
+    }
+    if (typeof payload?.html !== 'string') {
+      throw new Error('MCP App document requires html string')
+    }
+    const docId = randomUUID()
+    const appSlug = sanitizeAppSlug(payload.appId)
+    const partition = `${MCP_APP_PARTITION_PREFIX}${appSlug}`
+    const hostUrl = `${MCP_APP_HOST_SCHEME}://sandbox/${docId}`
+    const contentOrigin = `${MCP_APP_CONTENT_SCHEME}://${appSlug}`
+    const contentUrl = `${contentOrigin}/${docId}`
+    const cspHeader = appPolicy(payload.csp ?? {})
 
-      ensureSandboxSession(partition)
-      documents.set(docId, {
-        docId,
-        appSlug,
-        partition,
-        hostUrl,
-        contentUrl,
-        contentOrigin,
-        html: payload.html,
-        cspHeader,
-      })
+    ensureSandboxSession(partition)
+    documents.set(docId, {
+      docId,
+      appSlug,
+      partition,
+      hostUrl,
+      contentUrl,
+      contentOrigin,
+      html: payload.html,
+      cspHeader,
+    })
 
-      return { docId, partition, hostUrl, contentOrigin }
-    },
-  )
+    return { docId, partition, hostUrl, contentOrigin }
+  })
 
   ipcMain.handle('mcp-app:unregister-document', (event, docId: string) => {
     if (

@@ -39,14 +39,20 @@ export function useComposerIcons(art?: Record<string, ReactElement>) {
       // Different workspaces can have the same plugin path with different logos.
       const source = element instanceof HTMLImageElement ? element.src : name
       const cached = previous.get(name)
-      next.set(name, cached?.source === source ? cached : {
-        source, png: iconPNG(element).catch(() => undefined),
-      })
+      next.set(
+        name,
+        cached?.source === source
+          ? cached
+          : {
+              source,
+              png: iconPNG(element).catch(() => undefined),
+            },
+      )
     }
     if (previous.size === next.size && Array.from(next).every(([name, item]) => previous.get(name) === item)) return
     cache.current = next
     const jobs = Array.from(next, async ([name, item]) => [name, await item.png] as const)
-    void Promise.all(jobs).then(entries => {
+    void Promise.all(jobs).then((entries) => {
       if (cache.current !== next) return
       const result: Record<string, string> = {}
       for (const [name, png] of entries) if (png) result[name] = png
@@ -57,7 +63,11 @@ export function useComposerIcons(art?: Record<string, ReactElement>) {
     images: names.length ? images : {},
     holder: art && names.length > 0 && (
       <div hidden ref={holder} className="text-muted-foreground">
-        {names.map(name => <span key={name} data-icon={name} className="contents">{art[name]}</span>)}
+        {names.map((name) => (
+          <span key={name} data-icon={name} className="contents">
+            {art[name]}
+          </span>
+        ))}
       </div>
     ),
   }

@@ -1,18 +1,18 @@
-import { memo, useLayoutEffect, useRef, useState, type ReactNode } from "react"
-import { motion, useTransform, type MotionValue } from "motion/react"
-import { useIntl } from "react-intl"
-import { ChevronLeft, ChevronRight, PanelLeft, SquarePen } from "lucide-react"
-import { useAppShellStore, useSidebarShown } from "@/stores/app-shell-store"
-import { useNavigationStore } from "@/stores/navigation-store"
-import { goForward, useNavigationHistory } from "@/stores/navigation-history"
-import { startNewChat } from "@/lib/new-chat"
-import { navigateBack } from "@/lib/shortcuts/commands"
-import { useLabelWithShortcut } from "@/hooks/useLabelWithShortcut"
-import { ProjectSidebar } from "@/components/project/ProjectSidebar"
-import type { Notification } from "@/types/notification"
-import type { OpenChat } from "@/lib/active-conversations"
-import { cn } from "@/lib/utils"
-import { LeftSidebar } from "./LeftSidebar"
+import { memo, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { motion, useTransform, type MotionValue } from 'motion/react'
+import { useIntl } from 'react-intl'
+import { ChevronLeft, ChevronRight, PanelLeft, SquarePen } from 'lucide-react'
+import { useAppShellStore, useSidebarShown } from '@/stores/app-shell-store'
+import { useNavigationStore } from '@/stores/navigation-store'
+import { goForward, useNavigationHistory } from '@/stores/navigation-history'
+import { startNewChat } from '@/lib/new-chat'
+import { navigateBack } from '@/lib/shortcuts/commands'
+import { useLabelWithShortcut } from '@/hooks/useLabelWithShortcut'
+import { ProjectSidebar } from '@/components/project/ProjectSidebar'
+import type { Notification } from '@/types/notification'
+import type { OpenChat } from '@/lib/active-conversations'
+import { cn } from '@/lib/utils'
+import { LeftSidebar } from './LeftSidebar'
 import {
   CENTER_CONTENT_MIN_WIDTH,
   HISTORY_BUTTON_GAP,
@@ -26,11 +26,11 @@ import {
   RIGHT_PANEL_AUTO_CLOSE_BELOW,
   SIDEBAR_TOGGLE_LEFT,
   TITLEBAR_TOGGLE_CLEARANCE,
-} from "./constants"
-import { TitlebarClearanceContext } from "./TitlebarRow"
-import { usePanelAnimation } from "./use-panel-animation"
-import { leftSidebarAnimatedWidth, leftSidebarOpenWidth } from "./sidebar-motion"
-import { useSidebarAttention } from "./use-sidebar-attention"
+} from './constants'
+import { TitlebarClearanceContext } from './TitlebarRow'
+import { usePanelAnimation } from './use-panel-animation'
+import { leftSidebarAnimatedWidth, leftSidebarOpenWidth } from './sidebar-motion'
+import { useSidebarAttention } from './use-sidebar-attention'
 
 /*
  * The sidebar's collapsed flag is read here and in the corner controls only, never
@@ -47,17 +47,23 @@ interface AppSidebarProps {
   children: ReactNode
 }
 
-export const AppSidebar = memo(function AppSidebar({ onOpenSpec, onOpenNotification, onOpenChat, children }: AppSidebarProps) {
+export const AppSidebar = memo(function AppSidebar({
+  onOpenSpec,
+  onOpenNotification,
+  onOpenChat,
+  children,
+}: AppSidebarProps) {
   const shown = useSidebarShown()
   const setSidebarCollapsed = useAppShellStore((s) => s.setSidebarCollapsed)
   const [width, setWidth] = useState(LEFT_SIDEBAR_DEFAULT_WIDTH)
   const previousWindowWidth = useRef(Infinity)
-  const maxWidth = __APP_TARGET__ === "electron"
-    ? `max(${LEFT_SIDEBAR_MIN_WIDTH}px, calc(100vw - ${LEFT_SIDEBAR_CENTER_RESERVE}px))`
-    : undefined
+  const maxWidth =
+    __APP_TARGET__ === 'electron'
+      ? `max(${LEFT_SIDEBAR_MIN_WIDTH}px, calc(100vw - ${LEFT_SIDEBAR_CENTER_RESERVE}px))`
+      : undefined
 
   useLayoutEffect(() => {
-    if (__APP_TARGET__ !== "electron") return
+    if (__APP_TARGET__ !== 'electron') return
 
     const handleWindowResize = () => {
       const windowWidth = window.innerWidth
@@ -78,8 +84,8 @@ export const AppSidebar = memo(function AppSidebar({ onOpenSpec, onOpenNotificat
     }
 
     handleWindowResize()
-    window.addEventListener("resize", handleWindowResize)
-    return () => window.removeEventListener("resize", handleWindowResize)
+    window.addEventListener('resize', handleWindowResize)
+    return () => window.removeEventListener('resize', handleWindowResize)
   }, [width])
 
   const { progress, collapsed: closed } = usePanelAnimation({
@@ -97,16 +103,14 @@ export const AppSidebar = memo(function AppSidebar({ onOpenSpec, onOpenNotificat
     leftSidebarAnimatedWidth.set(progress.get() * width)
   }, [width, progress])
   useLayoutEffect(
-    () => progress.on("change", (value) => leftSidebarAnimatedWidth.set(value * widthRef.current)),
-    [progress]
+    () => progress.on('change', (value) => leftSidebarAnimatedWidth.set(value * widthRef.current)),
+    [progress],
   )
-  const titlebarClearance = useTransform(animatedWidth, (value) =>
-    Math.max(0, TITLEBAR_TOGGLE_CLEARANCE - value)
-  )
+  const titlebarClearance = useTransform(animatedWidth, (value) => Math.max(0, TITLEBAR_TOGGLE_CLEARANCE - value))
 
   return (
     <TitlebarClearanceContext.Provider value={titlebarClearance}>
-      <div className={cn("flex h-full w-full", shown ? "bg-sidebar" : "bg-background")}>
+      <div className={cn('flex h-full w-full', shown ? 'bg-sidebar' : 'bg-background')}>
         <LeftSidebar
           isOpen={shown}
           closed={closed}
@@ -116,15 +120,20 @@ export const AppSidebar = memo(function AppSidebar({ onOpenSpec, onOpenNotificat
           onWidthChange={setWidth}
           onClose={() => setSidebarCollapsed(true)}
         >
-          <ProjectSidebar onOpenSpec={onOpenSpec} onOpenNotification={onOpenNotification} onOpenChat={onOpenChat}
-            width={width} maxWidth={maxWidth} />
+          <ProjectSidebar
+            onOpenSpec={onOpenSpec}
+            onOpenNotification={onOpenNotification}
+            onOpenChat={onOpenChat}
+            width={width}
+            maxWidth={maxWidth}
+          />
         </LeftSidebar>
         <div
           className={cn(
-            "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background",
+            'relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background',
             shown &&
               // design-ok C4: the whole content pane, larger than any card in it
-              "rounded-l-2xl after:pointer-events-none after:absolute after:inset-0 after:z-30 after:rounded-l-2xl after:border-y after:border-l after:border-border/50 dark:after:border-border/35"
+              'rounded-l-2xl after:pointer-events-none after:absolute after:inset-0 after:z-30 after:rounded-l-2xl after:border-y after:border-l after:border-border/50 dark:after:border-border/35',
           )}
         >
           {children}
@@ -137,7 +146,7 @@ export const AppSidebar = memo(function AppSidebar({ onOpenSpec, onOpenNotificat
 })
 
 const cornerButtonClassName =
-  "no-drag pointer-events-auto relative flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-40"
+  'no-drag pointer-events-auto relative flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-40'
 
 /**
  * The sidebar toggle, Back / Forward, and (when collapsed) New chat, rendered
@@ -147,7 +156,7 @@ const cornerButtonClassName =
  */
 function TitlebarCornerControls({ sidebarWidth }: { sidebarWidth: MotionValue<number> }) {
   const historyLeft = useTransform(sidebarWidth, (width) =>
-    Math.max(HISTORY_BUTTONS_MIN_LEFT, width - HISTORY_BUTTONS_RIGHT_INSET - HISTORY_BUTTONS_WIDTH)
+    Math.max(HISTORY_BUTTONS_MIN_LEFT, width - HISTORY_BUTTONS_RIGHT_INSET - HISTORY_BUTTONS_WIDTH),
   )
   return (
     <>
@@ -169,8 +178,8 @@ function TitlebarCornerControls({ sidebarWidth }: { sidebarWidth: MotionValue<nu
 function TitlebarNewChatButton({ sidebarWidth }: { sidebarWidth: MotionValue<number> }) {
   const intl = useIntl()
   const shown = useSidebarShown()
-  const label = intl.formatMessage({ id: "sidebar.newChat", defaultMessage: "New chat" })
-  const title = useLabelWithShortcut("newChat", label)
+  const label = intl.formatMessage({ id: 'sidebar.newChat', defaultMessage: 'New chat' })
+  const title = useLabelWithShortcut('newChat', label)
   // Fade in after the sidebar edge clears this slot so it never overlaps the
   // sliding Back / Forward buttons while collapsing.
   const opacity = useTransform(sidebarWidth, [0, NEW_CHAT_BUTTON_LEFT], [1, 0])
@@ -202,10 +211,10 @@ function HistoryButtons() {
   const canGoForward = useNavigationHistory((s) => s.canGoForward)
   // Back from Settings closes it, though the buttons are hidden under it.
   const pageOpen = useNavigationStore((s) => s.pages.length > 0)
-  const backLabel = intl.formatMessage({ id: "titlebar.back", defaultMessage: "Back" })
-  const forwardLabel = intl.formatMessage({ id: "titlebar.forward", defaultMessage: "Forward" })
-  const backTitle = useLabelWithShortcut("navigateBack", backLabel)
-  const forwardTitle = useLabelWithShortcut("navigateForward", forwardLabel)
+  const backLabel = intl.formatMessage({ id: 'titlebar.back', defaultMessage: 'Back' })
+  const forwardLabel = intl.formatMessage({ id: 'titlebar.forward', defaultMessage: 'Forward' })
+  const backTitle = useLabelWithShortcut('navigateBack', backLabel)
+  const forwardTitle = useLabelWithShortcut('navigateForward', forwardLabel)
 
   return (
     <>
@@ -241,8 +250,8 @@ function SidebarToggle() {
   const shown = useSidebarShown()
   const toggleSidebar = useAppShellStore((s) => s.toggleSidebar)
   const label = !shown
-    ? intl.formatMessage({ id: "app.expandSidebar", defaultMessage: "Expand sidebar" })
-    : intl.formatMessage({ id: "sidebar.collapse", defaultMessage: "Collapse sidebar" })
+    ? intl.formatMessage({ id: 'app.expandSidebar', defaultMessage: 'Expand sidebar' })
+    : intl.formatMessage({ id: 'sidebar.collapse', defaultMessage: 'Collapse sidebar' })
 
   return (
     <button
@@ -273,10 +282,7 @@ function SidebarAttentionDot() {
       cy="12"
       r="3"
       stroke="none"
-      className={cn(
-        "animate-in fade-in duration-150",
-        attention === "action" ? "fill-accent-warm" : "fill-brand",
-      )}
+      className={cn('animate-in fade-in duration-150', attention === 'action' ? 'fill-accent-warm' : 'fill-brand')}
     />
   )
 }

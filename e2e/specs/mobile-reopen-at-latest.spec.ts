@@ -8,19 +8,22 @@ test.use({ viewport: { width: 375, height: 812 }, hasTouch: true })
 /** The phone shell as the iOS app runs it: only there does a chat remember its reading position. */
 async function mountIPhone(page: Page) {
   const js = (body: string) => ({ contentType: 'application/javascript', body })
-  await page.route('**/src/Root.tsx*', (route) => route.fulfill(
-    js('export { MobileApp as default } from "/src/components/mobile/MobileApp.tsx"')))
-  await page.route('**/src/hooks/useIsMobile.ts*', (route) => route.fulfill(
-    js('export const useIsMobile = () => true; export const useIsMobileShell = () => true')))
+  await page.route('**/src/Root.tsx*', (route) =>
+    route.fulfill(js('export { MobileApp as default } from "/src/components/mobile/MobileApp.tsx"')),
+  )
+  await page.route('**/src/hooks/useIsMobile.ts*', (route) =>
+    route.fulfill(js('export const useIsMobile = () => true; export const useIsMobileShell = () => true')),
+  )
   await page.route('**/src/lib/native.ts*', async (route) => {
     const response = await route.fetch()
     const source = await response.text()
-    const body = source
-      .replace(/export function nativePlatform\(\)\s*{/, "$& return 'ios';")
-      .replace(/export const NativeShell = [^;\n]+;?/, `export const NativeShell = new Proxy({}, { get: (_, name) =>
+    const body = source.replace(/export function nativePlatform\(\)\s*{/, "$& return 'ios';").replace(
+      /export const NativeShell = [^;\n]+;?/,
+      `export const NativeShell = new Proxy({}, { get: (_, name) =>
         name === 'addListener'
           ? async (event, listener) => { (window.__shell ??= {})[event] = listener; return { remove: async () => {} } }
-          : async (options) => { if (name === 'setChatSwipeTarget') window.__swipeTarget = options.id; return {} } });`)
+          : async (options) => { if (name === 'setChatSwipeTarget') window.__swipeTarget = options.id; return {} } });`,
+    )
     expect(body.match(/return 'ios'|new Proxy/g)).toHaveLength(2)
     await route.fulfill({ response, body })
   })
@@ -28,13 +31,14 @@ async function mountIPhone(page: Page) {
 }
 
 /** An edge swipe as UIKit reports it: the page is hidden under a snapshot until the finger lifts. */
-const swipeBack = (page: Page) => page.evaluate(async () => {
-  const shell = window as unknown as { __shell: Record<string, (event: object) => void>; __swipeTarget: string }
-  const event = { id: shell.__swipeTarget, gesture: 'g' }
-  shell.__shell.chatSwipe({ ...event, phase: 'begin' })
-  await new Promise((resolve) => setTimeout(resolve, 100))
-  shell.__shell.chatSwipe({ ...event, phase: 'commit' })
-})
+const swipeBack = (page: Page) =>
+  page.evaluate(async () => {
+    const shell = window as unknown as { __shell: Record<string, (event: object) => void>; __swipeTarget: string }
+    const event = { id: shell.__swipeTarget, gesture: 'g' }
+    shell.__shell.chatSwipe({ ...event, phase: 'begin' })
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    shell.__shell.chatSwipe({ ...event, phase: 'commit' })
+  })
 
 /** Serves the chat's transcript, `count` messages long, and drives the visits to it. */
 async function visits(page: Page, chatId: number, row: RegExp) {
@@ -42,8 +46,11 @@ async function visits(page: Page, chatId: number, row: RegExp) {
   await page.route(`**/api/chat-history/${chatId}?*`, async (route) => {
     const response = await route.fetch()
     const messages = Array.from({ length: chat.count }, (_, i) => ({
-      id: `m${i}`, role: i % 2 ? 'assistant' : 'user',
-      parts: [{ type: 'text', text: Array.from({ length: 8 }, (_, line) => `Message ${i}, line ${line}`).join('\n\n') }],
+      id: `m${i}`,
+      role: i % 2 ? 'assistant' : 'user',
+      parts: [
+        { type: 'text', text: Array.from({ length: 8 }, (_, line) => `Message ${i}, line ${line}`).join('\n\n') },
+      ],
     }))
     await route.fulfill({ response, json: { ...(await response.json()), messages, hasMore: false } })
   })
@@ -91,12 +98,16 @@ async function reopen({ chat, openAtLatest, readBack, tapBack, swipeBack }: Awai
 test('a bot opens at its newest message however its chat was left', async ({ page }) => {
   fakeOnly()
   await page.request.post(`${api}/test/db/reset`)
-  const { agent } = await (await page.request.post(`${api}/agents`, {
-    data: { name: 'Bee', provider: 'fake', model: 'fake-1', instructions: '' },
-  })).json()
-  const { ref } = await (await page.request.post(`${api}/coordinators/open`, {
-    data: { owner: { kind: 'bot', botId: agent.id } },
-  })).json()
+  const { agent } = await (
+    await page.request.post(`${api}/agents`, {
+      data: { name: 'Bee', provider: 'fake', model: 'fake-1', instructions: '' },
+    })
+  ).json()
+  const { ref } = await (
+    await page.request.post(`${api}/coordinators/open`, {
+      data: { owner: { kind: 'bot', botId: agent.id } },
+    })
+  ).json()
   const bot = await visits(page, ref.chatId, /^Bee Fake/)
   await page.goto('/')
   await mountIPhone(page)
@@ -107,9 +118,17 @@ test('a bot opens at its newest message however its chat was left', async ({ pag
 test('a chat opens from Focus at its newest message however it was left', async ({ page }) => {
   fakeOnly()
   const { workspaceId } = await (await page.request.post(`${api}/test/db/reset`)).json()
-  const created = await (await page.request.post(`${api}/chat-history`, {
-    data: { title: 'Release run', tp: 'chat', workspaceId, providerId: 'fake', messages: [{ id: 'm0', role: 'user', parts: [{ type: 'text', text: 'Ship it' }] }] },
-  })).json()
+  const created = await (
+    await page.request.post(`${api}/chat-history`, {
+      data: {
+        title: 'Release run',
+        tp: 'chat',
+        workspaceId,
+        providerId: 'fake',
+        messages: [{ id: 'm0', role: 'user', parts: [{ type: 'text', text: 'Ship it' }] }],
+      },
+    })
+  ).json()
   const chat = await visits(page, created.chatId, /Release run/)
   await page.goto('/')
   await mountIPhone(page)

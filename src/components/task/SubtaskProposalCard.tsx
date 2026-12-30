@@ -58,31 +58,38 @@ export function SubtaskProposalCard({
       title: item.title,
       description: item.description,
       // A proposed agent that no longer exists is not a choice.
-      assignedAgentId: item.assignedAgentId != null && agents.some((a) => a.id === item.assignedAgentId) ? item.assignedAgentId : null,
+      assignedAgentId:
+        item.assignedAgentId != null && agents.some((a) => a.id === item.assignedAgentId) ? item.assignedAgentId : null,
       workspaceMode: item.workspaceMode,
     })),
   )
   const [busy, setBusy] = useState<'confirm' | 'dismiss' | null>(null)
   const pending = proposal.state === 'pending'
-  const complete = rows.length > 0 && rows.every((r) => r.title.trim() && r.assignedAgentId != null && r.workspaceMode != null)
+  const complete =
+    rows.length > 0 && rows.every((r) => r.title.trim() && r.assignedAgentId != null && r.workspaceMode != null)
   const agentName = (id: number | null) => agents.find((a) => a.id === id)?.name ?? null
 
-  const patch = (key: string, next: Partial<Row>) => setRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...next } : r)))
+  const patch = (key: string, next: Partial<Row>) =>
+    setRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...next } : r)))
 
   const resolve = async (action: 'confirm' | 'dismiss') => {
     setBusy(action)
     try {
-      await api.taskResolveProposal(taskId, activity.id, action === 'dismiss'
-        ? { action }
-        : {
-            action,
-            items: rows.map((r) => ({
-              title: r.title.trim(),
-              description: r.description,
-              assignedAgentId: r.assignedAgentId!,
-              workspaceMode: r.workspaceMode!,
-            })),
-          })
+      await api.taskResolveProposal(
+        taskId,
+        activity.id,
+        action === 'dismiss'
+          ? { action }
+          : {
+              action,
+              items: rows.map((r) => ({
+                title: r.title.trim(),
+                description: r.description,
+                assignedAgentId: r.assignedAgentId!,
+                workspaceMode: r.workspaceMode!,
+              })),
+            },
+      )
       await openDetail(taskId)
     } catch (error) {
       toastTaskError(error, action === 'confirm' ? 'Could not start the sub-tasks' : 'Could not dismiss the proposal')
@@ -106,7 +113,9 @@ export function SubtaskProposalCard({
               values={{ count: proposal.items.length }}
             />
           </span>
-          <span className="text-muted-foreground tabular-nums">{relativeTime(activity.createdAt, { compact: true })}</span>
+          <span className="text-muted-foreground tabular-nums">
+            {relativeTime(activity.createdAt, { compact: true })}
+          </span>
           {!pending && (
             <span className="ml-auto rounded border border-border/40 bg-muted/40 px-1.5 py-0.5 text-[10px] text-muted-foreground">
               {proposal.state === 'confirmed'
@@ -131,7 +140,10 @@ export function SubtaskProposalCard({
                     <button
                       type="button"
                       onClick={() => setRows((prev) => prev.filter((r) => r.key !== row.key))}
-                      aria-label={intl.formatMessage({ id: 'task.proposal.removeItem', defaultMessage: 'Remove this sub-task' })}
+                      aria-label={intl.formatMessage({
+                        id: 'task.proposal.removeItem',
+                        defaultMessage: 'Remove this sub-task',
+                      })}
                       className="rounded-md p-1 text-muted-foreground hover:bg-accent-hover hover:text-foreground"
                     >
                       <X className="h-3.5 w-3.5" />
@@ -149,7 +161,12 @@ export function SubtaskProposalCard({
                     onValueChange={(v) => patch(row.key, { assignedAgentId: Number(v) })}
                   >
                     <SelectTrigger size="sm" className="gap-1.5 text-xs">
-                      <SelectValue placeholder={intl.formatMessage({ id: 'task.proposal.chooseAgent', defaultMessage: 'Choose agent' })} />
+                      <SelectValue
+                        placeholder={intl.formatMessage({
+                          id: 'task.proposal.chooseAgent',
+                          defaultMessage: 'Choose agent',
+                        })}
+                      />
                     </SelectTrigger>
                     <SelectContent position="popper" align="start" sideOffset={6}>
                       {agents.map((a) => (
@@ -159,15 +176,25 @@ export function SubtaskProposalCard({
                       ))}
                     </SelectContent>
                   </Select>
-                  <TaskWorkspaceSelect value={row.workspaceMode} onChange={(workspaceMode) => patch(row.key, { workspaceMode })} className="h-8 gap-1.5 text-xs" />
+                  <TaskWorkspaceSelect
+                    value={row.workspaceMode}
+                    onChange={(workspaceMode) => patch(row.key, { workspaceMode })}
+                    className="h-8 gap-1.5 text-xs"
+                  />
                 </div>
               </div>
             ))}
             <div className="flex items-center gap-2 px-3 py-2">
               <span className="text-xs text-muted-foreground">
                 {complete
-                  ? intl.formatMessage({ id: 'task.proposal.ready', defaultMessage: 'Each sub-task starts with its agent right away.' })
-                  : intl.formatMessage({ id: 'task.proposal.incomplete', defaultMessage: 'Choose an agent and a workspace for every sub-task.' })}
+                  ? intl.formatMessage({
+                      id: 'task.proposal.ready',
+                      defaultMessage: 'Each sub-task starts with its agent right away.',
+                    })
+                  : intl.formatMessage({
+                      id: 'task.proposal.incomplete',
+                      defaultMessage: 'Choose an agent and a workspace for every sub-task.',
+                    })}
               </span>
               <Button
                 size="sm"
@@ -201,7 +228,9 @@ export function SubtaskProposalCard({
                 onClick={() => item.taskId != null && void openDetail(item.taskId)}
                 className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-row-hover disabled:hover:bg-transparent"
               >
-                {item.taskNumber != null && <span className="shrink-0 font-mono text-xs text-muted-foreground">#{item.taskNumber}</span>}
+                {item.taskNumber != null && (
+                  <span className="shrink-0 font-mono text-xs text-muted-foreground">#{item.taskNumber}</span>
+                )}
                 <span className="min-w-0 flex-1 truncate text-foreground/85">{item.title}</span>
                 {item.error ? (
                   <span className="flex shrink-0 items-center gap-1 text-xs text-status-error" title={item.error}>

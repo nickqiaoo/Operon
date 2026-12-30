@@ -177,7 +177,7 @@ body{height:100vh;box-sizing:border-box;padding-top:var(--operon-titlebar-height
 const OPERON_LINK_NOTE =
   'When linking to an Open Artifact in your Operon chat reply, prefer an Operon deep link ' +
   '`operon://plugins/open-artifacts/app/ShowArtifact?path=/a/<artifact_id>` instead of the raw ' +
-  '`http://127.0.0.1:...` view_url so clicking it opens directly in Operon\'s Open Artifacts panel rather than an external browser.'
+  "`http://127.0.0.1:...` view_url so clicking it opens directly in Operon's Open Artifacts panel rather than an external browser."
 
 export function enhanceInstructions(existingInstructions?: string): string {
   const existing = typeof existingInstructions === 'string' ? existingInstructions : ''
@@ -263,7 +263,10 @@ export function extractMentionItems(toolResult: unknown, query?: string): Mentio
   let payload = isRecord(resultRec?.structuredContent) ? resultRec.structuredContent : null
   if (!payload && Array.isArray(resultRec?.content)) {
     const text = resultRec.content
-      .filter((block): block is Record<string, unknown> => isRecord(block) && block.type === 'text' && typeof block.text === 'string')
+      .filter(
+        (block): block is Record<string, unknown> =>
+          isRecord(block) && block.type === 'text' && typeof block.text === 'string',
+      )
       .map((block) => block.text as string)
       .join('\n')
     try {

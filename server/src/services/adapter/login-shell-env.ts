@@ -16,22 +16,31 @@ let pending: Promise<void> | undefined
 
 function probe(shell: string, remaining: number): Promise<Record<string, string>> {
   return new Promise((resolve, reject) => {
-    const child = execFile(shell, ['-ilc', command], {
-      encoding: 'utf8',
-      env: { ...process.env, DISABLE_AUTO_UPDATE: 'true', ZSH_TMUX_AUTOSTARTED: 'true', ZSH_TMUX_AUTOSTART: 'false' },
-    }, (error, stdout) => {
-      clearTimeout(timer)
-      const [, block, end] = stdout.split(marker + '\0')
-      if (error || !block || end === undefined) {
-        reject(error ?? new Error('Incomplete login shell environment'))
-        return
-      }
-      const entries = block.split('\0').filter(entry => entry.includes('='))
-      resolve(Object.fromEntries(entries.map(entry => {
-        const at = entry.indexOf('=')
-        return [entry.slice(0, at), entry.slice(at + 1)]
-      })))
-    })
+    const child = execFile(
+      shell,
+      ['-ilc', command],
+      {
+        encoding: 'utf8',
+        env: { ...process.env, DISABLE_AUTO_UPDATE: 'true', ZSH_TMUX_AUTOSTARTED: 'true', ZSH_TMUX_AUTOSTART: 'false' },
+      },
+      (error, stdout) => {
+        clearTimeout(timer)
+        const [, block, end] = stdout.split(marker + '\0')
+        if (error || !block || end === undefined) {
+          reject(error ?? new Error('Incomplete login shell environment'))
+          return
+        }
+        const entries = block.split('\0').filter((entry) => entry.includes('='))
+        resolve(
+          Object.fromEntries(
+            entries.map((entry) => {
+              const at = entry.indexOf('=')
+              return [entry.slice(0, at), entry.slice(at + 1)]
+            }),
+          ),
+        )
+      },
+    )
     child.stdin?.end()
     // Descendants may retain the pipes even after the login shell exits.
     const timer = setTimeout(() => {
@@ -49,7 +58,11 @@ async function refresh(): Promise<void> {
     return
   }
   let shell = process.env.SHELL
-  try { shell = userInfo().shell || shell } catch { /* Use the inherited shell. */ }
+  try {
+    shell = userInfo().shell || shell
+  } catch {
+    /* Use the inherited shell. */
+  }
   const deadline = Date.now() + (loaded ? refreshBudgetMs : firstBudgetMs)
   for (const candidate of new Set([shell, '/bin/zsh', '/bin/bash'])) {
     const remaining = deadline - Date.now()
@@ -58,7 +71,9 @@ async function refresh(): Promise<void> {
       snapshot = await probe(candidate, remaining)
       loaded = true
       return
-    } catch { /* Keep the last successful snapshot if every shell fails. */ }
+    } catch {
+      /* Keep the last successful snapshot if every shell fails. */
+    }
   }
 }
 

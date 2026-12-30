@@ -19,8 +19,7 @@ import { test as base, expect, type Page, chromium } from '@playwright/test'
  */
 
 export type TestMode = 'fake' | 'real'
-export const TEST_MODE: TestMode =
-  (process.env.OPERON_TEST_MODE as TestMode) === 'real' ? 'real' : 'fake'
+export const TEST_MODE: TestMode = (process.env.OPERON_TEST_MODE as TestMode) === 'real' ? 'real' : 'fake'
 
 const SERVER_PORT = Number(process.env.PW_CI_SERVER_PORT ?? 4100)
 const CDP_PORT = process.env.CDP_PORT ?? '9223'
@@ -85,14 +84,14 @@ export const test = base.extend<{ page: Page; mode: TestMode }>({
       } catch (err) {
         throw new Error(
           `Cannot connect to CDP on port ${CDP_PORT}. Run \`pnpm dev\` first ` +
-          `(or set CDP_PORT to your dev instance's debug port). ` +
-          `Underlying error: ${err instanceof Error ? err.message : String(err)}`,
+            `(or set CDP_PORT to your dev instance's debug port). ` +
+            `Underlying error: ${err instanceof Error ? err.message : String(err)}`,
         )
       }
       if (!versionRes.ok) {
         throw new Error(
           `CDP responded with ${versionRes.status} on port ${CDP_PORT}. ` +
-          `Verify your dev instance has remote debugging enabled.`,
+            `Verify your dev instance has remote debugging enabled.`,
         )
       }
       const { webSocketDebuggerUrl } = (await versionRes.json()) as { webSocketDebuggerUrl: string }
@@ -192,17 +191,11 @@ export async function listFakeScripts(): Promise<{ scripts: string[]; current: s
 
 /** Wait until the active streaming tab returns to idle. */
 export async function waitForStreamIdle(page: Page, timeout = 15_000): Promise<void> {
-  await expect
-    .poll(() => page.evaluate(() => window.__operon?.streamState() ?? 'idle'), { timeout })
-    .toBe('idle')
+  await expect.poll(() => page.evaluate(() => window.__operon?.streamState() ?? 'idle'), { timeout }).toBe('idle')
 }
 
 /** Wait for a tool-call DOM node with the given tool name to appear. */
-export async function waitForToolCall(
-  page: Page,
-  toolName: string,
-  timeout = 10_000,
-): Promise<void> {
+export async function waitForToolCall(page: Page, toolName: string, timeout = 10_000): Promise<void> {
   await expect(page.locator(`[data-testid="tool-name"]:has-text("${toolName}")`).first()).toBeVisible({
     timeout,
   })
@@ -211,10 +204,7 @@ export async function waitForToolCall(
 export type PermissionOutcome = 'allow' | 'allow-always' | 'deny'
 
 /** Click the matching permission button. Asserts the dialog was visible first. */
-export async function approvePermission(
-  page: Page,
-  outcome: PermissionOutcome = 'allow',
-): Promise<void> {
+export async function approvePermission(page: Page, outcome: PermissionOutcome = 'allow'): Promise<void> {
   const dialog = page.locator('[data-testid="permission-dialog"]').first()
   await expect(dialog).toBeVisible({ timeout: 10_000 })
   const btnTestId = outcome === 'deny' ? 'permission-reject-deny' : `permission-allow-${outcome}`
@@ -224,9 +214,7 @@ export async function approvePermission(
     return
   }
   const generic = dialog.locator(
-    outcome === 'deny'
-      ? '[data-testid^="permission-reject-"]'
-      : '[data-testid^="permission-allow-"]',
+    outcome === 'deny' ? '[data-testid^="permission-reject-"]' : '[data-testid^="permission-allow-"]',
   )
   await generic.first().click()
 }

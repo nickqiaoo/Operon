@@ -8,7 +8,11 @@
 
 export type CustomProviderApi = 'anthropic-messages' | 'openai-completions' | 'openai-responses'
 
-export const CUSTOM_PROVIDER_APIS: readonly CustomProviderApi[] = ['openai-completions', 'openai-responses', 'anthropic-messages']
+export const CUSTOM_PROVIDER_APIS: readonly CustomProviderApi[] = [
+  'openai-completions',
+  'openai-responses',
+  'anthropic-messages',
+]
 
 export interface CustomProviderInfo {
   /** Shown in Settings and the model picker. */
@@ -32,11 +36,12 @@ export function isCustomProviderApi(value: unknown): value is CustomProviderApi 
  * fall back to `provider`; a taken id gets `-2`, `-3`, ….
  */
 export function customProviderId(name: string, taken: ReadonlySet<string>): string {
-  const slug = name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 32) || 'provider'
+  const slug =
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 32) || 'provider'
   const base = `${CUSTOM_PROVIDER_PREFIX}${slug}`
   if (!taken.has(base)) return base
   for (let n = 2; ; n++) {

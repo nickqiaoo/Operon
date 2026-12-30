@@ -23,7 +23,8 @@ const sendInput = z.object({ text: z.string().trim().min(1).max(20_000) }).stric
 
 export const sendToUserTool: Tool = {
   name: SEND_TO_USER,
-  description: 'Send the user a message (Markdown). This is the only way they see anything you write: all other text is private. Call it whenever you have something to say, as many times as you need.',
+  description:
+    'Send the user a message (Markdown). This is the only way they see anything you write: all other text is private. Call it whenever you have something to say, as many times as you need.',
   inputSchema: z.toJSONSchema(sendInput, { target: 'draft-7' }) as Tool['inputSchema'],
 }
 
@@ -80,10 +81,10 @@ class PrivateText {
   private settle(id: string, block: TextPart[]): RuntimeStreamPart[] {
     if (block.some(isSupersededPart)) return []
     // A question the agent asks as text is a form for the user, not narration.
-    if (block.some(part => part.providerMetadata?.runtime?.questions)) return block
-    const text = block.map(part => part.type === 'text-delta' ? part.text : '').join('')
+    if (block.some((part) => part.providerMetadata?.runtime?.questions)) return block
+    const text = block.map((part) => (part.type === 'text-delta' ? part.text : '')).join('')
     if (!text.trim()) return []
-    const { runtime: _runtime, ...providerMetadata } = Object.assign({}, ...block.map(part => part.providerMetadata))
+    const { runtime: _runtime, ...providerMetadata } = Object.assign({}, ...block.map((part) => part.providerMetadata))
     if (!providerMetadata.operon?.parentToolCallId) this.latest = text
     const privateId = 'private-' + id
     return [
@@ -94,10 +95,14 @@ class PrivateText {
   }
 }
 
-async function* speak(source: AsyncIterable<RuntimeStreamPart>, chatId: number, options: {
-  allow: (approvalId: string) => boolean
-  showErrors: boolean
-}): AsyncGenerator<RuntimeStreamPart> {
+async function* speak(
+  source: AsyncIterable<RuntimeStreamPart>,
+  chatId: number,
+  options: {
+    allow: (approvalId: string) => boolean
+    showErrors: boolean
+  },
+): AsyncGenerator<RuntimeStreamPart> {
   const turn: OpenTurn = { queue: [] }
   const written = new PrivateText()
   const sent = function* () {
@@ -112,7 +117,9 @@ async function* speak(source: AsyncIterable<RuntimeStreamPart>, chatId: number, 
   try {
     while (true) {
       // Armed before the queue is read, so a message landing in between is not missed.
-      const woken = new Promise<undefined>(resolve => { turn.wake = () => resolve(undefined) })
+      const woken = new Promise<undefined>((resolve) => {
+        turn.wake = () => resolve(undefined)
+      })
       yield* sent()
       next ??= iterator.next()
       // A message does not wait for the provider's next event, which a slow parallel tool can hold up.
@@ -126,7 +133,12 @@ async function* speak(source: AsyncIterable<RuntimeStreamPart>, chatId: number, 
         continue
       }
       // Speaking to its own user needs no permission, also when nobody is there to give it.
-      if (part.type === 'tool-approval-request' && isSendCall(part.toolCall?.toolName) && options.allow(part.approvalId)) continue
+      if (
+        part.type === 'tool-approval-request' &&
+        isSendCall(part.toolCall?.toolName) &&
+        options.allow(part.approvalId)
+      )
+        continue
       if (part.type === 'finish') {
         yield* sent()
         yield* written.flush()
@@ -148,16 +160,21 @@ const isSendCall = (toolName: string | undefined) =>
   !!toolName && new RegExp(`(^|[^a-z])${SEND_TO_USER}($|[^a-z_])`).test(toolName)
 
 /** The session with this turn's text split into what the Bot sent and what it kept to itself. */
-export function withBotSpeech(session: AgentSession, chatId: number, { showErrors }: { showErrors: boolean }): AgentSession {
+export function withBotSpeech(
+  session: AgentSession,
+  chatId: number,
+  { showErrors }: { showErrors: boolean },
+): AgentSession {
   const wrap = (source: AsyncIterable<RuntimeStreamPart>) =>
-    speak(source, chatId, { showErrors, allow: id => session.respond(id, { type: 'allow' }) })
-  const override = <T extends object>(target: T, replaced: Partial<T>): T => new Proxy(target, {
-    get(object, property) {
-      if (property in replaced) return replaced[property as keyof T]
-      const value = Reflect.get(object, property, object)
-      return typeof value === 'function' ? value.bind(object) : value
-    },
-  })
+    speak(source, chatId, { showErrors, allow: (id) => session.respond(id, { type: 'allow' }) })
+  const override = <T extends object>(target: T, replaced: Partial<T>): T =>
+    new Proxy(target, {
+      get(object, property) {
+        if (property in replaced) return replaced[property as keyof T]
+        const value = Reflect.get(object, property, object)
+        return typeof value === 'function' ? value.bind(object) : value
+      },
+    })
   const { goal } = session
   return override(session, {
     send: (input, options) => wrap(session.send(input, options)),

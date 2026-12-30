@@ -21,15 +21,15 @@ describe('sliceBalanced', () => {
 
 describe('parseWorkflowMeta', () => {
   const script = [
-    "export const meta = {",
+    'export const meta = {',
     "  name: 'review',",
     "  description: 'Review areas in parallel',",
-    "  phases: [",
+    '  phases: [',
     "    { title: 'Review', detail: 'Inspect each area' },",
     "    { title: 'Synthesize' },",
-    "  ],",
-    "}",
-    "",
+    '  ],',
+    '}',
+    '',
     "phase('Review')",
     "await agent('go', { agentType: 'codex' })",
   ].join('\n')
@@ -38,10 +38,7 @@ describe('parseWorkflowMeta', () => {
     const meta = parseWorkflowMeta(script)
     expect(meta.name).toBe('review')
     expect(meta.description).toBe('Review areas in parallel')
-    expect(meta.phases).toEqual([
-      { title: 'Review', detail: 'Inspect each area' },
-      { title: 'Synthesize' },
-    ])
+    expect(meta.phases).toEqual([{ title: 'Review', detail: 'Inspect each area' }, { title: 'Synthesize' }])
   })
 
   // The card renders while the tool call is still streaming in, so a half-written

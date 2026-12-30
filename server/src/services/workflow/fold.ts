@@ -157,9 +157,7 @@ export function foldRunView(runId: string, events: readonly StoredWorkflowEvent[
 }
 
 /** Split a mixed event stream by run, preserving order within each run. */
-export function groupEventsByRun(
-  events: readonly StoredWorkflowEvent[],
-): Map<string, StoredWorkflowEvent[]> {
+export function groupEventsByRun(events: readonly StoredWorkflowEvent[]): Map<string, StoredWorkflowEvent[]> {
   const byRun = new Map<string, StoredWorkflowEvent[]>()
   for (const event of events) {
     const list = byRun.get(event.runId)

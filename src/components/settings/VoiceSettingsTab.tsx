@@ -33,7 +33,9 @@ export function VoiceSettingsTab({ onDirtyChange }: { onDirtyChange?: (dirty: bo
   const [saving, setSaving] = useState(false)
   const [toggling, setToggling] = useState(false)
   const dirty = !!edited || Object.keys(keys).length > 0
-  useEffect(() => { onDirtyChange?.(dirty) }, [dirty, onDirtyChange])
+  useEffect(() => {
+    onDirtyChange?.(dirty)
+  }, [dirty, onDirtyChange])
   const config = edited ?? data
   if (isError) return <FormattedMessage id="voice.loadError" defaultMessage="Couldn't load voice settings." />
   if (!config) return null
@@ -52,12 +54,15 @@ export function VoiceSettingsTab({ onDirtyChange }: { onDirtyChange?: (dirty: bo
     setLoadingKey(provider)
     try {
       const { apiKey } = await requestVia<{ apiKey: string }>(transport, '/voice/settings/reveal', {
-        method: 'POST', body: JSON.stringify({ provider }),
+        method: 'POST',
+        body: JSON.stringify({ provider }),
       })
       setRevealed({ provider, apiKey })
     } catch {
       toast.error(intl.formatMessage({ id: 'voice.loadError', defaultMessage: "Couldn't load voice settings." }))
-    } finally { setLoadingKey(undefined) }
+    } finally {
+      setLoadingKey(undefined)
+    }
   }
   // The switch saves on its own. It sends the stored settings, so unsaved edits below stay drafts.
   const setEnabled = async (enabled: boolean) => {
@@ -65,20 +70,24 @@ export function VoiceSettingsTab({ onDirtyChange }: { onDirtyChange?: (dirty: bo
     setToggling(true)
     try {
       const next = await requestVia<VoiceConfig>(transport, '/voice/settings', {
-        method: 'PUT', body: JSON.stringify({ ...data, enabled, keys: {} }),
+        method: 'PUT',
+        body: JSON.stringify({ ...data, enabled, keys: {} }),
       })
       client.setQueryData(query.queryKey, next)
-      setEdited(current => current && { ...current, enabled: next.enabled })
+      setEdited((current) => current && { ...current, enabled: next.enabled })
     } catch (error) {
       if (error instanceof Error) toast.error(error.message)
-    } finally { setToggling(false) }
+    } finally {
+      setToggling(false)
+    }
   }
   const save = async () => {
     setRevealed(undefined)
     setSaving(true)
     try {
       const next = await requestVia<VoiceConfig>(transport, '/voice/settings', {
-        method: 'PUT', body: JSON.stringify({ ...config, keys }),
+        method: 'PUT',
+        body: JSON.stringify({ ...config, keys }),
       })
       client.setQueryData(query.queryKey, next)
       setEdited(undefined)
@@ -86,123 +95,229 @@ export function VoiceSettingsTab({ onDirtyChange }: { onDirtyChange?: (dirty: bo
       toast.success(intl.formatMessage({ id: 'voice.saved', defaultMessage: 'Voice settings saved.' }))
     } catch (error) {
       if (error instanceof Error) toast.error(error.message)
-    } finally { setSaving(false) }
+    } finally {
+      setSaving(false)
+    }
   }
-  return <div className="@container space-y-5">
-    <SettingsSection>
-      <SettingsRow
-        title={<label htmlFor="voice-enabled"><FormattedMessage id="voice.enabled" defaultMessage="Show voice button in chat" /></label>}
-        description={<FormattedMessage id="voice.enabledHint" defaultMessage="Replaces the send button while the message box is empty." />}
-        control={<Switch id="voice-enabled" checked={!!data?.enabled} disabled={toggling || saving}
-          onCheckedChange={enabled => void setEnabled(enabled)} />}
-      />
-    </SettingsSection>
-
-    <SettingsSection
-      title={<FormattedMessage id="voice.defaults" defaultMessage="Default model and voice" />}
-      description={<FormattedMessage id="voice.privacy" defaultMessage="Your audio and recent chat context are sent to the selected voice provider." />}
-    >
-      <div className={rows}>
+  return (
+    <div className="@container space-y-5">
+      <SettingsSection>
         <SettingsRow
-          title={<FormattedMessage id="voice.model" defaultMessage="Voice model" />}
-          description={<span className="break-words">{profile.model} · WebRTC</span>}
+          title={
+            <label htmlFor="voice-enabled">
+              <FormattedMessage id="voice.enabled" defaultMessage="Show voice button in chat" />
+            </label>
+          }
+          description={
+            <FormattedMessage
+              id="voice.enabledHint"
+              defaultMessage="Replaces the send button while the message box is empty."
+            />
+          }
           control={
-            <Select value={provider} disabled={saving || !!loadingKey} onValueChange={(value: VoiceProvider) => {
-              setRevealed(undefined)
-              setEdited({ ...config, provider: value })
-            }}>
-              <SelectTrigger className={field} aria-label={intl.formatMessage({ id: 'voice.model', defaultMessage: 'Voice model' })}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {providers.map(name => <SelectItem key={name} value={name}>
-                  <ProviderIcon id={name} size={16} />
-                  {voiceProviders[name].name}
-                </SelectItem>)}
-              </SelectContent>
-            </Select>
+            <Switch
+              id="voice-enabled"
+              checked={!!data?.enabled}
+              disabled={toggling || saving}
+              onCheckedChange={(enabled) => void setEnabled(enabled)}
+            />
           }
         />
-        <SettingsRow
-          title={<FormattedMessage id="voice.timbre" defaultMessage="Voice" />}
-          control={
-            <Select value={voices[provider]} disabled={saving}
-              onValueChange={voice => setEdited({ ...config, voices: { ...voices, [provider]: voice } })}>
-              <SelectTrigger className={field + ' capitalize'} aria-label={intl.formatMessage({ id: 'voice.timbre', defaultMessage: 'Voice' })}>
-                {/* Show only the name here. The notes are for picking from the list. */}
-                <SelectValue>{voiceNames[voices[provider]] ?? voices[provider]}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>{profile.voices.map((voice: string) =>
-                <SelectItem key={voice} value={voice} className="capitalize">
-                  {voiceNames[voice] ?? voice}
-                  {voiceNotes[voice] && <span className="text-xs normal-case text-muted-foreground">{voiceNotes[voice]}</span>}
-                </SelectItem>)}</SelectContent>
-            </Select>
-          }
-        />
-      </div>
-    </SettingsSection>
+      </SettingsSection>
 
-    <SettingsSection
-      title={<FormattedMessage id="voice.providerSettings" defaultMessage="Provider settings" />}
-      description={provider === 'openai'
-        ? <FormattedMessage id="voice.openaiBilling" defaultMessage="GPT-Live uses OpenAI API credits billed separately from ChatGPT and Codex subscriptions." />
-        : provider === 'qwen'
-          ? <FormattedMessage id="voice.qwenBilling" defaultMessage="Qwen also charges for time spent muted or idle." />
-          : <FormattedMessage id="voice.geminiKeyHint" defaultMessage="Use an API key from Google AI Studio. Vertex AI keys aren't supported." />}
-    >
-      <div className={rows}>
-        <SettingsRow
-          title={<label htmlFor={`voice-key-${provider}`}>
-            {provider === 'openai' ? <FormattedMessage id="voice.openai" defaultMessage="OpenAI API key" />
-              : provider === 'gemini' ? <FormattedMessage id="voice.gemini" defaultMessage="Gemini API key" />
-              : <FormattedMessage id="voice.qwen" defaultMessage="Qwen Cloud or DashScope API key" />}
-          </label>}
-          control={<div key={provider} className="relative">
-            <Input id={`voice-key-${provider}`} type={visible ? 'text' : 'password'} className={field + ' pr-10'} autoComplete="off" spellCheck={false}
-              disabled={saving || !!loadingKey}
-              value={keys[provider] ?? (visible ? revealed.apiKey : '')}
-              placeholder={keys[provider] === undefined && config.configured[provider] ? '••••••••' : intl.formatMessage({ id: 'voice.key', defaultMessage: 'Enter API key' })}
-              onChange={e => setKeys({ ...keys, [provider]: e.target.value })} />
-            {(visible || (keys[provider] ?? (!transport.nodeId && config.configured[provider]))) && (
-              <Button type="button" variant="ghost" size="icon-sm" className="absolute right-1 top-1/2 -translate-y-1/2 text-muted-foreground"
-                disabled={saving || !!loadingKey} aria-label={toggleLabel} aria-controls={`voice-key-${provider}`} title={toggleLabel}
-                onClick={toggleKey}>
-                {loadingKey ? <Spinner /> : visible ? <Eye /> : <EyeOff />}
-              </Button>
-            )}
-          </div>}
-        />
-        {provider === 'qwen' && <>
+      <SettingsSection
+        title={<FormattedMessage id="voice.defaults" defaultMessage="Default model and voice" />}
+        description={
+          <FormattedMessage
+            id="voice.privacy"
+            defaultMessage="Your audio and recent chat context are sent to the selected voice provider."
+          />
+        }
+      >
+        <div className={rows}>
           <SettingsRow
-            title={<FormattedMessage id="voice.region" defaultMessage="Qwen region" />}
+            title={<FormattedMessage id="voice.model" defaultMessage="Voice model" />}
+            description={<span className="break-words">{profile.model} · WebRTC</span>}
             control={
-              <Select value={config.qwenRegion ?? (config.workspace ? 'cn-beijing' : 'ap-southeast-1')} disabled={saving}
-                onValueChange={(qwenRegion: NonNullable<VoiceConfig['qwenRegion']>) => setEdited({ ...config, qwenRegion })}>
-                <SelectTrigger className={field} aria-label={intl.formatMessage({ id: 'voice.region', defaultMessage: 'Qwen region' })}>
+              <Select
+                value={provider}
+                disabled={saving || !!loadingKey}
+                onValueChange={(value: VoiceProvider) => {
+                  setRevealed(undefined)
+                  setEdited({ ...config, provider: value })
+                }}
+              >
+                <SelectTrigger
+                  className={field}
+                  aria-label={intl.formatMessage({ id: 'voice.model', defaultMessage: 'Voice model' })}
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="ap-southeast-1"><FormattedMessage id="voice.singapore" defaultMessage="Singapore" /></SelectItem>
-                  <SelectItem value="cn-beijing"><FormattedMessage id="voice.beijing" defaultMessage="Beijing" /></SelectItem>
+                  {providers.map((name) => (
+                    <SelectItem key={name} value={name}>
+                      <ProviderIcon id={name} size={16} />
+                      {voiceProviders[name].name}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             }
           />
           <SettingsRow
-            title={<label htmlFor="voice-workspace"><FormattedMessage id="voice.workspace" defaultMessage="DashScope workspace ID" /></label>}
-            description={<FormattedMessage id="voice.workspaceHint" defaultMessage="Leave blank for Qwen Cloud." />}
-            control={<Input id="voice-workspace" className={field} value={config.workspace} placeholder="ws-…" disabled={saving}
-              onChange={e => setEdited({ ...config, workspace: e.target.value })} />}
+            title={<FormattedMessage id="voice.timbre" defaultMessage="Voice" />}
+            control={
+              <Select
+                value={voices[provider]}
+                disabled={saving}
+                onValueChange={(voice) => setEdited({ ...config, voices: { ...voices, [provider]: voice } })}
+              >
+                <SelectTrigger
+                  className={field + ' capitalize'}
+                  aria-label={intl.formatMessage({ id: 'voice.timbre', defaultMessage: 'Voice' })}
+                >
+                  {/* Show only the name here. The notes are for picking from the list. */}
+                  <SelectValue>{voiceNames[voices[provider]] ?? voices[provider]}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {profile.voices.map((voice: string) => (
+                    <SelectItem key={voice} value={voice} className="capitalize">
+                      {voiceNames[voice] ?? voice}
+                      {voiceNotes[voice] && (
+                        <span className="text-xs normal-case text-muted-foreground">{voiceNotes[voice]}</span>
+                      )}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            }
           />
-        </>}
+        </div>
+      </SettingsSection>
+
+      <SettingsSection
+        title={<FormattedMessage id="voice.providerSettings" defaultMessage="Provider settings" />}
+        description={
+          provider === 'openai' ? (
+            <FormattedMessage
+              id="voice.openaiBilling"
+              defaultMessage="GPT-Live uses OpenAI API credits billed separately from ChatGPT and Codex subscriptions."
+            />
+          ) : provider === 'qwen' ? (
+            <FormattedMessage id="voice.qwenBilling" defaultMessage="Qwen also charges for time spent muted or idle." />
+          ) : (
+            <FormattedMessage
+              id="voice.geminiKeyHint"
+              defaultMessage="Use an API key from Google AI Studio. Vertex AI keys aren't supported."
+            />
+          )
+        }
+      >
+        <div className={rows}>
+          <SettingsRow
+            title={
+              <label htmlFor={`voice-key-${provider}`}>
+                {provider === 'openai' ? (
+                  <FormattedMessage id="voice.openai" defaultMessage="OpenAI API key" />
+                ) : provider === 'gemini' ? (
+                  <FormattedMessage id="voice.gemini" defaultMessage="Gemini API key" />
+                ) : (
+                  <FormattedMessage id="voice.qwen" defaultMessage="Qwen Cloud or DashScope API key" />
+                )}
+              </label>
+            }
+            control={
+              <div key={provider} className="relative">
+                <Input
+                  id={`voice-key-${provider}`}
+                  type={visible ? 'text' : 'password'}
+                  className={field + ' pr-10'}
+                  autoComplete="off"
+                  spellCheck={false}
+                  disabled={saving || !!loadingKey}
+                  value={keys[provider] ?? (visible ? revealed.apiKey : '')}
+                  placeholder={
+                    keys[provider] === undefined && config.configured[provider]
+                      ? '••••••••'
+                      : intl.formatMessage({ id: 'voice.key', defaultMessage: 'Enter API key' })
+                  }
+                  onChange={(e) => setKeys({ ...keys, [provider]: e.target.value })}
+                />
+                {(visible || (keys[provider] ?? (!transport.nodeId && config.configured[provider]))) && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    className="absolute right-1 top-1/2 -translate-y-1/2 text-muted-foreground"
+                    disabled={saving || !!loadingKey}
+                    aria-label={toggleLabel}
+                    aria-controls={`voice-key-${provider}`}
+                    title={toggleLabel}
+                    onClick={toggleKey}
+                  >
+                    {loadingKey ? <Spinner /> : visible ? <Eye /> : <EyeOff />}
+                  </Button>
+                )}
+              </div>
+            }
+          />
+          {provider === 'qwen' && (
+            <>
+              <SettingsRow
+                title={<FormattedMessage id="voice.region" defaultMessage="Qwen region" />}
+                control={
+                  <Select
+                    value={config.qwenRegion ?? (config.workspace ? 'cn-beijing' : 'ap-southeast-1')}
+                    disabled={saving}
+                    onValueChange={(qwenRegion: NonNullable<VoiceConfig['qwenRegion']>) =>
+                      setEdited({ ...config, qwenRegion })
+                    }
+                  >
+                    <SelectTrigger
+                      className={field}
+                      aria-label={intl.formatMessage({ id: 'voice.region', defaultMessage: 'Qwen region' })}
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="ap-southeast-1">
+                        <FormattedMessage id="voice.singapore" defaultMessage="Singapore" />
+                      </SelectItem>
+                      <SelectItem value="cn-beijing">
+                        <FormattedMessage id="voice.beijing" defaultMessage="Beijing" />
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                }
+              />
+              <SettingsRow
+                title={
+                  <label htmlFor="voice-workspace">
+                    <FormattedMessage id="voice.workspace" defaultMessage="DashScope workspace ID" />
+                  </label>
+                }
+                description={<FormattedMessage id="voice.workspaceHint" defaultMessage="Leave blank for Qwen Cloud." />}
+                control={
+                  <Input
+                    id="voice-workspace"
+                    className={field}
+                    value={config.workspace}
+                    placeholder="ws-…"
+                    disabled={saving}
+                    onChange={(e) => setEdited({ ...config, workspace: e.target.value })}
+                  />
+                }
+              />
+            </>
+          )}
+        </div>
+      </SettingsSection>
+      <div className="flex justify-end">
+        <Button size="sm" variant="secondary" disabled={saving || toggling || !!loadingKey} onClick={save}>
+          {saving && <Spinner />}
+          <FormattedMessage id="voice.save" defaultMessage="Save" />
+        </Button>
       </div>
-    </SettingsSection>
-    <div className="flex justify-end">
-      <Button size="sm" variant="secondary" disabled={saving || toggling || !!loadingKey} onClick={save}>
-        {saving && <Spinner />}
-        <FormattedMessage id="voice.save" defaultMessage="Save" />
-      </Button>
     </div>
-  </div>
+  )
 }

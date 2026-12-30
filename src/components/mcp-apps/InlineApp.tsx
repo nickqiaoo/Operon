@@ -48,7 +48,10 @@ export function InlineApp({
   if (resource.error)
     return (
       <TraceLine role="alert" status="error">
-        {resource.error.message} <button onClick={() => void resource.refetch()}><FormattedMessage id="editor.chat.loadFailed.retry" defaultMessage="Try again" /></button>
+        {resource.error.message}{' '}
+        <button onClick={() => void resource.refetch()}>
+          <FormattedMessage id="editor.chat.loadFailed.retry" defaultMessage="Try again" />
+        </button>
       </TraceLine>
     )
   const loading = <AppLoading appId={id} nodeId={node} title={name} inline className="my-3 w-full max-w-xl" />

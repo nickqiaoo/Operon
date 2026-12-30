@@ -2,11 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import type { LanguageModelUsage } from 'ai'
 import { createTelemetryService } from 'operon-agents/telemetry'
 import { setTelemetryService } from './telemetry.js'
-import {
-  recordUsageSample,
-  __resetCacheMonitor,
-  type CacheSampleContext,
-} from './cache-monitor.js'
+import { recordUsageSample, __resetCacheMonitor, type CacheSampleContext } from './cache-monitor.js'
 
 /** Build an AI-SDK usage object shaped the way claude-code / codex report it. */
 const usage = (cacheRead: number, cacheWrite: number, uncached: number, output = 100): LanguageModelUsage =>

@@ -1,11 +1,8 @@
-import type { ComposerScope } from "@/stores/composer-scope"
-import { useMemo } from "react"
-import { useIntl } from "react-intl"
-import { TextQuote, X } from "lucide-react"
-import {
-  useSelectedTextStore,
-  selectedTextForChat,
-} from "@/stores/selected-text-store"
+import type { ComposerScope } from '@/stores/composer-scope'
+import { useMemo } from 'react'
+import { useIntl } from 'react-intl'
+import { TextQuote, X } from 'lucide-react'
+import { useSelectedTextStore, selectedTextForChat } from '@/stores/selected-text-store'
 
 /**
  * Queued file-preview selections, as removable chips above the composer.
@@ -30,7 +27,7 @@ export function SelectedTextTray({
   const remove = useSelectedTextStore((s) => s.remove)
   const mine = useMemo(
     () => selectedTextForChat(items, workspaceId, chatId, nodeId),
-    [items, workspaceId, chatId, nodeId]
+    [items, workspaceId, chatId, nodeId],
   )
 
   if (mine.length === 0) return null
@@ -48,18 +45,16 @@ export function SelectedTextTray({
           {snippet.path != null && (
             <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
               {getBasename(snippet.path)}
-              {snippet.location != null ? `:${snippet.location}` : ""}
+              {snippet.location != null ? `:${snippet.location}` : ''}
             </span>
           )}
-          <span className="max-w-[160px] truncate text-foreground">
-            {snippet.text.trim().replace(/\s+/g, " ")}
-          </span>
+          <span className="max-w-[160px] truncate text-foreground">{snippet.text.trim().replace(/\s+/g, ' ')}</span>
           <button
             type="button"
             onClick={() => remove(snippet.id)}
             title={intl.formatMessage({
-              id: "editor.selectedText.remove",
-              defaultMessage: "Remove selection",
+              id: 'editor.selectedText.remove',
+              defaultMessage: 'Remove selection',
             })}
             className="flex h-4 w-4 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-row-hover hover:text-foreground"
           >

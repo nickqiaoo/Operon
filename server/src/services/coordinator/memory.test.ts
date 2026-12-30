@@ -12,7 +12,9 @@ function folder() {
   folders.push(path)
   return path
 }
-afterEach(() => { for (const path of folders.splice(0)) rmSync(path, { recursive: true, force: true }) })
+afterEach(() => {
+  for (const path of folders.splice(0)) rmSync(path, { recursive: true, force: true })
+})
 
 describe('memory layout', () => {
   it('moves project notes and topics into memory files and makes memory.md their index', () => {
@@ -29,7 +31,8 @@ describe('memory layout', () => {
     expect(memoryFrontmatter(readMemory(dir, 'project_notes').text).body).toContain('Use npm, not pnpm.')
     expect(readMemory(dir).text).toBe(
       '- [notes](project_notes.md) — Shared project notes saved before memory had one file per topic\n' +
-      '- [release process](project_release_process.md) — Release\n')
+        '- [release process](project_release_process.md) — Release\n',
+    )
 
     // Runs once: a later memory.md the agent writes is left alone.
     writeFileSync(join(dir, 'memory.md'), 'my index\n')
@@ -67,7 +70,10 @@ describe('memory layout', () => {
   it('shows the index capped, and a broken index as a note instead of an error', () => {
     const dir = folder()
     expect(memoryIndex(dir)).toBe('(empty)')
-    writeFileSync(join(dir, 'memory.md'), Array.from({ length: 250 }, (_, i) => `- [m${i}](project_m${i}.md)`).join('\n'))
+    writeFileSync(
+      join(dir, 'memory.md'),
+      Array.from({ length: 250 }, (_, i) => `- [m${i}](project_m${i}.md)`).join('\n'),
+    )
     const shown = memoryIndex(dir)
     expect(shown).toContain('project_m199.md')
     expect(shown).not.toContain('project_m200.md')
@@ -79,10 +85,15 @@ describe('memory layout', () => {
   it('reads, writes and removes one memory file for the editor', () => {
     const dir = folder()
     const stamp = memoryStamp(dir)
-    const created = memoryFile(dir, 'feedback_testing', { text: '---\nname: testing\n---\nRun e2e.', revision: readMemory(dir, 'feedback_testing').revision })
+    const created = memoryFile(dir, 'feedback_testing', {
+      text: '---\nname: testing\n---\nRun e2e.',
+      revision: readMemory(dir, 'feedback_testing').revision,
+    })
     expect(created.topics).toEqual(['feedback_testing'])
     expect(memoryStamp(dir)).not.toBe(stamp)
-    expect(() => memoryFile(dir, 'feedback_testing', { text: 'stale', revision: readMemory(dir, 'memory').revision })).toThrow('version conflict')
+    expect(() =>
+      memoryFile(dir, 'feedback_testing', { text: 'stale', revision: readMemory(dir, 'memory').revision }),
+    ).toThrow('version conflict')
     expect(memoryFile(dir, 'feedback_testing', { text: ' ', revision: created.revision }).topics).toEqual([])
     expect(() => memoryFile(dir, 'notes')).toThrow('invalid memory file')
     expect(() => memoryFile(dir, '../secret')).toThrow('invalid memory file')

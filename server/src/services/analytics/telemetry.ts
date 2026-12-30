@@ -12,7 +12,12 @@
  * service) and ours (`shared/telemetry/events.ts`), reached through `productTelemetry()`.
  */
 
-import { createTelemetryService, noopTelemetryService, PostHogAppender, type TelemetryService } from 'operon-agents/telemetry'
+import {
+  createTelemetryService,
+  noopTelemetryService,
+  PostHogAppender,
+  type TelemetryService,
+} from 'operon-agents/telemetry'
 import { PRODUCT_TELEMETRY_EVENTS, type ProductTelemetryEvents } from '@shared/telemetry/events'
 
 export type AnalyticsCapture = (event: string, properties: Record<string, unknown>) => void
@@ -26,7 +31,7 @@ export function initTelemetry(capture: AnalyticsCapture, appVersion?: string): T
     new PostHogAppender({
       client: { capture: (message) => capture(message.event, message.properties) },
       app: { name: 'operon', version: appVersion },
-    })
+    }),
   )
   service = created
   return created

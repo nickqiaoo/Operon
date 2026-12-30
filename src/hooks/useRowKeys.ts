@@ -1,4 +1,4 @@
-import { useRef } from "react"
+import { useRef } from 'react'
 
 /**
  * Stable React keys for an editable list whose items carry no id of their own

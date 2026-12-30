@@ -1,26 +1,43 @@
 import { test, expect, fakeOnly } from '../ci-fixtures'
 
-test('machine quota shares one ring, follows selection and keeps unknown accounts separate', async ({ page }, testInfo) => {
+test('machine quota shares one ring, follows selection and keeps unknown accounts separate', async ({
+  page,
+}, testInfo) => {
   fakeOnly()
-  await page.route('**/api/delegations/local/machines', route => route.fulfill({ json: { machines: [
-    { nodeId: 'mini', label: 'Mini', online: true, current: true },
-    { nodeId: 'air', label: 'Air', online: true, current: false, paired: true },
-  ] } }))
-  await page.route('**/api/remote/air/**', route => {
+  await page.route('**/api/delegations/local/machines', (route) =>
+    route.fulfill({
+      json: {
+        machines: [
+          { nodeId: 'mini', label: 'Mini', online: true, current: true },
+          { nodeId: 'air', label: 'Air', online: true, current: false, paired: true },
+        ],
+      },
+    }),
+  )
+  await page.route('**/api/remote/air/**', (route) => {
     if (new URL(route.request().url()).pathname.endsWith('/projects')) return route.fulfill({ json: { projects: [] } })
     return route.fulfill({ status: 404, json: { error: 'not mocked' } })
   })
-  await page.route('**/ai/*-usage', route => {
+  await page.route('**/ai/*-usage', (route) => {
     const path = new URL(route.request().url()).pathname
     const remote = path.includes('/remote/air/')
     const data = path.endsWith('/codex-usage')
-      ? { quotaKey: 'shared', fetchedAt: remote ? 2 : 1,
-          rateLimits: { limitId: 'codex', planType: 'pro', primary: { windowDurationMins: 300, usedPercent: remote ? 30 : 12 } } }
+      ? {
+          quotaKey: 'shared',
+          fetchedAt: remote ? 2 : 1,
+          rateLimits: {
+            limitId: 'codex',
+            planType: 'pro',
+            primary: { windowDurationMins: 300, usedPercent: remote ? 30 : 12 },
+          },
+        }
       : path.endsWith('/claude-usage')
         ? { quotaKey: remote ? 'work' : 'personal', windows: { five_hour: { utilization: remote ? 78 : 40 } } }
         : path.endsWith('/grok-usage')
           ? { buckets: [{ group: 'Grok', label: 'Weekly limit remaining', remainingPercent: 42 }] }
-          : remote ? { buckets: [{ group: 'Gemini Models', label: 'Weekly Limit Remaining', remainingPercent: 91 }] } : null
+          : remote
+            ? { buckets: [{ group: 'Gemini Models', label: 'Weekly Limit Remaining', remainingPercent: 91 }] }
+            : null
     return route.fulfill({ json: { success: true, data } })
   })
   await page.reload()
@@ -45,5 +62,8 @@ test('machine quota shares one ring, follows selection and keeps unknown account
   await page.keyboard.press('Escape')
 
   await page.getByTestId('rail-usage-grok').click()
-  await expect(page.getByTestId('rail-usage-details-grok').locator('section')).toHaveText([/Air.*42% left/, /Mini.*42% left/])
+  await expect(page.getByTestId('rail-usage-details-grok').locator('section')).toHaveText([
+    /Air.*42% left/,
+    /Mini.*42% left/,
+  ])
 })

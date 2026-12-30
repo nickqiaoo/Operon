@@ -15,15 +15,32 @@ import { clipped, messageText, recentContext, spokenText, voiceRecord } from './
 vi.mock('../ai/chat-delivery.js', () => ({ deliverChatMessage: vi.fn() }))
 vi.mock('../ai/state.js', () => ({ getChatStorage: () => ({ getChatMessages: () => ({ messages: [] }) }) }))
 vi.mock('../ai/persistence.js', () => ({ persistInjectedUserMessage: vi.fn(() => ({ success: true })) }))
-vi.mock('./provider.js', async importOriginal => ({ ...await importOriginal<typeof import('./provider.js')>(), connectLive: vi.fn() }))
+vi.mock('./provider.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./provider.js')>()),
+  connectLive: vi.fn(),
+}))
 
-const settings: VoiceSettings = { enabled: true, provider: 'openai', workspace: '', voices: { gemini: 'Kore', openai: 'marin', qwen: 'zhixia' } }
+const settings: VoiceSettings = {
+  enabled: true,
+  provider: 'openai',
+  workspace: '',
+  voices: { gemini: 'Kore', openai: 'marin', qwen: 'zhixia' },
+}
 const events: VoiceEvent[] = []
 const send = vi.fn()
 const delivery = vi.mocked(deliverChatMessage)
 const persisted = vi.mocked(persistInjectedUserMessage)
-const user = (delta: string, start_ms: number) => ({ type: 'session.input_transcript.delta', delta, start_ms, event_id: 'u' + start_ms })
-const handoff = (id: string, offset_ms: number) => ({ type: 'session.delegation.created', offset_ms, delegation: { id, target: 'client' } })
+const user = (delta: string, start_ms: number) => ({
+  type: 'session.input_transcript.delta',
+  delta,
+  start_ms,
+  event_id: 'u' + start_ms,
+})
+const handoff = (id: string, offset_ms: number) => ({
+  type: 'session.delegation.created',
+  offset_ms,
+  delegation: { id, target: 'client' },
+})
 
 describe('voice session', () => {
   let call: VoiceSession
@@ -32,16 +49,22 @@ describe('voice session', () => {
     vi.clearAllMocks()
     events.length = 0
     vi.mocked(connectLive).mockImplementation(async (_, __, ___, ____, _____, receive) => ({
-      start: { type: 'answer', sdp: 'answer' }, update: send, close: () => receive({ type: 'session.closed', usage: { seconds: 5 } }),
+      start: { type: 'answer', sdp: 'answer' },
+      update: send,
+      close: () => receive({ type: 'session.closed', usage: { seconds: 5 } }),
     }))
     delivery.mockResolvedValue({ delivery: 'started', requestId: 'turn' })
-    call = new VoiceSession(73, 'call', settings, event => events.push(event))
+    call = new VoiceSession(73, 'call', settings, (event) => events.push(event))
     await call.start('unused', 'offer')
   })
-  afterEach(async () => { await call.stop('user'); vi.useRealTimers() })
+  afterEach(async () => {
+    await call.stop('user')
+    vi.useRealTimers()
+  })
 
   it('keeps a reply intact across delayed input transcription and resets it after a pause', () => {
-    const output = (delta: string, start_ms: number) => call.receive({ type: 'session.output_transcript.delta', delta, start_ms })
+    const output = (delta: string, start_ms: number) =>
+      call.receive({ type: 'session.output_transcript.delta', delta, start_ms })
     output('苹果', 6000)
     call.receive(user('苹果是什么颜色的？', 500))
     output('通常是红色的。', 6100)
@@ -59,14 +82,21 @@ describe('voice session', () => {
     call.receive({ type: 'session.output_transcript.delta', delta: 'Sure', start_ms: 2 })
     await call.stop('user')
     const entries = voiceRecord(persisted.mock.calls[0][1])!.leftover
-    expect(entries.map(e => [e.text, e.beforeMessageId])).toEqual([[long, 'ok'], ['Sure', undefined]])
+    expect(entries.map((e) => [e.text, e.beforeMessageId])).toEqual([
+      [long, 'ok'],
+      ['Sure', undefined],
+    ])
     expect(delivery).not.toHaveBeenCalled()
   })
 
   it('deduplicates replay, freezes each handoff boundary, drains in-flight receipts and keeps later discussion', async () => {
     type Receipt = Awaited<ReturnType<typeof deliverChatMessage>>
     let resolve!: (receipt: Receipt) => void
-    delivery.mockReturnValueOnce(new Promise<Receipt>(done => { resolve = done }))
+    delivery.mockReturnValueOnce(
+      new Promise<Receipt>((done) => {
+        resolve = done
+      }),
+    )
     call.receive(user('choose', 1))
     call.receive(user('choose', 1))
     call.receive({ type: 'session.output_transcript.delta', delta: 'A or B?', start_ms: 2 })
@@ -90,14 +120,18 @@ describe('voice session', () => {
     expect(delivery).toHaveBeenCalledTimes(2)
     const [chatId, first, id, mode] = delivery.mock.calls[0]
     expect([chatId, id, mode]).toEqual([73, first.id, 'auto'])
-    expect(first.metadata).toMatchObject({ source: 'voice', voiceCallId: 'call', delegationId: 'd1',
-      voiceTranscript: [{ text: 'choose' }, { text: 'A or B?' }, { text: 'B' }] })
+    expect(first.metadata).toMatchObject({
+      source: 'voice',
+      voiceCallId: 'call',
+      delegationId: 'd1',
+      voiceTranscript: [{ text: 'choose' }, { text: 'A or B?' }, { text: 'B' }],
+    })
     expect(messageText(first)).toContain('User: choose\nVoice assistant: A or B?\nUser: B\n</voice_request>')
     expect(messageText(delivery.mock.calls[1][1])).toContain('User: desktop only')
     expect(messageText(delivery.mock.calls[1][1])).not.toContain('choose')
     const record = persisted.mock.calls[0][1]
     expect(record.role).toBe('assistant')
-    expect(voiceRecord(record)?.leftover.map(item => item.text)).toEqual(['Later', 'Okay'])
+    expect(voiceRecord(record)?.leftover.map((item) => item.text)).toEqual(['Later', 'Okay'])
     expect(voiceRecord(record)?.usage).toEqual({ seconds: 5 })
     await call.stop('disconnected')
     expect(persisted).toHaveBeenCalledTimes(1)
@@ -109,7 +143,9 @@ describe('voice session', () => {
     const event = { type: 'session.delegation.created', delegation_id: 'id', summary: 'Do it' }
     call.receive(event)
     notifyTypedInput(73, { id: 'typed', role: 'user', parts: [{ type: 'text', text: 'typed' }] })
-    expect(send).toHaveBeenCalledWith(expect.objectContaining({ kind: 'progress', text: expect.stringContaining('typed') }))
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'progress', text: expect.stringContaining('typed') }),
+    )
     call.receive(user('only this', 2))
     const supplement = { ...event, event_id: 'supplement', supplements: [{ summary: 'Limit scope' }] }
     call.receive(supplement)
@@ -133,15 +169,20 @@ describe('voice session', () => {
     call.receive(handoff('b', 2))
     await call.stop('user')
     expect(delivery).toHaveBeenCalledTimes(1)
-    expect(events).toContainEqual(expect.objectContaining({ status: 'failed', draft: expect.stringContaining('User: no') }))
+    expect(events).toContainEqual(
+      expect.objectContaining({ status: 'failed', draft: expect.stringContaining('User: no') }),
+    )
   })
 
   it('keeps pending card contents private and stops observing without cancelling the active turn', async () => {
     const stream = new TurnStream('ongoing')
     beginChatTurn(73, 'ongoing', { stream })
     try {
-      const request = { type: 'tool-approval-request', approvalId: 'approval',
-        toolCall: { toolName: 'AskUserQuestion', input: { details: 'private' } } } as unknown as RuntimeStreamPart
+      const request = {
+        type: 'tool-approval-request',
+        approvalId: 'approval',
+        toolCall: { toolName: 'AskUserQuestion', input: { details: 'private' } },
+      } as unknown as RuntimeStreamPart
       observePendingInputPart(74, request, { userFacing: true })
       expect(send).not.toHaveBeenCalled()
       observePendingInputPart(73, request, { userFacing: true })
@@ -186,7 +227,12 @@ describe('voice session', () => {
     expect(send.mock.calls.map(([event]) => event)).toEqual([{ kind: 'progress', delegationId: 'a', text: 'Working' }])
     await vi.advanceTimersByTimeAsync(500)
     expect(send).toHaveBeenCalledTimes(2)
-    expect(send).toHaveBeenLastCalledWith({ kind: 'result', delegationId: 'b', completedIds: ['a'], text: 'Agent final message: Done (covers 2 requests this turn)' })
+    expect(send).toHaveBeenLastCalledWith({
+      kind: 'result',
+      delegationId: 'b',
+      completedIds: ['a'],
+      text: 'Agent final message: Done (covers 2 requests this turn)',
+    })
   })
 })
 

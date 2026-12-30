@@ -77,7 +77,9 @@ function extractSingleOptions(schema: acp.ElicitationPropertySchema): Elicitatio
     return extractTitledOptions(schema.oneOf)
   }
   if (Array.isArray(schema.enum) && schema.enum.length > 0) {
-    return schema.enum.filter((value): value is string => typeof value === 'string').map((value) => ({ value, label: value }))
+    return schema.enum
+      .filter((value): value is string => typeof value === 'string')
+      .map((value) => ({ value, label: value }))
   }
   return []
 }

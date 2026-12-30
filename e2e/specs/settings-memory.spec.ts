@@ -12,8 +12,5 @@ test('env tab is reachable from settings', async ({ page }) => {
   // common navigation contract.
   await settings.open(page)
   await settings.openTab(page, 'env')
-  await expect(page.locator('[data-testid="settings-tab-env"]')).toHaveAttribute(
-    'data-active',
-    'true',
-  )
+  await expect(page.locator('[data-testid="settings-tab-env"]')).toHaveAttribute('data-active', 'true')
 })

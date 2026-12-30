@@ -19,20 +19,35 @@ beforeAll(async () => {
   const answers: Record<string, unknown> = {
     'GET /api/delegations/local/settings': { enabled: true, recent: [] },
     'GET /api/delegations/local/direct': {
-      enabled: true, port: 47420, tailscale: { state: 'stopped' }, error: 'Tailscale is not connected on this machine.', peers: [],
-      lan: { enabled: true, addresses: ['192.168.1.4:47422'] }, phones: { enabled: false, httpsPort: 47421 }, broker: { enabled: false, signedIn: true },
+      enabled: true,
+      port: 47420,
+      tailscale: { state: 'stopped' },
+      error: 'Tailscale is not connected on this machine.',
+      peers: [],
+      lan: { enabled: true, addresses: ['192.168.1.4:47422'] },
+      phones: { enabled: false, httpsPort: 47421 },
+      broker: { enabled: false, signedIn: true },
     },
-    'GET /api/delegations/local/peers': { peers: [
-      { nodeId: mini, label: 'Mini', status: 'trusted' }, { nodeId: oldMini, label: 'Mini', status: 'trusted' },
-      { nodeId: cloud, label: 'Cloud', status: 'trusted' }, { nodeId: 'd'.repeat(32), label: 'Gone', status: 'revoked' },
-    ] },
+    'GET /api/delegations/local/peers': {
+      peers: [
+        { nodeId: mini, label: 'Mini', status: 'trusted' },
+        { nodeId: oldMini, label: 'Mini', status: 'trusted' },
+        { nodeId: cloud, label: 'Cloud', status: 'trusted' },
+        { nodeId: 'd'.repeat(32), label: 'Gone', status: 'revoked' },
+      ],
+    },
     'GET /api/e2ee/devices': { devices: [{ id: 7, mobileDeviceId: 'x', mobileLabel: 'iPhone', lastSeenAt: null }] },
   }
   server = createServer(async (req, res) => {
     let raw = ''
     for await (const chunk of req) raw += String(chunk)
     const request = `${req.method} ${req.url}`
-    if (req.method !== 'GET') changes.push({ request, token: req.headers['x-operon-token'], ...(raw ? { body: JSON.parse(raw) as unknown } : {}) })
+    if (req.method !== 'GET')
+      changes.push({
+        request,
+        token: req.headers['x-operon-token'],
+        ...(raw ? { body: JSON.parse(raw) as unknown } : {}),
+      })
     res.setHeader('Content-Type', 'application/json').end(JSON.stringify(answers[request] ?? { ok: true }))
   })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
@@ -41,7 +56,9 @@ beforeAll(async () => {
   writeFileSync(path.join(home, 'plugin-server.json'), JSON.stringify({ port: (server.address() as AddressInfo).port }))
   writeFileSync(path.join(home, 'run', 'api-token'), 'secret')
 })
-beforeEach(() => { changes = [] })
+beforeEach(() => {
+  changes = []
+})
 afterAll(() => {
   server.close()
   rmSync(home, { recursive: true, force: true })
@@ -50,11 +67,16 @@ afterAll(() => {
 function operon(...args: string[]): Promise<{ code: number | null; out: string }> {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, ['--import', 'tsx', path.join(import.meta.dirname, 'cli.ts'), ...args], {
-      env: { ...process.env, OPERON_HOME: home }, stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, OPERON_HOME: home },
+      stdio: ['ignore', 'pipe', 'pipe'],
     })
     let out = ''
-    child.stdout.on('data', (chunk) => { out += String(chunk) })
-    child.stderr.on('data', (chunk) => { out += String(chunk) })
+    child.stdout.on('data', (chunk) => {
+      out += String(chunk)
+    })
+    child.stderr.on('data', (chunk) => {
+      out += String(chunk)
+    })
     child.on('error', reject)
     child.on('close', (code) => resolve({ code, out }))
   })
@@ -102,7 +124,8 @@ describe('operon command line', { timeout: 30_000 }, () => {
     expect((await operon('node', 'unpair', 'Gone')).code).toBe(1)
     expect((await operon('node', 'unpair', oldMini.slice(0, 8))).code).toBe(0)
     expect(changes.map((change) => change.request)).toEqual([
-      `POST /api/delegations/local/peers/${cloud}/revoke`, `POST /api/delegations/local/peers/${oldMini}/revoke`,
+      `POST /api/delegations/local/peers/${cloud}/revoke`,
+      `POST /api/delegations/local/peers/${oldMini}/revoke`,
     ])
   })
 

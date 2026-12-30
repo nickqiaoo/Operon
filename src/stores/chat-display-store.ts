@@ -1,5 +1,5 @@
-import { create } from "zustand"
-import { persist } from "zustand/middleware"
+import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
 
 interface ChatDisplayState {
   /**
@@ -16,6 +16,6 @@ export const useChatDisplayStore = create<ChatDisplayState>()(
       conciseMode: false,
       setConciseMode: (conciseMode) => set({ conciseMode }),
     }),
-    { name: "operon-chat-display" },
+    { name: 'operon-chat-display' },
   ),
 )

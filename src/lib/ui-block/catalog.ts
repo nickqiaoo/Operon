@@ -13,7 +13,10 @@ const positive = z.string().trim().min(1).transform(Number).pipe(z.number().fini
 const longText = z.string().trim().min(1).max(400)
 const finite = z.string().trim().min(1).transform(Number).pipe(z.number().finite())
 const columns = z.enum(['1', '2', '3', '4']).transform(Number).optional()
-const flag = z.enum(['true', 'false']).transform((value) => value === 'true').optional()
+const flag = z
+  .enum(['true', 'false'])
+  .transform((value) => value === 'true')
+  .optional()
 const onChange = z.string().regex(/^\d+(?:\.\d+)*:onChange$/)
 const onClick = z.string().regex(/^\d+(?:\.\d+)*:onClick$/)
 
@@ -46,9 +49,40 @@ const status = z.enum(UI_STATUSES).optional()
 
 /** The icons a block may name. ui-block.tsx maps each to its glyph. */
 export const UI_ICONS = [
-  'alert', 'bell', 'box', 'check', 'clock', 'cloud', 'code', 'cpu', 'database', 'file', 'folder', 'git', 'globe', 'key',
-  'layers', 'layout', 'lock', 'mail', 'message', 'network', 'package', 'play', 'refresh', 'search', 'server', 'settings',
-  'shield', 'smartphone', 'terminal', 'user', 'users', 'workflow', 'x', 'zap',
+  'alert',
+  'bell',
+  'box',
+  'check',
+  'clock',
+  'cloud',
+  'code',
+  'cpu',
+  'database',
+  'file',
+  'folder',
+  'git',
+  'globe',
+  'key',
+  'layers',
+  'layout',
+  'lock',
+  'mail',
+  'message',
+  'network',
+  'package',
+  'play',
+  'refresh',
+  'search',
+  'server',
+  'settings',
+  'shield',
+  'smartphone',
+  'terminal',
+  'user',
+  'users',
+  'workflow',
+  'x',
+  'zap',
 ] as const
 export type UiIconName = (typeof UI_ICONS)[number]
 
@@ -59,9 +93,24 @@ const TEXT = UI_TEXT_NODE
  * too (it reads as a `text`), so `<box>Node A</box>` still says something.
  */
 const BLOCKS = [
-  TEXT, 'col', 'row', 'box', 'title', 'text', 'badge', 'icon', 'divider', 'link',
-  'metric', 'bar-chart', 'line-chart', 'timeline', 'compare',
-  'slider', 'checkbox', 'button',
+  TEXT,
+  'col',
+  'row',
+  'box',
+  'title',
+  'text',
+  'badge',
+  'icon',
+  'divider',
+  'link',
+  'metric',
+  'bar-chart',
+  'line-chart',
+  'timeline',
+  'compare',
+  'slider',
+  'checkbox',
+  'button',
 ] as const
 
 const CATALOG = {
@@ -74,14 +123,29 @@ const CATALOG = {
   },
   title: { props: { size: z.enum(['sm', 'md', 'lg']).optional(), tone, status }, children: [TEXT, 'icon'] },
   text: {
-    props: { size: z.enum(['sm', 'md']).optional(), weight: z.enum(['normal', 'medium']).optional(), muted: flag, mono: flag, tone, status },
+    props: {
+      size: z.enum(['sm', 'md']).optional(),
+      weight: z.enum(['normal', 'medium']).optional(),
+      muted: flag,
+      mono: flag,
+      tone,
+      status,
+    },
     children: [TEXT],
   },
   badge: { props: { tone, status }, children: [TEXT] },
   icon: { props: { name: z.enum(UI_ICONS), tone, status }, children: [] },
   divider: { props: {}, children: [] },
   slider: {
-    props: { label: text, min: finite, max: finite, step: positive.optional(), value: finite, onChange, disabled: flag },
+    props: {
+      label: text,
+      min: finite,
+      max: finite,
+      step: positive.optional(),
+      value: finite,
+      onChange,
+      disabled: flag,
+    },
     children: [],
   },
   checkbox: {

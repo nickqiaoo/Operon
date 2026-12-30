@@ -6,11 +6,7 @@ import type {
   ReadHistoryResult,
   SendMessageResult,
 } from './message-surface.js'
-import type {
-  ScopedChatStorageAdapter,
-  ProjectStorageAdapter,
-  ChannelStorageAdapter,
-} from '../../storage/interface.js'
+import type { ScopedChatStorageAdapter, ProjectStorageAdapter, ChannelStorageAdapter } from '../../storage/interface.js'
 import { publishChannelMessage } from '../channel-bus.js'
 import { injectIntoChat } from '../ai.js'
 import { formatChannelMessage as formatMessage, fromShortId, toShortId } from './channel-message-format.js'
@@ -55,7 +51,9 @@ function parseTarget(target: string): { channelName: string; threadRootId?: numb
 
 export class WorkspaceChatService implements AgentMessageSurface {
   constructor(
-    private readonly storage: ChannelStorageAdapter & ScopedChatStorageAdapter & Pick<ProjectStorageAdapter, 'getProject' | 'createWorkspace'>,
+    private readonly storage: ChannelStorageAdapter &
+      ScopedChatStorageAdapter &
+      Pick<ProjectStorageAdapter, 'getProject' | 'createWorkspace'>,
     private readonly projectId: number | null,
     /**
      * The channel the calling session belongs to (one session per channel).
@@ -86,7 +84,9 @@ export class WorkspaceChatService implements AgentMessageSurface {
    */
   private assertMember(channel: Channel, agentId: number): void {
     if (this.storage.listMembers(channel.id).some((m) => m.agentId === agentId)) return
-    throw new Error(`You are not a member of #${channel.name}; you can use only the channels you belong to and their threads (list_server lists them).`)
+    throw new Error(
+      `You are not a member of #${channel.name}; you can use only the channels you belong to and their threads (list_server lists them).`,
+    )
   }
 
   private sessionChannel(): Channel | null {
@@ -112,7 +112,13 @@ export class WorkspaceChatService implements AgentMessageSurface {
     return rootId == null && (this.sessionChannelId == null || this.sessionChannelId === channelId)
   }
 
-  async sendMessage({ target, content, agentId, force, images }: {
+  async sendMessage({
+    target,
+    content,
+    agentId,
+    force,
+    images,
+  }: {
     target: string
     content: string
     agentId: number
@@ -120,7 +126,8 @@ export class WorkspaceChatService implements AgentMessageSurface {
     force?: boolean
   }): Promise<SendMessageResult> {
     const parsed = parseTarget(target)
-    if (!content.trim() && !(images && images.length > 0)) throw new Error('Nothing to send: content is empty and no images were given.')
+    if (!content.trim() && !(images && images.length > 0))
+      throw new Error('Nothing to send: content is empty and no images were given.')
 
     const channel = this.getChannelByName(parsed.channelName)
     if (!channel) throw new Error(`Channel not found: ${parsed.channelName}`)
@@ -144,9 +151,9 @@ export class WorkspaceChatService implements AgentMessageSurface {
     const stream: SessionStream = root
       ? { kind: 'thread', channelId: channel.id, rootMessageId: root.id }
       : { kind: 'channel', channelId: channel.id }
-    const gateBinding = session ?? (this.sessionChannelId == null && !root
-      ? this.storage.findScopedChat('app', String(channel.id), agentId)
-      : null)
+    const gateBinding =
+      session ??
+      (this.sessionChannelId == null && !root ? this.storage.findScopedChat('app', String(channel.id), agentId) : null)
     if (!force && this.isOwnStream(channel.id, root?.id ?? null) && gateBinding?.status === 'active') {
       const held = selectHeldMessages(unreadIn(this.storage, agentId, stream))
       if (held.length > 0) {
@@ -231,26 +238,25 @@ export class WorkspaceChatService implements AgentMessageSurface {
       const channel = this.sessionChannel()
       if (!channel) return []
       const stream: SessionStream = { kind: 'thread', channelId: channel.id, rootMessageId: this.sessionThreadRootId }
-      const unread = unreadIn(this.storage, agentId, stream).filter(m => !m.deferUntilNextTurn)
+      const unread = unreadIn(this.storage, agentId, stream).filter((m) => !m.deferUntilNextTurn)
       if (unread.length === 0) return []
       markReadIn(this.storage, agentId, stream, unread)
       return unread.map((m) => formatMessage(m, channel.name))
     }
 
     const allChannels = this.storage.listChannels(this.projectId)
-    const channels = this.sessionChannelId == null
-      ? allChannels
-      : allChannels.filter((c) => c.id === this.sessionChannelId)
+    const channels =
+      this.sessionChannelId == null ? allChannels : allChannels.filter((c) => c.id === this.sessionChannelId)
     const lines: string[] = []
 
     for (const channel of channels) {
       const members = this.storage.listMembers(channel.id)
       if (!members.some((m) => m.agentId === agentId)) continue
 
-      const unread = this.storage.getUnreadChannelMessages(agentId, channel.id).filter(m => !m.deferUntilNextTurn)
+      const unread = this.storage.getUnreadChannelMessages(agentId, channel.id).filter((m) => !m.deferUntilNextTurn)
       if (unread.length === 0) continue
 
-      markReadIn(this.storage, agentId, {kind:'channel',channelId:channel.id}, unread)
+      markReadIn(this.storage, agentId, { kind: 'channel', channelId: channel.id }, unread)
 
       for (const msg of unread) {
         lines.push(formatMessage(msg, channel.name))
@@ -260,7 +266,13 @@ export class WorkspaceChatService implements AgentMessageSurface {
     return lines
   }
 
-  async readHistory({ channel, limit, before, after, agentId }: {
+  async readHistory({
+    channel,
+    limit,
+    before,
+    after,
+    agentId,
+  }: {
     channel: string
     limit: number
     before?: number
@@ -301,7 +313,15 @@ export class WorkspaceChatService implements AgentMessageSurface {
    * open_thread (channel sessions): take on the work under a message in a
    * thread — the caller's own thread session, or the named member's.
    */
-  async openThread({ agentId, message, brief, agent, channel, worktree, directory }: {
+  async openThread({
+    agentId,
+    message,
+    brief,
+    agent,
+    channel,
+    worktree,
+    directory,
+  }: {
     directory?: 'shared' | 'new'
     worktree?: 'shared' | 'new'
     agentId: number
@@ -311,19 +331,23 @@ export class WorkspaceChatService implements AgentMessageSurface {
     channel?: string
   }): Promise<OpenThreadResult> {
     if (this.isThreadSession) {
-      throw new Error('open_thread belongs to the channel session. You are in a thread session, and threads cannot be nested.')
+      throw new Error(
+        'open_thread belongs to the channel session. You are in a thread session, and threads cannot be nested.',
+      )
     }
-    const channelObj = channel
-      ? this.getChannelByName(channel.replace(/^#/, '').split(':')[0])
-      : this.sessionChannel()
-    if (!channelObj) throw new Error(channel ? `Channel not found: ${channel}` : 'Pass channel: this session has no channel of its own.')
+    const channelObj = channel ? this.getChannelByName(channel.replace(/^#/, '').split(':')[0]) : this.sessionChannel()
+    if (!channelObj)
+      throw new Error(
+        channel ? `Channel not found: ${channel}` : 'Pass channel: this session has no channel of its own.',
+      )
 
     const members = this.storage.listMembers(channelObj.id)
     if (!members.some((m) => m.agentId === agentId)) throw new Error(`You are not a member of #${channelObj.name}.`)
 
     // Accept the bare short id, or a thread-style target ("#general:0000002a").
     const shortId = message.trim().replace(/^#[^:]*:/, '')
-    if (!/^[0-9a-f]{1,8}$/i.test(shortId)) throw new Error(`Invalid message id: ${message}. Use the msg= value from the message header.`)
+    if (!/^[0-9a-f]{1,8}$/i.test(shortId))
+      throw new Error(`Invalid message id: ${message}. Use the msg= value from the message header.`)
     const resolved = resolveThreadRoot(this.storage, channelObj.id, fromShortId(shortId))
     if ('error' in resolved) throw new Error(resolved.error)
 
@@ -336,7 +360,8 @@ export class WorkspaceChatService implements AgentMessageSurface {
       if (!owner) throw new Error(`No member named ${agent} in #${channelObj.name}.`)
       ownerId = owner.id
     }
-    if (!brief.trim()) throw new Error('brief is required: say what the thread is for, so its session knows what to do.')
+    if (!brief.trim())
+      throw new Error('brief is required: say what the thread is for, so its session knows what to do.')
 
     return openThread(this.storage, {
       channel: channelObj,
@@ -344,27 +369,39 @@ export class WorkspaceChatService implements AgentMessageSurface {
       callerAgentId: agentId,
       callerChatId: this.storage.findScopedChat('app', String(channelObj.id), agentId)?.id ?? null,
       ownerAgentId: ownerId,
-      worktree, directory,
+      worktree,
+      directory,
       brief,
     })
   }
 
   /** update_thread (thread sessions): the owner reports its thread's status and summary. */
-  async updateThread({ agentId, status, summary, channelMessage }: {
+  async updateThread({
+    agentId,
+    status,
+    summary,
+    channelMessage,
+  }: {
     agentId: number
     status?: string
     summary?: string
     channelMessage?: string
   }): Promise<{ target: string; status: ChannelThreadStatus; channelMessageId: string | null }> {
     if (this.sessionThreadRootId == null) {
-      throw new Error('update_thread is for thread sessions. From the channel session, use list_threads to see threads.')
+      throw new Error(
+        'update_thread is for thread sessions. From the channel session, use list_threads to see threads.',
+      )
     }
     const thread = this.storage.getThread(this.sessionThreadRootId)
     const channel = this.sessionChannel()
     if (!thread || !channel) throw new Error('This thread no longer exists.')
     if (thread.ownerAgentId !== agentId) {
       const owner = thread.ownerAgentId != null ? this.storage.getAgent(thread.ownerAgentId)?.name : null
-      throw new Error(owner ? `Only the thread's owner (@${owner}) can update it.` : 'Nobody owns this thread, so it has no status to report.')
+      throw new Error(
+        owner
+          ? `Only the thread's owner (@${owner}) can update it.`
+          : 'Nobody owns this thread, so it has no status to report.',
+      )
     }
     if (status !== undefined && status !== 'open' && status !== 'waiting' && status !== 'done') {
       throw new Error(`Invalid status: ${status}. Use "waiting", "done" or "open".`)
@@ -390,13 +427,15 @@ export class WorkspaceChatService implements AgentMessageSurface {
 
   /** list_threads (channel sessions): this channel's threads, most recently active first. */
   async listThreads({ channel, limit = 20 }: { channel?: string; limit?: number }): Promise<string[]> {
-    const channelObj = channel
-      ? this.getChannelByName(channel.replace(/^#/, '').split(':')[0])
-      : this.sessionChannel()
-    if (!channelObj) throw new Error(channel ? `Channel not found: ${channel}` : 'Pass channel: this session has no channel of its own.')
+    const channelObj = channel ? this.getChannelByName(channel.replace(/^#/, '').split(':')[0]) : this.sessionChannel()
+    if (!channelObj)
+      throw new Error(
+        channel ? `Channel not found: ${channel}` : 'Pass channel: this session has no channel of its own.',
+      )
     return this.storage.listThreads(channelObj.id, { limit }).map((t) => {
       const root = this.storage.getChannelMessage(t.rootMessageId)
-      const owner = t.ownerAgentId != null ? `@${this.storage.getAgent(t.ownerAgentId)?.name ?? t.ownerAgentId}` : 'nobody'
+      const owner =
+        t.ownerAgentId != null ? `@${this.storage.getAgent(t.ownerAgentId)?.name ?? t.ownerAgentId}` : 'nobody'
       const running = this.storage
         .listChatsInScope('thread', String(t.rootMessageId))
         .filter((b) => b.status === 'active')
@@ -439,7 +478,6 @@ export class WorkspaceChatService implements AgentMessageSurface {
 
     return { channels, humans: [{ name: 'user' }] }
   }
-
 }
 
 /**

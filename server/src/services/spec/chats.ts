@@ -11,9 +11,14 @@ import type { ChatStorageAdapter, ProjectStorageAdapter } from '../../storage/in
 import type { SpecChatRef } from '../../types/spec.js'
 
 /** Chats are read when the storage has them (the app's always does; a test's may not). */
-export type SpecChatStorage = Pick<ProjectStorageAdapter, 'getWorkspace'> & Partial<Pick<ChatStorageAdapter, 'getChatMeta'>>
+export type SpecChatStorage = Pick<ProjectStorageAdapter, 'getWorkspace'> &
+  Partial<Pick<ChatStorageAdapter, 'getChatMeta'>>
 
-export function specChatRef(storage: SpecChatStorage, chatId: number, fallbackWorkspaceId: number | null): SpecChatRef | null {
+export function specChatRef(
+  storage: SpecChatStorage,
+  chatId: number,
+  fallbackWorkspaceId: number | null,
+): SpecChatRef | null {
   const meta = storage.getChatMeta?.(chatId)
   // The assistant's specs are discussed in its thread; this row has nothing to open.
   if (!meta || meta.metadata?.assistantSpec) return null
@@ -29,6 +34,10 @@ export function specChatRef(storage: SpecChatStorage, chatId: number, fallbackWo
   }
 }
 
-export function specChatRefs(storage: SpecChatStorage, chatIds: readonly number[], fallbackWorkspaceId: number | null): SpecChatRef[] {
+export function specChatRefs(
+  storage: SpecChatStorage,
+  chatIds: readonly number[],
+  fallbackWorkspaceId: number | null,
+): SpecChatRef[] {
   return chatIds.flatMap((id) => specChatRef(storage, id, fallbackWorkspaceId) ?? [])
 }

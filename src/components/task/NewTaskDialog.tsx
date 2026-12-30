@@ -3,13 +3,7 @@ import { useIntl, FormattedMessage } from 'react-intl'
 import { CircleUser, Folder, Zap } from 'lucide-react'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useScopedTaskStore as useTaskStore } from '@/stores/task-store'
 import { useChatNodeId } from '@/lib/chat-api-context'
 import { projectsOn, useProjectStore } from '@/stores/project-store'
@@ -36,7 +30,14 @@ interface NewTaskDialogProps {
   onCreated: (task: TaskDetail, andDispatch: boolean, providerId?: string) => void
 }
 
-export function NewTaskDialog({ online = true, machine, agents, defaultProjectId, onClose, onCreated }: NewTaskDialogProps) {
+export function NewTaskDialog({
+  online = true,
+  machine,
+  agents,
+  defaultProjectId,
+  onClose,
+  onCreated,
+}: NewTaskDialogProps) {
   const intl = useIntl()
   const create = useTaskStore((s) => s.create)
   const nodeId = useChatNodeId()
@@ -89,22 +90,34 @@ export function NewTaskDialog({ online = true, machine, agents, defaultProjectId
   const dismiss = async () => {
     const written = hasContent || images.attachments.length > 0 || images.uploading
     if (saving) return
-    if (written && !(await confirmDialog({
-      title: intl.formatMessage({ id: 'task.new.discardTitle', defaultMessage: 'Discard this task?' }),
-      description: intl.formatMessage({ id: 'task.new.discardHint', defaultMessage: 'What you wrote will be lost.' }),
-      confirmLabel: intl.formatMessage({ id: 'common.discard', defaultMessage: 'Discard' }),
-      cancelLabel: intl.formatMessage({ id: 'common.keepEditing', defaultMessage: 'Keep editing' }),
-      destructive: true,
-    }))) return
+    if (
+      written &&
+      !(await confirmDialog({
+        title: intl.formatMessage({ id: 'task.new.discardTitle', defaultMessage: 'Discard this task?' }),
+        description: intl.formatMessage({ id: 'task.new.discardHint', defaultMessage: 'What you wrote will be lost.' }),
+        confirmLabel: intl.formatMessage({ id: 'common.discard', defaultMessage: 'Discard' }),
+        cancelLabel: intl.formatMessage({ id: 'common.keepEditing', defaultMessage: 'Keep editing' }),
+        destructive: true,
+      }))
+    )
+      return
     onClose()
   }
 
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) void dismiss() }}>
+    <Dialog
+      open
+      onOpenChange={(o) => {
+        if (!o) void dismiss()
+      }}
+    >
       <DialogContent aria-describedby={undefined} className="max-w-lg">
         {/* The title field says what this is; the heading only shows to name another machine. */}
         <DialogHeader className={machine ? undefined : 'sr-only'}>
-          <DialogTitle className="text-xs font-medium text-muted-foreground"><FormattedMessage id="task.new.title" defaultMessage="New task" />{machine && <span className="ml-2 font-normal">{machine}</span>}</DialogTitle>
+          <DialogTitle className="text-xs font-medium text-muted-foreground">
+            <FormattedMessage id="task.new.title" defaultMessage="New task" />
+            {machine && <span className="ml-2 font-normal">{machine}</span>}
+          </DialogTitle>
         </DialogHeader>
 
         <div className="space-y-5">
@@ -116,7 +129,10 @@ export function NewTaskDialog({ online = true, machine, agents, defaultProjectId
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void submit()
               }}
-              placeholder={intl.formatMessage({ id: 'task.new.titlePlaceholder', defaultMessage: 'Title (optional — generated from description)' })}
+              placeholder={intl.formatMessage({
+                id: 'task.new.titlePlaceholder',
+                defaultMessage: 'Title (optional — generated from description)',
+              })}
               className={machine ? undefined : 'pr-8'}
             />
             <TaskBodyField
@@ -127,7 +143,10 @@ export function NewTaskDialog({ online = true, machine, agents, defaultProjectId
                 if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void submit()
               }}
               {...images.inputProps}
-              placeholder={intl.formatMessage({ id: 'task.new.descriptionPlaceholder', defaultMessage: 'Add a description… (markdown supported, paste or drop images)' })}
+              placeholder={intl.formatMessage({
+                id: 'task.new.descriptionPlaceholder',
+                defaultMessage: 'Add a description… (markdown supported, paste or drop images)',
+              })}
             />
             <PendingImageStrip uploads={images} />
           </div>
@@ -170,7 +189,9 @@ export function NewTaskDialog({ online = true, machine, agents, defaultProjectId
                 <SelectValue placeholder={assigneeLabel} />
               </SelectTrigger>
               <SelectContent position="popper" align="start" sideOffset={6}>
-                <SelectItem value="unassigned"><FormattedMessage id="task.unassigned" defaultMessage="Unassigned" /></SelectItem>
+                <SelectItem value="unassigned">
+                  <FormattedMessage id="task.unassigned" defaultMessage="Unassigned" />
+                </SelectItem>
                 <AssigneeOptions bots={agents} />
               </SelectContent>
             </Select>
@@ -188,17 +209,13 @@ export function NewTaskDialog({ online = true, machine, agents, defaultProjectId
           <Button size="sm" variant="ghost" className="h-8" onClick={onClose}>
             <FormattedMessage id="common.cancel" defaultMessage="Cancel" />
           </Button>
-          {!providerId && <Button
-            size="sm"
-            variant="ghost"
-            className="h-8"
-            disabled={!canSubmit}
-            onClick={() => void submit(false)}
-          >
-            {saving
-              ? intl.formatMessage({ id: 'task.new.creating', defaultMessage: 'Creating…' })
-              : intl.formatMessage({ id: 'task.new.create', defaultMessage: 'Create task' })}
-          </Button>}
+          {!providerId && (
+            <Button size="sm" variant="ghost" className="h-8" disabled={!canSubmit} onClick={() => void submit(false)}>
+              {saving
+                ? intl.formatMessage({ id: 'task.new.creating', defaultMessage: 'Creating…' })
+                : intl.formatMessage({ id: 'task.new.create', defaultMessage: 'Create task' })}
+            </Button>
+          )}
           <Button
             size="sm"
             variant="secondary"

@@ -15,8 +15,8 @@ import { delegationTunnelToken } from '../src/services/delegation-tunnel.js'
 import { initRemoteAgents, receiveAgentEvent } from '../src/services/remote-agents.js'
 import { coordinatorInbox, coordinatorLifecycle } from '../src/services/coordinator/lifecycle.js'
 
-vi.mock('../src/services/delegation-transport.js', async original => ({
-  ...await original<typeof import('../src/services/delegation-transport.js')>(),
+vi.mock('../src/services/delegation-transport.js', async (original) => ({
+  ...(await original<typeof import('../src/services/delegation-transport.js')>()),
   delegationRequest: vi.fn(),
 }))
 
@@ -37,27 +37,59 @@ function open(node: string) {
 }
 
 function pair(db: SqliteStorage, nodeId: string, status: 'trusted' | 'revoked' = 'trusted') {
-  db.upsertMachinePeer({ nodeId, publicKey: new Uint8Array(32), label: null, source: 'paired', status,
-    fingerprint: nodeId, changedAt: Date.now(), introducedBy: null })
+  db.upsertMachinePeer({
+    nodeId,
+    publicKey: new Uint8Array(32),
+    label: null,
+    source: 'paired',
+    status,
+    fingerprint: nodeId,
+    changedAt: Date.now(),
+    introducedBy: null,
+  })
 }
 
 function thread(kind: CoordinatorAgentEvent['origin']) {
   const logicalProjectId = randomUUID()
   const linkId = randomUUID()
-  const project = origin.coordinators.create(studio, { logicalProjectId, name: 'Release', model: 'default', providerId: 'fake' })
+  const project = origin.coordinators.create(studio, {
+    logicalProjectId,
+    name: 'Release',
+    model: 'default',
+    providerId: 'fake',
+  })
   const parent = project.coordinatorRef.chatId
   const chatId = target.createChat({
-    tp: kind === 'manual' ? 'chat' : 'subagent', title: 'Build', providerId: 'fake', updatedAt: Date.now(),
-    metadata: kind === 'dispatched' ? { externalAgent: {
-      remoteParent: { nodeId: studio, chatId: parent }, operationId: linkId, parentChatId: 0,
-      description: 'Build', agentId: 'ext-1', model: 'default',
-    } } : undefined,
+    tp: kind === 'manual' ? 'chat' : 'subagent',
+    title: 'Build',
+    providerId: 'fake',
+    updatedAt: Date.now(),
+    metadata:
+      kind === 'dispatched'
+        ? {
+            externalAgent: {
+              remoteParent: { nodeId: studio, chatId: parent },
+              operationId: linkId,
+              parentChatId: 0,
+              description: 'Build',
+              agentId: 'ext-1',
+              model: 'default',
+            },
+          }
+        : undefined,
   })
   const link = { parent, logicalProjectId, chatId, linkId }
   mirrorLink(target.coordinators, air, studio, link, kind)
   const event: CoordinatorAgentEvent = {
-    type: 'coordinator', origin: kind, childChatId: chatId, parentChatId: parent, turnId: 'turn', linkId,
-    title: 'Build', status: 'failed', result: 'Failure',
+    type: 'coordinator',
+    origin: kind,
+    childChatId: chatId,
+    parentChatId: parent,
+    turnId: 'turn',
+    linkId,
+    title: 'Build',
+    status: 'failed',
+    result: 'Failure',
   }
   const ref = { kind: 'chat' as const, nodeId: air, id: chatId }
   return { ...link, event, ref }
@@ -85,25 +117,35 @@ describe('cross-machine project outcomes', () => {
     const { chatId, logicalProjectId, linkId, ref, parent } = thread('manual')
     origin.coordinators.link(studio, logicalProjectId, ref, linkId, 'manual', true)
     const routes = delegationRoutes(new DelegationHost(origin), origin.coordinators)
-    const send = (node: string, body: unknown) => routes.request('/agent-events', {
-      method: 'POST', body: JSON.stringify(body), headers: {
-        [REMOTE_TUNNEL_HEADER]: '1', [DELEGATION_TUNNEL_HEADER]: delegationTunnelToken, [DELEGATION_SOURCE_HEADER]: node,
-      },
-    })
+    const send = (node: string, body: unknown) =>
+      routes.request('/agent-events', {
+        method: 'POST',
+        body: JSON.stringify(body),
+        headers: {
+          [REMOTE_TUNNEL_HEADER]: '1',
+          [DELEGATION_TUNNEL_HEADER]: delegationTunnelToken,
+          [DELEGATION_SOURCE_HEADER]: node,
+        },
+      })
     request.mockImplementation(async (_node, _path, event) => {
       const response = await send(air, event)
       return response.json()
     })
     stop = initRemoteAgents(target)
     const inbox = coordinatorInbox(target.coordinators)!
-    inbox.record(inbox.source(chatId)!, 'turn', { id: 'reply', role: 'assistant', parts: [{ type: 'text', text: 'Done' }] })
+    inbox.record(inbox.source(chatId)!, 'turn', {
+      id: 'reply',
+      role: 'assistant',
+      parts: [{ type: 'text', text: 'Done' }],
+    })
     await vi.waitFor(() => expect(target.get(outbox)).toEqual([]))
     const event = request.mock.calls[0][2] as CoordinatorAgentEvent
     expect((await send(other, { ...event, sourceNodeId: air })).status).toBe(404)
     expect((await send(air, { ...event, turnId: '' })).status).toBe(400)
     expect((await send(air, event)).status).toBe(200)
-    expect(coordinatorInbox(origin.coordinators)!.claim(parent, 'summary', true)?.batch)
-      .toMatchObject([{ report: { status: 'completed', result: 'Done' } }])
+    expect(coordinatorInbox(origin.coordinators)!.claim(parent, 'summary', true)?.batch).toMatchObject([
+      { report: { status: 'completed', result: 'Done' } },
+    ])
   })
 
   it('commits the reply and its outbox entry together, retries after restart and removes only acknowledged results', async () => {
@@ -111,12 +153,19 @@ describe('cross-machine project outcomes', () => {
     const inbox = coordinatorInbox(target.coordinators)
     const source = inbox!.source(chatId)!
     const persist = () => {
-      target.putChatMessage(chatId, { message: { id: 'reply', role: 'assistant', parts: [{ type: 'text', text: 'Failure' }] } })
+      target.putChatMessage(chatId, {
+        message: { id: 'reply', role: 'assistant', parts: [{ type: 'text', text: 'Failure' }] },
+      })
       inbox!.record(source, 'turn', undefined, 'Failure')
     }
     request.mockRejectedValue(new DelegationHttpError(503, 'Pending', 'project_link_pending'))
     stop = initRemoteAgents(target)
-    expect(() => target.coordinators.write(() => { persist(); throw new Error('rollback') })).toThrow('rollback')
+    expect(() =>
+      target.coordinators.write(() => {
+        persist()
+        throw new Error('rollback')
+      }),
+    ).toThrow('rollback')
     await Promise.resolve()
     expect(target.get(outbox)).toBeUndefined()
     expect(target.getChatEntry(chatId)?.messages).toEqual([])
@@ -141,16 +190,29 @@ describe('cross-machine project outcomes', () => {
   it('requires a matching dispatch receipt and deduplicates a replay after the origin restarts', () => {
     const { parent, chatId, event, linkId } = thread('dispatched')
     const store = origin.coordinators
-    store.claim(studio, parent, { operationId: linkId, place: { kind: 'workspace', nodeId: air, workspaceId: 1 },
-      assignee: { kind: 'provider', providerId: 'fake', model: 'default' }, prompt: 'Build', worktree: 'shared' })
+    store.claim(studio, parent, {
+      operationId: linkId,
+      place: { kind: 'workspace', nodeId: air, workspaceId: 1 },
+      assignee: { kind: 'provider', providerId: 'fake', model: 'default' },
+      prompt: 'Build',
+      worktree: 'shared',
+    })
     stop = initRemoteAgents(origin)
     expect(() => receiveAgentEvent(air, event)).toThrow('Waiting for the project link')
     expect(store.wakes.pending(studio, parent)).toBe(false)
     savePeerReceipt(store, studio, parent, air, linkId, {
-      operationId: linkId, state: 'accepted', chat: { nodeId: air, chatId }, requestId: 'turn',
+      operationId: linkId,
+      state: 'accepted',
+      chat: { nodeId: air, chatId },
+      requestId: 'turn',
     })
     expect(() => receiveAgentEvent(other, event)).toThrow('No matching project link')
-    for (const bad of [{ parentChatId: parent + 1 }, { childChatId: chatId + 1 }, { linkId: randomUUID() }, { origin: 'manual' as const }]) {
+    for (const bad of [
+      { parentChatId: parent + 1 },
+      { childChatId: chatId + 1 },
+      { linkId: randomUUID() },
+      { origin: 'manual' as const },
+    ]) {
       expect(() => receiveAgentEvent(air, { ...event, ...bad })).toThrow('No matching project link')
     }
     receiveAgentEvent(air, event)
@@ -162,7 +224,9 @@ describe('cross-machine project outcomes', () => {
     const inbox = coordinatorInbox(origin.coordinators)!
     inbox.recover()
     const delivery = inbox.claim(parent, 'summary', true)!
-    expect(delivery.batch).toMatchObject([{ report: { targetNodeId: air, chatId, result: 'Failure', status: 'failed' } }])
+    expect(delivery.batch).toMatchObject([
+      { report: { targetNodeId: air, chatId, result: 'Failure', status: 'failed' } },
+    ])
     expect(withReports('', delivery)).toContain(air)
     inbox.settle(delivery, 'done')
     receiveAgentEvent(air, event)
@@ -174,7 +238,8 @@ describe('cross-machine project outcomes', () => {
     const link = thread('manual')
     const { parent, logicalProjectId, chatId, linkId, ref, event } = link
     const store = origin.coordinators
-    store.db.prepare("INSERT INTO coordinator_link_ops VALUES(?,?,?,?,?,?,'pending')")
+    store.db
+      .prepare("INSERT INTO coordinator_link_ops VALUES(?,?,?,?,?,?,'pending')")
       .run(studio, linkId, logicalProjectId, parent, air, chatId)
     const inbox = coordinatorInbox(store)!
     expect(inbox.receive(air, event)).toBe('retry')

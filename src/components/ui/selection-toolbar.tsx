@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react"
-import { createPortal } from "react-dom"
-import { DIFFS_TAG_NAME } from "@pierre/diffs"
-import { cn } from "@/lib/utils"
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
+import { DIFFS_TAG_NAME } from '@pierre/diffs'
+import { cn } from '@/lib/utils'
 
 export interface SelectionContext {
   /** The selected text, trimmed. Never empty when an action fires. */
@@ -54,16 +54,14 @@ type ShadowRootWithSelection = ShadowRoot & { getSelection?: () => Selection | n
  * elements are checked: walking every node instead ran on each key-up and
  * pointer-up, once per mounted surface (every open chat).
  */
-function readShadowSelection(
-  container: HTMLElement
-): { text: string; range: Range; host: HTMLElement } | null {
+function readShadowSelection(container: HTMLElement): { text: string; range: Range; host: HTMLElement } | null {
   for (const host of container.querySelectorAll<HTMLElement>(DIFFS_TAG_NAME)) {
     const root = host.shadowRoot as ShadowRootWithSelection | null
     if (root?.getSelection == null) continue
     const selection = root.getSelection()
     if (selection == null || selection.isCollapsed || selection.rangeCount === 0) continue
     const text = selection.toString().trim()
-    if (text === "") continue
+    if (text === '') continue
     return { text, range: selection.getRangeAt(0), host }
   }
   return null
@@ -105,11 +103,10 @@ export function SelectionToolbar({ containerRef, targetSelector, actions }: Sele
     if (container == null) return null
 
     const selection = window.getSelection()
-    const hasDocumentSelection =
-      selection != null && !selection.isCollapsed && selection.rangeCount > 0
-    const documentText = hasDocumentSelection ? selection.toString().trim() : ""
+    const hasDocumentSelection = selection != null && !selection.isCollapsed && selection.rangeCount > 0
+    const documentText = hasDocumentSelection ? selection.toString().trim() : ''
 
-    if (!hasDocumentSelection || documentText === "") {
+    if (!hasDocumentSelection || documentText === '') {
       // Nothing in the light DOM — the selection may be inside a shadow root,
       // which is where Pierre puts file contents.
       const shadow = readShadowSelection(container)
@@ -165,16 +162,21 @@ export function SelectionToolbar({ containerRef, targetSelector, actions }: Sele
       if (node != null && toolbarRef.current?.contains(node) === true) return
       // Typing in a field (the composer, a comment box) never selects text in
       // the transcript or a file, and fires on every key.
-      if (event.type === "keyup" && node instanceof HTMLElement && (node.isContentEditable || node.closest("input, textarea") != null)) return
+      if (
+        event.type === 'keyup' &&
+        node instanceof HTMLElement &&
+        (node.isContentEditable || node.closest('input, textarea') != null)
+      )
+        return
       // Let the browser finish updating the selection for this gesture.
       requestAnimationFrame(() => setState(readSelection()))
     }
 
-    document.addEventListener("mouseup", settle)
-    document.addEventListener("keyup", settle)
+    document.addEventListener('mouseup', settle)
+    document.addEventListener('keyup', settle)
     return () => {
-      document.removeEventListener("mouseup", settle)
-      document.removeEventListener("keyup", settle)
+      document.removeEventListener('mouseup', settle)
+      document.removeEventListener('keyup', settle)
     }
   }, [actions.length, readSelection])
 
@@ -182,11 +184,11 @@ export function SelectionToolbar({ containerRef, targetSelector, actions }: Sele
   useEffect(() => {
     if (state == null) return
     // Capture phase: catches scrolling in any ancestor, not just the window.
-    window.addEventListener("scroll", dismiss, true)
-    window.addEventListener("resize", dismiss)
+    window.addEventListener('scroll', dismiss, true)
+    window.addEventListener('resize', dismiss)
     return () => {
-      window.removeEventListener("scroll", dismiss, true)
-      window.removeEventListener("resize", dismiss)
+      window.removeEventListener('scroll', dismiss, true)
+      window.removeEventListener('resize', dismiss)
     }
   }, [state, dismiss])
 
@@ -195,10 +197,7 @@ export function SelectionToolbar({ containerRef, targetSelector, actions }: Sele
   // Centre on the selection, then pull back inside the viewport.
   const estimatedWidth = toolbarRef.current?.offsetWidth ?? 0
   const centred = state.rect.left + state.rect.width / 2 - estimatedWidth / 2
-  const left = Math.max(
-    VIEWPORT_MARGIN,
-    Math.min(centred, window.innerWidth - estimatedWidth - VIEWPORT_MARGIN)
-  )
+  const left = Math.max(VIEWPORT_MARGIN, Math.min(centred, window.innerWidth - estimatedWidth - VIEWPORT_MARGIN))
 
   return createPortal(
     <div
@@ -209,7 +208,7 @@ export function SelectionToolbar({ containerRef, targetSelector, actions }: Sele
       style={{
         top: state.rect.top - OFFSET_Y,
         left,
-        transform: "translateY(-100%)",
+        transform: 'translateY(-100%)',
       }}
       // Keep the selection alive: a pointer-down inside the toolbar would
       // otherwise collapse it before the click lands.
@@ -220,8 +219,8 @@ export function SelectionToolbar({ containerRef, targetSelector, actions }: Sele
           key={action.key}
           type="button"
           className={cn(
-            "px-3 py-1.5 text-xs whitespace-nowrap text-foreground transition-colors hover:bg-accent-hover",
-            index > 0 && "border-l border-border/40"
+            'px-3 py-1.5 text-xs whitespace-nowrap text-foreground transition-colors hover:bg-accent-hover',
+            index > 0 && 'border-l border-border/40',
           )}
           onClick={() => {
             const { context } = state
@@ -234,6 +233,6 @@ export function SelectionToolbar({ containerRef, targetSelector, actions }: Sele
         </button>
       ))}
     </div>,
-    document.body
+    document.body,
   )
 }

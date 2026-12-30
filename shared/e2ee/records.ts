@@ -34,7 +34,8 @@ export class RecordReader {
 }
 
 function sseData(block: string): string {
-  return block.split(/\r?\n/)
+  return block
+    .split(/\r?\n/)
     .filter((line) => line.startsWith('data:'))
     .map((line) => line.slice(5).trimStart())
     .join('\n')

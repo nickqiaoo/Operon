@@ -41,10 +41,15 @@ it('clears approvals on a silent abort only when the last turn ends', () => {
   beginChatTurn(703, 'old')
   markChatTurnReady(703, 'old')
   beginChatTurn(703, 'new')
-  observePendingInputPart(703, {
-    type: 'tool-approval-request', approvalId: 'question',
-    toolCall: { type: 'tool-call', toolCallId: 'tool', toolName: 'wait', input: {}, dynamic: true },
-  }, { userFacing: true })
+  observePendingInputPart(
+    703,
+    {
+      type: 'tool-approval-request',
+      approvalId: 'question',
+      toolCall: { type: 'tool-call', toolCallId: 'tool', toolName: 'wait', input: {}, dynamic: true },
+    },
+    { userFacing: true },
+  )
   emitChatTurnFinished({ chatId: 703, turnId: 'old', status: 'cancelled' })
   expect(listPendingApprovals(703)).toHaveLength(1)
   emitChatTurnFinished({ chatId: 703, turnId: 'new', status: 'cancelled' })
@@ -62,7 +67,9 @@ describe('waitForChatTurnIdle', () => {
     markChatTurnReady(711, 'a')
     expect(beginChatTurn(711, 'b')).toBe(true)
     let settled = false
-    const idle = waitForChatTurnIdle(711).then(() => { settled = true })
+    const idle = waitForChatTurnIdle(711).then(() => {
+      settled = true
+    })
 
     finish(711, 'a')
     await Promise.resolve()
@@ -86,7 +93,9 @@ describe('waitForChatTurnIdle', () => {
 describe('chat turn status', () => {
   it('reports a turn from the moment it is admitted — setup included — until it finishes', () => {
     const seen: ChatTurnStatus[] = []
-    const unsubscribe = onChatTurnStatus((status) => { if (status.chatId === 720) seen.push(status) })
+    const unsubscribe = onChatTurnStatus((status) => {
+      if (status.chatId === 720) seen.push(status)
+    })
 
     expect(getChatTurnStatus(720).active).toBe(false)
     beginChatTurn(720, 'r1')
@@ -97,7 +106,10 @@ describe('chat turn status', () => {
     expect(seen).toHaveLength(1)
 
     finish(720, 'r1')
-    expect(seen.map((s) => [s.active, s.turnId])).toEqual([[true, 'r1'], [false, null]])
+    expect(seen.map((s) => [s.active, s.turnId])).toEqual([
+      [true, 'r1'],
+      [false, null],
+    ])
     expect(listActiveChatTurns().some((s) => s.chatId === 720)).toBe(false)
     unsubscribe()
   })
@@ -114,7 +126,9 @@ describe('chat turn status', () => {
   it('reports a refused turn nowhere', () => {
     const seen: ChatTurnStatus[] = []
     beginChatTurn(722, 'first')
-    const unsubscribe = onChatTurnStatus((status) => { if (status.chatId === 722) seen.push(status) })
+    const unsubscribe = onChatTurnStatus((status) => {
+      if (status.chatId === 722) seen.push(status)
+    })
     expect(beginChatTurn(722, 'refused')).toBe(false)
     expect(seen).toHaveLength(0)
     expect(getChatTurnStatus(722).turnId).toBe('first')

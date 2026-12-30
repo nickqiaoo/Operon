@@ -16,5 +16,7 @@ it('installs the external-agent skill idempotently and preserves a user-owned co
     const second = await installExternalAgentSkill({ homeDir })
     expect(second.unchanged).toEqual(first.installed)
     expect(await readFile(userFile, 'utf8')).toBe('User instructions')
-  } finally { await rm(homeDir, { recursive: true, force: true }) }
+  } finally {
+    await rm(homeDir, { recursive: true, force: true })
+  }
 })

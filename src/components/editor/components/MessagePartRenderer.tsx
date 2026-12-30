@@ -1,10 +1,10 @@
-import type { UIMessage } from 'ai';
-import { readUiPrograms } from '@shared/ui-program';
-import type { PermissionDecide } from './permission-utils';
-import { useCallback, type ReactElement } from 'react';
-import { useIntl } from 'react-intl';
-import { CheckIcon, CopyIcon, HistoryIcon } from 'lucide-react';
-import { Reasoning, ReasoningContent, ReasoningTrigger } from '@/components/ai-elements/reasoning';
+import type { UIMessage } from 'ai'
+import { readUiPrograms } from '@shared/ui-program'
+import type { PermissionDecide } from './permission-utils'
+import { useCallback, type ReactElement } from 'react'
+import { useIntl } from 'react-intl'
+import { CheckIcon, CopyIcon, HistoryIcon } from 'lucide-react'
+import { Reasoning, ReasoningContent, ReasoningTrigger } from '@/components/ai-elements/reasoning'
 import {
   Message,
   MessageContent,
@@ -12,70 +12,76 @@ import {
   PHONE_REPLY_TEXT_MD,
   MessageActions,
   MessageAction,
-} from '@/components/ai-elements/message';
-import { Attachment, AttachmentPreview, Attachments } from '@/components/ai-elements/attachments';
-import { cn } from '@/lib/utils';
-import { PlanRenderer } from './PlanRenderer';
-import { ShareButton } from './ShareButton';
-import { SubAgentRenderer } from './SubAgentRenderer';
-import { CompactToolCall } from './compact-tool/CompactToolCall';
-import { AskUserQuestionRenderer, isAskUserQuestionTool } from './AskUserQuestionRenderer';
-import { DispatchConfirmRenderer } from './DispatchConfirmRenderer';
-import { isDispatchConfirmForm } from './dispatch-confirm';
-import { TodoWriteRenderer, isTodoWriteTool } from './TodoWriteRenderer';
-import { WorkflowToolRenderer, isWorkflowTool } from './WorkflowToolRenderer';
-import { SpecNoticeMessage, WorkflowResultMessage, isSpecWorkflowResult, isWorkflowResultMessage, parseSpecNotice } from './WorkflowResultMessage';
-import { SteerNoticeMessage, parseSteerNotice } from './SteerNoticeMessage';
-import { BackgroundNoticeList } from './MonitorNotices';
-import { parseBackgroundNotices } from './background-notice';
-import { getInjectedInput, getInjectedNotice, isSteerUserMessage } from './steer-message';
-import { InjectedSteerMessage } from './InjectedSteerMessage';
-import { ExternalAgentResultList } from './ExternalAgentResultNotice';
-import { parseExternalAgentResults } from './external-agent-result';
+} from '@/components/ai-elements/message'
+import { Attachment, AttachmentPreview, Attachments } from '@/components/ai-elements/attachments'
+import { cn } from '@/lib/utils'
+import { PlanRenderer } from './PlanRenderer'
+import { ShareButton } from './ShareButton'
+import { SubAgentRenderer } from './SubAgentRenderer'
+import { CompactToolCall } from './compact-tool/CompactToolCall'
+import { AskUserQuestionRenderer, isAskUserQuestionTool } from './AskUserQuestionRenderer'
+import { DispatchConfirmRenderer } from './DispatchConfirmRenderer'
+import { isDispatchConfirmForm } from './dispatch-confirm'
+import { TodoWriteRenderer, isTodoWriteTool } from './TodoWriteRenderer'
+import { WorkflowToolRenderer, isWorkflowTool } from './WorkflowToolRenderer'
+import {
+  SpecNoticeMessage,
+  WorkflowResultMessage,
+  isSpecWorkflowResult,
+  isWorkflowResultMessage,
+  parseSpecNotice,
+} from './WorkflowResultMessage'
+import { SteerNoticeMessage, parseSteerNotice } from './SteerNoticeMessage'
+import { BackgroundNoticeList } from './MonitorNotices'
+import { parseBackgroundNotices } from './background-notice'
+import { getInjectedInput, getInjectedNotice, isSteerUserMessage } from './steer-message'
+import { InjectedSteerMessage } from './InjectedSteerMessage'
+import { ExternalAgentResultList } from './ExternalAgentResultNotice'
+import { parseExternalAgentResults } from './external-agent-result'
 import {
   ExternalAgentToolRenderer,
   extractExternalAgentTaskId,
   type ExternalAgentResultMetadata,
   hasExternalAgentResult,
   isExternalAgentResultMessage,
-} from './ExternalAgentRenderer';
-import { isCodexCollabAgentTool } from './CodexCollabAgentRenderer';
-import { isOpencodeSubtaskTool } from './OpencodeSubtaskRenderer';
-import { getSubagentProgress, convertSubagentToChildParts, mapSubagentState } from './gemini-subagent-utils';
-import { getToolDisplayName, type ToolPartLike } from './toolName';
-import { TaskCreatedRenderer, createdTaskNumber } from './TaskCreatedRenderer';
-import { WorkspaceCreatedRenderer, createdWorkspace } from './WorkspaceCreatedRenderer';
-import { HandoffRenderer, handoffStep } from './HandoffRenderer';
-import { ScheduleTaskRenderer, isScheduleTaskResult } from './ScheduleTaskRenderer';
-import { HtmlRenderRenderer, isHtmlRenderResult } from './HtmlRenderFrame';
-import { ImageReadRenderer, imageReadPathOf, toolImagesOf } from './ImageReadRenderer';
-import { CodeProgramRenderer } from './CodeProgramRenderer';
-import { isCodeProgramTool } from './codeProgram';
-import type { DisplayMessage } from './voice-messages';
-import { PeerMessage, ThreadPeerMessage } from './PeerMessage';
-import { extractPeerMessage } from '../utils/chatMetadata';
-import { parseThreadMessage, threadMessageOf } from '@shared/thread-message';
-import { UserMessageWithContext } from './UserContextBlocks';
-import { stripSystemReminders } from '@/lib/context-blocks';
-import type { SendToModel } from '../SendToButton';
+} from './ExternalAgentRenderer'
+import { isCodexCollabAgentTool } from './CodexCollabAgentRenderer'
+import { isOpencodeSubtaskTool } from './OpencodeSubtaskRenderer'
+import { getSubagentProgress, convertSubagentToChildParts, mapSubagentState } from './gemini-subagent-utils'
+import { getToolDisplayName, type ToolPartLike } from './toolName'
+import { TaskCreatedRenderer, createdTaskNumber } from './TaskCreatedRenderer'
+import { WorkspaceCreatedRenderer, createdWorkspace } from './WorkspaceCreatedRenderer'
+import { HandoffRenderer, handoffStep } from './HandoffRenderer'
+import { ScheduleTaskRenderer, isScheduleTaskResult } from './ScheduleTaskRenderer'
+import { HtmlRenderRenderer, isHtmlRenderResult } from './HtmlRenderFrame'
+import { ImageReadRenderer, imageReadPathOf, toolImagesOf } from './ImageReadRenderer'
+import { CodeProgramRenderer } from './CodeProgramRenderer'
+import { isCodeProgramTool } from './codeProgram'
+import type { DisplayMessage } from './voice-messages'
+import { PeerMessage, ThreadPeerMessage } from './PeerMessage'
+import { extractPeerMessage } from '../utils/chatMetadata'
+import { parseThreadMessage, threadMessageOf } from '@shared/thread-message'
+import { UserMessageWithContext } from './UserContextBlocks'
+import { stripSystemReminders } from '@/lib/context-blocks'
+import type { SendToModel } from '../SendToButton'
 import { useTransientFlag } from '@/hooks/useTransientFlag'
-import { QuestionForm } from '@/components/ai-elements/question-form';
-import { textPartQuestion, textPartQuestionAnswer } from './textPartQuestion';
-import { isSupersededPart } from '@shared/superseded-part';
+import { QuestionForm } from '@/components/ai-elements/question-form'
+import { textPartQuestion, textPartQuestionAnswer } from './textPartQuestion'
+import { isSupersededPart } from '@shared/superseded-part'
 
 function CopyButton({ text, onCopy }: { text: string; onCopy: (text: string) => void }) {
-  const intl = useIntl();
-  const [copied, flashCopied] = useTransientFlag(1500);
+  const intl = useIntl()
+  const [copied, flashCopied] = useTransientFlag(1500)
   const handleClick = useCallback(() => {
-    onCopy(text);
-    flashCopied();
-  }, [text, onCopy]);
+    onCopy(text)
+    flashCopied()
+  }, [text, onCopy])
 
   return (
     <MessageAction onClick={handleClick} label={intl.formatMessage({ id: 'common.copy', defaultMessage: 'Copy' })}>
       {copied ? <CheckIcon className="size-3 text-status-ok" /> : <CopyIcon className="size-3" />}
     </MessageAction>
-  );
+  )
 }
 
 /**
@@ -90,54 +96,55 @@ export function AssistantMessageActions({
   currentChatId,
   SendToChatButton,
 }: {
-  text: string;
-  onCopy: (text: string) => void;
-  onSendToTab: (chatId: string, text: string) => void;
-  currentChatId: string;
-  SendToChatButton: (props: { onSendTo: (tabId: string) => void; currentChatId: string }) => ReactElement | null;
+  text: string
+  onCopy: (text: string) => void
+  onSendToTab: (chatId: string, text: string) => void
+  currentChatId: string
+  SendToChatButton: (props: { onSendTo: (tabId: string) => void; currentChatId: string }) => ReactElement | null
 }) {
-  if (!text) return null;
+  if (!text) return null
   return (
     <MessageActions className="-ml-2.5">
-      <SendToChatButton
-        currentChatId={currentChatId}
-        onSendTo={(targetId: string) => onSendToTab(targetId, text)}
-      />
+      <SendToChatButton currentChatId={currentChatId} onSendTo={(targetId: string) => onSendToTab(targetId, text)} />
       <CopyButton text={text} onCopy={onCopy} />
       {__APP_TARGET__ === 'web' && <ShareButton text={text} />}
     </MessageActions>
-  );
+  )
 }
 
-type MessagePart = UIMessage['parts'][number];
+type MessagePart = UIMessage['parts'][number]
 
 interface MessagePartRendererProps {
-  message: DisplayMessage;
-  part: MessagePart;
-  partIndex: number;
-  isStreamingMessage: boolean;
-  onPermissionDecide: PermissionDecide;
-  onCopy: (text: string) => void;
-  onSendTo: (modelId: string, providerId: string, text: string) => void;
-  availableModels: SendToModel[];
-  onSendToOpen?: () => void;
-  getMessageText: (m: UIMessage) => string;
-  firstAttachmentIndex: number;
-  attachmentParts: MessagePart[];
-  lastTextPartIndex: number;
-  SendToButton: (props: { availableModels: SendToModel[]; onSendTo: (modelId: string, providerId: string) => void; onOpen?: () => void }) => ReactElement;
-  childParts?: MessagePart[];
-  externalAgentNotificationsByTaskId?: ReadonlyMap<string, ExternalAgentResultMetadata>;
+  message: DisplayMessage
+  part: MessagePart
+  partIndex: number
+  isStreamingMessage: boolean
+  onPermissionDecide: PermissionDecide
+  onCopy: (text: string) => void
+  onSendTo: (modelId: string, providerId: string, text: string) => void
+  availableModels: SendToModel[]
+  onSendToOpen?: () => void
+  getMessageText: (m: UIMessage) => string
+  firstAttachmentIndex: number
+  attachmentParts: MessagePart[]
+  lastTextPartIndex: number
+  SendToButton: (props: {
+    availableModels: SendToModel[]
+    onSendTo: (modelId: string, providerId: string) => void
+    onOpen?: () => void
+  }) => ReactElement
+  childParts?: MessagePart[]
+  externalAgentNotificationsByTaskId?: ReadonlyMap<string, ExternalAgentResultMetadata>
   /**
    * Rewind files to the checkpoint taken just before this user message was sent.
    * Only set on user messages whose turn (or a later one) has a checkpoint.
    */
-  onRewindToHere?: () => void;
+  onRewindToHere?: () => void
   /** Send the user's answer to a question the agent asked. */
-  onAnswerQuestion?: (questionKey: string, text: string) => void;
-  questionAnswers?: Readonly<Record<string, string>>;
+  onAnswerQuestion?: (questionKey: string, text: string) => void
+  questionAnswers?: Readonly<Record<string, string>>
   /** What the user said after this message; unset while it is the newest one. */
-  questionAnswer?: string;
+  questionAnswer?: string
 }
 
 export function MessagePartRenderer(props: MessagePartRendererProps) {
@@ -162,36 +169,33 @@ export function MessagePartRenderer(props: MessagePartRendererProps) {
     onAnswerQuestion,
     questionAnswer,
     questionAnswers,
-  } = props;
-  const intl = useIntl();
+  } = props
+  const intl = useIntl()
   // Handle tool invocations
   if (part.type === 'dynamic-tool' || (part.type as string).startsWith('tool-')) {
-    const toolPart = part as ToolPartLike;
+    const toolPart = part as ToolPartLike
     const rawInput = (toolPart.args || toolPart.input || {}) as {
-      title?: string;
-      toolName?: string;
-      rawInput?: { plan?: string };
-      args?: { plan?: string };
-      plan?: string;
-    };
-    const toolName = getToolDisplayName(toolPart);
+      title?: string
+      toolName?: string
+      rawInput?: { plan?: string }
+      args?: { plan?: string }
+      plan?: string
+    }
+    const toolName = getToolDisplayName(toolPart)
 
     const isExitPlanToolName = (name?: string) =>
       name === 'ExitPlanMode' ||
       name === 'tool-ExitPlanMode' ||
       name === 'Ready to code?' ||
       name === 'tool-Ready to code?' ||
-      name === 'exit_plan_mode';
+      name === 'exit_plan_mode'
 
     // Detect ExitPlanMode (plan review) tool call
     const isExitPlan =
-      isExitPlanToolName(toolName) ||
-      isExitPlanToolName(rawInput?.title) ||
-      isExitPlanToolName(rawInput?.toolName);
+      isExitPlanToolName(toolName) || isExitPlanToolName(rawInput?.title) || isExitPlanToolName(rawInput?.toolName)
     // CC embeds plan markdown directly; Gemini provides plan_path
-    const planMarkdown =
-      rawInput?.rawInput?.plan || rawInput?.args?.plan || rawInput?.plan;
-    const planPath = (rawInput as Record<string, unknown>)?.plan_path as string | undefined;
+    const planMarkdown = rawInput?.rawInput?.plan || rawInput?.args?.plan || rawInput?.plan
+    const planPath = (rawInput as Record<string, unknown>)?.plan_path as string | undefined
 
     if (isExitPlan) {
       return (
@@ -204,7 +208,7 @@ export function MessagePartRenderer(props: MessagePartRendererProps) {
           onPermissionDecide={onPermissionDecide}
           isGemini={!!planPath && !planMarkdown}
         />
-      );
+      )
     }
 
     // A taskboard tool that created a task renders as a card linking to its detail
@@ -214,35 +218,35 @@ export function MessagePartRenderer(props: MessagePartRendererProps) {
     // case reaches here despite isCompactEligible, because segmentMessageParts
     // always keeps the active part as its own segment.)
     // A chat moving to another agent: the previous agent's handoff note.
-    const handoff = handoffStep(toolPart);
+    const handoff = handoffStep(toolPart)
     if (handoff) {
-      return <HandoffRenderer step={handoff} />;
+      return <HandoffRenderer step={handoff} />
     }
 
     if (createdTaskNumber(toolPart) !== null) {
-      return <TaskCreatedRenderer toolPart={toolPart} />;
+      return <TaskCreatedRenderer toolPart={toolPart} />
     }
 
     // A workspace a conversation made: its branch, and the way into it. Same gating
     // as the task card: a streaming or failed call falls through.
-    const workspace = createdWorkspace(toolPart);
+    const workspace = createdWorkspace(toolPart)
     if (workspace) {
-      return <WorkspaceCreatedRenderer workspace={workspace} />;
+      return <WorkspaceCreatedRenderer workspace={workspace} />
     }
 
     // A schedule tool that created or changed a task renders its editor inline.
     if (isScheduleTaskResult(toolPart)) {
-      return <ScheduleTaskRenderer toolPart={toolPart} />;
+      return <ScheduleTaskRenderer toolPart={toolPart} />
     }
 
     // A visual reply (html_render) draws its page in place of the call. Same gating:
     // only once the page was published, so a streaming or failed call stays a tool row.
     if (isHtmlRenderResult(toolPart)) {
-      return <HtmlRenderRenderer toolPart={toolPart} />;
+      return <HtmlRenderRenderer toolPart={toolPart} />
     }
 
     // A Read of an image shows the picture under its row, read again from disk by path.
-    const imageReadPath = imageReadPathOf(toolPart);
+    const imageReadPath = imageReadPathOf(toolPart)
     if (imageReadPath !== null) {
       return (
         <ImageReadRenderer
@@ -252,7 +256,7 @@ export function MessagePartRenderer(props: MessagePartRendererProps) {
           partIndex={partIndex}
           onPermissionDecide={onPermissionDecide}
         />
-      );
+      )
     }
 
     // Render Workflow tool with dedicated card (phases skeleton + highlighted script +
@@ -265,19 +269,21 @@ export function MessagePartRenderer(props: MessagePartRendererProps) {
           partIndex={partIndex}
           childParts={childParts?.map((cp) => {
             if (cp.type === 'tool-invocation' && 'toolInvocation' in cp) {
-              return (cp as unknown as { toolInvocation: ToolPartLike }).toolInvocation;
+              return (cp as unknown as { toolInvocation: ToolPartLike }).toolInvocation
             }
-            return cp as unknown as ToolPartLike;
+            return cp as unknown as ToolPartLike
           })}
           onPermissionDecide={onPermissionDecide}
         />
-      );
+      )
     }
 
     // A main chat asking who runs the threads it is about to start: Operon's own
     // form, answered through the approval round-trip like AskUserQuestion.
     if (isDispatchConfirmForm(toolPart)) {
-      return <DispatchConfirmRenderer toolPart={toolPart} parts={message.parts} onPermissionDecide={onPermissionDecide} />;
+      return (
+        <DispatchConfirmRenderer toolPart={toolPart} parts={message.parts} onPermissionDecide={onPermissionDecide} />
+      )
     }
 
     // Render AskUserQuestion tool with special UI for questions
@@ -289,44 +295,34 @@ export function MessagePartRenderer(props: MessagePartRendererProps) {
           partIndex={partIndex}
           onPermissionDecide={onPermissionDecide}
         />
-      );
+      )
     }
 
     // Render TodoWrite tool with dedicated Queue-based UI
     if (isTodoWriteTool(toolPart)) {
-      return (
-        <TodoWriteRenderer
-          toolPart={toolPart}
-          messageId={message.id}
-          partIndex={partIndex}
-        />
-      );
+      return <TodoWriteRenderer toolPart={toolPart} messageId={message.id} partIndex={partIndex} />
     }
 
     // Render external agent run tool with compact card (only when result is available)
     if (hasExternalAgentResult(toolPart)) {
-      const taskId = extractExternalAgentTaskId(
-        toolPart as ToolPartLike & { result?: unknown; output?: unknown },
-      )
+      const taskId = extractExternalAgentTaskId(toolPart as ToolPartLike & { result?: unknown; output?: unknown })
       return (
         <ExternalAgentToolRenderer
           toolPart={toolPart}
           notificationInfo={taskId ? externalAgentNotificationsByTaskId?.get(taskId) : undefined}
         />
-      );
+      )
     }
 
     // Render Codex collab agent tool — use SubAgentRenderer if progress data available
     if (isCodexCollabAgentTool(toolPart)) {
-      const codexProgress = getSubagentProgress(
-        toolPart as ToolPartLike & { result?: unknown; output?: unknown },
-      );
-      const codexInput = (toolPart.args ?? toolPart.input ?? {}) as Record<string, unknown>;
+      const codexProgress = getSubagentProgress(toolPart as ToolPartLike & { result?: unknown; output?: unknown })
+      const codexInput = (toolPart.args ?? toolPart.input ?? {}) as Record<string, unknown>
       // A sub-agent spawned through `subAgentActivity` runs on past its turn: its
       // card shows from the start and follows the session's task list after that.
-      const codexBackground = codexInput.run_in_background === true;
+      const codexBackground = codexInput.run_in_background === true
       if (codexBackground || (codexProgress && codexProgress.recentActivity.length > 0)) {
-        const codexChildParts = convertSubagentToChildParts(codexProgress?.recentActivity ?? []);
+        const codexChildParts = convertSubagentToChildParts(codexProgress?.recentActivity ?? [])
         const codexWrapped = {
           ...toolPart,
           ...(codexProgress ? { state: mapSubagentState(codexProgress.state) } : {}),
@@ -334,7 +330,7 @@ export function MessagePartRenderer(props: MessagePartRendererProps) {
             ...codexInput,
             ...(codexProgress ? { description: codexProgress.agentName } : {}),
           },
-        };
+        }
         return (
           <SubAgentRenderer
             toolPart={codexWrapped}
@@ -343,10 +339,10 @@ export function MessagePartRenderer(props: MessagePartRendererProps) {
             partIndex={partIndex}
             onPermissionDecide={onPermissionDecide}
           />
-        );
+        )
       }
       // Hide collab agent tool until sub-thread work begins (activities > 0)
-      return null;
+      return null
     }
 
     // Render OpenCode task (subagent) — reuse SubAgentRenderer
@@ -356,15 +352,15 @@ export function MessagePartRenderer(props: MessagePartRendererProps) {
           toolPart={toolPart}
           childParts={(childParts ?? []).map((cp) => {
             if (cp.type === 'tool-invocation' && 'toolInvocation' in cp) {
-              return (cp as unknown as { toolInvocation: ToolPartLike }).toolInvocation;
+              return (cp as unknown as { toolInvocation: ToolPartLike }).toolInvocation
             }
-            return cp as unknown as ToolPartLike;
+            return cp as unknown as ToolPartLike
           })}
           messageId={message.id}
           partIndex={partIndex}
           onPermissionDecide={onPermissionDecide}
         />
-      );
+      )
     }
 
     // A Code Mode program holds the calls it made; each renders as it would on its own
@@ -383,7 +379,7 @@ export function MessagePartRenderer(props: MessagePartRendererProps) {
             />
           )}
         />
-      );
+      )
     }
 
     // Render Agent tool — all providers (CC, OpenCode, operon/custom, …) nest their
@@ -397,26 +393,22 @@ export function MessagePartRenderer(props: MessagePartRendererProps) {
           toolPart={toolPart}
           childParts={(childParts ?? []).map((cp) => {
             if (cp.type === 'tool-invocation' && 'toolInvocation' in cp) {
-              return (cp as unknown as { toolInvocation: ToolPartLike }).toolInvocation;
+              return (cp as unknown as { toolInvocation: ToolPartLike }).toolInvocation
             }
-            return cp as unknown as ToolPartLike;
+            return cp as unknown as ToolPartLike
           })}
           messageId={message.id}
           partIndex={partIndex}
           onPermissionDecide={onPermissionDecide}
         />
-      );
+      )
     }
 
     // Render Gemini subagent progress — reuse SubAgentRenderer with converted data
     {
-      const subagentProgress = getSubagentProgress(
-        toolPart as ToolPartLike & { result?: unknown; output?: unknown },
-      );
+      const subagentProgress = getSubagentProgress(toolPart as ToolPartLike & { result?: unknown; output?: unknown })
       if (subagentProgress) {
-        const subagentChildParts = convertSubagentToChildParts(
-          subagentProgress.recentActivity,
-        );
+        const subagentChildParts = convertSubagentToChildParts(subagentProgress.recentActivity)
         const wrappedToolPart = {
           ...toolPart,
           state: mapSubagentState(subagentProgress.state),
@@ -424,7 +416,7 @@ export function MessagePartRenderer(props: MessagePartRendererProps) {
             ...((toolPart.args ?? {}) as Record<string, unknown>),
             description: subagentProgress.agentName,
           },
-        };
+        }
         return (
           <SubAgentRenderer
             toolPart={wrappedToolPart}
@@ -433,13 +425,13 @@ export function MessagePartRenderer(props: MessagePartRendererProps) {
             partIndex={partIndex}
             onPermissionDecide={onPermissionDecide}
           />
-        );
+        )
       }
     }
 
     // A call that returned pictures (a screenshot tool) shows them beside its
     // row, as a Read of an image does.
-    const outputImages = toolImagesOf(toolPart);
+    const outputImages = toolImagesOf(toolPart)
     if (outputImages.length > 0) {
       return (
         <ImageReadRenderer
@@ -449,7 +441,7 @@ export function MessagePartRenderer(props: MessagePartRendererProps) {
           partIndex={partIndex}
           onPermissionDecide={onPermissionDecide}
         />
-      );
+      )
     }
 
     // Same one-line row the finished call collapses into, so a running tool
@@ -461,40 +453,38 @@ export function MessagePartRenderer(props: MessagePartRendererProps) {
         partIndex={partIndex}
         onPermissionDecide={onPermissionDecide}
       />
-    );
+    )
   }
 
   // Handle reasoning
   if (part.type === 'reasoning') {
-    if (isSupersededPart(part)) return null;
+    if (isSupersededPart(part)) return null
     return (
       <Reasoning
         key={`${message.id}-${partIndex}`}
         className="w-full"
         defaultOpen={false}
-        isStreaming={
-          isStreamingMessage &&
-          partIndex === message.parts.length - 1
-        }
+        isStreaming={isStreamingMessage && partIndex === message.parts.length - 1}
         empty={!part.text.trim()}
       >
         <ReasoningTrigger />
         <ReasoningContent>{part.text}</ReasoningContent>
       </Reasoning>
-    );
+    )
   }
 
   // Handle attachments
   if (part.type === 'file' || part.type === 'source-document') {
-    if (partIndex !== firstAttachmentIndex) return null;
+    if (partIndex !== firstAttachmentIndex) return null
     const attachmentsWithId = attachmentParts
-      .filter((item): item is Extract<MessagePart, { type: 'file' | 'source-document' }> =>
-        item.type === 'file' || item.type === 'source-document'
+      .filter(
+        (item): item is Extract<MessagePart, { type: 'file' | 'source-document' }> =>
+          item.type === 'file' || item.type === 'source-document',
       )
       .map((item, index) => ({
         ...item,
         id: `${message.id}-attachment-${index}`,
-      }));
+      }))
 
     return (
       <Message key={`${message.id}-${partIndex}`} from={message.role}>
@@ -509,56 +499,56 @@ export function MessagePartRenderer(props: MessagePartRendererProps) {
           </Attachments>
         </MessageContent>
       </Message>
-    );
+    )
   }
 
   // A follow-up the user sent mid-turn, at the point the agent read it: what
   // the reply says above it was written without it, what follows takes it in.
-  const injected = getInjectedInput(part);
+  const injected = getInjectedInput(part)
   if (injected) {
-    const fromThread = parseThreadMessage(injected.text);
-    if (fromThread) return <ThreadPeerMessage key={`${message.id}-${partIndex}`} message={fromThread} />;
+    const fromThread = parseThreadMessage(injected.text)
+    if (fromThread) return <ThreadPeerMessage key={`${message.id}-${partIndex}`} message={fromThread} />
     // An agent this one dispatched came back while it was still working.
-    const agentResults = parseExternalAgentResults(injected.text);
-    if (agentResults) return <ExternalAgentResultList key={`${message.id}-${partIndex}`} results={agentResults} />;
-    return <InjectedSteerMessage key={`${message.id}-${partIndex}`} injected={injected} />;
+    const agentResults = parseExternalAgentResults(injected.text)
+    if (agentResults) return <ExternalAgentResultList key={`${message.id}-${partIndex}`} results={agentResults} />
+    return <InjectedSteerMessage key={`${message.id}-${partIndex}`} injected={injected} />
   }
 
   // An automated event the agent read mid-turn, where it read it: the same step
   // line it gets when it starts a turn of its own.
-  const injectedNotice = getInjectedNotice(part);
+  const injectedNotice = getInjectedNotice(part)
   if (injectedNotice) {
-    const key = `${message.id}-${partIndex}`;
-    const notices = parseBackgroundNotices(injectedNotice);
-    if (notices) return <BackgroundNoticeList key={key} notices={notices} />;
-    const steerNotice = parseSteerNotice(injectedNotice);
-    if (steerNotice) return <SteerNoticeMessage key={key} notice={steerNotice} />;
+    const key = `${message.id}-${partIndex}`
+    const notices = parseBackgroundNotices(injectedNotice)
+    if (notices) return <BackgroundNoticeList key={key} notices={notices} />
+    const steerNotice = parseSteerNotice(injectedNotice)
+    if (steerNotice) return <SteerNoticeMessage key={key} notice={steerNotice} />
     return (
       <p key={key} className="whitespace-pre-wrap text-xs text-muted-foreground" data-testid="injected-notice">
         {injectedNotice}
       </p>
-    );
+    )
   }
 
   // Handle text
-  if (part.type !== 'text') return null;
-  if (isSupersededPart(part)) return null;
-  const displayText = part.text || '';
-  if (!displayText.trim()) return null;
-  const question = message.role === 'assistant' ? textPartQuestion(message.parts, partIndex) : undefined;
-  if (question?.hidden) return null;
-  const questionKey = question ? `${message.id}:${question.sourceIndex}` : '';
+  if (part.type !== 'text') return null
+  if (isSupersededPart(part)) return null
+  const displayText = part.text || ''
+  if (!displayText.trim()) return null
+  const question = message.role === 'assistant' ? textPartQuestion(message.parts, partIndex) : undefined
+  if (question?.hidden) return null
+  const questionKey = question ? `${message.id}:${question.sourceIndex}` : ''
   const answer = question
-    ? questionAnswers?.[questionKey] ?? textPartQuestionAnswer(message.parts, question.sourceIndex) ?? questionAnswer
-    : undefined;
+    ? (questionAnswers?.[questionKey] ?? textPartQuestionAnswer(message.parts, question.sourceIndex) ?? questionAnswer)
+    : undefined
 
   // Notices a background task wrote into the conversation: Claude Code's
   // `<task-notification>`s (a command or sub-agent settling, every Monitor event)
   // and operon's Monitor events / settles. User-role on the wire, but nobody typed
   // them — one step line each, and a run of one monitor's events folds into one.
-  const backgroundNotices = message.role === 'user' ? parseBackgroundNotices(displayText) : undefined;
+  const backgroundNotices = message.role === 'user' ? parseBackgroundNotices(displayText) : undefined
   if (backgroundNotices) {
-    return <BackgroundNoticeList key={`${message.id}-${partIndex}`} notices={backgroundNotices} />;
+    return <BackgroundNoticeList key={`${message.id}-${partIndex}`} notices={backgroundNotices} />
   }
 
   // An external agent's result is how its answer reaches the model; the agent's
@@ -566,47 +556,47 @@ export function MessagePartRenderer(props: MessagePartRendererProps) {
   // "completed" strip under it only repeats that. chat-derived still reads the
   // message to link the card to the child conversation.
   if (message.role === 'user' && isExternalAgentResultMessage(displayText)) {
-    return null;
+    return null
   }
 
   // A workflow result the node delivered. It is a user-role message because that
   // is how the result reaches the model, but nobody typed it — render it as a
   // result card, not as something the user said.
   if (message.role === 'user' && isWorkflowResultMessage(displayText)) {
-    if (isSpecWorkflowResult(displayText)) return null;
-    return <WorkflowResultMessage key={`${message.id}-${partIndex}`} text={displayText} />;
+    if (isSpecWorkflowResult(displayText)) return null
+    return <WorkflowResultMessage key={`${message.id}-${partIndex}`} text={displayText} />
   }
 
   // A spec that needs the user, said in the chat it was started from.
-  const specNotice = message.role === 'user' ? parseSpecNotice(displayText) : undefined;
+  const specNotice = message.role === 'user' ? parseSpecNotice(displayText) : undefined
   if (specNotice) {
-    return <SpecNoticeMessage key={`${message.id}-${partIndex}`} notice={specNotice} />;
+    return <SpecNoticeMessage key={`${message.id}-${partIndex}`} notice={specNotice} />
   }
 
   // Runtime-injected events (background task settled, extension spoke, external delivery).
   // Same story again: user-role on the wire because that is how text reaches the model
   // mid-turn, but the framework stamps them "NOT a message from the user" itself. Rendering
   // them as user bubbles is what makes the user see messages they never sent.
-  const steerNotice = message.role === 'user' ? parseSteerNotice(displayText) : undefined;
+  const steerNotice = message.role === 'user' ? parseSteerNotice(displayText) : undefined
   if (steerNotice) {
-    return <SteerNoticeMessage key={`${message.id}-${partIndex}`} notice={steerNotice} />;
+    return <SteerNoticeMessage key={`${message.id}-${partIndex}`} notice={steerNotice} />
   }
 
   // A teammate's message, delivered through the Teams hub. Same story as the workflow
   // result above — user-role on the wire, but another agent wrote it.
   // Another thread of the same Project asked this one something: the same story again.
-  const fromThread = threadMessageOf(message) && parseThreadMessage(displayText);
-  if (fromThread) return <ThreadPeerMessage key={`${message.id}-${partIndex}`} message={fromThread} />;
-  const peer = extractPeerMessage(message);
+  const fromThread = threadMessageOf(message) && parseThreadMessage(displayText)
+  if (fromThread) return <ThreadPeerMessage key={`${message.id}-${partIndex}`} message={fromThread} />
+  const peer = extractPeerMessage(message)
   if (peer) {
-    return <PeerMessage key={`${message.id}-${partIndex}`} from={peer.from} text={displayText} />;
+    return <PeerMessage key={`${message.id}-${partIndex}`} from={peer.from} text={displayText} />
   }
 
-  const text = displayText;
+  const text = displayText
 
-  const botReply = message.botBubble && message.role === 'assistant';
-  const botPrompt = !!message.botBubble && message.role === 'user';
-  const phonePrompt = botPrompt && message.botBubble === 'phone';
+  const botReply = message.botBubble && message.role === 'assistant'
+  const botPrompt = !!message.botBubble && message.role === 'user'
+  const phonePrompt = botPrompt && message.botBubble === 'phone'
 
   return (
     <Message
@@ -617,26 +607,33 @@ export function MessagePartRenderer(props: MessagePartRendererProps) {
         phonePrompt && 'max-w-[85%]',
       )}
     >
-      {question?.text !== '' && <MessageContent
-        variant={botReply ? 'muted' : botPrompt ? 'brand' : undefined}
-        // design-ok T2: the iOS body size
-        className={cn((botReply || botPrompt) && 'px-3.5 py-2.5', phonePrompt && 'text-[17px] leading-[1.4]')}
-      >
-        {message.role === 'user' ? (
-          <UserMessageWithContext
-            text={stripSystemReminders(displayText)}
-            steer={isSteerUserMessage(message)}
-            botBubble={!!message.botBubble}
-          />
-        ) : (
-          <MessageResponse
-            className={PHONE_REPLY_TEXT_MD} mode="streaming" isAnimating={isStreamingMessage} parseIncompleteMarkdown={isStreamingMessage}
-            uiPrograms={message.role === 'assistant' && !question ? readUiPrograms(part.providerMetadata?.operonUI) : undefined}
-          >
-            {question?.text ?? displayText}
-          </MessageResponse>
-        )}
-      </MessageContent>}
+      {question?.text !== '' && (
+        <MessageContent
+          variant={botReply ? 'muted' : botPrompt ? 'brand' : undefined}
+          // design-ok T2: the iOS body size
+          className={cn((botReply || botPrompt) && 'px-3.5 py-2.5', phonePrompt && 'text-[17px] leading-[1.4]')}
+        >
+          {message.role === 'user' ? (
+            <UserMessageWithContext
+              text={stripSystemReminders(displayText)}
+              steer={isSteerUserMessage(message)}
+              botBubble={!!message.botBubble}
+            />
+          ) : (
+            <MessageResponse
+              className={PHONE_REPLY_TEXT_MD}
+              mode="streaming"
+              isAnimating={isStreamingMessage}
+              parseIncompleteMarkdown={isStreamingMessage}
+              uiPrograms={
+                message.role === 'assistant' && !question ? readUiPrograms(part.providerMetadata?.operonUI) : undefined
+              }
+            >
+              {question?.text ?? displayText}
+            </MessageResponse>
+          )}
+        </MessageContent>
+      )}
       {question && !question.hidden && (
         <QuestionForm
           questions={question.questions}
@@ -668,5 +665,5 @@ export function MessagePartRenderer(props: MessagePartRendererProps) {
         </MessageActions>
       )}
     </Message>
-  );
+  )
 }

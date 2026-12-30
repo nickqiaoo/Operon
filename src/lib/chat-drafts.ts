@@ -1,5 +1,5 @@
-import type { PromptInputFile } from "@/components/ai-elements/prompt-input-context"
-import type { SlashCommandItem } from "@/components/editor/hooks/useModelManagement"
+import type { PromptInputFile } from '@/components/ai-elements/prompt-input-context'
+import type { SlashCommandItem } from '@/components/editor/hooks/useModelManagement'
 
 interface ChatDraft {
   text: string
@@ -12,11 +12,11 @@ interface ChatDraft {
 const drafts = new Map<string, ChatDraft>()
 
 function update(chatId: string, patch: Partial<ChatDraft>): void {
-  drafts.set(chatId, { text: "", ...drafts.get(chatId), ...patch })
+  drafts.set(chatId, { text: '', ...drafts.get(chatId), ...patch })
 }
 
 export function getChatDraft(chatId: string): string {
-  return drafts.get(chatId)?.text ?? ""
+  return drafts.get(chatId)?.text ?? ''
 }
 
 export function setChatDraft(chatId: string, text: string): void {
@@ -64,7 +64,7 @@ export function moveChatDraft(fromChatId: string, toChatId: string): void {
 
 export function clearChatDraft(chatId: string): void {
   for (const file of drafts.get(chatId)?.files ?? []) {
-    if (file.url?.startsWith("blob:")) URL.revokeObjectURL(file.url)
+    if (file.url?.startsWith('blob:')) URL.revokeObjectURL(file.url)
   }
   drafts.delete(chatId)
 }

@@ -25,7 +25,17 @@ export function familyOf(providerId: string): string {
 }
 
 /** Candidate preference: one strong design model per family, best known first. */
-const CANDIDATE_ORDER = ['claude-code', 'codex', 'grok', 'kimi', 'antigravity', 'cursor', 'opencode', 'copilot', 'custom']
+const CANDIDATE_ORDER = [
+  'claude-code',
+  'codex',
+  'grok',
+  'kimi',
+  'antigravity',
+  'cursor',
+  'opencode',
+  'copilot',
+  'custom',
+]
 /** Judge preference: whoever is not already in the room, fast and different. */
 const JUDGE_ORDER = ['grok', 'kimi', 'antigravity', 'codex', 'claude-code', 'cursor', 'opencode', 'copilot', 'custom']
 /** Explorers read a lot and decide little: prefer a fast agent. */
@@ -146,7 +156,9 @@ export function applyRoleSettings(
 ): SpecRunConfig {
   if (!roles) return config
   const usable = (s: SpecSeat | null | undefined): SpecSeat | null =>
-    s?.providerId && available.has(s.providerId) ? { providerId: s.providerId, ...(s.modelId ? { modelId: s.modelId } : {}) } : null
+    s?.providerId && available.has(s.providerId)
+      ? { providerId: s.providerId, ...(s.modelId ? { modelId: s.modelId } : {}) }
+      : null
   const out: SpecRunConfig = { ...config }
   out.lead = usable(roles.lead) ?? out.lead
   out.explorer = usable(roles.explorer) ?? out.explorer
@@ -189,12 +201,24 @@ export function coordinatorSeat(config: SpecRunConfig): SpecSeat {
 }
 
 /** Builders preferred by default: the doc's default (codex) first, then the strongest coders. */
-const IMPLEMENTER_ORDER = ['codex', 'claude-code', 'cursor', 'grok', 'kimi', 'opencode', 'antigravity', 'copilot', 'custom']
+const IMPLEMENTER_ORDER = [
+  'codex',
+  'claude-code',
+  'cursor',
+  'grok',
+  'kimi',
+  'opencode',
+  'antigravity',
+  'copilot',
+  'custom',
+]
 
 export const DEFAULT_CONCURRENCY = 3
 
 /** The build-stage seats, filled in for specs whose config predates them. */
-export function withBuildDefaults(config: SpecRunConfig): Required<Pick<SpecRunConfig, 'implementer' | 'concurrency'>> & SpecRunConfig {
+export function withBuildDefaults(
+  config: SpecRunConfig,
+): Required<Pick<SpecRunConfig, 'implementer' | 'concurrency'>> & SpecRunConfig {
   const pool = specPool(config)
   const implementer =
     config.implementer ?? seatFor(config, IMPLEMENTER_ORDER.find((id) => pool.includes(id)) ?? config.lead.providerId)

@@ -108,7 +108,11 @@ function surfaceObject(taskId: number, row: TaskSurface): Surface | null {
     if (!m || !repo) return null
     let obj = s.github.get(row.externalId)
     if (!obj) {
-      obj = new GitHubSurface(repo, Number(m[2]), s.target?.kind === 'github_pr' && s.target.ref === row.externalId ? s.target.github ?? {} : {})
+      obj = new GitHubSurface(
+        repo,
+        Number(m[2]),
+        s.target?.kind === 'github_pr' && s.target.ref === row.externalId ? (s.target.github ?? {}) : {},
+      )
       s.github.set(row.externalId, obj)
     }
     return obj
@@ -250,7 +254,11 @@ export function observeTaskChatPart(taskId: number, chatId: number, part: Runtim
         swallow(primary.thought(text), 'thought')
       }
       swallow(primary.ask(renderPending(all)), 'ask')
-      for (const s of others) swallow(s.thought(`Waiting for a reply on ${primary.kind === 'linear_session' ? 'Linear' : 'GitHub'}.`), 'thought')
+      for (const s of others)
+        swallow(
+          s.thought(`Waiting for a reply on ${primary.kind === 'linear_session' ? 'Linear' : 'GitHub'}.`),
+          'thought',
+        )
       const task = storage().taskGet(taskId)
       if (task) {
         storage().taskAppendActivity(taskId, {
@@ -288,7 +296,9 @@ export function observeTaskChatPart(taskId: number, chatId: number, part: Runtim
         // The other side sees one line, not the whole reply (design §9).
         for (const s of others) {
           swallow(
-            s.thought(`Replied on ${primary.kind === 'linear_session' ? 'Linear' : 'GitHub'}: ${truncate(text.replace(/\s+/g, ' '), 140)}`),
+            s.thought(
+              `Replied on ${primary.kind === 'linear_session' ? 'Linear' : 'GitHub'}: ${truncate(text.replace(/\s+/g, ' '), 140)}`,
+            ),
             'thought',
           )
         }

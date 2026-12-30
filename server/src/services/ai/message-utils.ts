@@ -16,9 +16,7 @@ export function mergeConsecutiveSameRole(messages: ModelMessage[]): ModelMessage
   for (const current of messages) {
     const prev = result[result.length - 1]
     const mergeable =
-      prev !== undefined &&
-      prev.role === current.role &&
-      (current.role === 'user' || current.role === 'assistant')
+      prev !== undefined && prev.role === current.role && (current.role === 'user' || current.role === 'assistant')
 
     if (!mergeable) {
       result.push(current)
@@ -26,11 +24,7 @@ export function mergeConsecutiveSameRole(messages: ModelMessage[]): ModelMessage
     }
 
     const toArray = (content: unknown): unknown[] =>
-      typeof content === 'string'
-        ? [{ type: 'text', text: content }]
-        : Array.isArray(content)
-          ? content
-          : []
+      typeof content === 'string' ? [{ type: 'text', text: content }] : Array.isArray(content) ? content : []
 
     const merged = {
       ...prev,
@@ -112,10 +106,10 @@ const isBareBase64 = (url: string): boolean =>
 // and only pass its readable projection to the model.
 export const withoutUiPrograms = (messages: UIMessage[]): UIMessage[] =>
   messages.map((message) => {
-    if (!message.parts?.some(part => part.type === 'text' && part.providerMetadata?.operonUI)) return message
+    if (!message.parts?.some((part) => part.type === 'text' && part.providerMetadata?.operonUI)) return message
     return {
       ...message,
-      parts: message.parts.map(part => {
+      parts: message.parts.map((part) => {
         if (part.type !== 'text' || !part.providerMetadata?.operonUI) return part
         const { operonUI: _ui, ...providerMetadata } = part.providerMetadata
         return { ...part, providerMetadata }
@@ -177,7 +171,10 @@ export function latestUserInput(messages: readonly ModelMessage[]): AgentInput {
 /** A turn input's text, parts joined — e.g. a goal objective. */
 export function inputText(input: AgentInput): string {
   if (typeof input === 'string') return input
-  return input.map((part) => (part.type === 'text' ? part.text : '')).join('\n').trim()
+  return input
+    .map((part) => (part.type === 'text' ? part.text : ''))
+    .join('\n')
+    .trim()
 }
 
 /** The reply's text, flattened and cut for a notification body. */

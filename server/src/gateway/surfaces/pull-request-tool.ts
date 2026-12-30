@@ -52,7 +52,7 @@ export async function submitPullRequest(
   const fail = (text: string): SubmitPullRequestResult => ({ text, isError: true })
 
   if (task.parentTaskId != null && storage.taskGet(task.parentTaskId)?.specStage != null) {
-    return fail('Tickets merge into the spec\'s change branch; the spec opens the pull request.')
+    return fail("Tickets merge into the spec's change branch; the spec opens the pull request.")
   }
   const workspace = task.workspaceId != null ? storage.getWorkspace(task.workspaceId) : null
   if (!workspace) return fail('This task has no worktree yet; it must be dispatched first.')
@@ -95,14 +95,28 @@ export async function submitPullRequest(
       kind: 'github_pr',
       externalId: key + existing.number,
       url: existing.url,
-      meta: { repo: repoFull, number: existing.number, head: branch, base: existing.base, state: 'open', merged: false },
+      meta: {
+        repo: repoFull,
+        number: existing.number,
+        head: branch,
+        base: existing.base,
+        state: 'open',
+        merged: false,
+      },
     })
     storage.taskAppendActivity(task.id, {
       kind: 'system',
       actorType: 'system',
       actorName: 'system',
       body: `Pushed ${branch} to PR #${existing.number}`,
-      meta: { event: 'pr.pushed', branch, number: existing.number, source: 'github_pr', pr: key + existing.number, url: existing.url },
+      meta: {
+        event: 'pr.pushed',
+        branch,
+        number: existing.number,
+        source: 'github_pr',
+        pr: key + existing.number,
+        url: existing.url,
+      },
     })
     broadcastTask(storage, task.id)
     return { text: `Pushed ${branch}. Pull request already open: ${existing.url}`, url: existing.url }

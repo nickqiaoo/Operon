@@ -64,9 +64,7 @@ const createEmptyProviderModelsResult = (): ProviderModelsResult => ({
   fetchedAt: Date.now(),
 })
 
-export const buildProviderModelsResult = (
-  descriptor: ProviderDescriptor | undefined
-): ProviderModelsResult => {
+export const buildProviderModelsResult = (descriptor: ProviderDescriptor | undefined): ProviderModelsResult => {
   if (!descriptor) {
     return createEmptyProviderModelsResult()
   }
@@ -144,11 +142,12 @@ export const buildProviderModelsResult = (
       description: mode.description,
     })),
     currentModeId: descriptor.currentModeId,
-    serviceTiers: descriptor.serviceTiers?.map((tier) => ({
-      id: tier.id,
-      name: tier.name,
-      description: tier.description,
-    })) ?? [],
+    serviceTiers:
+      descriptor.serviceTiers?.map((tier) => ({
+        id: tier.id,
+        name: tier.name,
+        description: tier.description,
+      })) ?? [],
     currentServiceTier: descriptor.currentServiceTier,
     commands: descriptor.commands.map((command) => ({
       id: command.id,

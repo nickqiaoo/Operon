@@ -38,9 +38,11 @@ export function AgentAvatar({ agent, provider, size = 'md', className }: AgentAv
   const logo = providerLogo(provider)
   return (
     <div className={cn('flex-none flex items-center justify-center rounded-full', dims.box, className)}>
-      {logo
-        ? <LogoImage logo={logo} className={dims.img} />
-        : <Bot className={cn(dims.img, 'text-muted-foreground')} />}
+      {logo ? (
+        <LogoImage logo={logo} className={dims.img} />
+      ) : (
+        <Bot className={cn(dims.img, 'text-muted-foreground')} />
+      )}
     </div>
   )
 }
@@ -48,7 +50,13 @@ export function AgentAvatar({ agent, provider, size = 'md', className }: AgentAv
 export function UserAvatar({ size = 'md', className }: Pick<AgentAvatarProps, 'size' | 'className'>) {
   const dims = SIZE_CLASSES[size]
   return (
-    <div className={cn('flex-none flex items-center justify-center rounded-full text-muted-foreground', dims.box, className)}>
+    <div
+      className={cn(
+        'flex-none flex items-center justify-center rounded-full text-muted-foreground',
+        dims.box,
+        className,
+      )}
+    >
       <User className={dims.img} />
     </div>
   )

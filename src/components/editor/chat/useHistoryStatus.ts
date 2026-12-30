@@ -1,16 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { useIntl } from 'react-intl';
-import { useChatReadOnlyReason } from '@/lib/chat-read-only';
-import { findWorkspaceOn, useProjectStore } from '@/stores/project-store';
-import type { useChatHistory } from '../hooks/useChatHistory';
-import type { ChatIdentity } from './useChatIdentity';
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useIntl } from 'react-intl'
+import { useChatReadOnlyReason } from '@/lib/chat-read-only'
+import { findWorkspaceOn, useProjectStore } from '@/stores/project-store'
+import type { useChatHistory } from '../hooks/useChatHistory'
+import type { ChatIdentity } from './useChatIdentity'
 
 /** Off the phone, how long a transcript load runs before its loading state shows. */
-const HISTORY_LOADING_DELAY_MS = 300;
+const HISTORY_LOADING_DELAY_MS = 300
 
-type ChatHistory = ReturnType<typeof useChatHistory>;
+type ChatHistory = ReturnType<typeof useChatHistory>
 
-export type HistoryStatus = ReturnType<typeof useHistoryStatus>;
+export type HistoryStatus = ReturnType<typeof useHistoryStatus>
 
 /**
  * Whether the conversation can be shown yet.
@@ -33,31 +33,34 @@ export function useHistoryStatus(
   historyDbChatId: number | undefined,
   isEmpty: boolean,
 ) {
-  const saved = historyDbChatId !== undefined;
-  const loading = saved && !historyLoaded;
-  const shownAtOnce = isMobile || nodeId != null;
-  const [delayed, setDelayed] = useState(false);
+  const saved = historyDbChatId !== undefined
+  const loading = saved && !historyLoaded
+  const shownAtOnce = isMobile || nodeId != null
+  const [delayed, setDelayed] = useState(false)
   useEffect(() => {
     if (!loading || shownAtOnce) {
-      setDelayed(false);
-      return;
+      setDelayed(false)
+      return
     }
-    const timer = window.setTimeout(() => setDelayed(true), HISTORY_LOADING_DELAY_MS);
-    return () => window.clearTimeout(timer);
-  }, [loading, shownAtOnce]);
+    const timer = window.setTimeout(() => setDelayed(true), HISTORY_LOADING_DELAY_MS)
+    return () => window.clearTimeout(timer)
+  }, [loading, shownAtOnce])
   // The first page did not load and there is nothing else to show: say why, in
   // place of an empty conversation (another machine's chat, its machine offline).
-  const failed = saved && historyLoaded && loadError != null && isEmpty;
-  const showLoading = loading && (shownAtOnce || delayed);
-  return useMemo(() => ({
-    saved,
-    loaded: historyLoaded,
-    loading,
-    showLoading,
-    failed,
-    /** Until this resolves, neither the welcome nor the compact header belongs on screen. */
-    ready: historyLoaded && !failed,
-  }), [saved, historyLoaded, loading, showLoading, failed]);
+  const failed = saved && historyLoaded && loadError != null && isEmpty
+  const showLoading = loading && (shownAtOnce || delayed)
+  return useMemo(
+    () => ({
+      saved,
+      loaded: historyLoaded,
+      loading,
+      showLoading,
+      failed,
+      /** Until this resolves, neither the welcome nor the compact header belongs on screen. */
+      ready: historyLoaded && !failed,
+    }),
+    [saved, historyLoaded, loading, showLoading, failed],
+  )
 }
 
 /** Why nothing can be sent here any more, to show in place of the composer; null when it can. */
@@ -66,31 +69,30 @@ export function useReadOnlyReason(
   { loadedWorkspaceId, loadedWorkspaceRemoved }: Pick<ChatHistory, 'loadedWorkspaceId' | 'loadedWorkspaceRemoved'>,
   runsElsewhere: boolean,
 ): string | null {
-  const intl = useIntl();
-  const contextReason = useChatReadOnlyReason(dbChatId);
+  const intl = useIntl()
+  const contextReason = useChatReadOnlyReason(dbChatId)
   const status = useProjectStore((s) => {
-    if (loadedWorkspaceId == null) return 'none' as const;
-    const workspace = findWorkspaceOn(s, nodeId, loadedWorkspaceId);
-    if (workspace) return workspace.missing ? ('missing' as const) : ('present' as const);
-    if (!nodeId && !s.projectsLoaded) return 'unknown' as const;
-    if (nodeId && !s.remoteProjects[nodeId]) return 'unknown' as const;
-    return 'absent' as const;
-  });
+    if (loadedWorkspaceId == null) return 'none' as const
+    const workspace = findWorkspaceOn(s, nodeId, loadedWorkspaceId)
+    if (workspace) return workspace.missing ? ('missing' as const) : ('present' as const)
+    if (!nodeId && !s.projectsLoaded) return 'unknown' as const
+    if (nodeId && !s.remoteProjects[nodeId]) return 'unknown' as const
+    return 'absent' as const
+  })
   // Track whether this chat's workspace has been seen live in the store so that
   // deleting the worktree while the tab is open flips it to read-only immediately,
   // without false-firing during initial tree sync for a brand-new workspace.
-  const seenRef = useRef<number | null>(null);
-  if (status === 'present' && loadedWorkspaceId != null) seenRef.current = loadedWorkspaceId;
-  const removed = !runsElsewhere && loadedWorkspaceId != null && (
-    loadedWorkspaceRemoved
-    || status === 'missing'
-    || (status === 'absent' && seenRef.current === loadedWorkspaceId)
-  );
-  if (contextReason != null) return contextReason;
+  const seenRef = useRef<number | null>(null)
+  if (status === 'present' && loadedWorkspaceId != null) seenRef.current = loadedWorkspaceId
+  const removed =
+    !runsElsewhere &&
+    loadedWorkspaceId != null &&
+    (loadedWorkspaceRemoved || status === 'missing' || (status === 'absent' && seenRef.current === loadedWorkspaceId))
+  if (contextReason != null) return contextReason
   return removed
     ? intl.formatMessage({
         id: 'editor.chat.workspaceRemovedReadOnly',
         defaultMessage: 'This worktree was removed. Conversation history is read-only.',
       })
-    : null;
+    : null
 }

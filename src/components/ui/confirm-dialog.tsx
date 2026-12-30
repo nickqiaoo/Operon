@@ -1,10 +1,10 @@
-import type { ReactNode } from "react"
-import { Loader2 } from "lucide-react"
-import { FormattedMessage } from "react-intl"
+import type { ReactNode } from 'react'
+import { Loader2 } from 'lucide-react'
+import { FormattedMessage } from 'react-intl'
 
-import { answerConfirm, useConfirmStore } from "@/lib/confirm-dialog"
-import { Button } from "./button"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./dialog"
+import { answerConfirm, useConfirmStore } from '@/lib/confirm-dialog'
+import { Button } from './button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './dialog'
 
 interface ConfirmDialogProps {
   open: boolean
@@ -41,19 +41,26 @@ export function ConfirmDialog({
   onConfirm,
 }: ConfirmDialogProps) {
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!next && !busy) onCancel() }}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && !busy) onCancel()
+      }}
+    >
       <DialogContent
         className="sm:max-w-md"
         showCloseButton={false}
         // Over another dialog, two full scrims would black the page out.
         overlayClassName="[[data-slot=dialog-overlay]~&]:bg-scrim/40 [[data-slot=dialog-overlay]~&]:backdrop-blur-none"
         // Without a description Radix warns unless told there is none.
-        {...(description ? {} : { "aria-describedby": undefined })}
+        {...(description ? {} : { 'aria-describedby': undefined })}
       >
         <DialogHeader>
           <DialogTitle className="[overflow-wrap:anywhere]">{title}</DialogTitle>
           {description && (
-            <DialogDescription className="whitespace-pre-line [overflow-wrap:anywhere]">{description}</DialogDescription>
+            <DialogDescription className="whitespace-pre-line [overflow-wrap:anywhere]">
+              {description}
+            </DialogDescription>
           )}
         </DialogHeader>
         {children}
@@ -63,7 +70,7 @@ export function ConfirmDialog({
           </Button>
           <Button
             size="sm"
-            variant={destructive ? "destructive" : "secondary"}
+            variant={destructive ? 'destructive' : 'secondary'}
             className="h-8 gap-1.5"
             disabled={busy}
             onClick={onConfirm}

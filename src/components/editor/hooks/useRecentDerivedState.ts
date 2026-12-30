@@ -34,7 +34,12 @@ const sameTodos = (a: TodoEntry[], b: TodoEntry[]) =>
   (a.length === b.length &&
     a.every((todo, index) => {
       const other = b[index]
-      return todo.id === other.id && todo.content === other.content && todo.activeForm === other.activeForm && todo.status === other.status
+      return (
+        todo.id === other.id &&
+        todo.content === other.content &&
+        todo.activeForm === other.activeForm &&
+        todo.status === other.status
+      )
     }))
 
 type UsageMetadata = RecentDerivedState['latestContextMetadata']
@@ -74,12 +79,19 @@ export function useRecentDerivedState<TTodoPart>({
   messages: UIMessage[]
   historyLoaded: boolean
   isTodoWriteTool: (part: TTodoPart) => boolean
-  extractTodosFromPart: (part: TTodoPart) => Array<{ id?: string; content: string; activeForm?: string; status: string }>
+  extractTodosFromPart: (
+    part: TTodoPart,
+  ) => Array<{ id?: string; content: string; activeForm?: string; status: string }>
 }) {
-  const recentDerivedByChatRef = useRef(new Map<string, {
-    state: RecentDerivedState
-    sources: RecentDerivedSources
-  }>())
+  const recentDerivedByChatRef = useRef(
+    new Map<
+      string,
+      {
+        state: RecentDerivedState
+        sources: RecentDerivedSources
+      }
+    >(),
+  )
   const [recentDerivedState, setRecentDerivedState] = useState<RecentDerivedState>(createEmptyRecentDerivedState)
   const isTodoToolPart = useCallback(
     (part: UIMessage['parts'][number]) => isTodoWriteTool(part as TTodoPart),
@@ -185,12 +197,7 @@ export function useRecentDerivedState<TTodoPart>({
       if (message.role !== 'assistant') continue
 
       const metadata = extractContextUsage(message)
-      const todoReduction = reduceTodosFromMessage(
-        nextState.latestTodos,
-        message,
-        isTodoToolPart,
-        extractTodos,
-      )
+      const todoReduction = reduceTodosFromMessage(nextState.latestTodos, message, isTodoToolPart, extractTodos)
       const compacted = extractCompacted(message)
 
       updateState((draft) => {
@@ -218,17 +225,11 @@ export function useRecentDerivedState<TTodoPart>({
     }
 
     const lastMessageChanged =
-      sources.lastMessageId === lastMessage?.id &&
-      sources.lastMessageSignature !== lastMessageSignature
+      sources.lastMessageId === lastMessage?.id && sources.lastMessageSignature !== lastMessageSignature
 
     if (lastMessageChanged && lastMessage?.role === 'assistant') {
       const metadata = extractContextUsage(lastMessage)
-      const todoState = buildTodosState(
-        messages,
-        messages.length - 1,
-        isTodoToolPart,
-        extractTodos,
-      )
+      const todoState = buildTodosState(messages, messages.length - 1, isTodoToolPart, extractTodos)
       const compacted = extractCompacted(lastMessage)
 
       updateState((draft) => {
@@ -315,14 +316,16 @@ export function useRecentDerivedState<TTodoPart>({
   }, [latestContextMetadata])
 
   const latestCodexMetadata = recentDerivedState.latestCodexMetadata
-  const codexUsageDetails = useMemo((): CodexUsageDetailsView =>
-    latestCodexMetadata?.codexAccount || latestCodexMetadata?.codexRateLimits
-      ? {
-          account: latestCodexMetadata.codexAccount,
-          rateLimits: latestCodexMetadata.codexRateLimits,
-        }
-      : null,
-  [latestCodexMetadata])
+  const codexUsageDetails = useMemo(
+    (): CodexUsageDetailsView =>
+      latestCodexMetadata?.codexAccount || latestCodexMetadata?.codexRateLimits
+        ? {
+            account: latestCodexMetadata.codexAccount,
+            rateLimits: latestCodexMetadata.codexRateLimits,
+          }
+        : null,
+    [latestCodexMetadata],
+  )
 
   return {
     firstUserTitle: recentDerivedState.firstUserTitle,

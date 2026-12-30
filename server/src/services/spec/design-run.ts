@@ -286,7 +286,11 @@ async function designStage(
 
   const present = new Set(await listCandidateKeys(loc))
   const missing = config.candidates
-    .map((seat, i) => ({ seat, key: candidateKey(i), direction: CANDIDATE_DIRECTIONS[i % CANDIDATE_DIRECTIONS.length] }))
+    .map((seat, i) => ({
+      seat,
+      key: candidateKey(i),
+      direction: CANDIDATE_DIRECTIONS[i % CANDIDATE_DIRECTIONS.length],
+    }))
     .filter((c) => !present.has(c.key))
   if (missing.length > 0) {
     phase('Design')
@@ -343,7 +347,16 @@ async function designStage(
         label: `lead · ${leadName}`,
         phase: 'Synthesize',
         seat: config.lead,
-        prompt: synthesisPrompt({ brief, grounding, criteria: rubric.criteria, candidates, judge, feedback, answers, recorded }),
+        prompt: synthesisPrompt({
+          brief,
+          grounding,
+          criteria: rubric.criteria,
+          candidates,
+          judge,
+          feedback,
+          answers,
+          recorded,
+        }),
       },
       SYNTHESIS_SCHEMA,
     )
@@ -406,7 +419,7 @@ async function designStage(
         [SPEC_FILES.questions]: null,
         [SPEC_FILES.tickets]: null,
       },
-      'design revised with the user\'s answers',
+      "design revised with the user's answers",
     )
     pending = null
   } else if (!(await readSpecFile(loc, BUILDER_FILE))) {
@@ -456,7 +469,12 @@ async function designStage(
     )
     const problem = validateTickets(tickets)
     if (problem) throw new Error(`The ticket breakdown is invalid: ${problem}`)
-    await writeSpecFiles(input.storage, loc, { [SPEC_FILES.tickets]: JSON.stringify(tickets, null, 2) }, `${tickets.length} tickets`)
+    await writeSpecFiles(
+      input.storage,
+      loc,
+      { [SPEC_FILES.tickets]: JSON.stringify(tickets, null, 2) },
+      `${tickets.length} tickets`,
+    )
   }
 
   setStage('awaiting_design')
@@ -500,7 +518,9 @@ async function withCalls(loc: SpecLocation, calls: TriageResult['calls']): Promi
   if (calls.length === 0) return current
   const heading = '## Calls I made for you'
   const lines = calls.map((c) => `- **${c.question}** — ${c.decision}`).join('\n')
-  return current.includes(heading) ? `${current.trimEnd()}\n${lines}\n` : `${current.trimEnd()}\n\n${heading}\n${lines}\n`
+  return current.includes(heading)
+    ? `${current.trimEnd()}\n${lines}\n`
+    : `${current.trimEnd()}\n\n${heading}\n${lines}\n`
 }
 
 /** Null when the tickets form a valid graph; otherwise what is wrong, phrased for the lead. */

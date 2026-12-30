@@ -17,7 +17,14 @@ vi.mock('./commit-message-config.js', () => ({ getCommitMessageConfig: () => ({ 
 const { SqliteStorage } = await import('../storage/sqlite.js')
 const { provisionAutoWorkspace } = await import('./workspace-provision.js')
 const naming = await import('./workspace-naming.js')
-const { MAX_ATTEMPTS, nameWorkspaceBeforePush, nameWorkspaceFromMessage, parseWorkspaceName, resetWorkspaceNamingForTests, toSlug } = naming
+const {
+  MAX_ATTEMPTS,
+  nameWorkspaceBeforePush,
+  nameWorkspaceFromMessage,
+  parseWorkspaceName,
+  resetWorkspaceNamingForTests,
+  toSlug,
+} = naming
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
@@ -25,8 +32,10 @@ function git(cwd: string, ...args: string[]): string {
 
 describe('parseWorkspaceName', () => {
   it('reads the title and slug, tolerating prose and fences around the JSON', () => {
-    expect(parseWorkspaceName('```json\n{"title": "Fix login timeout.", "slug": "Fix Login_Timeout"}\n```'))
-      .toEqual({ title: 'Fix login timeout', slug: 'fix-login-timeout' })
+    expect(parseWorkspaceName('```json\n{"title": "Fix login timeout.", "slug": "Fix Login_Timeout"}\n```')).toEqual({
+      title: 'Fix login timeout',
+      slug: 'fix-login-timeout',
+    })
   })
 
   it('is null when the model says the chat has not said what to do', () => {
@@ -36,7 +45,10 @@ describe('parseWorkspaceName', () => {
   })
 
   it('keeps a Chinese title and falls back to the title for a missing slug', () => {
-    expect(parseWorkspaceName('{"title": "修复登录超时", "slug": "fix-login-timeout"}')).toEqual({ title: '修复登录超时', slug: 'fix-login-timeout' })
+    expect(parseWorkspaceName('{"title": "修复登录超时", "slug": "fix-login-timeout"}')).toEqual({
+      title: '修复登录超时',
+      slug: 'fix-login-timeout',
+    })
     expect(parseWorkspaceName('{"title": "Add dark mode"}')).toEqual({ title: 'Add dark mode', slug: 'add-dark-mode' })
     expect(parseWorkspaceName('{"title": "修复登录超时"}')).toEqual({ title: '修复登录超时', slug: '' })
   })
@@ -81,7 +93,6 @@ afterEach(async () => {
   await fs.rm(root, { recursive: true, force: true })
 })
 
-
 describe.skipIf(!process.versions.electron)('naming a chat worktree', () => {
   it('keeps the placeholder for a greeting, then names workspace and branch from a real ask', async () => {
     const ws = await provisionAutoWorkspace(storage!, { projectId, base: 'main' }, () => 'k3f9')
@@ -91,7 +102,11 @@ describe.skipIf(!process.versions.electron)('naming a chat worktree', () => {
 
     replies.push('{"title": "Fix login timeout", "slug": "fix-login-timeout"}')
     expect(await nameWorkspaceFromMessage(storage!, ws.id, 'hi\n\nfix the login timeout')).toBe(true)
-    expect(storage!.getWorkspace(ws.id)).toMatchObject({ nameSource: 'auto', name: 'Fix login timeout', branchName: 'operon/fix-login-timeout' })
+    expect(storage!.getWorkspace(ws.id)).toMatchObject({
+      nameSource: 'auto',
+      name: 'Fix login timeout',
+      branchName: 'operon/fix-login-timeout',
+    })
     expect(git(ws.worktreePath, 'branch', '--show-current')).toBe('operon/fix-login-timeout')
     // The directory never moves.
     expect(storage!.getWorkspace(ws.id)?.worktreePath).toBe(ws.worktreePath)

@@ -18,9 +18,7 @@ import { useEffect, useState } from 'react'
  * URLs) and the hook stays inert.
  */
 export function useAuthedObjectUrl(url: string | null): string | null {
-  const [objectUrl, setObjectUrl] = useState<string | null>(() =>
-    url ? (peek(url) ?? null) : null,
-  )
+  const [objectUrl, setObjectUrl] = useState<string | null>(() => (url ? (peek(url) ?? null) : null))
 
   useEffect(() => {
     if (!url) {

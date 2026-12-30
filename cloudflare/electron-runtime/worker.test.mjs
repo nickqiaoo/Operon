@@ -8,12 +8,21 @@ test('only authenticated downloads of versioned macOS archives reach R2', async 
   const keys = []
   const env = {
     TOKEN_SHA256: hash('sha256', token),
-    BUCKET: { get(key) { keys.push(key); return { body: 'zip' } } },
+    BUCKET: {
+      get(key) {
+        keys.push(key)
+        return { body: 'zip' }
+      },
+    },
   }
-  const get = (file, auth = token, method = 'GET') => worker.fetch(
-    new Request('https://example.test/electron/45.6.1-operon.1/' + file,
-      { method, headers: { Authorization: 'Bearer ' + auth } }), env,
-  )
+  const get = (file, auth = token, method = 'GET') =>
+    worker.fetch(
+      new Request('https://example.test/electron/45.6.1-operon.1/' + file, {
+        method,
+        headers: { Authorization: 'Bearer ' + auth },
+      }),
+      env,
+    )
   const arm = 'electron-darwin-arm64.zip'
   assert.equal((await get(arm, '')).status, 401)
   assert.equal((await get(arm, '0'.repeat(64))).status, 401)

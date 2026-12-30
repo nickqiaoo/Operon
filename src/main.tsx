@@ -61,7 +61,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         <PwaUpdateManager />
       </I18nProvider>
     </QueryClientProvider>
-  </ErrorBoundary>
+  </ErrorBoundary>,
 )
 
 // Take down the inline splash as soon as React has painted. It used to wait on

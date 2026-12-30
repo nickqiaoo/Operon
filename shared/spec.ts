@@ -46,7 +46,13 @@ export function isSpecStage(value: unknown): value is SpecStage {
 export const ACTIVE_SPEC_STAGES: readonly SpecStage[] = ['grounding', 'designing']
 
 /** Stages after gate 1: the design is signed and the tickets exist. */
-export const SIGNED_SPEC_STAGES: readonly SpecStage[] = ['building', 'reviewing', 'awaiting_signoff', 'integrating', 'done']
+export const SIGNED_SPEC_STAGES: readonly SpecStage[] = [
+  'building',
+  'reviewing',
+  'awaiting_signoff',
+  'integrating',
+  'done',
+]
 
 /** One agent seat: which provider runs it, and optionally which model. */
 export interface SpecSeat {
@@ -85,7 +91,16 @@ export interface SpecRunConfig {
 }
 
 /** The roles of a spec, each played by one seat (candidates by several). */
-export const SPEC_ROLES = ['lead', 'explorer', 'candidate', 'judge', 'builder', 'implementer', 'reviewer', 'coordinator'] as const
+export const SPEC_ROLES = [
+  'lead',
+  'explorer',
+  'candidate',
+  'judge',
+  'builder',
+  'implementer',
+  'reviewer',
+  'coordinator',
+] as const
 
 export type SpecRole = (typeof SPEC_ROLES)[number]
 

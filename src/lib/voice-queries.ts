@@ -9,7 +9,7 @@ export const voiceKeys = {
 
 export function voiceSettingsQueryFor(transport: ApiTransport) {
   return queryOptions({
-    queryKey: transport.nodeId ? [...voiceKeys.settings(), transport.nodeId] as const : voiceKeys.settings(),
+    queryKey: transport.nodeId ? ([...voiceKeys.settings(), transport.nodeId] as const) : voiceKeys.settings(),
     queryFn: () => requestVia<VoiceConfig>(transport, '/voice/settings'),
   })
 }

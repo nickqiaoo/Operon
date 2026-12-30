@@ -6,7 +6,11 @@ const ROUNDS = 14
 
 test.use({ viewport: { width: 375, height: 812 }, hasTouch: true })
 
-const message = (id: string, role: 'user' | 'assistant', text: string) => ({ id, role, parts: [{ type: 'text', text }] })
+const message = (id: string, role: 'user' | 'assistant', text: string) => ({
+  id,
+  role,
+  parts: [{ type: 'text', text }],
+})
 const LONG = Array.from({ length: 50 }, (_, i) => `Paragraph ${i}.`).join('\n\n')
 
 /** One question, then rounds that background commands started; the last reply is taller than the screen. */
@@ -14,22 +18,30 @@ const messages = [
   message('asked', 'user', 'Ship the release'),
   message('answered', 'assistant', LONG),
   ...Array.from({ length: ROUNDS }, (_, n) => [
-    message(`notice-${n}`, 'user', `<task-notification>\n<task-id>t${n}</task-id>\n<status>completed</status>\n<summary>Background command "build ${n}" completed (exit code 0)</summary>\n</task-notification>`),
+    message(
+      `notice-${n}`,
+      'user',
+      `<task-notification>\n<task-id>t${n}</task-id>\n<status>completed</status>\n<summary>Background command "build ${n}" completed (exit code 0)</summary>\n</task-notification>`,
+    ),
     message(`reply-${n}`, 'assistant', n === ROUNDS - 1 ? LONG : `Round ${n} is done.`),
   ]).flat(),
 ]
 
 async function mountPhone(page: Page) {
   const js = (body: string) => ({ contentType: 'application/javascript', body })
-  await page.route('**/src/Root.tsx*', (route) => route.fulfill(
-    js('export { MobileApp as default } from "/src/components/mobile/MobileApp.tsx"')))
-  await page.route('**/src/hooks/useIsMobile.ts*', (route) => route.fulfill(
-    js('export const useIsMobile = () => true; export const useIsMobileShell = () => true')))
+  await page.route('**/src/Root.tsx*', (route) =>
+    route.fulfill(js('export { MobileApp as default } from "/src/components/mobile/MobileApp.tsx"')),
+  )
+  await page.route('**/src/hooks/useIsMobile.ts*', (route) =>
+    route.fulfill(js('export const useIsMobile = () => true; export const useIsMobileShell = () => true')),
+  )
   await page.reload()
 }
 
 for (const conciseMode of [true, false]) {
-  test(`a conversation ending in background rounds opens at its end (concise mode ${conciseMode ? 'on' : 'off'})`, async ({ page }) => {
+  test(`a conversation ending in background rounds opens at its end (concise mode ${conciseMode ? 'on' : 'off'})`, async ({
+    page,
+  }) => {
     fakeOnly()
     const { workspaceId } = await (await page.request.post(`${api}/test/db/reset`)).json()
     const created = await page.request.post(`${api}/chat-history`, {
@@ -57,8 +69,10 @@ for (const conciseMode of [true, false]) {
     await expect(page.locator(`[data-message-id="reply-${ROUNDS - 1}"]`)).toHaveCount(1)
     await expect.poll(() => olderPages).toBeGreaterThan(0)
     await page.waitForTimeout(1500)
-    expect(await page.locator('[data-conversation-scroller]').evaluate(
-      (el) => Math.round(el.scrollHeight - el.clientHeight - el.scrollTop),
-    )).toBeLessThanOrEqual(2)
+    expect(
+      await page
+        .locator('[data-conversation-scroller]')
+        .evaluate((el) => Math.round(el.scrollHeight - el.clientHeight - el.scrollTop)),
+    ).toBeLessThanOrEqual(2)
   })
 }

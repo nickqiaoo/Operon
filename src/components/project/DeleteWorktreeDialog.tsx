@@ -1,10 +1,10 @@
-import { useState } from "react"
-import { GitBranch } from "lucide-react"
-import { FormattedMessage, useIntl } from "react-intl"
-import { toast } from "sonner"
-import { ConfirmDialog } from "@/components/ui/confirm-dialog"
-import { deleteWorktreeWorkspace } from "@/lib/workspace-actions"
-import type { Project, Workspace } from "@/stores/project-store"
+import { useState } from 'react'
+import { GitBranch } from 'lucide-react'
+import { FormattedMessage, useIntl } from 'react-intl'
+import { toast } from 'sonner'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { deleteWorktreeWorkspace } from '@/lib/workspace-actions'
+import type { Project, Workspace } from '@/stores/project-store'
 
 interface DeleteWorktreeDialogProps {
   target: { project: Project; workspace: Workspace } | null
@@ -23,19 +23,20 @@ export function DeleteWorktreeDialog({ target, onClose, onDeleted }: DeleteWorkt
       await deleteWorktreeWorkspace(target.project, target.workspace)
       toast.success(
         intl.formatMessage(
-          { id: "workspace.deleteWorktree.success", defaultMessage: "Deleted worktree {name}" },
+          { id: 'workspace.deleteWorktree.success', defaultMessage: 'Deleted worktree {name}' },
           { name: target.workspace.name },
         ),
       )
       onDeleted?.(target.workspace.id)
       onClose()
     } catch (error) {
-      const message = error instanceof Error
-        ? error.message
-        : intl.formatMessage({ id: "common.unknownError", defaultMessage: "Unknown error" })
+      const message =
+        error instanceof Error
+          ? error.message
+          : intl.formatMessage({ id: 'common.unknownError', defaultMessage: 'Unknown error' })
       toast.error(
         intl.formatMessage(
-          { id: "workspace.deleteWorktree.failed", defaultMessage: "Failed to delete worktree: {message}" },
+          { id: 'workspace.deleteWorktree.failed', defaultMessage: 'Failed to delete worktree: {message}' },
           { message },
         ),
       )
@@ -68,7 +69,10 @@ export function DeleteWorktreeDialog({ target, onClose, onDeleted }: DeleteWorkt
             <GitBranch className="size-3 shrink-0" />
             <span className="truncate">{target.workspace.branchName}</span>
           </div>
-          <div className="mt-1 truncate font-mono text-[11px] text-muted-foreground" title={target.workspace.worktreePath}>
+          <div
+            className="mt-1 truncate font-mono text-[11px] text-muted-foreground"
+            title={target.workspace.worktreePath}
+          >
             {target.workspace.worktreePath}
           </div>
         </div>

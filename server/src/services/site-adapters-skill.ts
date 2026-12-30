@@ -17,15 +17,12 @@ export const SITE_ADAPTERS_SKILL: ManagedSkill = {
   adapt: (source) => source.replaceAll('operonrepl', 'operon_cua_repl'),
 }
 
-export const installSiteAdaptersSkill = (
-  options: ManagedSkillOptions = {},
-): Promise<ManagedSkillInstallResult> => installManagedSkill(SITE_ADAPTERS_SKILL, options)
+export const installSiteAdaptersSkill = (options: ManagedSkillOptions = {}): Promise<ManagedSkillInstallResult> =>
+  installManagedSkill(SITE_ADAPTERS_SKILL, options)
 
 export const uninstallSiteAdaptersSkill = (
   options: Pick<ManagedSkillOptions, 'homeDir'> = {},
 ): Promise<ManagedSkillUninstallResult> => uninstallManagedSkill(SITE_ADAPTERS_SKILL, options)
 
-export const syncSiteAdaptersSkill = (
-  enabled: boolean,
-  options: ManagedSkillOptions = {},
-): Promise<void> => syncManagedSkill(SITE_ADAPTERS_SKILL, enabled, options)
+export const syncSiteAdaptersSkill = (enabled: boolean, options: ManagedSkillOptions = {}): Promise<void> =>
+  syncManagedSkill(SITE_ADAPTERS_SKILL, enabled, options)

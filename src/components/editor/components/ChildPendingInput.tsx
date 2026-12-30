@@ -46,15 +46,20 @@ export function ChildPendingInput({
     try {
       const res = await api.aiPermissionResponse({
         id: approvalId,
-        outcome: updatedInput || optionId
-          ? { outcome, ...(updatedInput ? { updatedInput } : {}), ...(optionId ? { optionId } : {}) }
-          : outcome,
+        outcome:
+          updatedInput || optionId
+            ? { outcome, ...(updatedInput ? { updatedInput } : {}), ...(optionId ? { optionId } : {}) }
+            : outcome,
         chatId: childChatId,
       })
       if (!res.success) {
         // Stale (answered elsewhere, or timed out): take the server's word for what is left.
         const fresh = await api.aiPendingApprovals(childChatId)
-        if (childChat) useChatPendingInputStore.getState().set(childChat, (fresh.approvals ?? []).map((a) => ({ userFacing: true, ...a })))
+        if (childChat)
+          useChatPendingInputStore.getState().set(
+            childChat,
+            (fresh.approvals ?? []).map((a) => ({ userFacing: true, ...a })),
+          )
       }
     } catch (error) {
       console.warn('[external-agent] permission response failed', error)
@@ -71,73 +76,84 @@ export function ChildPendingInput({
           ? { rejects: [], allows: [] }
           : partitionApprovalButtons(approvalButtons(item.options, intl))
         return (
-        <Item key={item.approvalId} variant="outline" size="sm" className="bg-background">
-          <ItemMedia variant="icon">
-            <CircleAlert className="text-status-warn" />
-          </ItemMedia>
-          <ItemContent className="min-w-0">
-            <ItemTitle className="font-normal">
-              {item.toolName === 'AskUserQuestion' ? (
-                <FormattedMessage id="editor.external.pendingQuestion" defaultMessage="The agent asked you a question" />
-              ) : needsDispatchForm(item.toolName) ? (
-                <FormattedMessage id="dispatch.confirm.pending" defaultMessage="Waiting for you to choose who runs the threads" />
-              ) : needsOpen ? (
-                <FormattedMessage id="editor.external.pendingPlan" defaultMessage="The agent proposed a plan for review" />
+          <Item key={item.approvalId} variant="outline" size="sm" className="bg-background">
+            <ItemMedia variant="icon">
+              <CircleAlert className="text-status-warn" />
+            </ItemMedia>
+            <ItemContent className="min-w-0">
+              <ItemTitle className="font-normal">
+                {item.toolName === 'AskUserQuestion' ? (
+                  <FormattedMessage
+                    id="editor.external.pendingQuestion"
+                    defaultMessage="The agent asked you a question"
+                  />
+                ) : needsDispatchForm(item.toolName) ? (
+                  <FormattedMessage
+                    id="dispatch.confirm.pending"
+                    defaultMessage="Waiting for you to choose who runs the threads"
+                  />
+                ) : needsOpen ? (
+                  <FormattedMessage
+                    id="editor.external.pendingPlan"
+                    defaultMessage="The agent proposed a plan for review"
+                  />
+                ) : (
+                  <FormattedMessage
+                    id="editor.external.pendingApproval"
+                    defaultMessage="Approval requested · {tool}"
+                    values={{ tool: <span className="font-mono text-muted-foreground">{item.toolName}</span> }}
+                  />
+                )}
+              </ItemTitle>
+              {item.inputPreview && !needsOpen ? (
+                <ItemDescription className="truncate font-mono text-xs" title={item.inputPreview}>
+                  {item.inputPreview}
+                </ItemDescription>
+              ) : null}
+              {!needsOpen ? <ApprovalRulesHint options={item.options} className="mt-0.5" /> : null}
+            </ItemContent>
+            <ItemActions className="flex-wrap justify-end">
+              {needsOpen ? (
+                <Button size="sm" variant="secondary" className="h-8 gap-1.5" onClick={onOpen}>
+                  <ExternalLinkIcon className="h-3.5 w-3.5" />
+                  <FormattedMessage id="editor.external.openToAnswer" defaultMessage="Open" />
+                </Button>
               ) : (
-                <FormattedMessage
-                  id="editor.external.pendingApproval"
-                  defaultMessage="Approval requested · {tool}"
-                  values={{ tool: <span className="font-mono text-muted-foreground">{item.toolName}</span> }}
-                />
-              )}
-            </ItemTitle>
-            {item.inputPreview && !needsOpen ? (
-              <ItemDescription className="truncate font-mono text-xs" title={item.inputPreview}>
-                {item.inputPreview}
-              </ItemDescription>
-            ) : null}
-            {!needsOpen ? <ApprovalRulesHint options={item.options} className="mt-0.5" /> : null}
-          </ItemContent>
-          <ItemActions className="flex-wrap justify-end">
-            {needsOpen ? (
-              <Button size="sm" variant="secondary" className="h-8 gap-1.5" onClick={onOpen}>
-                <ExternalLinkIcon className="h-3.5 w-3.5" />
-                <FormattedMessage id="editor.external.openToAnswer" defaultMessage="Open" />
-              </Button>
-            ) : (
-              <>
-                {rejects.map((opt, i) => (
-                  <Button
-                    key={opt.optionId ?? `reject-${i}`}
-                    size="sm"
-                    variant="ghost"
-                    className="h-8 text-xs"
-                    disabled={busyId === item.approvalId}
-                    onClick={() => void decide(item.approvalId, 'deny', opt.updatedInput, opt.optionId)}
-                  >
-                    {opt.label}
-                  </Button>
-                ))}
-                {allows.map((opt, i, arr) => {
-                  const primary = i === arr.length - 1
-                  return (
+                <>
+                  {rejects.map((opt, i) => (
                     <Button
-                      key={opt.optionId ?? `allow-${i}`}
+                      key={opt.optionId ?? `reject-${i}`}
                       size="sm"
-                      variant={primary ? 'default' : 'secondary'}
-                      className="h-8 gap-1.5 text-xs"
+                      variant="ghost"
+                      className="h-8 text-xs"
                       disabled={busyId === item.approvalId}
-                      onClick={() => void decide(item.approvalId, 'allow', opt.updatedInput, opt.optionId)}
+                      onClick={() => void decide(item.approvalId, 'deny', opt.updatedInput, opt.optionId)}
                     >
-                      {primary && busyId === item.approvalId ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
                       {opt.label}
                     </Button>
-                  )
-                })}
-              </>
-            )}
-          </ItemActions>
-        </Item>
+                  ))}
+                  {allows.map((opt, i, arr) => {
+                    const primary = i === arr.length - 1
+                    return (
+                      <Button
+                        key={opt.optionId ?? `allow-${i}`}
+                        size="sm"
+                        variant={primary ? 'default' : 'secondary'}
+                        className="h-8 gap-1.5 text-xs"
+                        disabled={busyId === item.approvalId}
+                        onClick={() => void decide(item.approvalId, 'allow', opt.updatedInput, opt.optionId)}
+                      >
+                        {primary && busyId === item.approvalId ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : null}
+                        {opt.label}
+                      </Button>
+                    )
+                  })}
+                </>
+              )}
+            </ItemActions>
+          </Item>
         )
       })}
     </ItemGroup>

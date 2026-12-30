@@ -51,11 +51,18 @@ export function VoiceSlot({ setSlot, host, chatId, refresh, thinking, showTrigge
   return <div ref={toolbar} className="peer contents" />
 }
 
-export function VoiceChat(props: VoiceControls & { voiceRef?: RefObject<VoiceCall | null>; onTranscript?: (event: VoiceTranscriptEvent) => void }) {
+export function VoiceChat(
+  props: VoiceControls & {
+    voiceRef?: RefObject<VoiceCall | null>
+    onTranscript?: (event: VoiceTranscriptEvent) => void
+  },
+) {
   const { host, toolbar, thinking, showTrigger, voiceRef } = props
   const latest = useRef(props)
-  useLayoutEffect(() => { latest.current = props })
-  const controls = (node: ReactNode) => toolbar ? createPortal(node, toolbar) : node
+  useLayoutEffect(() => {
+    latest.current = props
+  })
+  const controls = (node: ReactNode) => (toolbar ? createPortal(node, toolbar) : node)
   const client = useQueryClient()
   const [provider, setProvider] = useState<VoiceProvider>()
   const [state, setState] = useState<'idle' | 'connecting' | 'active'>('idle')
@@ -77,9 +84,12 @@ export function VoiceChat(props: VoiceControls & { voiceRef?: RefObject<VoiceCal
     })
   }
 
-  useEffect(() => () => {
-    if (call.current) release(call.current, 'switched-chat')
-  }, [])
+  useEffect(
+    () => () => {
+      if (call.current) release(call.current, 'switched-chat')
+    },
+    [],
+  )
 
   async function start() {
     if (call.current || voiceRef?.current) return
@@ -89,7 +99,7 @@ export function VoiceChat(props: VoiceControls & { voiceRef?: RefObject<VoiceCal
     setState('connecting')
     setCaption('')
     setSpeaker(undefined)
-    const session = new VoiceCall(event => {
+    const session = new VoiceCall((event) => {
       // Final fragments can arrive while the transport drains after hang-up.
       if (event.type === 'caption' || event.type === 'voice.boundary' || event.type === 'voice.discard') {
         latest.current.onTranscript?.(event)
@@ -104,8 +114,7 @@ export function VoiceChat(props: VoiceControls & { voiceRef?: RefObject<VoiceCal
       else if (event.type === 'caption') {
         setSpeaker(event.role)
         setCaption(event.text)
-      }
-      else if (event.type === 'delivery') {
+      } else if (event.type === 'delivery') {
         const label = intl.formatMessage(deliveryLabels[event.status])
         setSpeaker(undefined)
         setCaption(label)
@@ -115,7 +124,9 @@ export function VoiceChat(props: VoiceControls & { voiceRef?: RefObject<VoiceCal
     })
     call.current = session
     if (voiceRef) voiceRef.current = session
-    const settings = await client.fetchQuery({ ...voiceSettingsQuery, staleTime: 0, retry: false }).catch(() => undefined)
+    const settings = await client
+      .fetchQuery({ ...voiceSettingsQuery, staleTime: 0, retry: false })
+      .catch(() => undefined)
     // The user may have hung up or switched chats while settings loaded.
     if (session !== call.current) return
     if (!settings || !settings.configured[settings.provider]) {
@@ -128,60 +139,129 @@ export function VoiceChat(props: VoiceControls & { voiceRef?: RefObject<VoiceCal
     setProvider(settings.provider)
     const { chatId } = latest.current
     // The target stays live up to the first bind, including across editor remounts.
-    const target = typeof chatId === 'number' ? chatId : () => {
-      const current = latest.current.chatId
-      return typeof current === 'number' ? chatId : current
-    }
+    const target =
+      typeof chatId === 'number'
+        ? chatId
+        : () => {
+            const current = latest.current.chatId
+            return typeof current === 'number' ? chatId : current
+          }
     void session.start(target, settings.provider, settings.voices[settings.provider])
   }
 
-  if (state === 'idle') return showTrigger ? controls(
-    <Button type="button" variant="brand" size="icon-sm" className="rounded-lg" aria-label={title} title={title} onClick={start}>
-      <AudioLines />
-    </Button>
-  ) : null
+  if (state === 'idle')
+    return showTrigger
+      ? controls(
+          <Button
+            type="button"
+            variant="brand"
+            size="icon-sm"
+            className="rounded-lg"
+            aria-label={title}
+            title={title}
+            onClick={start}
+          >
+            <AudioLines />
+          </Button>,
+        )
+      : null
 
   const mode = muted ? 'muted' : thinking ? 'thinking' : 'listening'
   const speakerLabel = speakerMuted
     ? intl.formatMessage({ id: 'voice.unmuteSpeaker', defaultMessage: 'Unmute speaker' })
     : intl.formatMessage({ id: 'voice.muteSpeaker', defaultMessage: 'Mute speaker' })
-  const micLabel = muted ? intl.formatMessage({ id: 'voice.unmute', defaultMessage: 'Unmute' }) : intl.formatMessage({ id: 'voice.mute', defaultMessage: 'Mute' })
+  const micLabel = muted
+    ? intl.formatMessage({ id: 'voice.unmute', defaultMessage: 'Unmute' })
+    : intl.formatMessage({ id: 'voice.mute', defaultMessage: 'Mute' })
   const endLabel = intl.formatMessage({ id: 'voice.end', defaultMessage: 'End voice chat' })
-  return controls(<div data-in-call className="flex items-center gap-1 text-muted-foreground">
-    {host && createPortal(state === 'connecting' ? (
-      <div role="status" className="flex h-[min(92px,16vh)] items-center justify-center">
-        <span className="flex items-center gap-2 whitespace-nowrap rounded-full bg-background px-3 py-2 text-xs text-muted-foreground shadow-float">
-          <Spinner aria-hidden="true" className="motion-reduce:animate-none" />
-          <FormattedMessage id="voice.connect" defaultMessage="Connecting…" />
-        </span>
-      </div>
-    ) : (
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <span tabIndex={0} aria-label={provider ? voiceProviders[provider].name : title} className="rounded-full">
-            <VoiceOrb call={call} mode={mode} />
-          </span>
-        </TooltipTrigger>
-        <TooltipContent className="max-w-xs break-words" dir="auto">
-          {speaker && <span className="mr-1.5 font-medium">{speaker === 'user'
-            ? <FormattedMessage id="voice.you" defaultMessage="You" />
-            : <FormattedMessage id="voice.speaker" defaultMessage="Voice" />}</span>}
-          {caption || (muted ? <FormattedMessage id="voice.muted" defaultMessage="Microphone muted" />
-            : <FormattedMessage id="voice.listen" defaultMessage="Listening…" />)}
-        </TooltipContent>
-      </Tooltip>
-    ), host)}
-    <Button type="button" size="icon-sm" variant="ghost" className="rounded-lg"
-      aria-label={speakerLabel} title={speakerLabel} aria-pressed={speakerMuted}
-      onClick={() => { call.current?.muteSpeaker(!speakerMuted); setSpeakerMuted(!speakerMuted) }}>
-      {speakerMuted ? <VolumeX /> : <Volume2 />}
-    </Button>
-    <Button type="button" size="icon-sm" variant="ghost" className="rounded-lg" disabled={state !== 'active'}
-      aria-label={micLabel} title={micLabel} aria-pressed={muted}
-      onClick={() => { call.current?.mute(!muted); setMuted(!muted) }}>
-      {muted ? <MicOff /> : <Mic />}
-    </Button>
-    <Button type="button" variant="brand" className="rounded-lg" size="icon-sm" aria-label={endLabel} title={endLabel}
-      onClick={() => { if (call.current) release(call.current, 'user'); setState('idle') }}><X /></Button>
-  </div>)
+  return controls(
+    <div data-in-call className="flex items-center gap-1 text-muted-foreground">
+      {host &&
+        createPortal(
+          state === 'connecting' ? (
+            <div role="status" className="flex h-[min(92px,16vh)] items-center justify-center">
+              <span className="flex items-center gap-2 whitespace-nowrap rounded-full bg-background px-3 py-2 text-xs text-muted-foreground shadow-float">
+                <Spinner aria-hidden="true" className="motion-reduce:animate-none" />
+                <FormattedMessage id="voice.connect" defaultMessage="Connecting…" />
+              </span>
+            </div>
+          ) : (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span
+                  tabIndex={0}
+                  aria-label={provider ? voiceProviders[provider].name : title}
+                  className="rounded-full"
+                >
+                  <VoiceOrb call={call} mode={mode} />
+                </span>
+              </TooltipTrigger>
+              <TooltipContent className="max-w-xs break-words" dir="auto">
+                {speaker && (
+                  <span className="mr-1.5 font-medium">
+                    {speaker === 'user' ? (
+                      <FormattedMessage id="voice.you" defaultMessage="You" />
+                    ) : (
+                      <FormattedMessage id="voice.speaker" defaultMessage="Voice" />
+                    )}
+                  </span>
+                )}
+                {caption ||
+                  (muted ? (
+                    <FormattedMessage id="voice.muted" defaultMessage="Microphone muted" />
+                  ) : (
+                    <FormattedMessage id="voice.listen" defaultMessage="Listening…" />
+                  ))}
+              </TooltipContent>
+            </Tooltip>
+          ),
+          host,
+        )}
+      <Button
+        type="button"
+        size="icon-sm"
+        variant="ghost"
+        className="rounded-lg"
+        aria-label={speakerLabel}
+        title={speakerLabel}
+        aria-pressed={speakerMuted}
+        onClick={() => {
+          call.current?.muteSpeaker(!speakerMuted)
+          setSpeakerMuted(!speakerMuted)
+        }}
+      >
+        {speakerMuted ? <VolumeX /> : <Volume2 />}
+      </Button>
+      <Button
+        type="button"
+        size="icon-sm"
+        variant="ghost"
+        className="rounded-lg"
+        disabled={state !== 'active'}
+        aria-label={micLabel}
+        title={micLabel}
+        aria-pressed={muted}
+        onClick={() => {
+          call.current?.mute(!muted)
+          setMuted(!muted)
+        }}
+      >
+        {muted ? <MicOff /> : <Mic />}
+      </Button>
+      <Button
+        type="button"
+        variant="brand"
+        className="rounded-lg"
+        size="icon-sm"
+        aria-label={endLabel}
+        title={endLabel}
+        onClick={() => {
+          if (call.current) release(call.current, 'user')
+          setState('idle')
+        }}
+      >
+        <X />
+      </Button>
+    </div>,
+  )
 }

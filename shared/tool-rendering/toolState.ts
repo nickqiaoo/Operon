@@ -17,8 +17,7 @@ const TOOL_UI_STATES: SharedToolState[] = [
   'output-denied',
 ]
 
-const isToolUIState = (value: string): value is SharedToolState =>
-  TOOL_UI_STATES.includes(value as SharedToolState)
+const isToolUIState = (value: string): value is SharedToolState => TOOL_UI_STATES.includes(value as SharedToolState)
 
 export const normalizeToolState = (state?: string): SharedToolState => {
   if (!state) return 'input-available'

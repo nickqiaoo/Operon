@@ -2,8 +2,14 @@ import { marked, type Token, type TokensList, type Tokens } from 'marked'
 
 const HTML_ENTITY_RE = /&(?:amp|lt|gt|quot|#39|apos|#x27|nbsp);/g
 const HTML_ENTITY_MAP: Record<string, string> = {
-  '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"',
-  '&#39;': "'", '&apos;': "'", '&#x27;': "'", '&nbsp;': ' ',
+  '&amp;': '&',
+  '&lt;': '<',
+  '&gt;': '>',
+  '&quot;': '"',
+  '&#39;': "'",
+  '&apos;': "'",
+  '&#x27;': "'",
+  '&nbsp;': ' ',
 }
 function decodeHtmlEntities(text: string): string {
   return text.replace(HTML_ENTITY_RE, (m) => HTML_ENTITY_MAP[m] ?? m)
@@ -91,15 +97,9 @@ export function markdownToTelegramEntities(markdownText: string): ParseResult {
             childTokens.forEach((childToken: Token, index: number) => {
               const textBeforeChild = plainText
               processTokens([childToken])
-              if (
-                plainText.length > textBeforeChild.length &&
-                index < childTokens.length - 1
-              ) {
+              if (plainText.length > textBeforeChild.length && index < childTokens.length - 1) {
                 const nextToken = childTokens[index + 1]
-                if (
-                  nextToken &&
-                  ['paragraph', 'list', 'blockquote', 'code', 'heading'].includes(nextToken.type)
-                ) {
+                if (nextToken && ['paragraph', 'list', 'blockquote', 'code', 'heading'].includes(nextToken.type)) {
                   plainText += '\n'
                 }
               }

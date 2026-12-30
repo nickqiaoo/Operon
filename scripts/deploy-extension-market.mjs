@@ -15,9 +15,23 @@ for (const entry of catalog.extensions) {
   if (large) r2Uploads.push({ key: entry.file, file })
 }
 for (const { key, file } of r2Uploads) {
-  execFileSync('npx', [
-    'wrangler', 'r2', 'object', 'put', `operon-app-extensions/${key}`,
-    '--file', file, '--content-type', 'application/zip', '--remote',
-  ], { stdio: 'inherit' })
+  execFileSync(
+    'npx',
+    [
+      'wrangler',
+      'r2',
+      'object',
+      'put',
+      `operon-app-extensions/${key}`,
+      '--file',
+      file,
+      '--content-type',
+      'application/zip',
+      '--remote',
+    ],
+    { stdio: 'inherit' },
+  )
 }
-execFileSync('npx', ['wrangler', 'deploy', '--config', 'cloudflare/extension-market/wrangler.jsonc'], { stdio: 'inherit' })
+execFileSync('npx', ['wrangler', 'deploy', '--config', 'cloudflare/extension-market/wrangler.jsonc'], {
+  stdio: 'inherit',
+})

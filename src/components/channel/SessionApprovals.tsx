@@ -16,10 +16,7 @@ export function SessionApprovals({ waiting, agents }: { waiting: WaitingSession[
       {waiting.map((w) => {
         const name = agents.find((a) => a.id === w.agentId)?.name ?? `Agent ${w.agentId}`
         return (
-          <div
-            key={w.chatId}
-            className="space-y-1.5 rounded-xl border border-status-warn/15 bg-status-warn/10 p-2.5"
-          >
+          <div key={w.chatId} className="space-y-1.5 rounded-xl border border-status-warn/15 bg-status-warn/10 p-2.5">
             <div className="flex items-center gap-1.5 px-0.5 text-xs text-status-warn">
               <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate">

@@ -31,9 +31,11 @@ describe('SessionManager permission resolution', () => {
         return runtime
       },
     }
-    const manager = new SessionManager(createRuntime({
-      providers: [defineProvider({ id: 'approval-test', info: provider.providerInfo, create: () => provider })],
-    }))
+    const manager = new SessionManager(
+      createRuntime({
+        providers: [defineProvider({ id: 'approval-test', info: provider.providerInfo, create: () => provider })],
+      }),
+    )
     await manager.getOrCreate(42, 'approval-test', { cwd: '/tmp' })
 
     const decision = { type: 'allow' as const }
@@ -69,15 +71,19 @@ function stubProvider(options: StubOptions = {}) {
       }
     },
   }
-  const manager = new SessionManager(createRuntime({
-    providers: [defineProvider({ id: 'stub', info: provider.providerInfo, create: () => provider })],
-  }))
+  const manager = new SessionManager(
+    createRuntime({
+      providers: [defineProvider({ id: 'stub', info: provider.providerInfo, create: () => provider })],
+    }),
+  )
   return { manager, created }
 }
 
 it('can reopen a chat while its previous runtime is still closing', async () => {
   let finishClose!: () => void
-  const closing = new Promise<void>((resolve) => { finishClose = resolve })
+  const closing = new Promise<void>((resolve) => {
+    finishClose = resolve
+  })
   const { manager } = stubProvider({ close: () => closing })
   const previous = await manager.getOrCreate(1, 'stub', { cwd: '/tmp' })
   const cleanup = manager.destroy(1)
@@ -130,7 +136,10 @@ describe('SessionManager reconfigure', () => {
   it('keeps the session across model, mode and effort updates and later turns', async () => {
     const { manager, created } = stubProvider({ set: acceptAll })
     const before = await manager.getOrCreate(1, 'stub', {
-      cwd: '/tmp', model: 'm1', mode: 'default', effort: 'low',
+      cwd: '/tmp',
+      model: 'm1',
+      mode: 'default',
+      effort: 'low',
     })
     const next = { cwd: '/tmp', model: 'm2', mode: 'plan', effort: 'high' }
 
@@ -146,7 +155,9 @@ describe('SessionManager reconfigure', () => {
   it('does not repeat live updates or rebuild when the next message arrives', async () => {
     const { manager, created } = stubProvider({ set: acceptAll })
     const before = await manager.getOrCreate(1, 'stub', {
-      cwd: '/tmp', effort: 'low', serviceTier: 'fast',
+      cwd: '/tmp',
+      effort: 'low',
+      serviceTier: 'fast',
     })
     const patch: SessionPatch = { effort: 'high', serviceTier: undefined }
     const applied = await before.runtime.set!(patch)
@@ -162,7 +173,8 @@ describe('SessionManager reconfigure', () => {
     const { manager } = stubProvider({ set: acceptAll })
     const options = { cwd: '/tmp', mcpServers: { docs: { command: 'docs' } } }
     const before = await manager.getOrCreate(1, 'stub', {
-      ...options, mcpAutoApprove: [{ server: 'docs', tools: ['lookup'] }],
+      ...options,
+      mcpAutoApprove: [{ server: 'docs', tools: ['lookup'] }],
     })
     const after = await manager.getOrCreate(1, 'stub', options)
     expect(after.runtime).not.toBe(before.runtime)

@@ -181,15 +181,16 @@ describe('ClaudeTextStreamBuilder', () => {
       false,
     )
 
-    const toolCalls = parts.filter((part): part is Extract<RuntimeStreamPart, { type: 'tool-call' }> => part.type === 'tool-call')
+    const toolCalls = parts.filter(
+      (part): part is Extract<RuntimeStreamPart, { type: 'tool-call' }> => part.type === 'tool-call',
+    )
     expect(toolCalls).toHaveLength(2)
     expect(toolCalls.map((part) => part.toolName)).toEqual(['Read', 'Read'])
-    expect(toolCalls.map((part) => part.input)).toEqual([
-      '{"file_path":"/tmp/a.ts"}',
-      '{"file_path":"/tmp/b.ts"}',
-    ])
+    expect(toolCalls.map((part) => part.input)).toEqual(['{"file_path":"/tmp/a.ts"}', '{"file_path":"/tmp/b.ts"}'])
 
-    const toolErrors = parts.filter((part): part is Extract<RuntimeStreamPart, { type: 'tool-error' }> => part.type === 'tool-error')
+    const toolErrors = parts.filter(
+      (part): part is Extract<RuntimeStreamPart, { type: 'tool-error' }> => part.type === 'tool-error',
+    )
     expect(toolErrors).toHaveLength(2)
     expect(toolErrors.map((part) => part.toolName)).toEqual(['Read', 'Read'])
   })
@@ -228,7 +229,9 @@ describe('ClaudeTextStreamBuilder', () => {
       session_id: 'session-1',
     } as never)
 
-    const result = parts.find((part): part is Extract<RuntimeStreamPart, { type: 'tool-result' }> => part.type === 'tool-result')
+    const result = parts.find(
+      (part): part is Extract<RuntimeStreamPart, { type: 'tool-result' }> => part.type === 'tool-result',
+    )
     expect(result?.output).toBe('[image]')
     expect(JSON.stringify(result)).not.toContain(bytes.slice(0, 40))
   })
@@ -283,8 +286,12 @@ describe('ClaudeTextStreamBuilder', () => {
       false,
     )
 
-    const textStarts = parts.filter((part): part is Extract<RuntimeStreamPart, { type: 'text-start' }> => part.type === 'text-start')
-    const textEnds = parts.filter((part): part is Extract<RuntimeStreamPart, { type: 'text-end' }> => part.type === 'text-end')
+    const textStarts = parts.filter(
+      (part): part is Extract<RuntimeStreamPart, { type: 'text-start' }> => part.type === 'text-start',
+    )
+    const textEnds = parts.filter(
+      (part): part is Extract<RuntimeStreamPart, { type: 'text-end' }> => part.type === 'text-end',
+    )
 
     expect(textStarts).toHaveLength(1)
     expect(textEnds).toHaveLength(1)
@@ -306,7 +313,11 @@ describe('ClaudeTextStreamBuilder', () => {
           type: 'stream_event',
           parent_tool_use_id: null,
           thinking_display: display,
-          event: { type: 'content_block_start', index, content_block: { type: 'thinking', thinking: '', signature: '' } },
+          event: {
+            type: 'content_block_start',
+            index,
+            content_block: { type: 'thinking', thinking: '', signature: '' },
+          },
         } as never,
         false,
       )
@@ -342,7 +353,11 @@ describe('ClaudeTextStreamBuilder', () => {
 
     const visible = (parts: RuntimeStreamPart[]) =>
       parts.flatMap((part) =>
-        part.type === 'text-delta' ? [`text:${part.text}`] : part.type === 'reasoning-delta' ? [`reasoning:${part.text}`] : [],
+        part.type === 'text-delta'
+          ? [`text:${part.text}`]
+          : part.type === 'reasoning-delta'
+            ? [`reasoning:${part.text}`]
+            : [],
       )
 
     it('shows a narration thinking block as text', () => {
@@ -410,7 +425,11 @@ describe('ClaudeTextStreamBuilder', () => {
         {
           type: 'stream_event',
           parent_tool_use_id: null,
-          event: { type: 'content_block_start', index: 1, content_block: { type: 'tool_use', id: 'tool-1', name: 'Bash' } },
+          event: {
+            type: 'content_block_start',
+            index: 1,
+            content_block: { type: 'tool_use', id: 'tool-1', name: 'Bash' },
+          },
         } as never,
         false,
       )

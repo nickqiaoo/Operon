@@ -1,7 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import type { UIMessage } from 'ai'
 import type { RuntimeStreamPart } from '@operon/agent-runtime'
-import type { CanvasWorkflowStorageAdapter, ChatStorageAdapter, CronjobStorageAdapter, NotificationStorageAdapter, ProjectStorageAdapter } from '../storage/interface.js'
+import type {
+  CanvasWorkflowStorageAdapter,
+  ChatStorageAdapter,
+  CronjobStorageAdapter,
+  NotificationStorageAdapter,
+  ProjectStorageAdapter,
+} from '../storage/interface.js'
 import type {
   CronjobSchedule,
   CronjobTask,
@@ -24,8 +30,7 @@ const WORKFLOW_POLL_TIMEOUT_MS = 30 * 60_000 // 30 minutes
 const activeRuns = new Map<string, CronjobExecutionHistoryItem>()
 
 export type CronjobEvent =
-  | { type: 'sync'; runningJobIds: number[] }
-  | { type: 'changed'; jobId: number; runningJobIds: number[] }
+  { type: 'sync'; runningJobIds: number[] } | { type: 'changed'; jobId: number; runningJobIds: number[] }
 
 type CronjobEventListener = (event: Extract<CronjobEvent, { type: 'changed' }>) => void
 const eventListeners = new Set<CronjobEventListener>()
@@ -56,7 +61,11 @@ function emitCronjobChanged(jobId: number): void {
     }
   }
 }
-export type CronjobStorage = CronjobStorageAdapter & ChatStorageAdapter & CanvasWorkflowStorageAdapter & ProjectStorageAdapter & NotificationStorageAdapter
+export type CronjobStorage = CronjobStorageAdapter &
+  ChatStorageAdapter &
+  CanvasWorkflowStorageAdapter &
+  ProjectStorageAdapter &
+  NotificationStorageAdapter
 
 const isValidTime = (value: string): boolean => /^([01]\d|2[0-3]):([0-5]\d)$/.test(value)
 
@@ -89,8 +98,7 @@ const normalizeDailySchedule = (schedule: CronjobSchedule): CronjobSchedule => {
   return result
 }
 
-export const normalizeSchedule = (schedule: CronjobSchedule): CronjobSchedule =>
-  normalizeDailySchedule(schedule)
+export const normalizeSchedule = (schedule: CronjobSchedule): CronjobSchedule => normalizeDailySchedule(schedule)
 
 const truncateText = (text: string, maxChars = MAX_OUTPUT_CHARS): string =>
   text.length > maxChars ? `${text.slice(0, maxChars)}...` : text
@@ -145,10 +153,7 @@ const persistCronjobChat = (
   }
 }
 
-const persistCronjobRun = (
-  storage: CronjobStorage,
-  entry: CronjobExecutionHistoryItem
-): void => {
+const persistCronjobRun = (storage: CronjobStorage, entry: CronjobExecutionHistoryItem): void => {
   try {
     storage.addCronjobRun(entry)
   } catch (err) {
@@ -169,13 +174,9 @@ const parseTime = (value: string): { hour: number; minute: number } | null => {
   return { hour: Number(h), minute: Number(m) }
 }
 
-const toMinutes = (value: { hour: number; minute: number }): number =>
-  value.hour * 60 + value.minute
+const toMinutes = (value: { hour: number; minute: number }): number => value.hour * 60 + value.minute
 
-const computeNextDailyRun = (
-  schedule: CronjobSchedule,
-  now: number
-): number | undefined => {
+const computeNextDailyRun = (schedule: CronjobSchedule, now: number): number | undefined => {
   const parsed = parseTime(schedule.time)
   if (!parsed) return undefined
   const days = schedule.days.length > 0 ? schedule.days : DEFAULT_DAILY_DAYS
@@ -214,10 +215,7 @@ const computeNextDailyRun = (
   return undefined
 }
 
-export const computeNextRunAtForJob = (
-  job: CronjobTask,
-  now: number
-): number | undefined => {
+export const computeNextRunAtForJob = (job: CronjobTask, now: number): number | undefined => {
   if (!job.enabled) return undefined
   return computeNextDailyRun(job.schedule, now)
 }
@@ -231,10 +229,7 @@ const replaceCronjob = (storage: CronjobStorage, job: CronjobTask): CronjobTask 
 
 const sanitizeText = (value: string | undefined): string => (value ?? '').trim()
 
-const getCanvasWorkflowWorkspaceId = (
-  storage: CronjobStorage,
-  canvasWorkflowId: number
-): number | undefined => {
+const getCanvasWorkflowWorkspaceId = (storage: CronjobStorage, canvasWorkflowId: number): number | undefined => {
   const workflow = storage.getCanvasWorkflow(canvasWorkflowId)
   if (!workflow) {
     throw new Error(`Canvas workflow not found: ${canvasWorkflowId}`)
@@ -246,8 +241,7 @@ function isPublicJob(job: CronjobTask) {
   return job.coordinatorChatId == null && job.taskType !== 'assistant' && job.taskType !== 'bot-heartbeat'
 }
 
-export const listCronjobs = (storage: CronjobStorage): CronjobTask[] =>
-  loadCronjobs(storage).filter(isPublicJob)
+export const listCronjobs = (storage: CronjobStorage): CronjobTask[] => loadCronjobs(storage).filter(isPublicJob)
 
 /** The scheduler filters disabled and retired jobs. */
 export const listAllCronjobs = (storage: CronjobStorage): CronjobTask[] => loadCronjobs(storage)
@@ -326,7 +320,7 @@ export const createCronjob = (storage: CronjobStorage, input: CronjobUpsertInput
 export const updateCronjob = (
   storage: CronjobStorage,
   id: number,
-  input: CronjobUpsertInput
+  input: CronjobUpsertInput,
 ): CronjobTask | undefined => {
   const current = getEditableCronjob(storage, id)
   if (!current) return undefined
@@ -402,7 +396,7 @@ export const deleteCronjob = (storage: CronjobStorage, id: number): boolean => {
 export const setCronjobNextRunAt = (
   storage: CronjobStorage,
   id: number,
-  nextRunAt: number | undefined
+  nextRunAt: number | undefined,
 ): CronjobTask | undefined => {
   const job = storage.getCronjobById(id)
   if (!job) return undefined
@@ -413,25 +407,23 @@ export const setCronjobNextRunAt = (
   return replaceCronjob(storage, updated)
 }
 
-export const getCronjobExecutionHistory = (
-  storage: CronjobStorage,
-  jobId: number
-): CronjobExecutionHistoryItem[] => {
+export const getCronjobExecutionHistory = (storage: CronjobStorage, jobId: number): CronjobExecutionHistoryItem[] => {
   const persisted = storage.listCronjobRuns(jobId)
   const active = [...activeRuns.values()]
     .filter((item) => item.jobId === jobId)
     .sort((a, b) => b.timestamp - a.timestamp)
   if (active.length === 0) return persisted
   const activeChatIds = new Set(active.map((item) => item.chatId).filter((chatId): chatId is number => chatId != null))
-  const filtered = activeChatIds.size > 0
-    ? persisted.filter((item) => item.chatId == null || !activeChatIds.has(item.chatId))
-    : persisted
+  const filtered =
+    activeChatIds.size > 0
+      ? persisted.filter((item) => item.chatId == null || !activeChatIds.has(item.chatId))
+      : persisted
   return [...active, ...filtered]
 }
 
 const pollWorkflowRun = async (
   storage: CronjobStorage,
-  runId: number
+  runId: number,
 ): Promise<{ status: 'success' | 'error'; outputs?: Record<string, string>; error?: string }> => {
   const deadline = Date.now() + WORKFLOW_POLL_TIMEOUT_MS
   while (Date.now() < deadline) {
@@ -446,7 +438,7 @@ const pollWorkflowRun = async (
 
 const executeCanvasWorkflowCronjob = async (
   storage: CronjobStorage,
-  job: CronjobTask
+  job: CronjobTask,
 ): Promise<{ success: boolean; cronjob?: CronjobTask; error?: string }> => {
   const startedAt = Date.now()
   const workflowId = job.canvasWorkflowId
@@ -459,9 +451,7 @@ const executeCanvasWorkflowCronjob = async (
   if (!workflow) {
     return { success: false, error: `Canvas workflow not found: ${workflowId}` }
   }
-  const executionJob = job.workspaceId === workflow.workspaceId
-    ? job
-    : { ...job, workspaceId: workflow.workspaceId }
+  const executionJob = job.workspaceId === workflow.workspaceId ? job : { ...job, workspaceId: workflow.workspaceId }
 
   try {
     const { runId } = startCanvasWorkflowExecution(storage, workflowId, { trigger: 'cron' })
@@ -469,7 +459,11 @@ const executeCanvasWorkflowCronjob = async (
 
     const finishedAt = Date.now()
     const outputText = result.outputs
-      ? truncateText(Object.entries(result.outputs).map(([k, v]) => `[${k}]: ${v}`).join('\n\n'))
+      ? truncateText(
+          Object.entries(result.outputs)
+            .map(([k, v]) => `[${k}]: ${v}`)
+            .join('\n\n'),
+        )
       : ''
 
     const lastResult: CronjobRunResult = {
@@ -493,7 +487,13 @@ const executeCanvasWorkflowCronjob = async (
     const chatMessages: UIMessage[] = [
       createUserMessage(`Canvas workflow execution (run ${runId})`),
       ...(result.status === 'success'
-        ? [{ id: randomUUID(), role: 'assistant' as const, parts: [{ type: 'text' as const, text: outputText || 'Workflow completed' }] }]
+        ? [
+            {
+              id: randomUUID(),
+              role: 'assistant' as const,
+              parts: [{ type: 'text' as const, text: outputText || 'Workflow completed' }],
+            },
+          ]
         : [createErrorAssistantMessage(result.error ?? 'Unknown error')]),
     ]
     const persisted = persistCronjobChat(storage, executionJob, chatMessages)
@@ -503,8 +503,8 @@ const executeCanvasWorkflowCronjob = async (
         jobId: job.id,
         timestamp: startedAt,
         title: toHistoryTitle(
-          result.status === 'success' ? (outputText || 'Workflow completed') : `Error: ${result.error ?? 'Unknown'}`,
-          result.status === 'success' ? 'Workflow completed' : 'Error'
+          result.status === 'success' ? outputText || 'Workflow completed' : `Error: ${result.error ?? 'Unknown'}`,
+          result.status === 'success' ? 'Workflow completed' : 'Error',
         ),
         status: result.status,
       })
@@ -561,10 +561,7 @@ export interface StartedCronjobExecution extends CronjobExecutionResult {
   done: Promise<CronjobExecutionResult>
 }
 
-export const startCronjobExecution = async (
-  storage: CronjobStorage,
-  id: number
-): Promise<StartedCronjobExecution> => {
+export const startCronjobExecution = async (storage: CronjobStorage, id: number): Promise<StartedCronjobExecution> => {
   const job = storage.getCronjobById(id)
   if (!job || job.coordinatorChatId != null || job.taskType === 'bot-heartbeat') {
     const res: CronjobExecutionResult = { success: false, error: 'Cronjob not found' }
@@ -616,20 +613,23 @@ export const startCronjobExecution = async (
   }
 
   try {
-    chatCtx = await runChatTurn({
-      requestId: `cronjob-${job.id}-${runKey}`,
-      messages: [userMessage],
-      providerId: job.providerId,
-      modelId: job.modelId,
-      modeId: job.modeId,
-      thinkingLevel: job.thinkingLevel,
-      workspaceId: job.workspaceId,
-      tp: 'cronjob',
-      skipSnapshot: true,
-    }, {
-      onPart,
-      notifyInbox: true,
-    })
+    chatCtx = await runChatTurn(
+      {
+        requestId: `cronjob-${job.id}-${runKey}`,
+        messages: [userMessage],
+        providerId: job.providerId,
+        modelId: job.modelId,
+        modeId: job.modeId,
+        thinkingLevel: job.thinkingLevel,
+        workspaceId: job.workspaceId,
+        tp: 'cronjob',
+        skipSnapshot: true,
+      },
+      {
+        onPart,
+        notifyInbox: true,
+      },
+    )
   } catch (err) {
     const finishedAt = Date.now()
     const message = err instanceof Error ? err.message : 'Cronjob execution failed'
@@ -679,18 +679,15 @@ export const startCronjobExecution = async (
       const messages = completion.message ? [userMessage, completion.message] : [userMessage]
       const output = truncateText(extractAssistantText(messages))
       const failed =
-        completion.status === 'failed'
-        || completion.status === 'cancelled'
-        || Boolean(streamError)
-        || finishedWithError
+        completion.status === 'failed' || completion.status === 'cancelled' || Boolean(streamError) || finishedWithError
       const finishedAt = Date.now()
       const current = storage.getCronjobById(job.id) ?? job
 
       if (failed) {
         const errorMessage =
-          completion.error
-          ?? streamError
-          ?? (completion.status === 'cancelled' ? 'Execution cancelled' : output || 'Cronjob execution failed')
+          completion.error ??
+          streamError ??
+          (completion.status === 'cancelled' ? 'Execution cancelled' : output || 'Cronjob execution failed')
         const lastResult: CronjobRunResult = {
           status: 'error',
           error: errorMessage,
@@ -779,10 +776,7 @@ export const startCronjobExecution = async (
   return { success: true, cronjob: job, chatId: startedChat.chatId, done }
 }
 
-export const executeCronjob = async (
-  storage: CronjobStorage,
-  id: number
-): Promise<CronjobExecutionResult> => {
+export const executeCronjob = async (storage: CronjobStorage, id: number): Promise<CronjobExecutionResult> => {
   const started = await startCronjobExecution(storage, id)
   if (!started.success) return { success: false, cronjob: started.cronjob, error: started.error }
   return started.done

@@ -19,11 +19,7 @@ interface DiffStats {
   deletions: number
 }
 
-export function createDiffPatch(
-  filePath: string,
-  oldContent: string,
-  newContent: string,
-): string {
+export function createDiffPatch(filePath: string, oldContent: string, newContent: string): string {
   const fileName = filePath.split('/').pop() || filePath
   return createTwoFilesPatch(fileName, fileName, oldContent, newContent)
 }
@@ -51,7 +47,7 @@ export async function uploadDiff(
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'Authorization': `Bearer ${config.workerApiKey}`,
+      Authorization: `Bearer ${config.workerApiKey}`,
     },
     body: JSON.stringify({
       patch,
@@ -66,10 +62,8 @@ export async function uploadDiff(
     throw new Error(`Diff upload failed: ${response.status} ${response.statusText} (url=${url})`)
   }
 
-  const data = await response.json() as DiffUploadResponse
-  const expiresAt = Number.isInteger(data.expiresAt)
-    ? data.expiresAt
-    : Math.floor(Date.now() / 1000) + DIFF_TTL_SECONDS
+  const data = (await response.json()) as DiffUploadResponse
+  const expiresAt = Number.isInteger(data.expiresAt) ? data.expiresAt : Math.floor(Date.now() / 1000) + DIFF_TTL_SECONDS
   const sig = signDiffViewId(data.id, expiresAt, config.workerApiKey)
 
   return {
@@ -102,7 +96,5 @@ export async function processAndUploadDiff(params: {
 }
 
 function signDiffViewId(id: string, exp: number, secret: string): string {
-  return createHmac('sha256', secret)
-    .update(`${id}.${exp}`)
-    .digest('base64url')
+  return createHmac('sha256', secret).update(`${id}.${exp}`).digest('base64url')
 }

@@ -47,8 +47,7 @@ function Probe({ refreshOnForeground = false } = {}) {
   return null
 }
 
-const streamCalls = () =>
-  fetchMock.mock.calls.filter(([input]) => String(input).includes('/ai/chat/stream/')).length
+const streamCalls = () => fetchMock.mock.calls.filter(([input]) => String(input).includes('/ai/chat/stream/')).length
 
 /** Send a prompt whose POST is cut off, the way a backgrounded phone loses its stream. */
 async function dropStream() {
@@ -59,7 +58,10 @@ async function dropStream() {
   expect(runtime.status).toBe('error')
 }
 
-const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+const advance = (ms: number) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms)
+  })
 
 beforeEach(async () => {
   vi.useFakeTimers()
@@ -101,7 +103,9 @@ const reply = (id: string, text = id): UIMessage => ({ id, role: 'assistant', pa
 
 async function comeBack(ms = 60_000) {
   visibility = 'hidden'
-  await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+  await act(async () => {
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
   await advance(ms)
   visibility = 'visible'
   await act(async () => {
@@ -116,12 +120,16 @@ function stream(text: string, done: boolean) {
     { type: 'text-start', id: 't' },
     { type: 'text-delta', id: 't', delta: text },
   ]
-  return new Response(new ReadableStream<Uint8Array>({
-    start(controller) {
-      for (const chunk of chunks) controller.enqueue(new TextEncoder().encode('data: ' + JSON.stringify(chunk) + '\n\n'))
-      if (done) controller.close()
-    },
-  }), { headers: { 'X-Turn-Id': 'turn', 'X-Message-Id': 'answer' } })
+  return new Response(
+    new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const chunk of chunks)
+          controller.enqueue(new TextEncoder().encode('data: ' + JSON.stringify(chunk) + '\n\n'))
+        if (done) controller.close()
+      },
+    }),
+    { headers: { 'X-Turn-Id': 'turn', 'X-Message-Id': 'answer' } },
+  )
 }
 
 describe('visible mobile chat on return from the background', () => {
@@ -137,7 +145,7 @@ describe('visible mobile chat on return from the background', () => {
     chatApi.chatHistoryGet.mockResolvedValueOnce({ messages: [reply('anchor'), reply('new')] })
     await comeBack()
     expect(chatApi.chatHistoryGet).toHaveBeenCalledOnce()
-    expect(runtime.messages.map(m => m.id)).toEqual(['older', 'anchor', 'new'])
+    expect(runtime.messages.map((m) => m.id)).toEqual(['older', 'anchor', 'new'])
     expect(fetchMock).not.toHaveBeenCalled()
     await act(async () => root.render(<Probe />))
     await comeBack()
@@ -146,14 +154,20 @@ describe('visible mobile chat on return from the background', () => {
 
   it('ignores an old history response if the user sends a new prompt meanwhile', async () => {
     let finish!: (value: { messages: UIMessage[] }) => void
-    chatApi.chatHistoryGet.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    chatApi.chatHistoryGet.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+    )
     await comeBack()
     expect(chatApi.chatHistoryGet).toHaveBeenCalledOnce()
     fetchMock.mockResolvedValueOnce(stream('latest', true))
-    await act(async () => { await runtime.sendMessage({ text: 'new prompt' }) })
+    await act(async () => {
+      await runtime.sendMessage({ text: 'new prompt' })
+    })
     finish({ messages: [reply('old')] })
     await advance(100)
-    expect(runtime.messages.map(m => m.role)).toEqual(['user', 'assistant'])
+    expect(runtime.messages.map((m) => m.role)).toEqual(['user', 'assistant'])
     expect(runtime.messages.at(-1)?.id).toBe('answer')
   })
 
@@ -184,27 +198,30 @@ describe('visible mobile chat on return from the background', () => {
     expect(runtime.status).toBe('ready')
   })
 
-  it.each([true, false])('replaces a silently stalled stream without resending the prompt (finished: %s)', async finished => {
-    fetchMock.mockResolvedValueOnce(stream('partial', false))
-    await act(async () => {
-      void runtime.sendMessage({ text: 'hello' })
-      await vi.advanceTimersByTimeAsync(100)
-    })
-    expect(runtime.status).toBe('streaming')
-    const prompt = runtime.messages[0]
-    if (finished) {
-      streamAnswers = ['empty']
-      chatApi.chatHistoryGet.mockResolvedValueOnce({ messages: [prompt, reply('answer', 'complete')] })
-    } else {
-      fetchMock.mockResolvedValueOnce(stream('complete', true))
-    }
-    await comeBack()
-    expect(streamCalls()).toBe(1)
-    expect(fetchMock).toHaveBeenCalledTimes(2)
-    expect(runtime.status).toBe('ready')
-    expect(runtime.messages.map(m => m.id)).toEqual([prompt.id, 'answer'])
-    expect(runtime.messages.at(-1)?.parts[0]).toMatchObject({ text: 'complete' })
-  })
+  it.each([true, false])(
+    'replaces a silently stalled stream without resending the prompt (finished: %s)',
+    async (finished) => {
+      fetchMock.mockResolvedValueOnce(stream('partial', false))
+      await act(async () => {
+        void runtime.sendMessage({ text: 'hello' })
+        await vi.advanceTimersByTimeAsync(100)
+      })
+      expect(runtime.status).toBe('streaming')
+      const prompt = runtime.messages[0]
+      if (finished) {
+        streamAnswers = ['empty']
+        chatApi.chatHistoryGet.mockResolvedValueOnce({ messages: [prompt, reply('answer', 'complete')] })
+      } else {
+        fetchMock.mockResolvedValueOnce(stream('complete', true))
+      }
+      await comeBack()
+      expect(streamCalls()).toBe(1)
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+      expect(runtime.status).toBe('ready')
+      expect(runtime.messages.map((m) => m.id)).toEqual([prompt.id, 'answer'])
+      expect(runtime.messages.at(-1)?.parts[0]).toMatchObject({ text: 'complete' })
+    },
+  )
 })
 
 describe('useChatRuntime reconnect after a dropped stream', () => {
@@ -236,7 +253,10 @@ describe('useChatRuntime reconnect after a dropped stream', () => {
     expect(streamCalls()).toBe(3)
 
     // The manual retry fails too, and starts a fresh round of backoff after it.
-    await act(async () => { runtime.retryReconnect(); await vi.advanceTimersByTimeAsync(0) })
+    await act(async () => {
+      runtime.retryReconnect()
+      await vi.advanceTimersByTimeAsync(0)
+    })
     expect(streamCalls()).toBe(4)
     expect(runtime.reconnecting).toBe(true)
     await advance(600)
@@ -288,7 +308,9 @@ describe('useChatRuntime reconnect after a dropped stream', () => {
 
     // Suspended with that request in flight, then back.
     visibility = 'hidden'
-    await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
     visibility = 'visible'
     await act(async () => {
       document.dispatchEvent(new Event('visibilitychange'))

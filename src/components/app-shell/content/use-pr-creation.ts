@@ -1,19 +1,19 @@
-import { useCallback, useRef, useState } from "react"
-import { useIntl } from "react-intl"
-import { useQueryClient } from "@tanstack/react-query"
-import { toast } from "sonner"
-import { useChatApi } from "@/lib/chat-api-context"
-import { gitKeys } from "@/lib/git-queries"
-import { openExternalUrl } from "@/lib/open-external"
-import { openPull } from "@/lib/open-pull"
+import { useCallback, useRef, useState } from 'react'
+import { useIntl } from 'react-intl'
+import { useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
+import { useChatApi } from '@/lib/chat-api-context'
+import { gitKeys } from '@/lib/git-queries'
+import { openExternalUrl } from '@/lib/open-external'
+import { openPull } from '@/lib/open-pull'
 
-export type PrAction = "pr" | "draft" | "browser"
+export type PrAction = 'pr' | 'draft' | 'browser'
 
 /**
  * `summary` is the only cancellable phase — once git starts pushing, stopping
  * would leave the remote in a state the UI just claimed it abandoned.
  */
-export type PrPhase = "summary" | "publishing"
+export type PrPhase = 'summary' | 'publishing'
 
 export interface ExistingPr {
   number: number
@@ -23,7 +23,7 @@ export interface ExistingPr {
 }
 
 export interface StartPrInput {
-  thread?: import("@shared/project-delivery").ThreadPrSource
+  thread?: import('@shared/project-delivery').ThreadPrSource
   action: PrAction
   branch: string
   base: string
@@ -63,16 +63,16 @@ export function usePrCreation(rootPath: string) {
 
         // GitHub's compare form has its own title/body fields, so spending a
         // model call before handing off there would be wasted.
-        if (input.action !== "browser" && (title.length === 0 || body.length === 0)) {
-          current = "summary"
-          setPhase("summary")
+        if (input.action !== 'browser' && (title.length === 0 || body.length === 0)) {
+          current = 'summary'
+          setPhase('summary')
           const summary = await api.gitGeneratePrSummary(rootPath, input.base, controller.signal)
           if (title.length === 0) title = summary.title
           if (body.length === 0) body = summary.body
         }
 
-        current = "publishing"
-        setPhase("publishing")
+        current = 'publishing'
+        setPhase('publishing')
         const shared = {
           repoPath: rootPath,
           branchName: input.branch,
@@ -81,7 +81,7 @@ export function usePrCreation(rootPath: string) {
           commitMessage: title || undefined,
         }
 
-        if (input.action === "browser") {
+        if (input.action === 'browser') {
           const { compareUrl } = await api.integrationGithubPushForPR(shared)
           openExternalUrl(compareUrl)
           return
@@ -92,13 +92,13 @@ export function usePrCreation(rootPath: string) {
           ...(input.thread && { thread: input.thread }),
           title,
           body,
-          draft: input.action === "draft",
+          draft: input.action === 'draft',
         })
         toast.success(
-          intl.formatMessage({ id: "pr.created", defaultMessage: "PR #{number} created" }, { number: res.pr.number }),
+          intl.formatMessage({ id: 'pr.created', defaultMessage: 'PR #{number} created' }, { number: res.pr.number }),
           {
             action: {
-              label: intl.formatMessage({ id: "common.open", defaultMessage: "Open" }),
+              label: intl.formatMessage({ id: 'common.open', defaultMessage: 'Open' }),
               onClick: () => openPull(res.pr.url),
             },
           },
@@ -107,12 +107,12 @@ export function usePrCreation(rootPath: string) {
         // A Stop is the user's own doing — nothing to report back to them.
         if (controller.signal.aborted) return
         const fallback =
-          current === "summary"
+          current === 'summary'
             ? intl.formatMessage({
-                id: "pr.error.generate",
-                defaultMessage: "Failed to generate the PR summary",
+                id: 'pr.error.generate',
+                defaultMessage: 'Failed to generate the PR summary',
               })
-            : intl.formatMessage({ id: "pr.error.create", defaultMessage: "Failed to create PR" })
+            : intl.formatMessage({ id: 'pr.error.create', defaultMessage: 'Failed to create PR' })
         toast.error(error instanceof Error ? error.message : fallback)
       } finally {
         abortRef.current = null

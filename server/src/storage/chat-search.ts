@@ -44,7 +44,7 @@ export function toSearchText(value: unknown): ChatSearchEntry | null {
     // User text has no state; a reply's text is `streaming` until it is `done`.
     if (part.state != null && part.state !== 'done') return null
     if (typeof part.text !== 'string') return null
-    if (INJECTED_PREFIXES.some(prefix => part.text && (part.text as string).startsWith(prefix))) return null
+    if (INJECTED_PREFIXES.some((prefix) => part.text && (part.text as string).startsWith(prefix))) return null
     const text = part.text.replace(MENTION_MARKUP, '').trim()
     return text ? { kind: 'text', text } : null
   }
@@ -114,7 +114,9 @@ export function searchChats(db: Database.Database, query: string, limit = MAX_RE
 
   // Rank first, without snippets: snippet() on every hit costs ~15x the match
   // itself for a common word, and all but one hit per chat is thrown away.
-  const ranked = db.prepare(`
+  const ranked = db
+    .prepare(
+      `
     WITH hits AS MATERIALIZED (${hits}),
     ranked AS (
       SELECT *, row_number() OVER (PARTITION BY chat_id ORDER BY score, rowid) AS best,
@@ -130,9 +132,11 @@ export function searchChats(db: Database.Database, query: string, limit = MAX_RE
     WHERE c.tp = 'chat' AND (c.scope_kind IS NULL OR c.first_started_at IS NOT NULL) AND (r.best = 1 OR c.title ${like})
     ORDER BY (c.title ${like}) DESC, r.score, c.updated_at DESC, c.id DESC
     LIMIT @limit
-  `).all(params) as RankedRow[]
+  `,
+    )
+    .all(params) as RankedRow[]
 
-  const ids = ranked.flatMap(row => (row.hitRowid == null ? [] : [row.hitRowid]))
+  const ids = ranked.flatMap((row) => (row.hitRowid == null ? [] : [row.hitRowid]))
   const snippets = new Map<number, string>()
   if (ids.length) {
     const pos = 'instr(lower(text), lower(@q))'
@@ -151,6 +155,6 @@ export function searchChats(db: Database.Database, query: string, limit = MAX_RE
 
   return ranked.map(({ hitRowid, ...row }) => ({
     ...row,
-    snippet: hitRowid == null ? '' : snippets.get(hitRowid) ?? '',
+    snippet: hitRowid == null ? '' : (snippets.get(hitRowid) ?? ''),
   }))
 }

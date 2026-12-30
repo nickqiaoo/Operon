@@ -1,10 +1,15 @@
-import { FolderKanban } from "lucide-react"
-import { useIntl } from "react-intl"
-import { toast } from "sonner"
-import { DropdownMenuItem, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger } from "@/components/ui/dropdown-menu"
-import { apiOn } from "@/lib/chat-api-context"
-import { coordinatorErrorMessage, storeLogicalProject, useLogicalProjects } from "@/lib/coordinator-queries"
-import { useNavigationStore } from "@/stores/navigation-store"
+import { FolderKanban } from 'lucide-react'
+import { useIntl } from 'react-intl'
+import { toast } from 'sonner'
+import {
+  DropdownMenuItem,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+} from '@/components/ui/dropdown-menu'
+import { apiOn } from '@/lib/chat-api-context'
+import { coordinatorErrorMessage, storeLogicalProject, useLogicalProjects } from '@/lib/coordinator-queries'
+import { useNavigationStore } from '@/stores/navigation-store'
 
 /** "Add to project ▸", for a menu about one conversation. Nothing while its machine has no project. */
 export function AddToProjectMenu({ chatId, nodeId }: { chatId: number; nodeId?: string }) {
@@ -20,15 +25,18 @@ export function AddToProjectMenu({ chatId, nodeId }: { chatId: number; nodeId?: 
     try {
       await api.logicalProjectLink(logicalProjectId, {
         linkId: crypto.randomUUID(),
-        target: { nodeId: project.coordinatorRef.nodeId, kind: "chat", id: chatId },
+        target: { nodeId: project.coordinatorRef.nodeId, kind: 'chat', id: chatId },
       })
       storeLogicalProject(await api.logicalProjectGet(logicalProjectId), nodeId)
-      toast.success(intl.formatMessage({ id: "project.addChat.done", defaultMessage: "Added to {name}" }, { name: project.name }), {
-        action: {
-          label: intl.formatMessage({ id: "project.open", defaultMessage: "Open project" }),
-          onClick: () => useNavigationStore.getState().showMain({ kind: "project", nodeId, logicalProjectId }),
+      toast.success(
+        intl.formatMessage({ id: 'project.addChat.done', defaultMessage: 'Added to {name}' }, { name: project.name }),
+        {
+          action: {
+            label: intl.formatMessage({ id: 'project.open', defaultMessage: 'Open project' }),
+            onClick: () => useNavigationStore.getState().showMain({ kind: 'project', nodeId, logicalProjectId }),
+          },
         },
-      })
+      )
     } catch (error) {
       toast.error(coordinatorErrorMessage(intl, error))
     }
@@ -38,7 +46,7 @@ export function AddToProjectMenu({ chatId, nodeId }: { chatId: number; nodeId?: 
     <DropdownMenuSub>
       <DropdownMenuSubTrigger data-testid="chat-add-to-project">
         <FolderKanban className="size-4" />
-        {intl.formatMessage({ id: "project.addToProject", defaultMessage: "Add to project" })}
+        {intl.formatMessage({ id: 'project.addToProject', defaultMessage: 'Add to project' })}
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent className="max-h-72 w-56 overflow-y-auto">
         {live.map((p) => (

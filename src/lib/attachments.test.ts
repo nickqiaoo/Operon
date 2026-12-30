@@ -21,11 +21,14 @@ describe('preuploadBlobUrl', () => {
 
   beforeEach(() => {
     uploads = []
-    vi.stubGlobal('fetch', vi.fn(async (_input: string, init?: RequestInit) => {
-      if (init?.method !== 'POST') return new Response(new Blob(['x']))
-      const respond = uploads.shift()
-      return respond ? respond() : Response.json(STORED)
-    }))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_input: string, init?: RequestInit) => {
+        if (init?.method !== 'POST') return new Response(new Blob(['x']))
+        const respond = uploads.shift()
+        return respond ? respond() : Response.json(STORED)
+      }),
+    )
   })
 
   afterEach(() => vi.unstubAllGlobals())

@@ -66,11 +66,15 @@ describe('inlineLocalImages', () => {
 
 describe('publishHtmlRender', () => {
   it('rejects vh units', async () => {
-    await expect(publishHtmlRender({ html: '<div style="height:100vh">', title: 't', height: 200 })).rejects.toThrow(HtmlRenderError)
+    await expect(publishHtmlRender({ html: '<div style="height:100vh">', title: 't', height: 200 })).rejects.toThrow(
+      HtmlRenderError,
+    )
   })
 
   it('rejects missing images instead of publishing a broken page', async () => {
-    await expect(publishHtmlRender({ html: `<img src="${dir}/nope.png">`, title: 't', height: 200 })).rejects.toThrow(/nope\.png/)
+    await expect(publishHtmlRender({ html: `<img src="${dir}/nope.png">`, title: 't', height: 200 })).rejects.toThrow(
+      /nope\.png/,
+    )
   })
 
   it('rejects a missing title', async () => {
@@ -91,7 +95,11 @@ describe('previewHtmlRender', () => {
       seen.push(input)
       return { jpeg: Buffer.from('jpg'), contentHeight: 300, capturedHeight: 300, console: [] }
     })
-    const preview = await previewHtmlRender({ html: `<img src="${png}"><img src="${dir}/nope.png">`, width: 99999, appearance: 'light' })
+    const preview = await previewHtmlRender({
+      html: `<img src="${png}"><img src="${dir}/nope.png">`,
+      width: 99999,
+      appearance: 'light',
+    })
     expect(preview).toMatchObject({ width: 1600, contentHeight: 300, missingImages: [`${dir}/nope.png`] })
     expect(seen[0].backgroundColor).toBe('#ffffff')
     expect(seen[0].html).toContain('color-scheme:light')
@@ -100,6 +108,8 @@ describe('previewHtmlRender', () => {
 
   it('refuses what publishing refuses', async () => {
     setHtmlSnapshotter(async () => ({ jpeg: Buffer.alloc(0), contentHeight: 1, capturedHeight: 1, console: [] }))
-    await expect(previewHtmlRender({ html: '<div style="height:50vh">', width: 720, appearance: 'dark' })).rejects.toThrow(/vh/)
+    await expect(
+      previewHtmlRender({ html: '<div style="height:50vh">', width: 720, appearance: 'dark' }),
+    ).rejects.toThrow(/vh/)
   })
 })

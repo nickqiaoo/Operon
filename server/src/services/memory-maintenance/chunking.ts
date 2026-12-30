@@ -22,10 +22,7 @@ export interface TranscriptChunk {
  * `messages[i]`. The caller uses `lastSourceIndex` to advance the
  * per-chat watermark only for chunks that completed successfully.
  */
-export function chunkTranscript(
-  messages: ModelMessage[],
-  sourceIndices: number[]
-): TranscriptChunk[] {
+export function chunkTranscript(messages: ModelMessage[], sourceIndices: number[]): TranscriptChunk[] {
   if (messages.length === 0) return []
   if (messages.length !== sourceIndices.length) {
     throw new Error('chunkTranscript: messages and sourceIndices length mismatch')

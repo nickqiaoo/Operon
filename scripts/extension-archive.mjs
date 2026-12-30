@@ -31,7 +31,7 @@ async function collectFiles(root, current = root) {
   const files = []
   for (const name of (await readdir(current)).sort()) {
     const fullPath = path.join(current, name)
-    if ((await stat(fullPath)).isDirectory()) files.push(...await collectFiles(root, fullPath))
+    if ((await stat(fullPath)).isDirectory()) files.push(...(await collectFiles(root, fullPath)))
     else files.push({ name: path.relative(root, fullPath).split(path.sep).join('/'), data: await readFile(fullPath) })
   }
   return files
@@ -40,8 +40,10 @@ async function collectFiles(root, current = root) {
 /** Build a deterministic zip for an already-built extension directory. */
 export async function archiveExtension(extensionDir) {
   const manifest = JSON.parse(await readFile(path.join(extensionDir, 'manifest.json'), 'utf8'))
-  if (typeof manifest.id !== 'string' || !manifest.id.trim()) throw new Error('manifest.json must declare a non-empty string "id"')
-  if (typeof manifest.version !== 'string' || !manifest.version.trim()) throw new Error('manifest.json must declare a non-empty string "version"')
+  if (typeof manifest.id !== 'string' || !manifest.id.trim())
+    throw new Error('manifest.json must declare a non-empty string "id"')
+  if (typeof manifest.version !== 'string' || !manifest.version.trim())
+    throw new Error('manifest.json must declare a non-empty string "version"')
 
   const files = await collectFiles(extensionDir)
   const locals = []
@@ -56,22 +58,56 @@ export async function archiveExtension(extensionDir) {
     const packed = deflateRawSync(file.data, { level: 9 })
     const checksum = crc32(file.data)
     const local = Buffer.concat([
-      uint32(0x04034b50), uint16(20), uint16(utf8Flag), uint16(8), uint16(dosTime), uint16(dosDate),
-      uint32(checksum), uint32(packed.length), uint32(file.data.length), uint16(name.length), uint16(0), name, packed,
+      uint32(0x04034b50),
+      uint16(20),
+      uint16(utf8Flag),
+      uint16(8),
+      uint16(dosTime),
+      uint16(dosDate),
+      uint32(checksum),
+      uint32(packed.length),
+      uint32(file.data.length),
+      uint16(name.length),
+      uint16(0),
+      name,
+      packed,
     ])
-    centrals.push(Buffer.concat([
-      uint32(0x02014b50), uint16(20), uint16(20), uint16(utf8Flag), uint16(8), uint16(dosTime), uint16(dosDate),
-      uint32(checksum), uint32(packed.length), uint32(file.data.length), uint16(name.length), uint16(0), uint16(0),
-      uint16(0), uint16(0), uint32(0), uint32(offset), name,
-    ]))
+    centrals.push(
+      Buffer.concat([
+        uint32(0x02014b50),
+        uint16(20),
+        uint16(20),
+        uint16(utf8Flag),
+        uint16(8),
+        uint16(dosTime),
+        uint16(dosDate),
+        uint32(checksum),
+        uint32(packed.length),
+        uint32(file.data.length),
+        uint16(name.length),
+        uint16(0),
+        uint16(0),
+        uint16(0),
+        uint16(0),
+        uint32(0),
+        uint32(offset),
+        name,
+      ]),
+    )
     locals.push(local)
     offset += local.length
   }
 
   const centralDirectory = Buffer.concat(centrals)
   const end = Buffer.concat([
-    uint32(0x06054b50), uint16(0), uint16(0), uint16(files.length), uint16(files.length),
-    uint32(centralDirectory.length), uint32(offset), uint16(0),
+    uint32(0x06054b50),
+    uint16(0),
+    uint16(0),
+    uint16(files.length),
+    uint16(files.length),
+    uint32(centralDirectory.length),
+    uint32(offset),
+    uint16(0),
   ])
   const bytes = Buffer.concat([...locals, centralDirectory, end])
   return {

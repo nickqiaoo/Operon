@@ -1,5 +1,5 @@
-import { useEffect } from "react"
-import { watchChatStatus } from "@/lib/chat-status-events"
+import { useEffect } from 'react'
+import { watchChatStatus } from '@/lib/chat-status-events'
 
 /**
  * One app-level watch of what every conversation is waiting on a person for.

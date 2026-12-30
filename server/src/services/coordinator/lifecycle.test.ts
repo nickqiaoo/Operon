@@ -7,8 +7,16 @@ import { coordinatorInbox, coordinatorLifecycle } from './lifecycle.js'
 function fakeStore() {
   const closers = new Set<() => void>()
   const store = {
-    onClose(close: () => void) { closers.add(close); return () => { closers.delete(close) } },
-    close() { for (const close of [...closers]) close(); closers.clear() },
+    onClose(close: () => void) {
+      closers.add(close)
+      return () => {
+        closers.delete(close)
+      }
+    },
+    close() {
+      for (const close of [...closers]) close()
+      closers.clear()
+    },
   }
   return store as Pick<CoordinatorStore, 'onClose' | 'close'> as CoordinatorStore
 }

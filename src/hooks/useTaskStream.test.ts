@@ -13,7 +13,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock('react', () => ({ useEffect: (effect: () => void | (() => void)) => mocks.effects.push(effect) }))
 vi.mock('@/lib/event-stream', () => ({ subscribeEvents: mocks.subscribeEvents }))
 vi.mock('@/stores/task-store', () => ({
-  useTaskStore: (select: (state: { applyUpsert: typeof mocks.applyUpsert }) => unknown) => select({ applyUpsert: mocks.applyUpsert }),
+  useTaskStore: (select: (state: { applyUpsert: typeof mocks.applyUpsert }) => unknown) =>
+    select({ applyUpsert: mocks.applyUpsert }),
 }))
 vi.mock('@/stores/project-store', () => ({
   useProjectStore: { getState: () => ({ projects: mocks.projects, loadProjects: mocks.loadProjects }) },
@@ -22,14 +23,37 @@ vi.mock('@/stores/project-store', () => ({
 import { taskChangesProjectTree, useTaskStream } from './useTaskStream'
 
 const task: TaskListItem = {
-  id: 25, projectId: 1, number: 25, title: 'Reading time', description: '', attachments: [], workspaceMode: 'new', pullRequest: null,
-  status: 'in_progress', priority: 0, assignedAgentId: null, parentTaskId: null,
-  sourceChannelId: null, sourceMessageId: null, branchName: 'spec-25', workspaceId: 2,
-  executionChatId: null, specStage: 'grounding', blockedBy: null, createdBy: 'agent',
-  archivedAt: null, createdAt: 0, updatedAt: 0, labels: [],
+  id: 25,
+  projectId: 1,
+  number: 25,
+  title: 'Reading time',
+  description: '',
+  attachments: [],
+  workspaceMode: 'new',
+  pullRequest: null,
+  status: 'in_progress',
+  priority: 0,
+  assignedAgentId: null,
+  parentTaskId: null,
+  sourceChannelId: null,
+  sourceMessageId: null,
+  branchName: 'spec-25',
+  workspaceId: 2,
+  executionChatId: null,
+  specStage: 'grounding',
+  blockedBy: null,
+  createdBy: 'agent',
+  archivedAt: null,
+  createdAt: 0,
+  updatedAt: 0,
+  labels: [],
 }
 const project: Project = {
-  id: 1, name: 'Blog', rootPath: '/blog', createdAt: 0, updatedAt: 0,
+  id: 1,
+  name: 'Blog',
+  rootPath: '/blog',
+  createdAt: 0,
+  updatedAt: 0,
   workspaces: [{ id: 2, name: 'Spec 25', branchName: 'spec-25', worktreePath: '/spec-25', task }],
   specs: [task],
 }
@@ -48,7 +72,9 @@ function mount() {
   useTaskStream()
   const cleanup = mocks.effects[0]()
   expect(mocks.subscribeEvents.mock.calls[0][0]).toBe('tasks')
-  const { onEvent } = mocks.subscribeEvents.mock.calls[0][1] as { onEvent: (event: { type: 'task_upsert'; task: TaskListItem }) => void }
+  const { onEvent } = mocks.subscribeEvents.mock.calls[0][1] as {
+    onEvent: (event: { type: 'task_upsert'; task: TaskListItem }) => void
+  }
   return { cleanup, emit: (next: TaskListItem) => onEvent({ type: 'task_upsert', task: next }) }
 }
 
@@ -83,12 +109,19 @@ describe('global task navigation sync', () => {
 
   it('does not refetch when an in-flight response already contains the later event', async () => {
     let finish: () => void = () => {}
-    mocks.loadProjects.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve }))
+    mocks.loadProjects.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve
+        }),
+    )
     const { emit, cleanup } = mount()
     emit({ ...task, specStage: 'designing' })
     await vi.advanceTimersByTimeAsync(100)
     emit({ ...task, specStage: 'stopped' })
-    mocks.projects = [{ ...project, workspaces: [{ ...project.workspaces[0], task: { ...task, specStage: 'stopped' } }] }]
+    mocks.projects = [
+      { ...project, workspaces: [{ ...project.workspaces[0], task: { ...task, specStage: 'stopped' } }] },
+    ]
     finish()
     await vi.runAllTimersAsync()
     expect(mocks.loadProjects).toHaveBeenCalledTimes(1)
@@ -97,7 +130,12 @@ describe('global task navigation sync', () => {
 
   it('refreshes again when a later event is missing from the in-flight response', async () => {
     let finish: () => void = () => {}
-    mocks.loadProjects.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve }))
+    mocks.loadProjects.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve
+        }),
+    )
     const { emit, cleanup } = mount()
     emit({ ...task, specStage: 'designing' })
     await vi.advanceTimersByTimeAsync(100)
@@ -132,7 +170,20 @@ describe('global task navigation sync', () => {
     expect(taskChangesProjectTree({ ...child, workspaceMode: 'shared' }, [project])).toBe(false)
     const nested: Project = {
       ...project,
-      taskChildren: [{ taskId: 31, number: 31, title: child.title, status: 'in_progress', parentChatId: 1, chatId: 2, workspaceId: 9, providerId: null, modelId: null, updatedAt: 0 }],
+      taskChildren: [
+        {
+          taskId: 31,
+          number: 31,
+          title: child.title,
+          status: 'in_progress',
+          parentChatId: 1,
+          chatId: 2,
+          workspaceId: 9,
+          providerId: null,
+          modelId: null,
+          updatedAt: 0,
+        },
+      ],
     }
     expect(taskChangesProjectTree({ ...child, workspaceMode: 'shared' }, [nested])).toBe(false)
     expect(taskChangesProjectTree({ ...child, workspaceMode: 'shared', status: 'in_review' }, [nested])).toBe(true)

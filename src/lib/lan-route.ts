@@ -13,18 +13,29 @@ function saved(nodeId: string): LanInfo | null {
   try {
     const info: unknown = JSON.parse(localStorage.getItem(key(nodeId)) ?? 'null')
     return isLanInfo(info) ? info : null
-  } catch { return null }
+  } catch {
+    return null
+  }
 }
 
 export function saveLanInfo(nodeId: string, info: LanInfo | null): boolean {
   if (!DELEGATION_NODE_ID.test(nodeId) || (info !== null && !isLanInfo(info))) return false
   const previous = saved(nodeId)
-  if (previous && info && previous.pin === info.pin && previous.port === info.port && previous.hosts.join() === info.hosts.join()) return false
+  if (
+    previous &&
+    info &&
+    previous.pin === info.pin &&
+    previous.port === info.port &&
+    previous.hosts.join() === info.hosts.join()
+  )
+    return false
   if (!previous && !info && !checks.has(nodeId) && !pending.has(nodeId)) return false
   try {
     if (info) localStorage.setItem(key(nodeId), JSON.stringify(info))
     else localStorage.removeItem(key(nodeId))
-  } catch { /* Discovery still works without storage. */ }
+  } catch {
+    /* Discovery still works without storage. */
+  }
   clearLanProbe(nodeId)
   return true
 }
@@ -72,12 +83,17 @@ async function checkEndpoint(endpoint: LanEndpoint, signal: AbortSignal, pairing
   }
   let info: DirectInfo
   try {
-    info = await probe.open(response).json() as DirectInfo
+    info = (await probe.open(response).json()) as DirectInfo
   } catch (error) {
     if (!response.bodyUsed) await response.body?.cancel()
     throw error
   }
-  if (!isLanInfo(info.lan) || info.lan.pin !== endpoint.pin || info.lan.port !== endpoint.port || !info.lan.hosts.includes(endpoint.host)) {
+  if (
+    !isLanInfo(info.lan) ||
+    info.lan.pin !== endpoint.pin ||
+    info.lan.port !== endpoint.port ||
+    !info.lan.hosts.includes(endpoint.host)
+  ) {
     throw new Error('Local machine identity mismatch')
   }
   return endpoint
@@ -91,10 +107,11 @@ async function find(nodeId: string, hint: LanInfo | null, pairing?: StoredRemote
   outer?.addEventListener('abort', abort, { once: true })
   const timeout = setTimeout(abort, pairing ? 1_800 : 8_000)
   try {
-    const candidates = hint?.hosts.map(host => checkEndpoint({ host, pin: hint.pin, port: hint.port }, signal, pairing)) ?? []
+    const candidates =
+      hint?.hosts.map((host) => checkEndpoint({ host, pin: hint.pin, port: hint.port }, signal, pairing)) ?? []
     // Give the last known IP a head start. Most opens do not need a multicast lookup.
     const discovery = async () => {
-      if (candidates.length) await new Promise(resolve => setTimeout(resolve, 150))
+      if (candidates.length) await new Promise((resolve) => setTimeout(resolve, 150))
       signal.throwIfAborted()
       const found = await discoverLan(nodeId)
       signal.throwIfAborted()
@@ -131,21 +148,26 @@ export async function reachableLan(nodeId: string, discoverWithoutHint = false, 
   const hint = saved(nodeId)
   if (!hint && !discoverWithoutHint) return null
   const attempt = (async () => {
-    const trusted = pairing ?? await getRemotePairing(nodeId)
+    const trusted = pairing ?? (await getRemotePairing(nodeId))
     if (!trusted || trusted.nodeId !== nodeId) return null
     return find(nodeId, hint, trusted)
-  })().catch(() => null).then(endpoint => {
-    if (pending.get(nodeId) !== attempt) return null
-    pending.delete(nodeId)
-    if (endpoint && (!hint || endpoint.pin !== hint.pin || endpoint.port !== hint.port || !hint.hosts.includes(endpoint.host))) {
-      saveLanInfo(nodeId, { hosts: [endpoint.host], port: endpoint.port, pin: endpoint.pin })
-    }
-    checks.set(nodeId, { endpoint, expires: Date.now() + (endpoint ? 45_000 : 15_000) })
-    // Permission approval or a desktop waking up can restore LAN on the same Wi-Fi.
-    // Restart subscriptions on the fallback route once, after caching the verified endpoint.
-    if (endpoint && previous?.endpoint === null) window.dispatchEvent(new Event('operon:network-change'))
-    return endpoint
-  })
+  })()
+    .catch(() => null)
+    .then((endpoint) => {
+      if (pending.get(nodeId) !== attempt) return null
+      pending.delete(nodeId)
+      if (
+        endpoint &&
+        (!hint || endpoint.pin !== hint.pin || endpoint.port !== hint.port || !hint.hosts.includes(endpoint.host))
+      ) {
+        saveLanInfo(nodeId, { hosts: [endpoint.host], port: endpoint.port, pin: endpoint.pin })
+      }
+      checks.set(nodeId, { endpoint, expires: Date.now() + (endpoint ? 45_000 : 15_000) })
+      // Permission approval or a desktop waking up can restore LAN on the same Wi-Fi.
+      // Restart subscriptions on the fallback route once, after caching the verified endpoint.
+      if (endpoint && previous?.endpoint === null) window.dispatchEvent(new Event('operon:network-change'))
+      return endpoint
+    })
   pending.set(nodeId, attempt)
   return attempt
 }

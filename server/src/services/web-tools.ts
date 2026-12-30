@@ -1,6 +1,18 @@
 import type { StorageAdapter } from '../storage/interface.js'
-import { DeepSeekWebProvider, DirectFetchProvider, FirecrawlProvider, TavilyProvider, webSearchTool, webFetchTool } from 'operon-agents/tools'
-import { keyedProviders, type KeyedProvider, type WebToolUpdate, type WebToolSettings } from '../../../shared/web-tools.js'
+import {
+  DeepSeekWebProvider,
+  DirectFetchProvider,
+  FirecrawlProvider,
+  TavilyProvider,
+  webSearchTool,
+  webFetchTool,
+} from 'operon-agents/tools'
+import {
+  keyedProviders,
+  type KeyedProvider,
+  type WebToolUpdate,
+  type WebToolSettings,
+} from '../../../shared/web-tools.js'
 
 const storageKey = 'operon:web_tools'
 let storage: StorageAdapter | undefined
@@ -14,7 +26,7 @@ function config(): WebToolUpdate {
 
 export function getWebToolSettings(): WebToolSettings {
   const { search, fetch, keys } = config()
-  return { search, fetch, configured: keyedProviders.filter(id => !!keys[id]) }
+  return { search, fetch, configured: keyedProviders.filter((id) => !!keys[id]) }
 }
 
 export function getWebToolKey(provider: KeyedProvider): string {

@@ -1,27 +1,13 @@
-import { useState, type ReactNode } from "react"
-import { FormattedMessage, useIntl } from "react-intl"
-import {
-  AlertTriangle,
-  Check,
-  ChevronRight,
-  KeyRound,
-  Loader2,
-} from "lucide-react"
-import { Button } from "@/components/ui/button"
-import { Switch } from "@/components/ui/switch"
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { MarkdownRenderer } from "@/components/ui/markdown-renderer"
-import {
-  usePluginMcpTools,
-  usePluginSkillContent,
-  type SkillOrigin,
-} from "@/lib/plugin-queries"
-import type {
-  OperonMarketplaceMcpServerDTO,
-  OperonMcpToolDTO,
-  OperonPluginMcpServerDTO,
-} from "@/types/plugin"
-import { StatusBadge } from "@/components/ui/status-badge"
+import { useState, type ReactNode } from 'react'
+import { FormattedMessage, useIntl } from 'react-intl'
+import { AlertTriangle, Check, ChevronRight, KeyRound, Loader2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Switch } from '@/components/ui/switch'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { MarkdownRenderer } from '@/components/ui/markdown-renderer'
+import { usePluginMcpTools, usePluginSkillContent, type SkillOrigin } from '@/lib/plugin-queries'
+import type { OperonMarketplaceMcpServerDTO, OperonMcpToolDTO, OperonPluginMcpServerDTO } from '@/types/plugin'
+import { StatusBadge } from '@/components/ui/status-badge'
 import { PluginLogo } from './PluginLogo'
 import { EmptyLine } from './PluginDetail'
 
@@ -67,9 +53,9 @@ export function McpServerRow({
   const openDialog = () => setOpen(true)
 
   const meta =
-    server.transport === "http"
-      ? intl.formatMessage({ id: "settings.plugins.mcp.remote", defaultMessage: "Remote (HTTP)" })
-      : intl.formatMessage({ id: "settings.plugins.mcp.local", defaultMessage: "Local (stdio)" })
+    server.transport === 'http'
+      ? intl.formatMessage({ id: 'settings.plugins.mcp.remote', defaultMessage: 'Remote (HTTP)' })
+      : intl.formatMessage({ id: 'settings.plugins.mcp.local', defaultMessage: 'Local (stdio)' })
   const write = (tools ?? []).filter((t) => t.write)
   const read = (tools ?? []).filter((t) => !t.write)
 
@@ -81,7 +67,7 @@ export function McpServerRow({
           <span className="truncate text-sm font-medium">{server.name}</span>
           {server.requiresAuth && server.authenticated && (
             <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-status-ok">
-              <Check className="h-3 w-3" />{" "}
+              <Check className="h-3 w-3" />{' '}
               <FormattedMessage id="settings.plugins.mcp.connected" defaultMessage="Connected" />
             </span>
           )}
@@ -111,10 +97,11 @@ export function McpServerRow({
         <div className="flex min-w-0 flex-1 items-center gap-3">{identity}</div>
       )}
       <div className="flex shrink-0 items-center gap-2">
-        {needsAuth && ownControls && (
-          connecting === server.name ? (
+        {needsAuth &&
+          ownControls &&
+          (connecting === server.name ? (
             <Button size="sm" variant="ghost" className="h-8 gap-1.5 text-xs" onClick={onCancelConnect}>
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />{" "}
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />{' '}
               <FormattedMessage id="settings.plugins.cancel" defaultMessage="Cancel" />
             </Button>
           ) : (
@@ -125,13 +112,18 @@ export function McpServerRow({
               disabled={connecting !== null || !pluginEnabled || !server.enabled}
               onClick={onConnect}
             >
-              <KeyRound className="h-3.5 w-3.5" />{" "}
+              <KeyRound className="h-3.5 w-3.5" />{' '}
               <FormattedMessage id="settings.plugins.connect" defaultMessage="Connect" />
             </Button>
-          )
-        )}
+          ))}
         {server.requiresAuth && server.authenticated && (
-          <Button size="sm" variant="ghost" className="h-7 text-xs text-muted-foreground" disabled={busy !== null} onClick={onDisconnect}>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-7 text-xs text-muted-foreground"
+            disabled={busy !== null}
+            onClick={onDisconnect}
+          >
             <FormattedMessage id="settings.plugins.disconnect" defaultMessage="Disconnect" />
           </Button>
         )}
@@ -152,7 +144,7 @@ export function McpServerRow({
               <PluginLogo url={logoUrl} name={server.name} color={brand} size="lg" />
               <div className="min-w-0">
                 <DialogTitle>
-                  {server.name}{" "}
+                  {server.name}{' '}
                   <span className="font-normal text-muted-foreground">
                     <FormattedMessage id="settings.plugins.mcp.serverLabel" defaultMessage="MCP server" />
                   </span>
@@ -166,7 +158,7 @@ export function McpServerRow({
                       values={{ total: tools.length, write: write.length, read: read.length }}
                     />
                   ) : (
-                    ""
+                    ''
                   )}
                 </DialogDescription>
               </div>
@@ -175,7 +167,7 @@ export function McpServerRow({
           <div className="overflow-auto p-5">
             {loading ? (
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Loader2 className="h-4 w-4 animate-spin" />{" "}
+                <Loader2 className="h-4 w-4 animate-spin" />{' '}
                 <FormattedMessage id="settings.plugins.mcp.loadingTools" defaultMessage="Loading tools…" />
               </div>
             ) : error ? (
@@ -229,12 +221,20 @@ function ToolGroup({ title, tools }: { title: ReactNode; tools: OperonMcpToolDTO
 
 // A read-only MCP server row for a not-yet-installed plugin: its tools can't be listed until the
 // plugin is installed (and any OAuth server authorized), so this just previews name/transport/auth.
-export function MarketMcpRow({ server, logoUrl, brand }: { server: OperonMarketplaceMcpServerDTO; logoUrl?: string; brand?: string }) {
+export function MarketMcpRow({
+  server,
+  logoUrl,
+  brand,
+}: {
+  server: OperonMarketplaceMcpServerDTO
+  logoUrl?: string
+  brand?: string
+}) {
   const intl = useIntl()
   const meta =
-    server.transport === "http"
-      ? intl.formatMessage({ id: "settings.plugins.mcp.remote", defaultMessage: "Remote (HTTP)" })
-      : intl.formatMessage({ id: "settings.plugins.mcp.local", defaultMessage: "Local (stdio)" })
+    server.transport === 'http'
+      ? intl.formatMessage({ id: 'settings.plugins.mcp.remote', defaultMessage: 'Remote (HTTP)' })
+      : intl.formatMessage({ id: 'settings.plugins.mcp.local', defaultMessage: 'Local (stdio)' })
   return (
     <div className="flex items-center gap-3 py-3">
       <PluginLogo url={logoUrl} name={server.name} color={brand} size="md" />
@@ -277,7 +277,11 @@ export function SkillRow({
 
   return (
     <>
-      <button type="button" onClick={openDialog} className="group -mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-lg px-2 py-2.5 text-left transition-colors hover:bg-row-hover">
+      <button
+        type="button"
+        onClick={openDialog}
+        className="group -mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-lg px-2 py-2.5 text-left transition-colors hover:bg-row-hover"
+      >
         <PluginLogo url={logoUrl} name={skill} color={brand} size="md" />
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm font-medium">{skill}</div>
@@ -295,12 +299,15 @@ export function SkillRow({
       </button>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent aria-describedby={undefined} className="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+        <DialogContent
+          aria-describedby={undefined}
+          className="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl"
+        >
           <DialogHeader className="space-y-0 border-b border-border/40 p-5 text-left">
             <div className="flex items-center gap-3">
               <PluginLogo url={logoUrl} name={skill} color={brand} size="lg" />
               <DialogTitle>
-                {skill}{" "}
+                {skill}{' '}
                 <span className="font-normal text-muted-foreground">
                   <FormattedMessage id="settings.plugins.skillLabel" defaultMessage="Skill" />
                 </span>
@@ -310,7 +317,7 @@ export function SkillRow({
           <div className="overflow-auto p-5">
             {loading ? (
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Loader2 className="h-4 w-4 animate-spin" />{" "}
+                <Loader2 className="h-4 w-4 animate-spin" />{' '}
                 <FormattedMessage id="settings.plugins.loading" defaultMessage="Loading…" />
               </div>
             ) : error ? (

@@ -1,6 +1,13 @@
 import { getApiTokenSync, localTransport, type ApiTransport } from './api-client.js'
 import { ensureAccessToken, getBrokerWsProtocols, getSelectedNodeId, notifyNodeOffline } from './web-auth.js'
-import { WEBSOCKET_NONCE_PARAM, WEBSOCKET_TIME_PARAM, decodeWebSocketFrame, utf8, webSocketFrameAad, webSocketSession } from '@shared/e2ee/protocol'
+import {
+  WEBSOCKET_NONCE_PARAM,
+  WEBSOCKET_TIME_PARAM,
+  decodeWebSocketFrame,
+  utf8,
+  webSocketFrameAad,
+  webSocketSession,
+} from '@shared/e2ee/protocol'
 import { deriveRemoteDirectionKeys, open, seal } from '@shared/e2ee/crypto'
 import { getRemotePairing } from './e2ee/device-store'
 import type { LanEndpoint } from '@shared/lan'
@@ -11,13 +18,11 @@ type TerminalSocket = WebSocket | LanSocket
 
 type CreateOptions = { cwd?: string; cols?: number; rows?: number; launch?: string }
 
-
 type ClientMessage =
   | { type: 'create'; requestId: number; options?: CreateOptions }
   | { type: 'write'; id: string; data: string }
   | { type: 'resize'; id: string; cols: number; rows: number }
   | { type: 'close'; id: string }
-
 
 type ServerMessage =
   | { type: 'created'; id: string; requestId?: number; launchCommand?: string }
@@ -25,14 +30,11 @@ type ServerMessage =
   | { type: 'exit'; id: string; exitCode: number; signal?: number }
   | { type: 'error'; message: string; requestId?: number }
 
-
 type DataCallback = (id: string, data: string) => void
 
 type ExitCallback = (id: string, exit: { exitCode: number; signal?: number }) => void
 
-
 type CreateResult = { id: string; launchCommand?: string }
-
 
 type PendingCreate = {
   resolve: (result: CreateResult) => void
@@ -40,9 +42,7 @@ type PendingCreate = {
   timeoutId: number
 }
 
-
 const CREATE_TIMEOUT_MS = 10000
-
 
 interface SecureSocketState {
   deviceId: string
@@ -64,14 +64,11 @@ interface SecureSocketState {
 export function createTerminalClient(transport: ApiTransport) {
   const getBaseUrl = () => transport.baseUrl()
 
-
   let ws: TerminalSocket | null = null
 
   let connectingPromise: Promise<TerminalSocket> | null = null
 
-
   let secureSocket: SecureSocketState | null = null
-
 
   const dataListeners = new Set<DataCallback>()
 
@@ -80,7 +77,6 @@ export function createTerminalClient(transport: ApiTransport) {
   const pendingCreates = new Map<number, PendingCreate>()
 
   let createCounter = 0
-
 
   function settleCreateSuccess(requestId: number, id: string, launchCommand?: string): boolean {
     const pending = pendingCreates.get(requestId)
@@ -91,7 +87,6 @@ export function createTerminalClient(transport: ApiTransport) {
     return true
   }
 
-
   function settleCreateError(requestId: number, message: string): boolean {
     const pending = pendingCreates.get(requestId)
     if (!pending) return false
@@ -101,7 +96,6 @@ export function createTerminalClient(transport: ApiTransport) {
     return true
   }
 
-
   function settleFirstPendingCreateSuccess(id: string, launchCommand?: string): boolean {
     const iterator = pendingCreates.entries().next()
     if (iterator.done) return false
@@ -109,14 +103,12 @@ export function createTerminalClient(transport: ApiTransport) {
     return settleCreateSuccess(requestId, id, launchCommand)
   }
 
-
   function settleFirstPendingCreateError(message: string): boolean {
     const iterator = pendingCreates.entries().next()
     if (iterator.done) return false
     const [requestId] = iterator.value
     return settleCreateError(requestId, message)
   }
-
 
   function rejectAllPendingCreates(message: string) {
     for (const [requestId, pending] of pendingCreates) {
@@ -126,24 +118,25 @@ export function createTerminalClient(transport: ApiTransport) {
     }
   }
 
-
   async function handleMessage(event: MessageEvent) {
     try {
       let text = typeof event.data === 'string' ? event.data : await new Response(event.data).text()
       if (secureSocket) {
         const frame = decodeWebSocketFrame(text)
         if (frame.seq !== secureSocket.receiveSeq) throw new Error('Encrypted terminal frame is out of order')
-        text = new TextDecoder().decode(open(
-          frame,
-          secureSocket.responseKey,
-          webSocketFrameAad({
-            direction: 'server-to-client',
-            deviceId: secureSocket.deviceId,
-            keyId: secureSocket.keyId,
-            seq: frame.seq,
-            session: secureSocket.session,
-          }),
-        ))
+        text = new TextDecoder().decode(
+          open(
+            frame,
+            secureSocket.responseKey,
+            webSocketFrameAad({
+              direction: 'server-to-client',
+              deviceId: secureSocket.deviceId,
+              keyId: secureSocket.keyId,
+              seq: frame.seq,
+              session: secureSocket.session,
+            }),
+          ),
+        )
         secureSocket.receiveSeq += 1
       }
       const msg = JSON.parse(text) as ServerMessage
@@ -178,7 +171,6 @@ export function createTerminalClient(transport: ApiTransport) {
       console.warn('[terminal-ws] Failed to parse server message:', e)
     }
   }
-
 
   async function ensureConnection(): Promise<TerminalSocket> {
     // Already open
@@ -218,7 +210,9 @@ export function createTerminalClient(transport: ApiTransport) {
           noteRoute(nodeId, route.kind)
           const keys = deriveRemoteDirectionKeys(pairing)
           const time = Date.now()
-          const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')
+          const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
+            b.toString(16).padStart(2, '0'),
+          ).join('')
           secureSocket = {
             deviceId: pairing.deviceId,
             keyId: pairing.keyId,
@@ -269,7 +263,9 @@ export function createTerminalClient(transport: ApiTransport) {
       // No terminal frame has been sent yet. Start a fresh handshake on the next route.
       if (!connected) return connect(attempt + 1)
 
-      socket.onmessage = (event: MessageEvent) => { void handleMessage(event) }
+      socket.onmessage = (event: MessageEvent) => {
+        void handleMessage(event)
+      }
       socket.onclose = () => {
         if (ws === socket) {
           ws = null
@@ -300,10 +296,7 @@ export function createTerminalClient(transport: ApiTransport) {
     return connectingPromise
   }
 
-
-  async function createTerminal(
-    options?: CreateOptions
-  ): Promise<CreateResult> {
+  async function createTerminal(options?: CreateOptions): Promise<CreateResult> {
     const socket = await ensureConnection()
 
     return new Promise<CreateResult>((resolve, reject) => {
@@ -324,14 +317,12 @@ export function createTerminalClient(transport: ApiTransport) {
     })
   }
 
-
   async function writeTerminal(id: string, data: string): Promise<boolean> {
     const socket = await ensureConnection()
     const payload: ClientMessage = { type: 'write', id, data }
     sendSecure(socket, payload)
     return true
   }
-
 
   async function resizeTerminal(id: string, cols: number, rows: number): Promise<boolean> {
     const socket = await ensureConnection()
@@ -340,7 +331,6 @@ export function createTerminalClient(transport: ApiTransport) {
     return true
   }
 
-
   async function closeTerminal(id: string): Promise<boolean> {
     const socket = await ensureConnection()
     const payload: ClientMessage = { type: 'close', id }
@@ -348,20 +338,17 @@ export function createTerminalClient(transport: ApiTransport) {
     return true
   }
 
-
   function onTerminalData(callback: DataCallback): () => void {
     dataListeners.add(callback)
     ensureConnection().catch((e) => console.warn('[terminal-ws] Connection failed:', e))
     return () => dataListeners.delete(callback)
   }
 
-
   function onTerminalExit(callback: ExitCallback): () => void {
     exitListeners.add(callback)
     ensureConnection().catch((e) => console.warn('[terminal-ws] Connection failed:', e))
     return () => exitListeners.delete(callback)
   }
-
 
   function sendSecure(socket: TerminalSocket, payload: ClientMessage): void {
     const plaintext = JSON.stringify(payload)
@@ -412,11 +399,5 @@ export function terminalClientFor(transport: ApiTransport): TerminalClient {
   return client
 }
 
-export const {
-  createTerminal,
-  writeTerminal,
-  resizeTerminal,
-  closeTerminal,
-  onTerminalData,
-  onTerminalExit,
-} = terminalClientFor(localTransport)
+export const { createTerminal, writeTerminal, resizeTerminal, closeTerminal, onTerminalData, onTerminalExit } =
+  terminalClientFor(localTransport)

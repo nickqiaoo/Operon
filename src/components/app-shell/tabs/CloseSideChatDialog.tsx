@@ -1,6 +1,6 @@
-import { useState } from "react"
-import { FormattedMessage, useIntl } from "react-intl"
-import { Button } from "@/components/ui/button"
+import { useState } from 'react'
+import { FormattedMessage, useIntl } from 'react-intl'
+import { Button } from '@/components/ui/button'
 import {
   Dialog,
   DialogContent,
@@ -8,7 +8,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog"
+} from '@/components/ui/dialog'
 
 interface CloseSideChatDialogProps {
   open: boolean
@@ -43,10 +43,7 @@ export function CloseSideChatDialog({ open, onConfirm, onCancel }: CloseSideChat
       <DialogContent className="sm:max-w-100">
         <DialogHeader>
           <DialogTitle>
-            <FormattedMessage
-              id="sideChat.closeConfirm.title"
-              defaultMessage="Close side chat?"
-            />
+            <FormattedMessage id="sideChat.closeConfirm.title" defaultMessage="Close side chat?" />
           </DialogTitle>
           <DialogDescription>
             <FormattedMessage
@@ -63,10 +60,7 @@ export function CloseSideChatDialog({ open, onConfirm, onCancel }: CloseSideChat
             onChange={(event) => setSkipNextTime(event.target.checked)}
             className="h-3.5 w-3.5 rounded border-border/50"
           />
-          <FormattedMessage
-            id="sideChat.closeConfirm.dontAskAgain"
-            defaultMessage="Don’t ask again"
-          />
+          <FormattedMessage id="sideChat.closeConfirm.dontAskAgain" defaultMessage="Don’t ask again" />
         </label>
 
         <DialogFooter>
@@ -83,14 +77,11 @@ export function CloseSideChatDialog({ open, onConfirm, onCancel }: CloseSideChat
               setSkipNextTime(false)
             }}
             aria-label={intl.formatMessage({
-              id: "sideChat.closeConfirm.confirm",
-              defaultMessage: "Close side chat",
+              id: 'sideChat.closeConfirm.confirm',
+              defaultMessage: 'Close side chat',
             })}
           >
-            <FormattedMessage
-              id="sideChat.closeConfirm.confirm"
-              defaultMessage="Close side chat"
-            />
+            <FormattedMessage id="sideChat.closeConfirm.confirm" defaultMessage="Close side chat" />
           </Button>
         </DialogFooter>
       </DialogContent>

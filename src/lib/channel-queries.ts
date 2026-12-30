@@ -29,7 +29,9 @@ export function useChannelPreview(channelId: number, enabled: boolean) {
     staleTime: 60_000,
     retry: false,
     queryFn: async () => {
-      const { messages: [last] } = await api.channelMessageList(channelId, { limit: 1 })
+      const {
+        messages: [last],
+      } = await api.channelMessageList(channelId, { limit: 1 })
       if (!last) return null
       const { senderType, senderName, createdAt, content, attachments } = last
       return { senderType, senderName, createdAt, text: content.trim().slice(0, 200), hasImage: !!attachments?.length }

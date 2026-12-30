@@ -31,7 +31,9 @@ export function cleanRoleSettings(value: unknown): SpecRoleSettings {
     const seat = cleanSeat(raw[role])
     if (seat) out[role] = seat
   }
-  const candidates = Array.isArray(raw.candidates) ? raw.candidates.map(cleanSeat).filter((s): s is SpecSeat => s != null) : []
+  const candidates = Array.isArray(raw.candidates)
+    ? raw.candidates.map(cleanSeat).filter((s): s is SpecSeat => s != null)
+    : []
   if (candidates.length > 0) out.candidates = candidates
   return out
 }

@@ -1,7 +1,7 @@
-import { useIntl } from 'react-intl';
-import type { ApprovalOption } from '@operon/agent-runtime';
-import { cn } from '@/lib/utils';
-import { approvalOptionLabel, lastingApprovalRules } from './approval-options';
+import { useIntl } from 'react-intl'
+import type { ApprovalOption } from '@operon/agent-runtime'
+import { cn } from '@/lib/utils'
+import { approvalOptionLabel, lastingApprovalRules } from './approval-options'
 
 /**
  * Footnote beneath approval buttons showing what a lasting allow covers and
@@ -11,12 +11,12 @@ export function ApprovalRulesHint({
   options,
   className,
 }: {
-  options: ApprovalOption[] | undefined;
-  className?: string;
+  options: ApprovalOption[] | undefined
+  className?: string
 }) {
-  const intl = useIntl();
-  const rules = lastingApprovalRules(options);
-  if (rules.length === 0) return null;
+  const intl = useIntl()
+  const rules = lastingApprovalRules(options)
+  if (rules.length === 0) return null
 
   return (
     <div className={cn('space-y-0.5 text-[11px] leading-relaxed text-muted-foreground', className)}>
@@ -41,5 +41,5 @@ export function ApprovalRulesHint({
         </div>
       ))}
     </div>
-  );
+  )
 }

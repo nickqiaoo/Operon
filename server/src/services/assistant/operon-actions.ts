@@ -32,7 +32,10 @@ export interface OperonActions {
   githubPrs(projectId: number, state?: 'open' | 'closed' | 'merged' | 'all'): Promise<string>
   githubPr(projectId: number, number: number): Promise<string>
   /** Commit what the workspace has, push its branch and open a pull request from it. */
-  githubPrCreate(workspaceId: number, input: { title: string; body?: string; base?: string; draft?: boolean }): Promise<string>
+  githubPrCreate(
+    workspaceId: number,
+    input: { title: string; body?: string; base?: string; draft?: boolean },
+  ): Promise<string>
   /**
    * A page of a project's board. `open` (the default) is everything not done or cancelled; `all`
    * includes those too.
@@ -80,7 +83,8 @@ export function createOperonActions(
   const gh = async () => {
     const status = await getGhStatus()
     if (!status.isInstalled) throw new Error('The GitHub CLI (gh) is not installed on this computer.')
-    if (!status.isAuthenticated) throw new Error('The GitHub CLI is not signed in; the user has to run `gh auth login` once.')
+    if (!status.isAuthenticated)
+      throw new Error('The GitHub CLI is not signed in; the user has to run `gh auth login` once.')
   }
 
   return {
@@ -90,7 +94,8 @@ export function createOperonActions(
       const known = storage.listProjects().find((p) => resolve(p.rootPath) === root)
       if (known) return `Project ${known.id} "${known.name}" is already at ${root}.`
       if (cloneUrl) {
-        if (!/^(https:\/\/|git@|ssh:\/\/)/.test(cloneUrl)) throw new Error('Clone from an https://, ssh:// or git@ URL.')
+        if (!/^(https:\/\/|git@|ssh:\/\/)/.test(cloneUrl))
+          throw new Error('Clone from an https://, ssh:// or git@ URL.')
         if (existsSync(root)) throw new Error(`${root} already exists; pick a folder that does not.`)
         await mkdir(dirname(root), { recursive: true })
         try {
@@ -132,7 +137,11 @@ export function createOperonActions(
       const pr = await ghPrView(p.rootPath, number)
       const lines = [prLine(pr), '', pr.body.trim() ? clip(pr.body.trim(), 2_000) : '(no description)']
       if (pr.comments.length) {
-        lines.push('', 'Latest comments:', ...pr.comments.map((c) => `- ${c.author}: ${clip(c.body.replace(/\s+/g, ' '), 400)}`))
+        lines.push(
+          '',
+          'Latest comments:',
+          ...pr.comments.map((c) => `- ${c.author}: ${clip(c.body.replace(/\s+/g, ' '), 400)}`),
+        )
       }
       return lines.join('\n')
     },
@@ -142,10 +151,18 @@ export function createOperonActions(
       await gh()
       const baseBranch = base ?? (await getDefaultBaseBranch(ws.worktreePath)) ?? 'main'
       if (ws.branchName === baseBranch) {
-        throw new Error(`Workspace "${ws.name}" is on ${baseBranch} itself; a pull request needs its own branch (workspace_create).`)
+        throw new Error(
+          `Workspace "${ws.name}" is on ${baseBranch} itself; a pull request needs its own branch (workspace_create).`,
+        )
       }
       await prepareBranchForPr(ws.worktreePath, { branchName: ws.branchName, baseBranch, commitMessage: title })
-      const pr = await ghPrCreate(ws.worktreePath, { headBranch: ws.branchName, baseBranch, title, body: body ?? '', draft: draft ?? false })
+      const pr = await ghPrCreate(ws.worktreePath, {
+        headBranch: ws.branchName,
+        baseBranch,
+        title,
+        body: body ?? '',
+        draft: draft ?? false,
+      })
       return `Opened pull request #${pr.number} from ${ws.branchName} into ${baseBranch}: ${pr.url}`
     },
 
@@ -163,7 +180,10 @@ export function createOperonActions(
       const page = tasks.slice(offset, offset + limit)
       const none = status === 'open' ? 'No open tasks.' : 'No tasks match.'
       if (!page.length) return emptyPage(offset, tasks.length, none)
-      return [`## Tasks (${pageRange(offset, page.length, tasks.length)})`, ...page.map((t) => board.formatRow(t))].join('\n')
+      return [
+        `## Tasks (${pageRange(offset, page.length, tasks.length)})`,
+        ...page.map((t) => board.formatRow(t)),
+      ].join('\n')
     },
 
     async boardGet(projectId, number) {
@@ -172,7 +192,11 @@ export function createOperonActions(
       // Where the same task lives outside the app: its Linear issue, its pull request.
       const surfaces = storage.taskSurfaceList(t.id)
       if (!surfaces.length) return text
-      const labels = { linear_issue: 'Linear issue', linear_session: 'Linear agent session', github_pr: 'Pull request' } as const
+      const labels = {
+        linear_issue: 'Linear issue',
+        linear_session: 'Linear agent session',
+        github_pr: 'Pull request',
+      } as const
       return `${text}\n\n## Linked\n${surfaces.map((s) => `- ${labels[s.kind]} ${s.externalId}${s.url ? ` ${s.url}` : ''}`).join('\n')}`
     },
 
@@ -212,15 +236,22 @@ export function createOperonActions(
 
     async boardDispatch(projectId, number, assignee) {
       const existing = task(projectId, number)
-      if (existing.specStage != null) throw new Error(`Task #${number} is a spec; its tickets are dispatched when the design is approved.`)
-      if (existing.status !== 'todo') throw new Error(`Task #${number} is ${existing.status}; only a todo task can be dispatched.`)
+      if (existing.specStage != null)
+        throw new Error(`Task #${number} is a spec; its tickets are dispatched when the design is approved.`)
+      if (existing.status !== 'todo')
+        throw new Error(`Task #${number} is ${existing.status}; only a todo task can be dispatched.`)
       const name = assignee.trim().replace(/^@/, '')
       const agent = storage.getAgentByName(name)
       if (!agent || agent.hidden) throw new Error(`There is no agent @${name}. board_list_agents lists them.`)
       if (existing.assignedAgentId != null && existing.assignedAgentId !== agent.id) {
         throw new Error(`Task #${number} is already assigned to another agent. The user can reassign it on the board.`)
       }
-      const result = await updateTaskAsHuman(storage, existing, { assignedAgentId: agent.id, status: 'in_progress' }, actorName())
+      const result = await updateTaskAsHuman(
+        storage,
+        existing,
+        { assignedAgentId: agent.id, status: 'in_progress' },
+        actorName(),
+      )
       if (!result.ok) throw new Error(`Could not dispatch task #${number}: ${describeRefusal(result.body)}`)
       return `Dispatched task #${number} to @${agent.name}; it is starting in its own worktree.`
     },
@@ -235,12 +266,23 @@ function clip(text: string, max: number): string {
 }
 
 function prLine(pr: GhPrSummary): string {
-  const review = { APPROVED: 'approved', CHANGES_REQUESTED: 'changes requested', REVIEW_REQUIRED: 'review required' }[pr.reviewDecision] ?? ''
+  const review =
+    { APPROVED: 'approved', CHANGES_REQUESTED: 'changes requested', REVIEW_REQUIRED: 'review required' }[
+      pr.reviewDecision
+    ] ?? ''
   const { passed, failed, pending } = pr.checks
-  const checks = passed + failed.length + pending
-    ? `checks: ${failed.length ? `${failed.length} failing (${failed.join(', ')})` : pending ? `${pending} running` : 'all passing'}`
-    : ''
-  const parts = [pr.state.toLowerCase(), pr.isDraft ? 'draft' : '', review, checks, `${pr.headRefName} → ${pr.baseRefName}`, `by ${pr.author}`].filter(Boolean)
+  const checks =
+    passed + failed.length + pending
+      ? `checks: ${failed.length ? `${failed.length} failing (${failed.join(', ')})` : pending ? `${pending} running` : 'all passing'}`
+      : ''
+  const parts = [
+    pr.state.toLowerCase(),
+    pr.isDraft ? 'draft' : '',
+    review,
+    checks,
+    `${pr.headRefName} → ${pr.baseRefName}`,
+    `by ${pr.author}`,
+  ].filter(Boolean)
   return `- #${pr.number} "${pr.title}" · ${parts.join(' · ')} · ${pr.url}`
 }
 

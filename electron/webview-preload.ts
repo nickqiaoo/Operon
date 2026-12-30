@@ -9,7 +9,7 @@
  * hit-test + selector, hover highlight, and an inline comment editor. On submit
  * it sends the anchor + text up to the host.
  */
-import { ipcRenderer } from "electron"
+import { ipcRenderer } from 'electron'
 import {
   BROWSER_RUNTIME_CHANNEL,
   type Anchor,
@@ -23,7 +23,7 @@ import {
   type ElementAnchor,
   type PageComment,
   type RegionAnchor,
-} from "../src/types/browser-runtime.ts"
+} from '../src/types/browser-runtime.ts'
 
 /** A viewport-space rectangle (CSS px), used for the highlight + drag box. */
 interface Box {
@@ -42,9 +42,9 @@ const sendToHost = (msg: BrowserRuntimeToHost): void => {
 // ---------------------------------------------------------------------------
 
 const cssEscape = (value: string): string =>
-  typeof CSS !== "undefined" && typeof CSS.escape === "function"
+  typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
     ? CSS.escape(value)
-    : value.replace(/[^a-zA-Z0-9_-]/g, "\\$&")
+    : value.replace(/[^a-zA-Z0-9_-]/g, '\\$&')
 
 const isRenderedElement = (el: Element): boolean => {
   const r = el.getBoundingClientRect()
@@ -60,39 +60,37 @@ const computeSelector = (start: Element): string | null => {
     const tag = node.tagName.toLowerCase()
     if (node.id) {
       parts.unshift(`${tag}#${cssEscape(node.id)}`)
-      return parts.join(" > ")
+      return parts.join(' > ')
     }
     let sel = tag
     const classes = Array.from(node.classList)
       .filter((c) => /^[a-zA-Z0-9_-]+$/.test(c))
       .slice(0, 2)
-    if (classes.length > 0) sel += `.${classes.map(cssEscape).join(".")}`
+    if (classes.length > 0) sel += `.${classes.map(cssEscape).join('.')}`
     const parent: Element | null = node.parentElement
     if (parent) {
-      const sameTag = Array.from(parent.children).filter(
-        (c) => isRenderedElement(c) && c.tagName === node!.tagName
-      )
+      const sameTag = Array.from(parent.children).filter((c) => isRenderedElement(c) && c.tagName === node!.tagName)
       if (sameTag.length > 1) sel += `:nth-of-type(${sameTag.indexOf(node) + 1})`
     }
     parts.unshift(sel)
     node = parent
     depth += 1
   }
-  return parts.length > 0 ? parts.join(" > ") : null
+  return parts.length > 0 ? parts.join(' > ') : null
 }
 
 const isFixedElement = (start: Element): boolean => {
   let node: Element | null = start
   while (node && node !== document.body) {
     const pos = getComputedStyle(node).position
-    if (pos === "fixed" || pos === "sticky") return true
+    if (pos === 'fixed' || pos === 'sticky') return true
     node = node.parentElement
   }
   return false
 }
 
 const trimmedText = (el: Element): string | null => {
-  const t = (el.textContent ?? "").replace(/\s+/g, " ").trim()
+  const t = (el.textContent ?? '').replace(/\s+/g, ' ').trim()
   return t.length === 0 ? null : t.slice(0, 200)
 }
 
@@ -101,11 +99,11 @@ const buildAnchor = (el: Element, point: { x: number; y: number }): ElementAncho
   const fixed = isFixedElement(el)
   const text = trimmedText(el)
   return {
-    kind: "element",
+    kind: 'element',
     selector: computeSelector(el),
     tagName: el.tagName.toLowerCase(),
-    role: el.getAttribute("role"),
-    name: el.getAttribute("aria-label") ?? el.getAttribute("title") ?? text,
+    role: el.getAttribute('role'),
+    name: el.getAttribute('aria-label') ?? el.getAttribute('title') ?? text,
     text,
     rect: {
       x: rect.left + (fixed ? 0 : window.scrollX),
@@ -125,7 +123,7 @@ const buildAnchor = (el: Element, point: { x: number; y: number }): ElementAncho
 
 /** Build a region anchor from a viewport-space drag box (→ document coords). */
 const buildRegionAnchor = (box: Box): RegionAnchor => ({
-  kind: "region",
+  kind: 'region',
   rect: {
     x: box.left + window.scrollX,
     y: box.top + window.scrollY,
@@ -140,8 +138,8 @@ const buildRegionAnchor = (box: Box): RegionAnchor => ({
 // Overlay (plain DOM in a Shadow root, spec §2/§7)
 // ---------------------------------------------------------------------------
 
-const OVERLAY_HOST_ID = "operon-annotation-overlay"
-const Z_TOP = "2147483647"
+const OVERLAY_HOST_ID = 'operon-annotation-overlay'
+const Z_TOP = '2147483647'
 
 interface Overlay {
   host: HTMLElement
@@ -152,16 +150,16 @@ let overlay: Overlay | null = null
 
 const ensureOverlay = (): Overlay => {
   if (overlay) return overlay
-  const host = document.createElement("div")
+  const host = document.createElement('div')
   host.id = OVERLAY_HOST_ID
   Object.assign(host.style, {
-    position: "fixed",
-    inset: "0",
-    pointerEvents: "none",
+    position: 'fixed',
+    inset: '0',
+    pointerEvents: 'none',
     zIndex: Z_TOP,
   } satisfies Partial<CSSStyleDeclaration>)
-  const shadow = host.attachShadow({ mode: "open" })
-  const style = document.createElement("style")
+  const shadow = host.attachShadow({ mode: 'open' })
+  const style = document.createElement('style')
   style.textContent = `
     :host, * { box-sizing: border-box; }
     .highlight {
@@ -184,8 +182,8 @@ const ensureOverlay = (): Overlay => {
       transition: transform 0.1s;
     }
     .pin:hover { transform: translate(-50%, -50%) scale(1.15); }`
-  const highlight = document.createElement("div")
-  highlight.className = "highlight"
+  const highlight = document.createElement('div')
+  highlight.className = 'highlight'
   shadow.append(style, highlight)
   ;(document.documentElement || document.body).appendChild(host)
   overlay = { host, shadow, highlight }
@@ -195,7 +193,7 @@ const ensureOverlay = (): Overlay => {
 const showHighlight = (rect: Box): void => {
   const { highlight } = ensureOverlay()
   Object.assign(highlight.style, {
-    display: "block",
+    display: 'block',
     left: `${rect.left}px`,
     top: `${rect.top}px`,
     width: `${rect.width}px`,
@@ -204,7 +202,7 @@ const showHighlight = (rect: Box): void => {
 }
 
 const hideHighlight = (): void => {
-  if (overlay) overlay.highlight.style.display = "none"
+  if (overlay) overlay.highlight.style.display = 'none'
 }
 
 const destroyOverlay = (): void => {
@@ -247,7 +245,7 @@ const resolveAnchorElement = (selector: string | null): Element | null => {
 
 /** Viewport-space center for a pin, or null if the anchor can't be resolved. */
 const pinCenter = (anchor: Anchor): { x: number; y: number } | null => {
-  if (anchor.kind === "region") {
+  if (anchor.kind === 'region') {
     return {
       x: anchor.rect.x - window.scrollX + anchor.rect.width / 2,
       y: anchor.rect.y - window.scrollY + anchor.rect.height / 2,
@@ -265,11 +263,11 @@ const repositionPins = (): void => {
     if (pin == null) continue
     const center = pinCenter(comment.anchor)
     if (center == null) {
-      pin.style.display = "none"
+      pin.style.display = 'none'
       continue
     }
     // `.pin` has translate(-50%,-50%), so left/top is the center point.
-    pin.style.display = "flex"
+    pin.style.display = 'flex'
     pin.style.left = `${center.x}px`
     pin.style.top = `${center.y}px`
   }
@@ -287,8 +285,8 @@ const scheduleReposition = (): void => {
 const attachPinListeners = (): void => {
   if (detachPinListeners) return
   const onChange = () => scheduleReposition()
-  document.addEventListener("scroll", onChange, true)
-  window.addEventListener("resize", onChange)
+  document.addEventListener('scroll', onChange, true)
+  window.addEventListener('resize', onChange)
   const observer = new MutationObserver(onChange)
   observer.observe(document.documentElement, {
     childList: true,
@@ -296,8 +294,8 @@ const attachPinListeners = (): void => {
     attributes: true,
   })
   detachPinListeners = () => {
-    document.removeEventListener("scroll", onChange, true)
-    window.removeEventListener("resize", onChange)
+    document.removeEventListener('scroll', onChange, true)
+    window.removeEventListener('resize', onChange)
     observer.disconnect()
     detachPinListeners = null
   }
@@ -314,14 +312,14 @@ const renderPins = (): void => {
   let pinNumber = 0
   for (const comment of comments) {
     // Region (drag) comments don't get a pin marker — only element ones do.
-    if (comment.anchor.kind !== "element") continue
+    if (comment.anchor.kind !== 'element') continue
     pinNumber += 1
     let pin = pinEls.get(comment.id)
     if (pin == null) {
-      pin = document.createElement("div")
-      pin.className = "pin"
+      pin = document.createElement('div')
+      pin.className = 'pin'
       const cid = comment.id
-      pin.addEventListener("click", (e) => {
+      pin.addEventListener('click', (e) => {
         e.preventDefault()
         e.stopPropagation()
         onPinClick(cid)
@@ -344,7 +342,7 @@ const setComments = (next: PageComment[]): void => {
     detachPinListeners?.()
     for (const el of pinEls.values()) el.remove()
     pinEls.clear()
-    if (mode !== "comment") destroyOverlay()
+    if (mode !== 'comment') destroyOverlay()
   }
 }
 
@@ -358,45 +356,38 @@ const setComments = (next: PageComment[]): void => {
 
 /** Codex `Pf`: the managed property set captured for every element. */
 const BASE_DESIGN_PROPS = [
-  "color",
-  "background-color",
-  "font-size",
-  "font-family",
-  "font-weight",
-  "border-radius",
-  "border-color",
-  "border-width",
-  "padding-top",
-  "padding-right",
-  "padding-bottom",
-  "padding-left",
-  "margin-top",
-  "margin-right",
-  "margin-bottom",
-  "margin-left",
-  "width",
-  "height",
-  "opacity",
+  'color',
+  'background-color',
+  'font-size',
+  'font-family',
+  'font-weight',
+  'border-radius',
+  'border-color',
+  'border-width',
+  'padding-top',
+  'padding-right',
+  'padding-bottom',
+  'padding-left',
+  'margin-top',
+  'margin-right',
+  'margin-bottom',
+  'margin-left',
+  'width',
+  'height',
+  'opacity',
 ] as const
 
 /** Codex `Ff`: extra props added when the element is a flex container. */
-const FLEX_DESIGN_PROPS = [
-  "flex-direction",
-  "justify-content",
-  "align-items",
-  "gap",
-  "row-gap",
-  "column-gap",
-] as const
+const FLEX_DESIGN_PROPS = ['flex-direction', 'justify-content', 'align-items', 'gap', 'row-gap', 'column-gap'] as const
 
 /** Computed value, falling back to the top side for border shorthands (which
  * read empty from getComputedStyle in Chromium). */
 const readComputed = (cs: CSSStyleDeclaration, property: string): string => {
   const v = cs.getPropertyValue(property).trim()
   if (v.length > 0) return v
-  if (property === "border-color") return cs.getPropertyValue("border-top-color").trim()
-  if (property === "border-width") return cs.getPropertyValue("border-top-width").trim()
-  if (property === "border-radius") return cs.getPropertyValue("border-top-left-radius").trim()
+  if (property === 'border-color') return cs.getPropertyValue('border-top-color').trim()
+  if (property === 'border-width') return cs.getPropertyValue('border-top-width').trim()
+  if (property === 'border-radius') return cs.getPropertyValue('border-top-left-radius').trim()
   return v
 }
 
@@ -408,14 +399,14 @@ const readComputed = (cs: CSSStyleDeclaration, property: string): string => {
 const directText = (el: Element): string | null => {
   const children = Array.from(el.childNodes)
   if (children.some((n) => n.nodeType === Node.ELEMENT_NODE)) return null
-  const t = (el.textContent ?? "").replace(/\s+/g, " ").trim()
+  const t = (el.textContent ?? '').replace(/\s+/g, ' ').trim()
   return t.length === 0 ? null : t.slice(0, 200)
 }
 
 const buildDesignSnapshot = (el: Element): DesignSnapshot | null => {
   if (!(el instanceof HTMLElement)) return null
   const cs = getComputedStyle(el)
-  const isFlex = cs.display === "flex" || cs.display === "inline-flex"
+  const isFlex = cs.display === 'flex' || cs.display === 'inline-flex'
   const props = isFlex ? [...BASE_DESIGN_PROPS, ...FLEX_DESIGN_PROPS] : BASE_DESIGN_PROPS
   const declarations: DesignDeclaration[] = props.map((property) => {
     const value = readComputed(cs, property)
@@ -435,10 +426,7 @@ let designOriginalInline: Map<string, string> | null = null
 let designOriginalText: string | null = null
 let designTextApplied = false
 
-const applyDesignPreview = (
-  declarations: DesignDeclaration[],
-  text: DesignText | null
-): void => {
+const applyDesignPreview = (declarations: DesignDeclaration[], text: DesignText | null): void => {
   const el = pendingElement
   if (el == null) return
   if (designOriginalInline == null) designOriginalInline = new Map()
@@ -565,7 +553,7 @@ const openEditor = (anchor: Anchor, atRect: Box, el: Element | null, editId?: st
   pendingElement = el instanceof HTMLElement ? el : null
   // Remember the actual element so its pin can resolve later even if the
   // selector is fragile (see capturedElements).
-  if (el != null && anchor.kind === "element" && anchor.selector) {
+  if (el != null && anchor.kind === 'element' && anchor.selector) {
     capturedElements.set(anchor.selector, el)
   }
   const design = pendingElement != null ? buildDesignSnapshot(pendingElement) : null
@@ -574,7 +562,7 @@ const openEditor = (anchor: Anchor, atRect: Box, el: Element | null, editId?: st
   // Safety net in case the host never replies (window closed abnormally, etc.).
   editorFallback = window.setTimeout(clearEditor, 60000)
   sendToHost({
-    type: "open-editor",
+    type: 'open-editor',
     anchor,
     viewportRect: {
       x: atRect.left,
@@ -590,16 +578,11 @@ const openEditor = (anchor: Anchor, atRect: Box, el: Element | null, editId?: st
 /** Re-open the editor on an existing pin (edit). Host pre-fills + updates it. */
 const onPinClick = (id: string): void => {
   const comment = comments.find((c) => c.id === id)
-  if (comment == null || comment.anchor.kind !== "element") return
+  if (comment == null || comment.anchor.kind !== 'element') return
   const el = resolveAnchorElement(comment.anchor.selector)
   if (el == null) return
   const r = el.getBoundingClientRect()
-  openEditor(
-    comment.anchor,
-    { left: r.left, top: r.top, width: r.width, height: r.height },
-    el,
-    id
-  )
+  openEditor(comment.anchor, { left: r.left, top: r.top, width: r.width, height: r.height }, el, id)
 }
 
 /** Host finished with the editor (submit captured or cancelled) — release. */
@@ -618,11 +601,10 @@ const clearEditor = (): void => {
 // Comment mode + capture-phase event wiring (spec §3)
 // ---------------------------------------------------------------------------
 
-let mode: BrowserInteractionMode = "browse"
+let mode: BrowserInteractionMode = 'browse'
 let detachListeners: (() => void) | null = null
 
-const isInsideOverlay = (ev: Event): boolean =>
-  overlay != null && ev.composedPath().includes(overlay.host)
+const isInsideOverlay = (ev: Event): boolean => overlay != null && ev.composedPath().includes(overlay.host)
 
 /** The element under (x,y) — overlay is pointer-events:none so it never hits. */
 const elementUnder = (x: number, y: number): Element | null => {
@@ -645,8 +627,7 @@ const boxFrom = (sx: number, sy: number, cx: number, cy: number): Box => ({
 })
 
 const onMove = (ev: MouseEvent): void => {
-  if (mode !== "comment" || pendingAnchor != null || drag != null || isInsideOverlay(ev))
-    return
+  if (mode !== 'comment' || pendingAnchor != null || drag != null || isInsideOverlay(ev)) return
   const el = elementUnder(ev.clientX, ev.clientY)
   if (el == null || el === document.documentElement || el === document.body) {
     hideHighlight()
@@ -656,7 +637,7 @@ const onMove = (ev: MouseEvent): void => {
 }
 
 const onPointerDown = (ev: PointerEvent): void => {
-  if (mode !== "comment" || !ev.isTrusted || isInsideOverlay(ev)) return
+  if (mode !== 'comment' || !ev.isTrusted || isInsideOverlay(ev)) return
   ev.preventDefault()
   ev.stopPropagation()
   if (ev.button !== 0 || pendingAnchor != null) return
@@ -665,9 +646,8 @@ const onPointerDown = (ev: PointerEvent): void => {
 }
 
 const onPointerMove = (ev: PointerEvent): void => {
-  if (drag == null || mode !== "comment") return
-  if (!drag.dragging && Math.hypot(ev.clientX - drag.startX, ev.clientY - drag.startY) < DRAG_THRESHOLD)
-    return
+  if (drag == null || mode !== 'comment') return
+  if (!drag.dragging && Math.hypot(ev.clientX - drag.startX, ev.clientY - drag.startY) < DRAG_THRESHOLD) return
   drag.dragging = true
   ev.preventDefault()
   ev.stopPropagation()
@@ -689,11 +669,11 @@ const onPointerUp = (ev: PointerEvent): void => {
 
 const onPointerCancel = (): void => {
   drag = null
-  if (mode === "comment" && pendingAnchor == null) hideHighlight()
+  if (mode === 'comment' && pendingAnchor == null) hideHighlight()
 }
 
 const onClick = (ev: MouseEvent): void => {
-  if (mode !== "comment" || !ev.isTrusted) return
+  if (mode !== 'comment' || !ev.isTrusted) return
   if (isInsideOverlay(ev)) return // our own editor UI — let it handle the click
   // Swallow the page click (no navigation/submit) regardless.
   ev.preventDefault()
@@ -710,12 +690,12 @@ const onClick = (ev: MouseEvent): void => {
 }
 
 const onKeyDown = (ev: KeyboardEvent): void => {
-  if (mode !== "comment" || ev.key !== "Escape") return
+  if (mode !== 'comment' || ev.key !== 'Escape') return
   if (pendingAnchor != null) return // the host child window owns Escape while open
   ev.preventDefault()
   ev.stopPropagation()
-  setMode("browse")
-  sendToHost({ type: "mode-changed", mode: "browse" })
+  setMode('browse')
+  sendToHost({ type: 'mode-changed', mode: 'browse' })
 }
 
 const onScroll = (): void => {
@@ -725,25 +705,25 @@ const onScroll = (): void => {
 const attachListeners = (): void => {
   if (detachListeners) return
   const opts = true // capture phase
-  document.addEventListener("mousemove", onMove, opts)
-  document.addEventListener("click", onClick, opts)
-  document.addEventListener("pointerdown", onPointerDown, opts)
-  document.addEventListener("pointermove", onPointerMove, opts)
-  document.addEventListener("pointerup", onPointerUp, opts)
-  document.addEventListener("pointercancel", onPointerCancel, opts)
-  document.addEventListener("keydown", onKeyDown, opts)
-  document.addEventListener("scroll", onScroll, opts)
-  window.addEventListener("resize", hideHighlight)
+  document.addEventListener('mousemove', onMove, opts)
+  document.addEventListener('click', onClick, opts)
+  document.addEventListener('pointerdown', onPointerDown, opts)
+  document.addEventListener('pointermove', onPointerMove, opts)
+  document.addEventListener('pointerup', onPointerUp, opts)
+  document.addEventListener('pointercancel', onPointerCancel, opts)
+  document.addEventListener('keydown', onKeyDown, opts)
+  document.addEventListener('scroll', onScroll, opts)
+  window.addEventListener('resize', hideHighlight)
   detachListeners = () => {
-    document.removeEventListener("mousemove", onMove, opts)
-    document.removeEventListener("click", onClick, opts)
-    document.removeEventListener("pointerdown", onPointerDown, opts)
-    document.removeEventListener("pointermove", onPointerMove, opts)
-    document.removeEventListener("pointerup", onPointerUp, opts)
-    document.removeEventListener("pointercancel", onPointerCancel, opts)
-    document.removeEventListener("keydown", onKeyDown, opts)
-    document.removeEventListener("scroll", onScroll, opts)
-    window.removeEventListener("resize", hideHighlight)
+    document.removeEventListener('mousemove', onMove, opts)
+    document.removeEventListener('click', onClick, opts)
+    document.removeEventListener('pointerdown', onPointerDown, opts)
+    document.removeEventListener('pointermove', onPointerMove, opts)
+    document.removeEventListener('pointerup', onPointerUp, opts)
+    document.removeEventListener('pointercancel', onPointerCancel, opts)
+    document.removeEventListener('keydown', onKeyDown, opts)
+    document.removeEventListener('scroll', onScroll, opts)
+    window.removeEventListener('resize', hideHighlight)
     detachListeners = null
   }
 }
@@ -751,7 +731,7 @@ const attachListeners = (): void => {
 const setMode = (next: BrowserInteractionMode): void => {
   if (mode === next) return
   mode = next
-  if (next === "comment") {
+  if (next === 'comment') {
     ensureOverlay()
     attachListeners()
   } else {
@@ -771,33 +751,33 @@ const setMode = (next: BrowserInteractionMode): void => {
 
 ipcRenderer.on(BROWSER_RUNTIME_CHANNEL, (_event, msg: BrowserRuntimeToGuest) => {
   switch (msg.type) {
-    case "ping":
-      sendToHost({ type: "pong", receivedAt: Date.now() })
+    case 'ping':
+      sendToHost({ type: 'pong', receivedAt: Date.now() })
       break
-    case "set-mode":
+    case 'set-mode':
       setMode(msg.mode)
       break
-    case "capture-done":
+    case 'capture-done':
       clearEditor()
       break
-    case "sync-comments":
+    case 'sync-comments':
       setComments(msg.comments)
       break
-    case "design-preview":
+    case 'design-preview':
       applyDesignPreview(msg.declarations, msg.text)
       break
-    case "design-show-all":
+    case 'design-show-all':
       showAllDesign(msg.changes)
       break
-    case "design-hide-all":
+    case 'design-hide-all':
       hideAllDesign()
       break
   }
 })
 
-const announce = (): void => sendToHost({ type: "ready", url: location.href })
-if (document.readyState === "loading") {
-  window.addEventListener("DOMContentLoaded", announce, { once: true })
+const announce = (): void => sendToHost({ type: 'ready', url: location.href })
+if (document.readyState === 'loading') {
+  window.addEventListener('DOMContentLoaded', announce, { once: true })
 } else {
   announce()
 }

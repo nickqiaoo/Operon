@@ -15,7 +15,8 @@ export const approvalNode: NodeExecutorDefinition = {
   execute: async (ctx) => {
     if (ctx.options.rejectApprovals) throw new Error('Declined by workflow approval policy')
     const data = ctx.node.data as CanvasApprovalNodeData
-    const message = ctx.render(data.message ?? '').trim() || `Workflow is waiting for your approval at "${ctx.node.name}".`
+    const message =
+      ctx.render(data.message ?? '').trim() || `Workflow is waiting for your approval at "${ctx.node.name}".`
     const workflowName = ctx.options.workflow?.name ?? `workflow ${ctx.workflowId}`
     const sourceKey = `canvas-approval:${ctx.runId}:${ctx.nodeId}`
 
@@ -38,10 +39,14 @@ export const approvalNode: NodeExecutorDefinition = {
         createdAt: Date.now(),
         settle: resolve,
       })
-      ctx.signal.addEventListener('abort', () => {
-        unregisterApproval(ctx.runId, ctx.nodeId)
-        reject(new Error('approval failed: timed out waiting for a decision'))
-      }, { once: true })
+      ctx.signal.addEventListener(
+        'abort',
+        () => {
+          unregisterApproval(ctx.runId, ctx.nodeId)
+          reject(new Error('approval failed: timed out waiting for a decision'))
+        },
+        { once: true },
+      )
     }).finally(() => {
       ctx.storage.notificationMarkReadBySource(sourceKey)
     })

@@ -23,12 +23,17 @@ export function getHeartbeat(store: CoordinatorStore, chatId: number): BotHeartb
   const job = store.heartbeat(chatId)
   return {
     unchecked: store.storage.get<BotHeartbeat['unchecked']>('bot:unchecked:' + chatId),
-    quietHours: botQuietHours(store, chatId), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    quietHours: botQuietHours(store, chatId),
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     // Older bots kept the checklist in the cron row until their first edit.
-    enabled: job?.enabled ?? false, checklistRevision: file.revision,
-    prompt: file.updatedAt === undefined ? job?.prompt ?? '' : file.text,
-    intervalMinutes: job?.schedule.intervalMinutes ?? 60, revision: job?.updatedAt ?? 0,
-    nextRunAt: job?.nextRunAt, lastRunAt: job?.lastRunAt, error: job?.lastResult?.error,
+    enabled: job?.enabled ?? false,
+    checklistRevision: file.revision,
+    prompt: file.updatedAt === undefined ? (job?.prompt ?? '') : file.text,
+    intervalMinutes: job?.schedule.intervalMinutes ?? 60,
+    revision: job?.updatedAt ?? 0,
+    nextRunAt: job?.nextRunAt,
+    lastRunAt: job?.lastRunAt,
+    error: job?.lastResult?.error,
   }
 }
 
@@ -38,15 +43,25 @@ export function setHeartbeat(store: CoordinatorStore, chatId: number, input: Bot
     const existing = store.heartbeat(chatId)
     if ((existing?.updatedAt ?? 0) !== input.revision) throw new CoordinatorError('version_conflict')
     const file = readMemory(directory, 'heartbeat')
-    if (input.checklistRevision && input.checklistRevision !== file.revision) throw new CoordinatorError('version_conflict')
+    if (input.checklistRevision && input.checklistRevision !== file.revision)
+      throw new CoordinatorError('version_conflict')
     if (input.enabled && !input.prompt.trim()) throw new CoordinatorError('missing_instructions', 400)
     const now = Date.now()
     if (input.quietHours) store.storage.set('bot:quiet-hours:' + chatId, input.quietHours)
-    const keepSlot = existing?.enabled && existing.schedule.intervalMinutes === input.intervalMinutes && existing.nextRunAt
+    const keepSlot =
+      existing?.enabled && existing.schedule.intervalMinutes === input.intervalMinutes && existing.nextRunAt
     const job: CronjobTask = {
-      ...existing, id: existing?.id ?? 0, coordinatorChatId: chatId, taskType: 'bot-heartbeat',
-      providerId: bot.provider, modelId: workerModel(bot, true), name: 'Heartbeat', enabled: input.enabled, prompt: '',
-      createdAt: existing?.createdAt ?? now, updatedAt: Math.max(now, input.revision + 1),
+      ...existing,
+      id: existing?.id ?? 0,
+      coordinatorChatId: chatId,
+      taskType: 'bot-heartbeat',
+      providerId: bot.provider,
+      modelId: workerModel(bot, true),
+      name: 'Heartbeat',
+      enabled: input.enabled,
+      prompt: '',
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: Math.max(now, input.revision + 1),
       schedule: { type: 'daily', time: '00:00', days: [0, 1, 2, 3, 4, 5, 6], intervalMinutes: input.intervalMinutes },
       nextRunAt: input.enabled ? keepSlot || now + input.intervalMinutes * 60_000 : undefined,
     }
@@ -65,27 +80,47 @@ export async function runDueHeartbeat(store: CoordinatorStore, pending: CronjobT
   if (!chatId || !pending.nextRunAt || pending.nextRunAt > now) return
   const claimed = store.write(() => {
     const job = store.heartbeat(chatId)
-    if (!job?.enabled || job.id !== pending.id || job.nextRunAt !== pending.nextRunAt || job.updatedAt !== pending.updatedAt) return
+    if (
+      !job?.enabled ||
+      job.id !== pending.id ||
+      job.nextRunAt !== pending.nextRunAt ||
+      job.updatedAt !== pending.updatedAt
+    )
+      return
     const interval = (job.schedule.intervalMinutes ?? 60) * 60_000
     const nextRunAt = now + interval
     store.storage.upsertCronjob({ ...job, nextRunAt })
     if (now - job.nextRunAt! >= interval || isChatTurnBusy(chatId) || listPendingApprovals(chatId).length) return
     const owner = store.owner(chatId)
-    if (owner?.kind !== 'bot' || store.botThreads(owner.botId, chatId).some(id =>
-      isChatTurnBusy(id) && store.storage.getChatMeta(id)?.metadata?.externalAgent?.worker === 'heartbeat')) return
+    if (
+      owner?.kind !== 'bot' ||
+      store
+        .botThreads(owner.botId, chatId)
+        .some(
+          (id) => isChatTurnBusy(id) && store.storage.getChatMeta(id)?.metadata?.externalAgent?.worker === 'heartbeat',
+        )
+    )
+      return
     return job
   })
   if (!claimed) return
   // lastResult holds only the latest attempt. Preserve the previous successful
   // boundary if an error is about to replace it.
   const completedKey = 'bot:last-heartbeat:' + chatId
-  const last = claimed.lastResult?.status === 'success' ? claimed.lastResult.finishedAt : store.storage.get<number>(completedKey)
+  const last =
+    claimed.lastResult?.status === 'success' ? claimed.lastResult.finishedAt : store.storage.get<number>(completedKey)
   let error: string | undefined
   let unchecked: BotHeartbeat['unchecked']
   try {
     const current = store.heartbeat(chatId)
-    if (!current?.enabled || current.id !== claimed.id || current.updatedAt !== claimed.updatedAt ||
-        isChatTurnBusy(chatId) || listPendingApprovals(chatId).length) return
+    if (
+      !current?.enabled ||
+      current.id !== claimed.id ||
+      current.updatedAt !== claimed.updatedAt ||
+      isChatTurnBusy(chatId) ||
+      listPendingApprovals(chatId).length
+    )
+      return
     const { prompt } = getHeartbeat(store, chatId)
     if (!prompt.trim()) throw new Error('The heartbeat checklist is empty.')
     if (prompt.length > 4000) throw new Error('The heartbeat checklist exceeds 4,000 characters.')
@@ -94,7 +129,9 @@ export async function runDueHeartbeat(store: CoordinatorStore, pending: CronjobT
       `Current time: ${new Date(now).toISOString()}.`,
       `Last completed check: ${last ? new Date(last).toISOString() : 'none recorded'}. Individual services may have been unavailable.`,
       until && `Quiet hours end at ${new Date(until).toISOString()}.`,
-    ].filter(Boolean).join('\n')
+    ]
+      .filter(Boolean)
+      .join('\n')
     const { turn } = await startBotWorker(store, chatId, 'Heartbeat', timing + '\n\n' + prompt, 'heartbeat')
     const result = await turn.ended
     if (result.status !== 'completed') error = result.error || result.status
@@ -112,8 +149,15 @@ export async function runDueHeartbeat(store: CoordinatorStore, pending: CronjobT
     const finishedAt = Date.now()
     if (unchecked) store.storage.set('bot:unchecked:' + chatId, unchecked)
     if (error && last) store.storage.set(completedKey, last)
-    store.storage.upsertCronjob({ ...job, lastRunAt: now, lastResult: {
-      status: error ? 'error' : 'success', error, finishedAt, durationMs: Math.max(0, finishedAt - now),
-    } })
+    store.storage.upsertCronjob({
+      ...job,
+      lastRunAt: now,
+      lastResult: {
+        status: error ? 'error' : 'success',
+        error,
+        finishedAt,
+        durationMs: Math.max(0, finishedAt - now),
+      },
+    })
   })
 }

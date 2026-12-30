@@ -10,7 +10,7 @@ export const HANDOFF_TOOL = 'operon_handoff'
 const HANDOFF_TIMEOUT_MS = 120_000
 
 export const providerLabel = (providerId: string) =>
-  getProviders().find(provider => provider.id === providerId)?.label ?? providerId
+  getProviders().find((provider) => provider.id === providerId)?.label ?? providerId
 
 function handoffPrompt(next: string) {
   return `The user is moving this conversation to another agent, ${next}. It cannot see anything said here, so write the handoff note it will start from.
@@ -23,15 +23,23 @@ Do not use tools or continue the work. Reply with the note only, at most about 8
  * when it fails, is out of quota or takes too long: the caller then seeds the
  * new session from the visible conversation instead.
  */
-export async function writeHandoff(from: { provider: string; model?: string; cwd: string; sessionId: string }, nextProvider: string, signal: AbortSignal) {
+export async function writeHandoff(
+  from: { provider: string; model?: string; cwd: string; sessionId: string },
+  nextProvider: string,
+  signal: AbortSignal,
+) {
   const controller = new AbortController()
   const stop = () => controller.abort()
   const timer = setTimeout(stop, HANDOFF_TIMEOUT_MS)
   signal.addEventListener('abort', stop, { once: true })
   try {
     const note = await runOneShotPrompt({
-      prompt: handoffPrompt(providerLabel(nextProvider)), cwd: from.cwd, providerId: from.provider,
-      modelId: from.model, resume: from.sessionId, signal: controller.signal,
+      prompt: handoffPrompt(providerLabel(nextProvider)),
+      cwd: from.cwd,
+      providerId: from.provider,
+      modelId: from.model,
+      resume: from.sessionId,
+      signal: controller.signal,
     })
     return note.trim() || undefined
   } catch (error) {
@@ -55,8 +63,12 @@ export interface HandoffResult {
  * as running in the conversation while the previous agent writes, then the
  * turn goes to the new agent with what `handoff` returned in front of the input.
  */
-export function withHandoffStep(session: AgentSession, from: string, handoff: () => Promise<HandoffResult>,
-  prefix: (input: AgentInput, result: HandoffResult) => AgentInput): AgentSession {
+export function withHandoffStep(
+  session: AgentSession,
+  from: string,
+  handoff: () => Promise<HandoffResult>,
+  prefix: (input: AgentInput, result: HandoffResult) => AgentInput,
+): AgentSession {
   const send = async function* (input: AgentInput, options?: SendOptions): AsyncIterable<RuntimeStreamPart> {
     const toolCallId = 'handoff-' + randomUUID()
     const call = JSON.stringify({ from })
@@ -65,7 +77,12 @@ export function withHandoffStep(session: AgentSession, from: string, handoff: ()
     yield { type: 'tool-call', toolCallId, toolName: HANDOFF_TOOL, input: call, providerExecuted: true, dynamic: true }
     const result = await handoff()
     yield {
-      type: 'tool-result', toolCallId, toolName: HANDOFF_TOOL, input: call, providerExecuted: true, dynamic: true,
+      type: 'tool-result',
+      toolCallId,
+      toolName: HANDOFF_TOOL,
+      input: call,
+      providerExecuted: true,
+      dynamic: true,
       output: result.note ? { from, note: result.note } : { from, fallback: true },
     }
     for await (const part of session.send(prefix(input, result), options)) {

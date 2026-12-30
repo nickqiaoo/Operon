@@ -88,14 +88,25 @@ describe('GROK_CONFIG.parseUsage', () => {
         models: {
           currentModelId: 'grok-4.7',
           availableModels: [
-            { modelId: 'grok-4.7', name: 'Grok 4.7', _meta: { reasoningEfforts: [{ value: 'xhigh' }, { value: 'high' }] } },
-            { modelId: 'grok-4.5', name: 'Grok 4.5', _meta: { reasoningEfforts: [{ value: 'high' }, { value: 'low' }] } },
+            {
+              modelId: 'grok-4.7',
+              name: 'Grok 4.7',
+              _meta: { reasoningEfforts: [{ value: 'xhigh' }, { value: 'high' }] },
+            },
+            {
+              modelId: 'grok-4.5',
+              name: 'Grok 4.5',
+              _meta: { reasoningEfforts: [{ value: 'high' }, { value: 'low' }] },
+            },
           ],
         },
       },
       commands: null,
     })
-    expect(result.models.map(model => model.supportedEffortLevels)).toEqual([['xhigh', 'high'], ['high', 'low']])
+    expect(result.models.map((model) => model.supportedEffortLevels)).toEqual([
+      ['xhigh', 'high'],
+      ['high', 'low'],
+    ])
   })
 
   it('probes commands, since Grok only pushes them after newSession', () => {
@@ -124,20 +135,39 @@ describe('grokRetryState', () => {
   const notification = (update: Record<string, unknown>) => ({ sessionId: 's', update })
 
   it('reads an attempt from retry_state', () => {
-    expect(grokRetryState('_x.ai/session_notification', notification({
-      sessionUpdate: 'retry_state', type: 'retrying', attempt: 2, max_retries: 50,
-      reason: 'request error: client error (Connect): tls handshake eof', error_type: 'http',
-    }))).toEqual({ attempt: 2, maxAttempts: 50, reason: 'request error: client error (Connect): tls handshake eof' })
+    expect(
+      grokRetryState(
+        '_x.ai/session_notification',
+        notification({
+          sessionUpdate: 'retry_state',
+          type: 'retrying',
+          attempt: 2,
+          max_retries: 50,
+          reason: 'request error: client error (Connect): tls handshake eof',
+          error_type: 'http',
+        }),
+      ),
+    ).toEqual({ attempt: 2, maxAttempts: 50, reason: 'request error: client error (Connect): tls handshake eof' })
   })
 
   it('ends the retries on any other retry_state', () => {
-    expect(grokRetryState('_x.ai/session_notification', notification({
-      sessionUpdate: 'retry_state', type: 'failed', error_type: 'api', message: 'API error (status 402 Payment Required)',
-    }))).toBeNull()
+    expect(
+      grokRetryState(
+        '_x.ai/session_notification',
+        notification({
+          sessionUpdate: 'retry_state',
+          type: 'failed',
+          error_type: 'api',
+          message: 'API error (status 402 Payment Required)',
+        }),
+      ),
+    ).toBeNull()
   })
 
   it('ignores every other notification', () => {
-    expect(grokRetryState('_x.ai/session_notification', notification({ sessionUpdate: 'turn_completed' }))).toBeUndefined()
+    expect(
+      grokRetryState('_x.ai/session_notification', notification({ sessionUpdate: 'turn_completed' })),
+    ).toBeUndefined()
     expect(grokRetryState('_x.ai/queue/changed', { sessionId: 's' })).toBeUndefined()
   })
 })
@@ -177,9 +207,14 @@ describe('parseGrokContextUsage', () => {
     expect(usage!.autoCompactThreshold).toBe(80)
 
     const used = usage!.categories.filter((category) => category.kind === 'used')
-    expect(used.map((category) => category.name)).toEqual(
-      ['Tool definitions', 'Skills', 'AGENTS.md', 'System prompt', 'Messages', 'Workflows'],
-    )
+    expect(used.map((category) => category.name)).toEqual([
+      'Tool definitions',
+      'Skills',
+      'AGENTS.md',
+      'System prompt',
+      'Messages',
+      'Workflows',
+    ])
     // Rows add up to the header (give or take rounding), not to Grok's overlapping estimates.
     expect(Math.abs(used.reduce((sum, category) => sum + category.tokens, 0) - 16964)).toBeLessThanOrEqual(used.length)
     expect(usage!.categories.at(-1)).toMatchObject({ kind: 'free', tokens: 256000 - 16964 })

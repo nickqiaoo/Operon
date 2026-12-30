@@ -34,8 +34,7 @@ const MAX_TOOL_INPUT_SIZE = 1_048_576
 const MAX_TOOL_INPUT_WARN = 102_400
 const MAX_DELTA_CALC_SIZE = 10_000
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 
 const toFiniteNumberOrUndefined = (value: unknown): number | undefined =>
   typeof value === 'number' && Number.isFinite(value) ? value : undefined
@@ -56,12 +55,7 @@ function normalizeRawUsage(usage: unknown): ClaudeRawUsage | undefined {
   const cacheWrite = toFiniteNumberOrUndefined(usage.cache_creation_input_tokens)
   const cacheRead = toFiniteNumberOrUndefined(usage.cache_read_input_tokens)
 
-  if (
-    inputTokens === undefined &&
-    outputTokens === undefined &&
-    cacheWrite === undefined &&
-    cacheRead === undefined
-  ) {
+  if (inputTokens === undefined && outputTokens === undefined && cacheWrite === undefined && cacheRead === undefined) {
     return undefined
   }
 
@@ -79,8 +73,7 @@ function mergeRawUsage(previous: Required<ClaudeRawUsage>, incoming: ClaudeRawUs
       typeof incoming.input_tokens === 'number' && incoming.input_tokens > 0
         ? incoming.input_tokens
         : previous.input_tokens,
-    output_tokens:
-      typeof incoming.output_tokens === 'number' ? incoming.output_tokens : previous.output_tokens,
+    output_tokens: typeof incoming.output_tokens === 'number' ? incoming.output_tokens : previous.output_tokens,
     cache_creation_input_tokens:
       typeof incoming.cache_creation_input_tokens === 'number' && incoming.cache_creation_input_tokens > 0
         ? incoming.cache_creation_input_tokens
@@ -146,9 +139,7 @@ function truncateForLog(value: string, maxLength: number): string {
 export function stripReadImageBlocks(toolName: string, result: unknown): unknown {
   if (toolName !== 'Read' || !Array.isArray(result)) return result
   if (!result.some((block) => isRecord(block) && block.type === 'image')) return result
-  return result.map((block) =>
-    isRecord(block) && block.type === 'image' ? { type: 'text', text: '[image]' } : block,
-  )
+  return result.map((block) => (isRecord(block) && block.type === 'image' ? { type: 'text', text: '[image]' } : block))
 }
 
 function truncateToolResultForStream(result: unknown, maxSize = MAX_TOOL_RESULT_SIZE): unknown {
@@ -171,7 +162,8 @@ function truncateToolResultForStream(result: unknown, maxSize = MAX_TOOL_RESULT_
     }
     if (largestIndex >= 0 && largestSize > maxSize) {
       const cloned = [...result]
-      cloned[largestIndex] = `${(result[largestIndex] as string).slice(0, maxSize)}\n...[truncated ${largestSize - maxSize} chars]`
+      cloned[largestIndex] =
+        `${(result[largestIndex] as string).slice(0, maxSize)}\n...[truncated ${largestSize - maxSize} chars]`
       return cloned
     }
     return result
@@ -195,7 +187,12 @@ function truncateToolResultForStream(result: unknown, maxSize = MAX_TOOL_RESULT_
   return result
 }
 
-function createToolCall(toolCallId: string, toolName: string, input: string, parentToolCallId?: string | null): ToolCallPart {
+function createToolCall(
+  toolCallId: string,
+  toolName: string,
+  input: string,
+  parentToolCallId?: string | null,
+): ToolCallPart {
   return {
     type: 'tool-call',
     toolCallId,
@@ -261,7 +258,10 @@ export class ClaudeTextStreamBuilder {
   /** Usage of the results already reported on this stream (accepted followups). */
   private earlierResultsUsage: LanguageModelUsage | undefined
   private readonly toolStates = new Map<string, ToolStreamState>()
-  private readonly pendingApprovalRequests = new Map<string, Extract<RuntimeTextStreamPart, { type: 'tool-approval-request' }>>()
+  private readonly pendingApprovalRequests = new Map<
+    string,
+    Extract<RuntimeTextStreamPart, { type: 'tool-approval-request' }>
+  >()
   private readonly toolBlocksByIndex = new Map<number, string>()
   private readonly toolInputAccumulators = new Map<string, string>()
   private readonly textBlocksByIndex = new Map<number, string>()
@@ -397,23 +397,22 @@ export class ClaudeTextStreamBuilder {
   }
 
   private serializeToolInput(input: unknown): string {
-    const serialized = typeof input === 'string'
-      ? input
-      : input === undefined
-        ? ''
-        : (() => {
-            try {
-              return JSON.stringify(input)
-            } catch {
-              return String(input)
-            }
-          })()
+    const serialized =
+      typeof input === 'string'
+        ? input
+        : input === undefined
+          ? ''
+          : (() => {
+              try {
+                return JSON.stringify(input)
+              } catch {
+                return String(input)
+              }
+            })()
 
     const length = serialized.length
     if (length > MAX_TOOL_INPUT_SIZE) {
-      throw new Error(
-        `Tool input exceeds maximum size of ${MAX_TOOL_INPUT_SIZE} bytes (got ${length} bytes).`,
-      )
+      throw new Error(`Tool input exceeds maximum size of ${MAX_TOOL_INPUT_SIZE} bytes (got ${length} bytes).`)
     }
     if (length > MAX_TOOL_INPUT_WARN) {
       const preview = truncateForLog(serialized, 160)
@@ -436,7 +435,10 @@ export class ClaudeTextStreamBuilder {
 
     if (Array.isArray(result) && result.length > 0) {
       const textBlocks = result
-        .filter((block): block is { type: 'text'; text: string } => isRecord(block) && block.type === 'text' && typeof block.text === 'string')
+        .filter(
+          (block): block is { type: 'text'; text: string } =>
+            isRecord(block) && block.type === 'text' && typeof block.text === 'string',
+        )
         .map((block) => block.text)
 
       if (textBlocks.length !== result.length) return result
@@ -608,12 +610,9 @@ export class ClaudeTextStreamBuilder {
     const eventType = (event as { type?: unknown }).type
 
     if (eventType === 'message_start') {
-      const startUsage = 'message' in event && isRecord(event.message)
-        ? normalizeRawUsage(event.message.usage)
-        : undefined
-      this.currentTurnUsage = startUsage
-        ? mergeRawUsage(createEmptyRawUsage(), startUsage)
-        : createEmptyRawUsage()
+      const startUsage =
+        'message' in event && isRecord(event.message) ? normalizeRawUsage(event.message.usage) : undefined
+      this.currentTurnUsage = startUsage ? mergeRawUsage(createEmptyRawUsage(), startUsage) : createEmptyRawUsage()
       return
     }
 
@@ -834,7 +833,7 @@ export class ClaudeTextStreamBuilder {
     const thinkingText = (item: unknown) =>
       isRecord(item) && item.type === 'thinking' && typeof item.thinking === 'string' ? item.thinking : undefined
     const narration = content
-      .map((item: unknown, index) => (narrated.has(index) ? thinkingText(item) ?? '' : ''))
+      .map((item: unknown, index) => (narrated.has(index) ? (thinkingText(item) ?? '') : ''))
       .join('')
     const hasThinking = content.some((item: unknown) => thinkingText(item) !== undefined)
     if (this.hasReceivedStreamEvents && hasThinking && !sdkParentToolUseId) {
@@ -863,7 +862,7 @@ export class ClaudeTextStreamBuilder {
       .map((item: unknown, index) => {
         if (isRecord(item) && item.type === 'text' && typeof item.text === 'string') return item.text
         // Streamed narration went out above; without stream events it is text here.
-        return !this.hasReceivedStreamEvents && narrated.has(index) ? thinkingText(item) ?? '' : ''
+        return !this.hasReceivedStreamEvents && narrated.has(index) ? (thinkingText(item) ?? '') : ''
       })
       .join('')
 
@@ -945,10 +944,7 @@ export class ClaudeTextStreamBuilder {
     const toolResults = (content as unknown[])
       .filter((item): item is RawToolResult => isRecord(item) && item.type === 'tool_result')
       .map((item) => ({
-        id:
-          typeof item.tool_use_id === 'string' && item.tool_use_id.length > 0
-            ? item.tool_use_id
-            : randomUUID(),
+        id: typeof item.tool_use_id === 'string' && item.tool_use_id.length > 0 ? item.tool_use_id : randomUUID(),
         name: typeof item.name === 'string' && item.name.length > 0 ? item.name : undefined,
         result: item.content,
         isError: Boolean(item.is_error),
@@ -1028,10 +1024,7 @@ export class ClaudeTextStreamBuilder {
     const toolErrors = (content as unknown[])
       .filter((item): item is RawToolError => isRecord(item) && item.type === 'tool_error')
       .map((item) => ({
-        id:
-          typeof item.tool_use_id === 'string' && item.tool_use_id.length > 0
-            ? item.tool_use_id
-            : randomUUID(),
+        id: typeof item.tool_use_id === 'string' && item.tool_use_id.length > 0 ? item.tool_use_id : randomUUID(),
         name: typeof item.name === 'string' && item.name.length > 0 ? item.name : undefined,
         error: item.error,
       }))
@@ -1076,10 +1069,11 @@ export class ClaudeTextStreamBuilder {
         },
       })
     }
-
   }
 
-  handleSystemMessage(message: SDKSystemMessage): { sessionId?: string; initData?: Record<string, unknown> } | undefined {
+  handleSystemMessage(
+    message: SDKSystemMessage,
+  ): { sessionId?: string; initData?: Record<string, unknown> } | undefined {
     if (message.subtype === 'init') {
       return {
         sessionId: message.session_id,
@@ -1095,11 +1089,7 @@ export class ClaudeTextStreamBuilder {
       }
     }
 
-    if (
-      message.subtype === 'local_command_output' &&
-      'content' in message &&
-      typeof message.content === 'string'
-    ) {
+    if (message.subtype === 'local_command_output' && 'content' in message && typeof message.content === 'string') {
       const textId = randomUUID()
       this.enqueue({ type: 'text-start', id: textId })
       this.enqueue({ type: 'text-delta', id: textId, text: message.content })

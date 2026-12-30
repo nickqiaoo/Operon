@@ -14,10 +14,10 @@ app.on('render-process-gone', (_, wc, details) => {
   app.exit(2)
 })
 app.once('quit', () => rmSync(profile, { recursive: true, force: true }))
-const url = html => 'data:text/html;charset=utf-8,' + encodeURIComponent(html)
+const url = (html) => 'data:text/html;charset=utf-8,' + encodeURIComponent(html)
 const count = (s, c) => s.split(c).length - 1
-const log = record => console.log(JSON.stringify(record))
-const command = wc => (method, params) => wc.debugger.sendCommand(method, params)
+const log = (record) => console.log(JSON.stringify(record))
+const command = (wc) => (method, params) => wc.debugger.sendCommand(method, params)
 
 // Use the repository's real request handlers, with a single local webview as the driver.
 async function inAppCommand(win, guest) {
@@ -26,27 +26,38 @@ async function inAppCommand(win, guest) {
     const { bundleBackend } = await import('./probe-backend.mjs')
     await bundleBackend(compiled)
   }
-  const { IabBackend, createElectronCdpDriver, registerBrowserUseIpc } =
-    await import(require('node:url').pathToFileURL(compiled).href)
+  const { IabBackend, createElectronCdpDriver, registerBrowserUseIpc } = await import(
+    require('node:url').pathToFileURL(compiled).href
+  )
   registerBrowserUseIpc(win)
   await win.webContents.executeJavaScript(`window.registerGuest(${guest.id})`)
   const driver = createElectronCdpDriver()
   const session = { session_id: 'probe', turn_id: 'test' }
-  const backend = new IabBackend({ driver: {
-    createTab: async () => ({ id: guest.id, active: true, owner: session.session_id }),
-    sendCommand: driver.sendCommand,
-  } })
+  const backend = new IabBackend({
+    driver: {
+      createTab: async () => ({ id: guest.id, active: true, owner: session.session_id }),
+      sendCommand: driver.sendCommand,
+    },
+  })
   const handlers = backend.handlers()
   await handlers.createTab(session)
-  return (method, commandParams) => handlers.executeCdp({
-    ...session, target: { tabId: guest.id }, method, commandParams,
-  })
+  return (method, commandParams) =>
+    handlers.executeCdp({
+      ...session,
+      target: { tabId: guest.id },
+      method,
+      commandParams,
+    })
 }
 
 async function key(cdp, key, code, windowsVirtualKeyCode) {
   for (const type of ['rawKeyDown', 'char', 'keyUp']) {
     await cdp('Input.dispatchKeyEvent', {
-      type, key, code, windowsVirtualKeyCode, ...(type === 'char' ? { text: key } : {}),
+      type,
+      key,
+      code,
+      windowsVirtualKeyCode,
+      ...(type === 'char' ? { text: key } : {}),
     })
   }
 }
@@ -54,19 +65,27 @@ async function key(cdp, key, code, windowsVirtualKeyCode) {
 async function run() {
   log({ electron: process.versions.electron, chromium: process.versions.chrome, arch: process.arch })
   const preload = join(profile, 'probe-preload.cjs')
-  if (useBackend) writeFileSync(preload, `
+  if (useBackend)
+    writeFileSync(
+      preload,
+      `
     const { contextBridge, ipcRenderer } = require('electron')
     contextBridge.exposeInMainWorld('registerGuest', id =>
       ipcRenderer.invoke('browser:register-tab', 'probe', id, 'probe'))
-  `)
+  `,
+    )
   const win = new BrowserWindow({
-    show: false, width: 800, height: 500,
+    show: false,
+    width: 800,
+    height: 500,
     webPreferences: { webviewTag: true, backgroundThrottling: false, ...(useBackend ? { preload } : {}) },
   })
   const host = win.webContents
-  const attached = new Promise(resolve => host.once('did-attach-webview', (_, wc) =>
-    wc.once('dom-ready', () => resolve(wc))))
-  await host.loadURL(url(`<style>
+  const attached = new Promise((resolve) =>
+    host.once('did-attach-webview', (_, wc) => wc.once('dom-ready', () => resolve(wc))),
+  )
+  await host.loadURL(
+    url(`<style>
     body { margin:24px; font:16px system-ui; color:#20344a }
     textarea { display:block; width:680px; margin:12px 0; height:72px; font:18px system-ui }
     output { color:#456488 }
@@ -75,21 +94,26 @@ async function run() {
     <textarea id="chat"></textarea>
     <output id="statusLine">Local test · Starting…</output>
     <webview style="width:700px;height:320px" src="about:blank"></webview>
-    <script>window.blurs=0; chat.onblur=()=>blurs++</script>`))
+    <script>window.blurs=0; chat.onblur=()=>blurs++</script>`),
+  )
   const guest = await attached
-  const H = script => host.executeJavaScript(script)
-  const G = script => guest.executeJavaScript(script)
+  const H = (script) => host.executeJavaScript(script)
+  const G = (script) => guest.executeJavaScript(script)
   await G(`document.body.innerHTML = '<input id="field" style="position:fixed;left:10px;top:10px;width:500px;height:32px">'
     window.clicks=0; field.onclick=e=>{if(e.isTrusted) clicks++}; void 0`)
   for (const wc of [host, guest]) wc.debugger.attach('1.3')
   const user = command(host)
   const raw = command(guest)
   const agent = useBackend ? await inAppCommand(win, guest) : raw
-  const emulate = enabled => agent('Emulation.setFocusEmulationEnabled', { enabled })
+  const emulate = (enabled) => agent('Emulation.setFocusEmulationEnabled', { enabled })
   const tab = async (sender, reverse = false) => {
     for (const type of ['rawKeyDown', 'keyUp']) {
       await sender('Input.dispatchKeyEvent', {
-        type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, modifiers: reverse ? 8 : 0,
+        type,
+        key: 'Tab',
+        code: 'Tab',
+        windowsVirtualKeyCode: 9,
+        modifiers: reverse ? 8 : 0,
       })
     }
     await wait(100)
@@ -97,7 +121,12 @@ async function run() {
   const click = async (y = 25, send = agent) => {
     for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
       await send('Input.dispatchMouseEvent', {
-        x: 30, y, type, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1,
+        x: 30,
+        y,
+        type,
+        button: 'left',
+        buttons: type === 'mousePressed' ? 1 : 0,
+        clickCount: 1,
       })
     }
   }
@@ -105,7 +134,7 @@ async function run() {
     await G('field.blur(); field.value=""; clicks=0')
     await H('chat.focus(); chat.value=""; blurs=0')
     await wait(60)
-    if (!await H('document.activeElement===chat') || await G('document.activeElement===field'))
+    if (!(await H('document.activeElement===chat')) || (await G('document.activeElement===field')))
       throw Error('Invalid starting focus')
   }
   let success = true
@@ -125,12 +154,12 @@ async function run() {
       if (win.isDestroyed()) return 0
       await click()
       await agent('Input.insertText', { text: 'A' })
-      await H(`statusLine.textContent="Agent · ${i+1} / 120 clicks   ·   Chat focus losses · "+blurs`)
+      await H(`statusLine.textContent="Agent · ${i + 1} / 120 clicks   ·   Chat focus losses · "+blurs`)
       await wait(200)
     }
     await emulate(false)
     await H('statusLine.textContent="Done   ·   Chat focus losses · "+blurs+"   ·   Close this window to exit."')
-    await new Promise(resolve => win.once('closed', resolve))
+    await new Promise((resolve) => win.once('closed', resolve))
     return 0
   }
   for (const pointer of [true, false]) {
@@ -153,17 +182,29 @@ async function run() {
     await wait(80)
     const [chat, blurs] = await H('[chat.value,blurs]')
     const [page, clicks] = await G('[field.value,clicks]')
-    check(pointer ? 'click' : 'scriptFocus', {
-      userSent: 150, userInChat: count(chat,'u'), userInPage: count(page,'u'),
-      agentSent: rounds*2, insertsInPage: count(page,'a'), keysInPage: count(page,'k'),
-      agentInChat: count(chat,'a')+count(chat,'k'), blurs, clicks,
-    }, chat === 'u'.repeat(150) && page === 'ak'.repeat(rounds) &&
-      blurs === 0 && clicks === (pointer ? rounds : 0))
+    check(
+      pointer ? 'click' : 'scriptFocus',
+      {
+        userSent: 150,
+        userInChat: count(chat, 'u'),
+        userInPage: count(page, 'u'),
+        agentSent: rounds * 2,
+        insertsInPage: count(page, 'a'),
+        keysInPage: count(page, 'k'),
+        agentInChat: count(chat, 'a') + count(chat, 'k'),
+        blurs,
+        clicks,
+      },
+      chat === 'u'.repeat(150) && page === 'ak'.repeat(rounds) && blurs === 0 && clicks === (pointer ? rounds : 0),
+    )
   }
   await reset()
-  const compose = (cdp, text) => cdp('Input.imeSetComposition', {
-    text, selectionStart: text.length, selectionEnd: text.length,
-  })
+  const compose = (cdp, text) =>
+    cdp('Input.imeSetComposition', {
+      text,
+      selectionStart: text.length,
+      selectionEnd: text.length,
+    })
   await compose(user, 'zhong')
   await click()
   const during = await H('chat.value')
@@ -172,8 +213,11 @@ async function run() {
   await wait(50)
   const [chat, blurs] = await H('[chat.value, blurs]')
   const page = await G('field.value')
-  check('hostComposition', { during, chat, page, blurs },
-    during === 'zhong' && chat === '中文' && page === '' && blurs === 0)
+  check(
+    'hostComposition',
+    { during, chat, page, blurs },
+    during === 'zhong' && chat === '中文' && page === '' && blurs === 0,
+  )
 
   await reset()
   await G('field.focus()')
@@ -184,8 +228,7 @@ async function run() {
   await wait(50)
   const draft = await H('chat.value')
   const committed = await G('field.value')
-  check('guestComposition', { pending, draft, committed },
-    pending === 'wang' && draft === '' && committed === '网页')
+  check('guestComposition', { pending, draft, committed }, pending === 'wang' && draft === '' && committed === '网页')
 
   if (process.argv.includes('--edges')) {
     await reset()
@@ -209,9 +252,11 @@ async function run() {
     await wait(60)
     const [draft, blurred] = await H('[chat.value,blurs]')
     const fields = await G('[field.value,last.value]')
-    check('tabOrderAndComposition', { order, draft, blurred, fields },
-      order.join() === 'last,field,last,field' && blurred === 0 &&
-      draft === '中文' && fields.join() === 'a,')
+    check(
+      'tabOrderAndComposition',
+      { order, draft, blurred, fields },
+      order.join() === 'last,field,last,field' && blurred === 0 && draft === '中文' && fields.join() === 'a,',
+    )
     await G('last.remove(); field.nextElementSibling.remove()')
 
     await reset()
@@ -268,7 +313,7 @@ async function run() {
       await emulate(false)
       await click(25, raw)
     } else {
-      for (const type of ['mouseDown','mouseUp'])
+      for (const type of ['mouseDown', 'mouseUp'])
         guest.sendInputEvent({ type, x: 30, y: 25, button: 'left', clickCount: 1 })
     }
     await wait(80)
@@ -276,8 +321,11 @@ async function run() {
     await wait(50)
     const [chat, blurs] = await H('[chat.value,blurs]')
     const page = await G('field.value')
-    check(viaDebugger ? 'emulationOff' : 'nonDebuggerClick', { chat, page, blurs },
-      chat === '' && page === 'u' && blurs === 1)
+    check(
+      viaDebugger ? 'emulationOff' : 'nonDebuggerClick',
+      { chat, page, blurs },
+      chat === '' && page === 'u' && blurs === 1,
+    )
     if (!viaDebugger && process.argv.includes('--edges')) {
       await tab(user, true)
       const returned = await H('document.activeElement===chat')
@@ -296,8 +344,7 @@ async function run() {
       await wait(60)
       const [chat, blurs] = await H('[chat.value,blurs]')
       const page = await G('field.value')
-      check(reconnect ? 'reattach' : 'navigation', { chat, page, blurs },
-        chat === 'u' && page === 'a' && blurs === 0)
+      check(reconnect ? 'reattach' : 'navigation', { chat, page, blurs }, chat === 'u' && page === 'a' && blurs === 0)
     }
   }
   guest.debugger.detach()
@@ -309,7 +356,13 @@ async function run() {
 }
 
 if (!manual) setTimeout(() => app.exit(2), 60000).unref()
-app.whenReady().then(run).then(code => app.exit(code), error => {
-  console.error(error)
-  app.exit(2)
-})
+app
+  .whenReady()
+  .then(run)
+  .then(
+    (code) => app.exit(code),
+    (error) => {
+      console.error(error)
+      app.exit(2)
+    },
+  )

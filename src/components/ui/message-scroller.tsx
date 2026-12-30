@@ -1,35 +1,27 @@
-"use client"
+'use client'
 
-import * as React from "react"
-import { ArrowDownIcon } from "lucide-react"
+import * as React from 'react'
+import { ArrowDownIcon } from 'lucide-react'
 import {
   MessageScroller as MessageScrollerPrimitive,
   useMessageScroller,
   useMessageScrollerScrollable,
   useMessageScrollerVisibility,
-} from "@/lib/shadcn-react/message-scroller"
-import { cn } from "@/lib/utils"
+} from '@/lib/shadcn-react/message-scroller'
+import { cn } from '@/lib/utils'
 
-import { Button } from "@/components/ui/button"
-import { useIntl } from "react-intl"
+import { Button } from '@/components/ui/button'
+import { useIntl } from 'react-intl'
 
-function MessageScrollerProvider(
-  props: React.ComponentProps<typeof MessageScrollerPrimitive.Provider>
-) {
+function MessageScrollerProvider(props: React.ComponentProps<typeof MessageScrollerPrimitive.Provider>) {
   return <MessageScrollerPrimitive.Provider {...props} />
 }
 
-function MessageScroller({
-  className,
-  ...props
-}: React.ComponentProps<typeof MessageScrollerPrimitive.Root>) {
+function MessageScroller({ className, ...props }: React.ComponentProps<typeof MessageScrollerPrimitive.Root>) {
   return (
     <MessageScrollerPrimitive.Root
       data-slot="message-scroller"
-      className={cn(
-        "group/message-scroller relative flex size-full min-h-0 flex-col overflow-hidden",
-        className
-      )}
+      className={cn('group/message-scroller relative flex size-full min-h-0 flex-col overflow-hidden', className)}
       {...props}
     />
   )
@@ -45,8 +37,8 @@ function MessageScrollerViewport({
       className={cn(
         // outline-hidden: clicking the list focuses it, and the next key press would
         // make Chromium draw a focus ring around the whole transcript.
-        "size-full min-h-0 min-w-0 code-scrollbar overflow-y-auto overscroll-contain contain-content outline-hidden data-pending-scroll:invisible",
-        className
+        'size-full min-h-0 min-w-0 code-scrollbar overflow-y-auto overscroll-contain contain-content outline-hidden data-pending-scroll:invisible',
+        className,
       )}
       {...props}
     />
@@ -60,7 +52,7 @@ function MessageScrollerContent({
   return (
     <MessageScrollerPrimitive.Content
       data-slot="message-scroller-content"
-      className={cn("flex h-max min-h-full flex-col gap-8", className)}
+      className={cn('flex h-max min-h-full flex-col gap-8', className)}
       {...props}
     />
   )
@@ -75,27 +67,25 @@ function MessageScrollerItem({
     <MessageScrollerPrimitive.Item
       data-slot="message-scroller-item"
       scrollAnchor={scrollAnchor}
-      className={cn(
-        "min-w-0 shrink-0 [contain-intrinsic-size:auto_10rem] [content-visibility:auto]",
-        className
-      )}
+      className={cn('min-w-0 shrink-0 [contain-intrinsic-size:auto_10rem] [content-visibility:auto]', className)}
       {...props}
     />
   )
 }
 
-const messageScrollerButtonClassName = "absolute inset-s-1/2 -translate-x-1/2 rounded-full border border-border/60 bg-background text-foreground shadow-card transition-[translate,scale,opacity] duration-200 hover:bg-accent-hover hover:text-foreground dark:border-border/35 data-[active=false]:pointer-events-none data-[active=false]:scale-95 data-[active=false]:opacity-0 data-[active=false]:duration-400 data-[active=false]:ease-[cubic-bezier(0.7,0,0.84,0)] data-[active=true]:translate-y-0 data-[active=true]:scale-100 data-[active=true]:opacity-100 data-[active=true]:ease-[cubic-bezier(0.23,1,0.32,1)] data-[direction=end]:bottom-4 data-[direction=end]:data-[active=false]:translate-y-full data-[direction=start]:top-4 data-[direction=start]:data-[active=false]:-translate-y-full rtl:translate-x-1/2 data-[direction=start]:[&_svg]:rotate-180"
+const messageScrollerButtonClassName =
+  'absolute inset-s-1/2 -translate-x-1/2 rounded-full border border-border/60 bg-background text-foreground shadow-card transition-[translate,scale,opacity] duration-200 hover:bg-accent-hover hover:text-foreground dark:border-border/35 data-[active=false]:pointer-events-none data-[active=false]:scale-95 data-[active=false]:opacity-0 data-[active=false]:duration-400 data-[active=false]:ease-[cubic-bezier(0.7,0,0.84,0)] data-[active=true]:translate-y-0 data-[active=true]:scale-100 data-[active=true]:opacity-100 data-[active=true]:ease-[cubic-bezier(0.23,1,0.32,1)] data-[direction=end]:bottom-4 data-[direction=end]:data-[active=false]:translate-y-full data-[direction=start]:top-4 data-[direction=start]:data-[active=false]:-translate-y-full rtl:translate-x-1/2 data-[direction=start]:[&_svg]:rotate-180'
 
 function MessageScrollerButton({
-  direction = "end",
+  direction = 'end',
   className,
   children,
   render,
-  variant = "secondary",
-  size = "icon-sm",
+  variant = 'secondary',
+  size = 'icon-sm',
   ...props
 }: React.ComponentProps<typeof MessageScrollerPrimitive.Button> &
-  Pick<React.ComponentProps<typeof Button>, "variant" | "size">) {
+  Pick<React.ComponentProps<typeof Button>, 'variant' | 'size'>) {
   const intl = useIntl()
   return (
     <MessageScrollerPrimitive.Button
@@ -104,19 +94,17 @@ function MessageScrollerButton({
       data-variant={variant}
       data-size={size}
       direction={direction}
-      className={cn(
-        messageScrollerButtonClassName,
-        className
-      )}
+      className={cn(messageScrollerButtonClassName, className)}
       render={render ?? <Button variant={variant} size={size} />}
       {...props}
     >
       {children ?? (
         <>
-          <ArrowDownIcon
-          />
+          <ArrowDownIcon />
           <span className="sr-only">
-            {direction === "end" ? intl.formatMessage({ id: "common.scrollToEnd", defaultMessage: "Scroll to end" }) : intl.formatMessage({ id: "common.scrollToStart", defaultMessage: "Scroll to start" })}
+            {direction === 'end'
+              ? intl.formatMessage({ id: 'common.scrollToEnd', defaultMessage: 'Scroll to end' })
+              : intl.formatMessage({ id: 'common.scrollToStart', defaultMessage: 'Scroll to start' })}
           </span>
         </>
       )}

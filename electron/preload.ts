@@ -43,14 +43,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   selectFolder: () => ipcRenderer.invoke('fs:select-folder'),
 
   // Open in IDE (Electron only)
-  openInIde: (payload: OpenInIdeRequest): Promise<OpenInIdeResult> =>
-    ipcRenderer.invoke('system:open-in-ide', payload),
+  openInIde: (payload: OpenInIdeRequest): Promise<OpenInIdeResult> => ipcRenderer.invoke('system:open-in-ide', payload),
 
   // "Open with…" — list installed editors/terminals + open the target in one
-  listOpenWith: (): Promise<OpenWithApp[]> =>
-    ipcRenderer.invoke('system:list-open-with'),
-  openWith: (payload: OpenWithRequest): Promise<OpenWithResult> =>
-    ipcRenderer.invoke('system:open-with', payload),
+  listOpenWith: (): Promise<OpenWithApp[]> => ipcRenderer.invoke('system:list-open-with'),
+  openWith: (payload: OpenWithRequest): Promise<OpenWithResult> => ipcRenderer.invoke('system:open-with', payload),
 
   // Probe known local ports (from browsing history) for liveness + title
   probeLocalServers: (ports: number[]): Promise<LocalServerProbe[]> =>
@@ -98,8 +95,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke('e2ee:approve-pairing', pairingId),
 
   // Notifications
-  showNotification: (payload: DesktopNotification) =>
-    ipcRenderer.invoke('notification:show', payload),
+  showNotification: (payload: DesktopNotification) => ipcRenderer.invoke('notification:show', payload),
   isWindowFocused: () => ipcRenderer.invoke('notification:is-focused') as Promise<boolean>,
 
   // Annotation editor: a single persistent frameless child window the renderer
@@ -120,15 +116,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('browser:clear-data', partition, kinds),
     registerTab: (instanceId: string, webContentsId: number, owner?: string): Promise<void> =>
       ipcRenderer.invoke('browser:register-tab', instanceId, webContentsId, owner),
-    unregisterTab: (instanceId: string): Promise<void> =>
-      ipcRenderer.invoke('browser:unregister-tab', instanceId),
+    unregisterTab: (instanceId: string): Promise<void> => ipcRenderer.invoke('browser:unregister-tab', instanceId),
     // Browser Use: main asks the renderer to open/close browser tabs (the tabs
     // store lives here, not in main). Reply on the same id.
-    onRequest: (
-      handler: (req: { id: number; action: string; payload: unknown }) => void
-    ): (() => void) => {
-      const listener = (_e: unknown, req: { id: number; action: string; payload: unknown }) =>
-        handler(req)
+    onRequest: (handler: (req: { id: number; action: string; payload: unknown }) => void): (() => void) => {
+      const listener = (_e: unknown, req: { id: number; action: string; payload: unknown }) => handler(req)
       ipcRenderer.on('browser-use:request', listener)
       return () => ipcRenderer.removeListener('browser-use:request', listener)
     },
@@ -145,20 +137,15 @@ contextBridge.exposeInMainWorld('electronAPI', {
       csp?: AppCsp
     }): Promise<{ docId: string; partition: string; hostUrl: string; contentOrigin: string }> =>
       ipcRenderer.invoke('mcp-app:register-document', payload),
-    unregisterDocument: (docId: string): Promise<void> =>
-      ipcRenderer.invoke('mcp-app:unregister-document', docId),
+    unregisterDocument: (docId: string): Promise<void> => ipcRenderer.invoke('mcp-app:unregister-document', docId),
     registerTab: (
       instanceId: string,
       webContentsId: number,
       meta: { owner?: string; appId?: string; title?: string; url?: string },
     ): Promise<void> => ipcRenderer.invoke('mcp-app:register-tab', instanceId, webContentsId, meta),
-    unregisterTab: (instanceId: string): Promise<void> =>
-      ipcRenderer.invoke('mcp-app:unregister-tab', instanceId),
-    onControlRequest: (
-      handler: (req: { id: number; action: string; payload: unknown }) => void,
-    ): (() => void) => {
-      const listener = (_e: unknown, req: { id: number; action: string; payload: unknown }) =>
-        handler(req)
+    unregisterTab: (instanceId: string): Promise<void> => ipcRenderer.invoke('mcp-app:unregister-tab', instanceId),
+    onControlRequest: (handler: (req: { id: number; action: string; payload: unknown }) => void): (() => void) => {
+      const listener = (_e: unknown, req: { id: number; action: string; payload: unknown }) => handler(req)
       ipcRenderer.on('mcp-app:control-request', listener)
       return () => ipcRenderer.removeListener('mcp-app:control-request', listener)
     },

@@ -25,9 +25,9 @@ async function seedChat(): Promise<void> {
 }
 
 const renderedIds = (page: Page) =>
-  page.locator('[data-message-id^="paged-"]').evaluateAll((elements) =>
-    elements.map((element) => element.getAttribute('data-message-id')),
-  )
+  page
+    .locator('[data-message-id^="paged-"]')
+    .evaluateAll((elements) => elements.map((element) => element.getAttribute('data-message-id')))
 
 test.beforeEach(() => {
   fakeOnly()

@@ -1,15 +1,6 @@
 import { codingAgentName } from '@/components/assistant/CodingAgentCard'
 import { useState } from 'react'
-import {
-  Bot,
-  ExternalLink,
-  GitBranch,
-  Zap,
-  Send,
-  UserRound,
-  CircleDot,
-  Sparkles,
-} from 'lucide-react'
+import { Bot, ExternalLink, GitBranch, Zap, Send, UserRound, CircleDot, Sparkles } from 'lucide-react'
 import { GithubIcon } from '@/components/icons/GithubIcon'
 import { useChatApi } from '@/lib/chat-api-context'
 import { openPull } from '@/lib/open-pull'
@@ -41,8 +32,13 @@ const COMMENT_MARKDOWN_CLASS =
 function commentAttachments(a: TaskActivity): TaskAttachment[] {
   const raw = a.meta?.attachments
   if (!Array.isArray(raw)) return []
-  return raw.filter((x): x is TaskAttachment =>
-    !!x && typeof x === 'object' && typeof (x as TaskAttachment).url === 'string' && typeof (x as TaskAttachment).mediaType === 'string')
+  return raw.filter(
+    (x): x is TaskAttachment =>
+      !!x &&
+      typeof x === 'object' &&
+      typeof (x as TaskAttachment).url === 'string' &&
+      typeof (x as TaskAttachment).mediaType === 'string',
+  )
 }
 
 function actorLabel(a: TaskActivity, intl: IntlShape): string {
@@ -91,7 +87,15 @@ function TimelineMarker({ children, emphasis }: { children: React.ReactNode; emp
   )
 }
 
-export function ActivityItem({ activity: a, taskId, agents }: { activity: TaskActivity; taskId: number; agents: Agent[] }) {
+export function ActivityItem({
+  activity: a,
+  taskId,
+  agents,
+}: {
+  activity: TaskActivity
+  taskId: number
+  agents: Agent[]
+}) {
   const intl = useIntl()
   const relativeTime = useRelativeTime()
   const api = useChatApi()
@@ -105,7 +109,8 @@ export function ActivityItem({ activity: a, taskId, agents }: { activity: TaskAc
     const source = meta.source === 'github_pr' ? 'GitHub' : meta.source ? 'Linear' : null
     const forwardable = meta.actor === 'other' && meta.sent !== true
     // An agent's comment wears its avatar, as it does on the assignee picker.
-    const commentAgent = a.actorType === 'agent' && a.actorId != null ? agents.find((x) => x.id === a.actorId) : undefined
+    const commentAgent =
+      a.actorType === 'agent' && a.actorId != null ? agents.find((x) => x.id === a.actorId) : undefined
     const sendToAgent = async () => {
       setSending(true)
       try {
@@ -134,11 +139,11 @@ export function ActivityItem({ activity: a, taskId, agents }: { activity: TaskAc
           <div className="flex h-6 items-center gap-2 text-xs">
             <span className="font-medium text-foreground/90">{actorLabel(a, intl)}</span>
             {source && (
-              <span className="rounded bg-muted/60 px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                {source}
-              </span>
+              <span className="rounded bg-muted/60 px-1.5 py-0.5 text-[10px] text-muted-foreground">{source}</span>
             )}
-            <span className="text-muted-foreground tabular-nums" title={absoluteTime}>{relativeTime(a.createdAt, { compact: true })}</span>
+            <span className="text-muted-foreground tabular-nums" title={absoluteTime}>
+              {relativeTime(a.createdAt, { compact: true })}
+            </span>
             {forwardable && (
               <Button
                 size="sm"
@@ -148,9 +153,11 @@ export function ActivityItem({ activity: a, taskId, agents }: { activity: TaskAc
                 onClick={() => void sendToAgent()}
               >
                 <Send className="w-3 h-3" />
-                {sent
-                  ? <FormattedMessage id="task.activity.sent" defaultMessage="Sent" />
-                  : <FormattedMessage id="task.activity.sendToAgent" defaultMessage="Send to agent" />}
+                {sent ? (
+                  <FormattedMessage id="task.activity.sent" defaultMessage="Sent" />
+                ) : (
+                  <FormattedMessage id="task.activity.sendToAgent" defaultMessage="Send to agent" />
+                )}
               </Button>
             )}
           </div>
@@ -166,9 +173,7 @@ export function ActivityItem({ activity: a, taskId, agents }: { activity: TaskAc
   const prUrl = pullRequestUrlOf(a)
   return (
     <div className="flex items-center gap-3 py-1 text-xs">
-      <TimelineMarker>
-        {prUrl ? <GithubIcon className="w-3 h-3" /> : <EventIcon activity={a} />}
-      </TimelineMarker>
+      <TimelineMarker>{prUrl ? <GithubIcon className="w-3 h-3" /> : <EventIcon activity={a} />}</TimelineMarker>
       <div className="min-w-0 flex-1 flex items-baseline gap-1.5">
         <span className="font-medium text-foreground/85 shrink-0">{actorLabel(a, intl)}</span>
         {prUrl ? (
@@ -208,9 +213,7 @@ function describeEvent(a: TaskActivity, intl: IntlShape): string {
   // Translate a raw status string (from event meta) to its localized label.
   const statusLabel = (s: unknown): string => {
     const key = String(s ?? '')
-    return key in STATUS_MESSAGES
-      ? intl.formatMessage(STATUS_MESSAGES[key as TaskStatus])
-      : key
+    return key in STATUS_MESSAGES ? intl.formatMessage(STATUS_MESSAGES[key as TaskStatus]) : key
   }
   switch (a.kind) {
     case 'status':
@@ -224,9 +227,12 @@ function describeEvent(a: TaskActivity, intl: IntlShape): string {
         : intl.formatMessage({ id: 'task.activity.unassigned', defaultMessage: 'unassigned the task' })
     case 'dispatch': {
       // A conversation's row names its agent and model; a Bot's is on the assign row above it.
-      if (typeof meta.providerId !== 'string') return intl.formatMessage({ id: 'task.activity.dispatched', defaultMessage: 'dispatched the task' })
-      return intl.formatMessage({ id: 'task.activity.dispatchedTo', defaultMessage: 'dispatched the task to {runner}' },
-        { runner: [codingAgentName(meta.providerId), meta.model].filter(Boolean).join(' · ') })
+      if (typeof meta.providerId !== 'string')
+        return intl.formatMessage({ id: 'task.activity.dispatched', defaultMessage: 'dispatched the task' })
+      return intl.formatMessage(
+        { id: 'task.activity.dispatchedTo', defaultMessage: 'dispatched the task to {runner}' },
+        { runner: [codingAgentName(meta.providerId), meta.model].filter(Boolean).join(' · ') },
+      )
     }
     case 'branch':
       return intl.formatMessage(

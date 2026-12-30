@@ -37,19 +37,13 @@ function trace(events: CopilotSessionEvent[]): string[] {
   return out
 }
 
-const delta = (messageId: string, deltaContent: string) =>
-  ev('assistant.message_delta', { messageId, deltaContent })
+const delta = (messageId: string, deltaContent: string) => ev('assistant.message_delta', { messageId, deltaContent })
 const message = (messageId: string, content: string) => ev('assistant.message', { messageId, content })
 const idle = () => ev('session.idle', {})
 
 describe('CopilotMessageMapper', () => {
   it('streams message deltas incrementally and dedups the final message', () => {
-    const out = trace([
-      delta('m1', 'Hello'),
-      delta('m1', ' world'),
-      message('m1', 'Hello world'),
-      idle(),
-    ])
+    const out = trace([delta('m1', 'Hello'), delta('m1', ' world'), message('m1', 'Hello world'), idle()])
     expect(out).toEqual(['text-start', 'text-delta:Hello', 'text-delta: world', 'text-end', 'finish:stop'])
   })
 
@@ -90,12 +84,7 @@ describe('CopilotMessageMapper', () => {
       ev('tool.execution_complete', { toolCallId: 'c1', success: true, result: { content: 'file body' } }),
       idle(),
     ])
-    expect(out).toEqual([
-      'tool-input-start',
-      'tool-call:read_file',
-      'tool-result:read_file',
-      'finish:stop',
-    ])
+    expect(out).toEqual(['tool-input-start', 'tool-call:read_file', 'tool-result:read_file', 'finish:stop'])
   })
 
   it('closes an open text block before a tool call, then opens a new block after', () => {
@@ -193,9 +182,7 @@ describe('CopilotMessageMapper', () => {
   it('omits contextWindow/percentUsed when the runtime reports no token limit', () => {
     const mapper = new CopilotMessageMapper()
     const parts = mapper.map(ev('session.usage_info', { currentTokens: 1234, tokenLimit: 0 }))
-    expect(parts).toEqual([
-      { type: 'message-metadata', metadata: { contextUsage: { promptTokens: 1234 } } },
-    ])
+    expect(parts).toEqual([{ type: 'message-metadata', metadata: { contextUsage: { promptTokens: 1234 } } }])
   })
 
   it('ignores a usage_info event with no current tokens', () => {

@@ -1,8 +1,8 @@
-import { useState } from 'react';
-import { useIntl } from 'react-intl';
-import { CornerUpRightIcon } from 'lucide-react';
-import { MessageAction } from '@/components/ai-elements/message';
-import { useEditorStore } from '@/stores/editor-store';
+import { useState } from 'react'
+import { useIntl } from 'react-intl'
+import { CornerUpRightIcon } from 'lucide-react'
+import { MessageAction } from '@/components/ai-elements/message'
+import { useEditorStore } from '@/stores/editor-store'
 import {
   ModelSelector,
   ModelSelectorContent,
@@ -12,22 +12,22 @@ import {
   ModelSelectorList,
   ModelSelectorLogo,
   ModelSelectorTrigger,
-} from '@/components/ai-elements/model-selector';
+} from '@/components/ai-elements/model-selector'
 
 interface SendToChatButtonProps {
-  onSendTo: (tabId: string) => void;
-  currentChatId: string;
+  onSendTo: (tabId: string) => void
+  currentChatId: string
 }
 
 export function SendToChatButton({ onSendTo, currentChatId }: SendToChatButtonProps) {
-  const intl = useIntl();
-  const [open, setOpen] = useState(false);
+  const intl = useIntl()
+  const [open, setOpen] = useState(false)
   // Read here rather than passed down: as a prop, every tab change (a title, a new
   // chat) re-rendered every message of every open chat to reach this button.
-  const tabs = useEditorStore((state) => state.tabs);
-  const otherTabs = tabs.filter((t) => t.type === 'chat' && t.id !== currentChatId);
+  const tabs = useEditorStore((state) => state.tabs)
+  const otherTabs = tabs.filter((t) => t.type === 'chat' && t.id !== currentChatId)
 
-  if (otherTabs.length === 0) return null;
+  if (otherTabs.length === 0) return null
 
   return (
     <ModelSelector open={open} onOpenChange={setOpen}>
@@ -37,7 +37,9 @@ export function SendToChatButton({ onSendTo, currentChatId }: SendToChatButtonPr
         </MessageAction>
       </ModelSelectorTrigger>
       <ModelSelectorContent>
-        <ModelSelectorInput placeholder={intl.formatMessage({ id: 'editor.tabSearch', defaultMessage: 'Search tabs…' })} />
+        <ModelSelectorInput
+          placeholder={intl.formatMessage({ id: 'editor.tabSearch', defaultMessage: 'Search tabs…' })}
+        />
         <ModelSelectorList>
           <ModelSelectorGroup heading={intl.formatMessage({ id: 'editor.openChats', defaultMessage: 'Open chats' })}>
             {otherTabs.map((tab) => (
@@ -45,8 +47,8 @@ export function SendToChatButton({ onSendTo, currentChatId }: SendToChatButtonPr
                 key={tab.id}
                 value={tab.title}
                 onSelect={() => {
-                  onSendTo(tab.id);
-                  setOpen(false);
+                  onSendTo(tab.id)
+                  setOpen(false)
                 }}
               >
                 <div className="flex items-center gap-2">
@@ -59,5 +61,5 @@ export function SendToChatButton({ onSendTo, currentChatId }: SendToChatButtonPr
         </ModelSelectorList>
       </ModelSelectorContent>
     </ModelSelector>
-  );
+  )
 }

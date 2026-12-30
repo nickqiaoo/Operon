@@ -20,14 +20,19 @@ function stop() {
 }
 process.stdin.once('end', stop)
 process.stdin.once('error', stop)
-http.onmessage = message => { void stdio.send(message).catch(stop) }
-stdio.onmessage = message => {
+http.onmessage = (message) => {
+  void stdio.send(message).catch(stop)
+}
+stdio.onmessage = (message) => {
   void http.send(message).catch(() => {
     if ('method' in message && 'id' in message) {
-      void stdio.send({
-        jsonrpc: '2.0', id: message.id,
-        error: { code: -32000, message: 'Operon could not reach the local MCP endpoint.' },
-      }).catch(stop)
+      void stdio
+        .send({
+          jsonrpc: '2.0',
+          id: message.id,
+          error: { code: -32000, message: 'Operon could not reach the local MCP endpoint.' },
+        })
+        .catch(stop)
     }
   })
 }

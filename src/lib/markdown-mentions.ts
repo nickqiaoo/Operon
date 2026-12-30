@@ -6,10 +6,10 @@ export interface MarkdownMention {
 }
 
 /** Classes every mention gets; per-name color comes from `MarkdownMention.className`. */
-export const MENTION_BASE_CLASS = "rounded bg-row-selected px-0.5 font-medium"
+export const MENTION_BASE_CLASS = 'rounded bg-row-selected px-0.5 font-medium'
 
 function escapeRegExp(value: string) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
 /**
@@ -26,8 +26,8 @@ export function mentionPattern(
   const names = [...new Set((mentions ?? []).map((m) => m.name.trim()).filter(Boolean))]
   if (names.length === 0) return null
   names.sort((a, b) => b.length - a.length)
-  const alternation = names.map((name) => escapeRegExp(escape(name))).join("|")
-  return new RegExp(`(?<![\\w.@])@(${alternation})(?![\\w-])`, "giu")
+  const alternation = names.map((name) => escapeRegExp(escape(name))).join('|')
+  return new RegExp(`(?<![\\w.@])@(${alternation})(?![\\w-])`, 'giu')
 }
 
 /** Case-insensitive lookup of a matched name's entry. */

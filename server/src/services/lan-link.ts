@@ -11,14 +11,25 @@ const ENABLED = 'direct:lan'
 const IDENTITY = 'direct:lan:tls'
 const DEFAULT_PORT = 47422
 
-interface Network { address: string; netmask: string }
-interface Identity { cert: string; key: string }
+interface Network {
+  address: string
+  netmask: string
+}
+interface Identity {
+  cert: string
+  key: string
+}
 
 /** Bind individual addresses, never a wildcard, public IP, tunnel or loopback. */
 export function lanNetworks(interfaces = os.networkInterfaces()): Network[] {
   const networks = new Map<string, Network>()
   for (const [name, entries] of Object.entries(interfaces)) {
-    if (/^(utun|tun|tap|tailscale|wg\d|ipsec|ppp|awdl|llw|veth|docker|br-|bridge\d|virbr|vmnet|vboxnet|vEthernet|zerotier|vpn)/i.test(name)) continue
+    if (
+      /^(utun|tun|tap|tailscale|wg\d|ipsec|ppp|awdl|llw|veth|docker|br-|bridge\d|virbr|vmnet|vboxnet|vEthernet|zerotier|vpn)/i.test(
+        name,
+      )
+    )
+      continue
     for (const entry of entries ?? []) {
       if (entry.family !== 'IPv4' || entry.internal || !isLanIPv4(entry.address)) continue
       networks.set(entry.address, { address: entry.address, netmask: entry.netmask })
@@ -36,10 +47,17 @@ export function sameLan(peer: string | undefined, network: Network): boolean {
 
 async function certificate(store: DirectLinkStorage): Promise<Identity> {
   const identity = store.get<Identity>(IDENTITY)
-  if (identity?.key && identity.cert && Date.parse(new X509Certificate(identity.cert).validTo) > Date.now() + 86_400_000) return identity
+  if (
+    identity?.key &&
+    identity.cert &&
+    Date.parse(new X509Certificate(identity.cert).validTo) > Date.now() + 86_400_000
+  )
+    return identity
   const { generate } = await import('selfsigned')
   const pem = await generate([{ name: 'commonName', value: 'operon.local' }], {
-    keyType: 'ec', curve: 'P-256', algorithm: 'sha256',
+    keyType: 'ec',
+    curve: 'P-256',
+    algorithm: 'sha256',
     notBeforeDate: new Date(Date.now() - E2EE_FRESHNESS_MS),
   })
   const next = { key: pem.private, cert: pem.cert }
@@ -70,15 +88,20 @@ export class LanLink {
   private readonly connections = new Set<Socket>()
   private responder?: import('@homebridge/ciao').Responder
 
-  constructor(private readonly store: DirectLinkStorage, private readonly options: () => DirectIngressOptions) {}
+  constructor(
+    private readonly store: DirectLinkStorage,
+    private readonly options: () => DirectIngressOptions,
+  ) {}
 
-  get enabled() { return this.store.get<boolean>(ENABLED) === true }
+  get enabled() {
+    return this.store.get<boolean>(ENABLED) === true
+  }
 
   status() {
     const info = this.info
     return {
       enabled: this.enabled,
-      addresses: info?.hosts.map(host => `${host}:${info.port}`) ?? [],
+      addresses: info?.hosts.map((host) => `${host}:${info.port}`) ?? [],
       ...(this.error ? { error: this.error } : {}),
     }
   }
@@ -114,8 +137,11 @@ export class LanLink {
       const nodeId = options.selfNodeId()
       if (!options.e2eeRequired() || !options.localPort() || !nodeId || !networks.length) {
         this.stop()
-        this.error = !options.e2eeRequired() ? 'Local Network requires end-to-end encryption.'
-          : !networks.length ? 'Connect to a Wi-Fi or Ethernet network.' : 'Waiting for Operon to start…'
+        this.error = !options.e2eeRequired()
+          ? 'Local Network requires end-to-end encryption.'
+          : !networks.length
+            ? 'Connect to a Wi-Fi or Ethernet network.'
+            : 'Waiting for Operon to start…'
         return
       }
       const current = JSON.stringify([nodeId, networks])
@@ -166,11 +192,17 @@ export class LanLink {
       const responder = getResponder({ interface: hosts, disableIpv6: true, advertiseIpv6: false })
       this.responder = responder
       const service = responder.createService({
-        name: lanServiceName(nodeId), type: 'operon', port, txt: { pin }, restrictedAddresses: hosts, disabledIpv6: true,
+        name: lanServiceName(nodeId),
+        type: 'operon',
+        port,
+        txt: { pin },
+        restrictedAddresses: hosts,
+        disabledIpv6: true,
       })
       // Discovery may be disabled by the network. QR pairing and cached IPs still work.
       void service.advertise().catch(() => {
-        if (generation === this.generation) this.error = 'Discovery is unavailable. Scan the pairing code on this network.'
+        if (generation === this.generation)
+          this.error = 'Discovery is unavailable. Scan the pairing code on this network.'
       })
     } catch (error) {
       if (generation !== this.generation) return

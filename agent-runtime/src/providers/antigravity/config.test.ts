@@ -1,7 +1,13 @@
 import { readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { ANTIGRAVITY_CONFIG, antigravityToolHookArgs, antigravityToolTitle, ANTIGRAVITY_DEFAULT_MODEL_ID, parseSystemHttpsProxy } from './config.js'
+import {
+  ANTIGRAVITY_CONFIG,
+  antigravityToolHookArgs,
+  antigravityToolTitle,
+  ANTIGRAVITY_DEFAULT_MODEL_ID,
+  parseSystemHttpsProxy,
+} from './config.js'
 import { buildAcpDescriptor, type AcpDiscoveryContext } from '../acp/index.js'
 
 /** The shape Antigravity actually returns from `session/new`, trimmed. */
@@ -14,9 +20,15 @@ const sessionCtx = (models: Array<{ modelId: string; name?: string }>, current?:
 
 describe('ANTIGRAVITY_CONFIG.extractModels', () => {
   it('distinguishes a static fallback from the same model advertised by the CLI', () => {
-    const descriptor = (ctx: AcpDiscoveryContext) => buildAcpDescriptor(ANTIGRAVITY_CONFIG, {
-      ...ANTIGRAVITY_CONFIG.extractModels(ctx), currentModeId: 'default',
-    }, ctx)
+    const descriptor = (ctx: AcpDiscoveryContext) =>
+      buildAcpDescriptor(
+        ANTIGRAVITY_CONFIG,
+        {
+          ...ANTIGRAVITY_CONFIG.extractModels(ctx),
+          currentModeId: 'default',
+        },
+        ctx,
+      )
     expect(descriptor(sessionCtx([])).modelsPending).toBe(true)
     expect(descriptor(sessionCtx([{ modelId: ANTIGRAVITY_DEFAULT_MODEL_ID }])).modelsPending).toBeUndefined()
   })
@@ -54,7 +66,10 @@ describe('ANTIGRAVITY_CONFIG.extractModels', () => {
     // differs from `defaultModelId`, so if these disagree operon shows one
     // model while the agent runs another.
     const { currentModelId } = ANTIGRAVITY_CONFIG.extractModels(
-      sessionCtx([{ modelId: 'gemini-3.8-flash-high' }, { modelId: ANTIGRAVITY_DEFAULT_MODEL_ID }], ANTIGRAVITY_DEFAULT_MODEL_ID),
+      sessionCtx(
+        [{ modelId: 'gemini-3.8-flash-high' }, { modelId: ANTIGRAVITY_DEFAULT_MODEL_ID }],
+        ANTIGRAVITY_DEFAULT_MODEL_ID,
+      ),
     )
     expect(currentModelId).toBe(ANTIGRAVITY_DEFAULT_MODEL_ID)
   })
@@ -140,7 +155,9 @@ describe('antigravityToolTitle', () => {
 
   it('names MCP calls the way every other agent does', () => {
     expect(antigravityToolTitle('Run mcp_visual_html_render', servers)).toBe('mcp__visual__html_render')
-    expect(antigravityToolTitle('mcp_external_agent_workspace_create', servers)).toBe('mcp__external_agent__workspace_create')
+    expect(antigravityToolTitle('mcp_external_agent_workspace_create', servers)).toBe(
+      'mcp__external_agent__workspace_create',
+    )
     expect(antigravityToolTitle('Run mcp_docs_api_search', servers)).toBe('mcp__docs_api__search')
   })
 
@@ -163,13 +180,18 @@ describe('ANTIGRAVITY_CONFIG.systemPromptMeta', () => {
 
   it('uses _meta.antigravity.systemPrompt when the server advertises it', () => {
     expect(
-      ANTIGRAVITY_CONFIG.systemPromptMeta?.('Be brief.', initialize({ antigravity: { tier: true, systemPrompt: { append: true } } })),
+      ANTIGRAVITY_CONFIG.systemPromptMeta?.(
+        'Be brief.',
+        initialize({ antigravity: { tier: true, systemPrompt: { append: true } } }),
+      ),
     ).toEqual({ antigravity: { systemPrompt: { append: 'Be brief.' } } })
   })
 
   it('leaves an older server to the first-prompt preamble', () => {
     expect(ANTIGRAVITY_CONFIG.systemPromptMeta?.('Be brief.', initialize())).toBeUndefined()
-    expect(ANTIGRAVITY_CONFIG.systemPromptMeta?.('Be brief.', initialize({ antigravity: { tier: true } }))).toBeUndefined()
+    expect(
+      ANTIGRAVITY_CONFIG.systemPromptMeta?.('Be brief.', initialize({ antigravity: { tier: true } })),
+    ).toBeUndefined()
   })
 })
 

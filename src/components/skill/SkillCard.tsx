@@ -1,5 +1,5 @@
-import { createContext, useContext } from "react"
-import { useIntl } from "react-intl"
+import { createContext, useContext } from 'react'
+import { useIntl } from 'react-intl'
 import {
   AlertTriangle,
   Blocks,
@@ -12,21 +12,16 @@ import {
   Package,
   RefreshCw,
   Trash2,
-} from "lucide-react"
-import type { SkillManagedBy, SkillScope } from "@/types/skill"
-import { SkillIcon } from "@/components/icons/SkillIcon"
-import { openPluginsPage } from "@/lib/open-settings"
-import { AgentBadges } from "./AgentBadges"
-import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import { cn } from "@/lib/utils"
-import { useRelativeTime } from "@/hooks/useRelativeTime"
-import { StatusBadge } from "@/components/ui/status-badge"
+} from 'lucide-react'
+import type { SkillManagedBy, SkillScope } from '@/types/skill'
+import { SkillIcon } from '@/components/icons/SkillIcon'
+import { openPluginsPage } from '@/lib/open-settings'
+import { AgentBadges } from './AgentBadges'
+import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { cn } from '@/lib/utils'
+import { useRelativeTime } from '@/hooks/useRelativeTime'
+import { StatusBadge } from '@/components/ui/status-badge'
 
 /** The project the page's project scope points at, named in "Install into …". */
 export const ScopeProjectNameContext = createContext<string | undefined>(undefined)
@@ -80,14 +75,14 @@ export function SkillCard({
       tabIndex={0}
       onClick={onOpen}
       onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
+        if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault()
           onOpen()
         }
       }}
       className={cn(
-        "group flex min-w-0 cursor-pointer items-start gap-3 rounded-xl p-3 text-left",
-        "transition-colors hover:bg-row-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
+        'group flex min-w-0 cursor-pointer items-start gap-3 rounded-xl p-3 text-left',
+        'transition-colors hover:bg-row-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30',
       )}
     >
       <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted/50">
@@ -99,7 +94,7 @@ export function SkillCard({
           {item.installed && <Check className="h-3.5 w-3.5 shrink-0 text-tint" />}
         </div>
         <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
-          {item.description || intl.formatMessage({ id: "skill.noDescription", defaultMessage: "No description." })}
+          {item.description || intl.formatMessage({ id: 'skill.noDescription', defaultMessage: 'No description.' })}
         </p>
         {item.installed && <SkillCardMeta item={item} />}
       </div>
@@ -113,17 +108,13 @@ export function SkillCard({
               variant="ghost"
               className="h-7 w-7 shrink-0 text-muted-foreground hover:text-foreground"
               disabled={updating}
-              title={intl.formatMessage({ id: "skill.update", defaultMessage: "Update" })}
+              title={intl.formatMessage({ id: 'skill.update', defaultMessage: 'Update' })}
               onClick={(e) => {
                 e.stopPropagation()
                 onUpdate()
               }}
             >
-              {updating ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <RefreshCw className="h-3.5 w-3.5" />
-              )}
+              {updating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
             </Button>
           )}
           <Button
@@ -131,7 +122,7 @@ export function SkillCard({
             variant="ghost"
             className="h-7 w-7 shrink-0 text-muted-foreground hover:text-destructive"
             disabled={removing}
-            title={intl.formatMessage({ id: "skill.uninstall", defaultMessage: "Uninstall" })}
+            title={intl.formatMessage({ id: 'skill.uninstall', defaultMessage: 'Uninstall' })}
             onClick={(e) => {
               e.stopPropagation()
               onRemove()
@@ -141,12 +132,7 @@ export function SkillCard({
           </Button>
         </div>
       ) : (
-        <InstallButton
-          scope={scope}
-          otherScope={otherScope}
-          installing={installing}
-          onInstall={onInstall}
-        />
+        <InstallButton scope={scope} otherScope={otherScope} installing={installing} onInstall={onInstall} />
       )}
     </div>
   )
@@ -165,16 +151,18 @@ function SkillCardMeta({ item }: { item: SkillListItem }) {
           <Blocks className="h-3 w-3 shrink-0" />
           <span className="truncate">
             {intl.formatMessage(
-              { id: "skill.viaPlugin", defaultMessage: "via {plugin}" },
+              { id: 'skill.viaPlugin', defaultMessage: 'via {plugin}' },
               { plugin: item.managedBy.displayName },
             )}
           </span>
         </span>
-      ) : item.source && (
-        <span className="inline-flex min-w-0 items-center gap-1" title={item.source}>
-          <Package className="h-3 w-3 shrink-0" />
-          <span className="truncate font-mono">{item.source}</span>
-        </span>
+      ) : (
+        item.source && (
+          <span className="inline-flex min-w-0 items-center gap-1" title={item.source}>
+            <Package className="h-3 w-3 shrink-0" />
+            <span className="truncate font-mono">{item.source}</span>
+          </span>
+        )
       )}
       {item.updatedAt && <span className="shrink-0">{relativeTime(item.updatedAt)}</span>}
       {agentCount > 0 && <AgentBadges agents={item.agents!} />}
@@ -182,13 +170,12 @@ function SkillCardMeta({ item }: { item: SkillListItem }) {
         <StatusBadge
           tone="warn"
           title={intl.formatMessage({
-            id: "skill.shadowedHint",
-            defaultMessage:
-              "A project skill with this name takes priority — agents will load that one instead.",
+            id: 'skill.shadowedHint',
+            defaultMessage: 'A project skill with this name takes priority — agents will load that one instead.',
           })}
         >
           <AlertTriangle />
-          {intl.formatMessage({ id: "skill.shadowed", defaultMessage: "Overridden by repository" })}
+          {intl.formatMessage({ id: 'skill.shadowed', defaultMessage: 'Overridden by repository' })}
         </StatusBadge>
       )}
     </div>
@@ -199,16 +186,22 @@ function SkillCardMeta({ item }: { item: SkillListItem }) {
  * A plugin-provided skill is added and removed with its plugin, so instead of Update/Uninstall
  * it offers a way to the plugin's page.
  */
-export function ManagedByPluginButton({ managedBy, compact = false }: { managedBy: SkillManagedBy; compact?: boolean }) {
+export function ManagedByPluginButton({
+  managedBy,
+  compact = false,
+}: {
+  managedBy: SkillManagedBy
+  compact?: boolean
+}) {
   const intl = useIntl()
-  const label = intl.formatMessage({ id: "skill.manageInPlugins", defaultMessage: "Manage in Plugins" })
+  const label = intl.formatMessage({ id: 'skill.manageInPlugins', defaultMessage: 'Manage in Plugins' })
   return (
     <Button
       size="sm"
       variant="ghost"
-      className={cn("shrink-0 gap-1.5 text-muted-foreground hover:text-foreground", compact ? "h-7 text-xs" : "h-8")}
+      className={cn('shrink-0 gap-1.5 text-muted-foreground hover:text-foreground', compact ? 'h-7 text-xs' : 'h-8')}
       title={intl.formatMessage(
-        { id: "skill.managedHint", defaultMessage: "Provided by the {plugin} plugin" },
+        { id: 'skill.managedHint', defaultMessage: 'Provided by the {plugin} plugin' },
         { plugin: managedBy.displayName },
       )}
       onClick={(e) => {
@@ -241,13 +234,13 @@ function InstallButton({
 }) {
   const intl = useIntl()
   const projectName = useContext(ScopeProjectNameContext)
-  const label = intl.formatMessage({ id: "skill.install", defaultMessage: "Install" })
+  const label = intl.formatMessage({ id: 'skill.install', defaultMessage: 'Install' })
 
   const primary = (
     <Button
       size="sm"
       variant="ghost"
-      className={cn("h-7 shrink-0 gap-1.5 text-xs text-muted-foreground", otherScope && "pr-1")}
+      className={cn('h-7 shrink-0 gap-1.5 text-xs text-muted-foreground', otherScope && 'pr-1')}
       disabled={installing}
       onClick={(e) => {
         e.stopPropagation()
@@ -271,23 +264,19 @@ function InstallButton({
             variant="ghost"
             className="h-7 w-6 shrink-0 px-0 text-muted-foreground hover:text-foreground"
             disabled={installing}
-            title={intl.formatMessage({ id: "skill.installElsewhere", defaultMessage: "Install elsewhere" })}
+            title={intl.formatMessage({ id: 'skill.installElsewhere', defaultMessage: 'Install elsewhere' })}
           >
             <ChevronDown className="h-3.5 w-3.5" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-[200px]">
           <DropdownMenuItem onClick={() => onInstall(otherScope)} className="gap-2 text-xs">
-            {otherScope === "global" ? (
-              <Globe className="h-3.5 w-3.5" />
-            ) : (
-              <Folder className="h-3.5 w-3.5" />
-            )}
-            {otherScope === "global"
-              ? intl.formatMessage({ id: "skill.installGlobal", defaultMessage: "Install globally" })
+            {otherScope === 'global' ? <Globe className="h-3.5 w-3.5" /> : <Folder className="h-3.5 w-3.5" />}
+            {otherScope === 'global'
+              ? intl.formatMessage({ id: 'skill.installGlobal', defaultMessage: 'Install globally' })
               : intl.formatMessage(
-                  { id: "skill.installIntoProject", defaultMessage: "Install into {project}" },
-                  { project: projectName ?? "project" },
+                  { id: 'skill.installIntoProject', defaultMessage: 'Install into {project}' },
+                  { project: projectName ?? 'project' },
                 )}
           </DropdownMenuItem>
         </DropdownMenuContent>

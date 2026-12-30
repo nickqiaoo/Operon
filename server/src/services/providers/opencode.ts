@@ -6,9 +6,7 @@ export const opencodeProvider: ProviderConfig = {
   logo: 'opencode',
   command: 'opencode',
   args: ['acp'],
-  models: [
-    { id: 'opencode', label: 'OpenCode' },
-  ],
+  models: [{ id: 'opencode', label: 'OpenCode' }],
   getArgs() {
     return ['acp']
   },

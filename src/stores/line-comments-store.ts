@@ -1,7 +1,7 @@
-import type { ComposerScope } from "@/stores/composer-scope"
-import { create } from "zustand"
-import type { FileUIPart } from "ai"
-import { sameNode } from "@/lib/chat-ref"
+import type { ComposerScope } from '@/stores/composer-scope'
+import { create } from 'zustand'
+import type { FileUIPart } from 'ai'
+import { sameNode } from '@/lib/chat-ref'
 
 /**
  * Codex-style inline "comment on a diff/file line". The user clicks a line in a
@@ -18,7 +18,7 @@ import { sameNode } from "@/lib/chat-ref"
  */
 
 /** Diff side a comment is anchored to. File previews are always `right`. */
-export type CommentSide = "left" | "right"
+export type CommentSide = 'left' | 'right'
 
 export interface LineComment {
   id: string
@@ -85,7 +85,7 @@ export const useLineCommentsStore = create<LineCommentsState>((set) => ({
 export const lineCommentsForWorkspace = (
   items: LineComment[],
   workspaceId: ComposerScope,
-  nodeId?: string | null
+  nodeId?: string | null,
 ): LineComment[] =>
   items.filter((i) => i.workspaceId === workspaceId && sameNode(i.nodeId, nodeId) && i.text.trim().length > 0)
 
@@ -94,13 +94,12 @@ export const lineCommentsForFile = (
   items: LineComment[],
   workspaceId: ComposerScope,
   path: string,
-  nodeId?: string | null
-): LineComment[] =>
-  items.filter((i) => i.workspaceId === workspaceId && sameNode(i.nodeId, nodeId) && i.path === path)
+  nodeId?: string | null,
+): LineComment[] => items.filter((i) => i.workspaceId === workspaceId && sameNode(i.nodeId, nodeId) && i.path === path)
 
 /** `L12` / `R12` / `R12-R18` — the human line label, matching Codex's notation. */
 export const formatCommentLocation = (comment: LineComment): string => {
-  const prefix = comment.side === "left" ? "L" : "R"
+  const prefix = comment.side === 'left' ? 'L' : 'R'
   if (comment.startLine != null && comment.startLine !== comment.line) {
     return `${prefix}${comment.startLine}-${prefix}${comment.line}`
   }
@@ -123,14 +122,14 @@ export const lineCommentToFile = (comment: LineComment): LineCommentFile => {
   const location = formatCommentLocation(comment)
   const parts = [`Comment on \`${comment.path}\` (line ${location}):`]
   const hunk = comment.diffHunk?.trim()
-  if (hunk) parts.push("```diff\n" + hunk + "\n```")
+  if (hunk) parts.push('```diff\n' + hunk + '\n```')
   parts.push(comment.text.trim())
-  const markdown = parts.filter(Boolean).join("\n\n")
+  const markdown = parts.filter(Boolean).join('\n\n')
   return {
     id: `${comment.id}-cmt`,
-    type: "file",
-    filename: "line-comment.md",
-    mediaType: "text/markdown",
+    type: 'file',
+    filename: 'line-comment.md',
+    mediaType: 'text/markdown',
     url: `data:text/markdown;charset=utf-8,${encodeURIComponent(markdown)}`,
     content: markdown,
     asText: true,

@@ -1,24 +1,24 @@
-import { toolEnvironment } from './toolEnvironment';
-import { useCallback, useContext, useState, type ReactNode } from 'react';
-import { useIntl } from 'react-intl';
-import { Dialog, DialogTrigger } from '@/components/ui/dialog';
-import { ImageSetContext, imageSrcKey } from '@/components/ai-elements/image-set-context';
-import { ImageViewer, type ImageViewerNav } from '@/components/ai-elements/image-viewer';
-import { normalizeToolOutputBlocks } from '@/components/ai-elements/tool';
-import { useAttachmentSrc, useSeen } from '@/hooks/useAttachmentSrc';
-import { useAuthedObjectUrl } from '@/hooks/useAuthedObjectUrl';
-import { useIsMobileShell } from '@/hooks/useIsMobile';
-import { getAttachmentThumbnail } from '@/lib/attachment-thumbnails';
-import { getImageMediaType } from '@/lib/file-preview';
-import { useFileStat, useFileUrl } from '@/lib/fs-queries';
-import { cn } from '@/lib/utils';
-import { useFileOpenHandler } from '@/lib/file-open-context';
-import { toolNameOf } from './TaskCreatedRenderer';
-import { unwrapToolEnvelope, type ToolPartLike } from './toolName';
-import { normalizeToolState } from './toolState';
+import { toolEnvironment } from './toolEnvironment'
+import { useCallback, useContext, useState, type ReactNode } from 'react'
+import { useIntl } from 'react-intl'
+import { Dialog, DialogTrigger } from '@/components/ui/dialog'
+import { ImageSetContext, imageSrcKey } from '@/components/ai-elements/image-set-context'
+import { ImageViewer, type ImageViewerNav } from '@/components/ai-elements/image-viewer'
+import { normalizeToolOutputBlocks } from '@/components/ai-elements/tool'
+import { useAttachmentSrc, useSeen } from '@/hooks/useAttachmentSrc'
+import { useAuthedObjectUrl } from '@/hooks/useAuthedObjectUrl'
+import { useIsMobileShell } from '@/hooks/useIsMobile'
+import { getAttachmentThumbnail } from '@/lib/attachment-thumbnails'
+import { getImageMediaType } from '@/lib/file-preview'
+import { useFileStat, useFileUrl } from '@/lib/fs-queries'
+import { cn } from '@/lib/utils'
+import { useFileOpenHandler } from '@/lib/file-open-context'
+import { toolNameOf } from './TaskCreatedRenderer'
+import { unwrapToolEnvelope, type ToolPartLike } from './toolName'
+import { normalizeToolState } from './toolState'
 
 function basename(path: string): string {
-  return path.split(/[/\\]/).pop() || path;
+  return path.split(/[/\\]/).pop() || path
 }
 
 /**
@@ -26,14 +26,17 @@ function basename(path: string): string {
  * jpg, …), or null for anything else.
  */
 export function imageReadPathOf(toolPart: ToolPartLike & { state?: string }): string | null {
-  if (toolEnvironment(toolPart)?.remote || toolNameOf(toolPart) !== 'Read') return null;
-  if (normalizeToolState(toolPart.state) !== 'output-available') return null;
-  const rawName = (toolPart as { toolName?: string }).toolName ?? '';
-  const rawInput = ((toolPart as { args?: unknown }).args ?? (toolPart as { input?: unknown }).input ?? {}) as Record<string, unknown>;
-  const input = unwrapToolEnvelope(rawName, rawInput).input as Record<string, unknown> | undefined;
-  const path = input?.file_path;
-  if (typeof path !== 'string' || !path) return null;
-  return getImageMediaType(path) ? path : null;
+  if (toolEnvironment(toolPart)?.remote || toolNameOf(toolPart) !== 'Read') return null
+  if (normalizeToolState(toolPart.state) !== 'output-available') return null
+  const rawName = (toolPart as { toolName?: string }).toolName ?? ''
+  const rawInput = ((toolPart as { args?: unknown }).args ?? (toolPart as { input?: unknown }).input ?? {}) as Record<
+    string,
+    unknown
+  >
+  const input = unwrapToolEnvelope(rawName, rawInput).input as Record<string, unknown> | undefined
+  const path = input?.file_path
+  if (typeof path !== 'string' || !path) return null
+  return getImageMediaType(path) ? path : null
 }
 
 /**
@@ -43,34 +46,34 @@ export function imageReadPathOf(toolPart: ToolPartLike & { state?: string }): st
  */
 export type ToolImage =
   | { key: string; path: string; src?: undefined; name?: undefined }
-  | { key: string; src: string; path?: undefined; name?: string };
+  | { key: string; src: string; path?: undefined; name?: string }
 
 /** The images a finished tool call read or returned, in order; [] for anything else. */
 export function toolImagesOf(toolPart: ToolPartLike & { state?: string }): ToolImage[] {
-  const path = imageReadPathOf(toolPart);
-  if (path !== null) return [{ key: `path:${path}`, path }];
-  if (normalizeToolState(toolPart.state) !== 'output-available') return [];
-  const output = (toolPart as { result?: unknown }).result ?? (toolPart as { output?: unknown }).output;
-  const blocks = normalizeToolOutputBlocks(output) ?? [];
-  const images: ToolImage[] = [];
-  const seen = new Set<string>();
+  const path = imageReadPathOf(toolPart)
+  if (path !== null) return [{ key: `path:${path}`, path }]
+  if (normalizeToolState(toolPart.state) !== 'output-available') return []
+  const output = (toolPart as { result?: unknown }).result ?? (toolPart as { output?: unknown }).output
+  const blocks = normalizeToolOutputBlocks(output) ?? []
+  const images: ToolImage[] = []
+  const seen = new Set<string>()
   for (const block of blocks) {
-    if (block.kind !== 'image') continue;
-    const key = imageSrcKey(block.src);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    images.push({ key, src: block.src });
+    if (block.kind !== 'image') continue
+    const key = imageSrcKey(block.src)
+    if (seen.has(key)) continue
+    seen.add(key)
+    images.push({ key, src: block.src })
   }
-  return images;
+  return images
 }
 
 /** The images of several tool calls, each once. */
 export function uniqueToolImages(parts: Array<ToolPartLike & { state?: string }>): ToolImage[] {
-  const byKey = new Map<string, ToolImage>();
+  const byKey = new Map<string, ToolImage>()
   for (const part of parts) {
-    for (const image of toolImagesOf(part)) if (!byKey.has(image.key)) byKey.set(image.key, image);
+    for (const image of toolImagesOf(part)) if (!byKey.has(image.key)) byKey.set(image.key, image)
   }
-  return [...byKey.values()];
+  return [...byKey.values()]
 }
 
 /**
@@ -80,16 +83,16 @@ export function uniqueToolImages(parts: Array<ToolPartLike & { state?: string }>
  * since simply isn't shown.
  */
 export function ReadImagesRow({ images: all, children }: { images: ToolImage[]; children: ReactNode }) {
-  const isMobile = useIsMobileShell();
-  const images = useShowableImages(all);
-  if (images.length === 0) return <>{children}</>;
+  const isMobile = useIsMobileShell()
+  const images = useShowableImages(all)
+  if (images.length === 0) return <>{children}</>
   if (isMobile) {
     return (
       <div className="min-w-0">
         {children}
         <ReadImageGallery images={images} />
       </div>
-    );
+    )
   }
   return (
     <div className="flex min-w-0 items-start gap-3">
@@ -107,7 +110,7 @@ export function ReadImagesRow({ images: all, children }: { images: ToolImage[]; 
         ))}
       </div>
     </div>
-  );
+  )
 }
 
 /**
@@ -115,14 +118,14 @@ export function ReadImagesRow({ images: all, children }: { images: ToolImage[]; 
  * there only the inline images can show.
  */
 export function useShowableImages(images: ToolImage[]): ToolImage[] {
-  const openFile = useFileOpenHandler();
-  return openFile ? images : images.filter((image) => image.src !== undefined);
+  const openFile = useFileOpenHandler()
+  return openFile ? images : images.filter((image) => image.src !== undefined)
 }
 
-const DESKTOP_MAX = 4;
+const DESKTOP_MAX = 4
 /** Phone gallery: rows this tall before stretching to fill the width. */
-const ROW_HEIGHT = 110;
-const MOBILE_MAX = 6;
+const ROW_HEIGHT = 110
+const MOBILE_MAX = 6
 
 /**
  * How many images the cell at `index` stands for beyond itself: the last cell
@@ -130,7 +133,7 @@ const MOBILE_MAX = 6;
  * grows past `max` and a tap on it opens the viewer there to step through the rest.
  */
 export function moreAt(total: number, max: number, index: number): number {
-  return total > max && index === max - 1 ? total - max + 1 : 0;
+  return total > max && index === max - 1 ? total - max + 1 : 0
 }
 
 /**
@@ -139,20 +142,25 @@ export function moreAt(total: number, max: number, index: number): number {
  * image loads its ratio is taken as square.
  */
 function ReadImageGallery({ images }: { images: ToolImage[] }) {
-  const [ratios, setRatios] = useState<Record<string, number>>({});
+  const [ratios, setRatios] = useState<Record<string, number>>({})
   const onRatio = useCallback((key: string, ratio: number) => {
-    setRatios((prev) => (prev[key] === ratio ? prev : { ...prev, [key]: ratio }));
-  }, []);
-  const shown = images.slice(0, MOBILE_MAX);
+    setRatios((prev) => (prev[key] === ratio ? prev : { ...prev, [key]: ratio }))
+  }, [])
+  const shown = images.slice(0, MOBILE_MAX)
   return (
     <div className="mt-2 flex flex-wrap gap-1.5">
       {shown.map((image, index) => {
-        const ratio = ratios[image.key] ?? 1;
+        const ratio = ratios[image.key] ?? 1
         return (
           <div
             key={image.key}
             className="min-w-0"
-            style={{ flexGrow: ratio, flexBasis: `${ratio * ROW_HEIGHT}px`, aspectRatio: String(ratio), maxHeight: 260 }}
+            style={{
+              flexGrow: ratio,
+              flexBasis: `${ratio * ROW_HEIGHT}px`,
+              aspectRatio: String(ratio),
+              maxHeight: 260,
+            }}
           >
             <ReadImageThumb
               image={image}
@@ -163,52 +171,62 @@ function ReadImageGallery({ images }: { images: ToolImage[] }) {
               more={moreAt(images.length, MOBILE_MAX, index)}
             />
           </div>
-        );
+        )
       })}
     </div>
-  );
+  )
 }
 
 /**
  * strip: a small thumbnail on a row. tile: fills a gallery cell. large: the
  * picture itself, bounded. figure: a same-sized cell with the file name under it.
  */
-type ThumbVariant = 'strip' | 'tile' | 'large' | 'figure';
+type ThumbVariant = 'strip' | 'tile' | 'large' | 'figure'
 
 const BUTTON_CLASS: Record<ThumbVariant, string> = {
   strip: 'h-7 max-w-16',
   tile: 'size-full',
   large: 'max-w-full',
   figure: 'h-32 w-full md:h-36',
-};
+}
 const IMG_CLASS: Record<ThumbVariant, string> = {
   strip: 'h-full w-auto max-w-full object-cover',
   tile: 'size-full object-cover',
   large: 'max-h-80 max-w-full object-contain',
   figure: 'size-full object-contain',
-};
+}
 const PLACEHOLDER_CLASS: Record<ThumbVariant, string> = {
   strip: 'h-full w-10',
   tile: 'size-full',
   large: 'h-40 w-56',
   figure: 'size-full',
-};
+}
 
 /** The picture itself, bounded: what an opened Read row shows in place of its "[image]" result. */
 export function ReadImageLarge({ path }: { path: string }) {
-  return <ReadImageThumb image={{ key: `path:${path}`, path }} variant="large" />;
+  return <ReadImageThumb image={{ key: `path:${path}`, path }} variant="large" />
 }
 
 /**
  * The picture with its file name under it: one cell of a reply's image gallery.
  * `set` / `index`: the gallery it belongs to, which its viewer steps through.
  */
-export function ReadImageFigure({ image, set, index, more }: { image: ToolImage; set?: ToolImage[]; index?: number; more?: number }) {
-  return <ReadImageThumb image={image} variant="figure" set={set} index={index} more={more} />;
+export function ReadImageFigure({
+  image,
+  set,
+  index,
+  more,
+}: {
+  image: ToolImage
+  set?: ToolImage[]
+  index?: number
+  more?: number
+}) {
+  return <ReadImageThumb image={image} variant="figure" set={set} index={index} more={more} />
 }
 
 function imageName(image: ToolImage): string {
-  return image.name ?? (image.path ? basename(image.path) : 'Screenshot');
+  return image.name ?? (image.path ? basename(image.path) : 'Screenshot')
 }
 
 /**
@@ -218,39 +236,45 @@ function imageName(image: ToolImage): string {
  * until it is `seen`.
  */
 function useToolImageSrc(image: ToolImage, seen = true) {
-  const { path = null } = image;
-  const openFile = useFileOpenHandler();
-  const { data: stat, isError: statFailed } = useFileStat(openFile && path ? path : null);
-  const { data: url = null, isError: urlFailed } = useFileUrl(stat?.isFile && path ? path : null);
+  const { path = null } = image
+  const openFile = useFileOpenHandler()
+  const { data: stat, isError: statFailed } = useFileStat(openFile && path ? path : null)
+  const { data: url = null, isError: urlFailed } = useFileUrl(stat?.isFile && path ? path : null)
   // The web client's image URLs need the bearer header; desktop's carry the token.
-  const authedUrl = useAuthedObjectUrl(__APP_TARGET__ === 'web' && seen ? url : null);
-  const imageSrc = useAttachmentSrc(image.src ?? null, seen);
-  const fileSrc = __APP_TARGET__ === 'web' ? authedUrl : url;
-  const unavailable = path !== null && (!openFile || statFailed || urlFailed || stat?.isFile === false);
-  return { src: image.src !== undefined ? imageSrc : fileSrc, unavailable, statLoaded: stat !== undefined };
+  const authedUrl = useAuthedObjectUrl(__APP_TARGET__ === 'web' && seen ? url : null)
+  const imageSrc = useAttachmentSrc(image.src ?? null, seen)
+  const fileSrc = __APP_TARGET__ === 'web' ? authedUrl : url
+  const unavailable = path !== null && (!openFile || statFailed || urlFailed || stat?.isFile === false)
+  return { src: image.src !== undefined ? imageSrc : fileSrc, unavailable, statLoaded: stat !== undefined }
 }
 
 /** The viewer for one image of a set, stepping through the others with ← / → or a swipe. */
-export function ImageSetViewer({ images, index, onIndexChange, onCloseAutoFocus }: {
-  images: (ToolImage & { id?: string })[];
-  index: number;
-  onIndexChange: (index: number) => void;
-  onCloseAutoFocus?: (event: Event) => void;
+export function ImageSetViewer({
+  images,
+  index,
+  onIndexChange,
+  onCloseAutoFocus,
+}: {
+  images: (ToolImage & { id?: string })[]
+  index: number
+  onIndexChange: (index: number) => void
+  onCloseAutoFocus?: (event: Event) => void
 }) {
-  const current = images[index];
-  const { src, unavailable } = useToolImageSrc(current);
-  const count = images.length;
-  const nav: ImageViewerNav | undefined = count > 1
-    ? {
-        id: current.id,
-        index,
-        count,
-        onPrev: index > 0 ? () => onIndexChange(index - 1) : undefined,
-        onNext: index < count - 1 ? () => onIndexChange(index + 1) : undefined,
-      }
-    : undefined;
+  const current = images[index]
+  const { src, unavailable } = useToolImageSrc(current)
+  const count = images.length
+  const nav: ImageViewerNav | undefined =
+    count > 1
+      ? {
+          id: current.id,
+          index,
+          count,
+          onPrev: index > 0 ? () => onIndexChange(index - 1) : undefined,
+          onNext: index < count - 1 ? () => onIndexChange(index + 1) : undefined,
+        }
+      : undefined
   // Something to show while an attachment downloads (web), as its thumbnail does.
-  const placeholder = current.src === undefined ? undefined : getAttachmentThumbnail(current.src);
+  const placeholder = current.src === undefined ? undefined : getAttachmentThumbnail(current.src)
   return (
     <ImageViewer
       src={src ?? placeholder ?? null}
@@ -259,13 +283,13 @@ export function ImageSetViewer({ images, index, onIndexChange, onCloseAutoFocus 
       nav={nav}
       onCloseAutoFocus={onCloseAutoFocus}
     />
-  );
+  )
 }
 
 /** Outside a conversation: a viewer of the thumbnail's own row. */
 function RowImagesViewer({ images, initialIndex }: { images: ToolImage[]; initialIndex: number }) {
-  const [index, setIndex] = useState(initialIndex);
-  return <ImageSetViewer images={images} index={Math.min(index, images.length - 1)} onIndexChange={setIndex} />;
+  const [index, setIndex] = useState(initialIndex)
+  return <ImageSetViewer images={images} index={Math.min(index, images.length - 1)} onIndexChange={setIndex} />
 }
 
 function ReadImageThumb({
@@ -276,36 +300,36 @@ function ReadImageThumb({
   index = 0,
   more = 0,
 }: {
-  image: ToolImage;
-  variant: ThumbVariant;
-  onRatio?: (key: string, ratio: number) => void;
+  image: ToolImage
+  variant: ThumbVariant
+  onRatio?: (key: string, ratio: number) => void
   /** The images this one is shown with: outside a conversation its viewer steps through them. */
-  set?: ToolImage[];
-  index?: number;
+  set?: ToolImage[]
+  index?: number
   /** This cell also stands for the images after it: shown as "+N" over the picture. */
-  more?: number;
+  more?: number
 }) {
-  const intl = useIntl();
-  const { path = null } = image;
-  const [buttonRef, seen] = useSeen();
-  const { src, unavailable, statLoaded } = useToolImageSrc(image, seen);
-  const [brokenSrc, setBrokenSrc] = useState<string | null>(null);
-  const [open, setOpen] = useState(false);
-  const openInSet = useContext(ImageSetContext);
-  const name = imageName(image);
+  const intl = useIntl()
+  const { path = null } = image
+  const [buttonRef, seen] = useSeen()
+  const { src, unavailable, statLoaded } = useToolImageSrc(image, seen)
+  const [brokenSrc, setBrokenSrc] = useState<string | null>(null)
+  const [open, setOpen] = useState(false)
+  const openInSet = useContext(ImageSetContext)
+  const name = imageName(image)
 
-  if (src !== null && src === brokenSrc) return null;
-  if (path !== null && unavailable) return null;
+  if (src !== null && src === brokenSrc) return null
+  if (path !== null && unavailable) return null
   // A figure takes real room in the thread: a placeholder for a file that turns out
   // to be gone would open a gap and then collapse it.
-  if (variant === 'figure' && path !== null && !statLoaded) return null;
+  if (variant === 'figure' && path !== null && !statLoaded) return null
 
   const thumbnail = (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger
         asChild
         onClick={(event) => {
-          if (openInSet?.(image.key, event.currentTarget)) event.preventDefault();
+          if (openInSet?.(image.key, event.currentTarget)) event.preventDefault()
         }}
       >
         <button
@@ -313,10 +337,17 @@ function ReadImageThumb({
           type="button"
           aria-label={
             more > 0
-              ? intl.formatMessage({ id: 'editor.images.previewMany', defaultMessage: 'Preview {name} and {count} more' }, { name, count: more - 1 })
+              ? intl.formatMessage(
+                  { id: 'editor.images.previewMany', defaultMessage: 'Preview {name} and {count} more' },
+                  { name, count: more - 1 },
+                )
               : intl.formatMessage({ id: 'editor.images.preview', defaultMessage: 'Preview {name}' }, { name })
           }
-          title={more > 0 ? intl.formatMessage({ id: 'editor.images.more', defaultMessage: '{count} more' }, { count: more - 1 }) : name}
+          title={
+            more > 0
+              ? intl.formatMessage({ id: 'editor.images.more', defaultMessage: '{count} more' }, { count: more - 1 })
+              : name
+          }
           className={cn(
             'relative block cursor-zoom-in overflow-hidden rounded-md border border-border/50 bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
             (variant === 'large' || variant === 'figure') && 'rounded-lg',
@@ -330,8 +361,8 @@ function ReadImageThumb({
               loading="lazy"
               className={cn('block', IMG_CLASS[variant])}
               onLoad={(e) => {
-                const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
-                if (w > 0 && h > 0) onRatio?.(image.key, Math.round((w / h) * 100) / 100);
+                const { naturalWidth: w, naturalHeight: h } = e.currentTarget
+                if (w > 0 && h > 0) onRatio?.(image.key, Math.round((w / h) * 100) / 100)
               }}
               onError={() => setBrokenSrc(src)}
             />
@@ -354,9 +385,9 @@ function ReadImageThumb({
       </DialogTrigger>
       {open && <RowImagesViewer images={set ?? [image]} initialIndex={set ? index : 0} />}
     </Dialog>
-  );
+  )
 
-  if (variant !== 'figure') return thumbnail;
+  if (variant !== 'figure') return thumbnail
   return (
     <figure className="m-0 min-w-0 md:w-56">
       {thumbnail}
@@ -364,5 +395,5 @@ function ReadImageThumb({
         {name}
       </figcaption>
     </figure>
-  );
+  )
 }

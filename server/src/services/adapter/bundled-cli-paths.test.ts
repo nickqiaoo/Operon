@@ -166,7 +166,7 @@ describe('probeCliVersion', () => {
   it('translates a too-old Node into an actionable message', async () => {
     versionProbe = async () => {
       throw Object.assign(new Error('Command failed'), {
-        stderr: "Error [ERR_UNKNOWN_BUILTIN_MODULE]: No such built-in module: node:sea",
+        stderr: 'Error [ERR_UNKNOWN_BUILTIN_MODULE]: No such built-in module: node:sea',
       })
     }
     const { probeCliVersion } = await import('./bundled-cli-paths.js')

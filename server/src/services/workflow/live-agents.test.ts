@@ -11,7 +11,7 @@ vi.mock('../ai/session-ops.js', () => ({ injectIntoChat }))
 const { replaceLiveAgent, steerLiveAgent, trackLiveAgent } = await import('./live-agents.js')
 
 describe('steering a running sub-agent', () => {
-  it('steers its chat\'s running turn, where the message is stored like any steer', async () => {
+  it("steers its chat's running turn, where the message is stored like any steer", async () => {
     const untrack = trackLiveAgent('run-1', 2, { chatId: 30, providerId: 'opencode', replace: vi.fn() })
 
     expect(await steerLiveAgent('run-1', 2, '  Stop implementing; sketch only.  ')).toEqual({ success: true })
@@ -23,15 +23,26 @@ describe('steering a running sub-agent', () => {
 
   it('says why a message cannot go through', async () => {
     const untrack = trackLiveAgent('run-2', 0, { chatId: 31, providerId: 'grok', replace: vi.fn() })
-    injectIntoChat.mockResolvedValueOnce({ success: false, delivery: 'not-sent', error: 'Current provider does not support steer' })
+    injectIntoChat.mockResolvedValueOnce({
+      success: false,
+      delivery: 'not-sent',
+      error: 'Current provider does not support steer',
+    })
     expect(await steerLiveAgent('run-2', 0, 'hi')).toEqual({
       success: false,
       error: 'grok does not accept messages while it works',
     })
     expect(await steerLiveAgent('run-2', 0, '   ')).toEqual({ success: false, error: 'Message is empty' })
 
-    injectIntoChat.mockResolvedValueOnce({ success: false, delivery: 'not-sent', error: 'Session is not currently generating' })
-    expect(await steerLiveAgent('run-2', 0, 'hi')).toEqual({ success: false, error: 'Session is not currently generating' })
+    injectIntoChat.mockResolvedValueOnce({
+      success: false,
+      delivery: 'not-sent',
+      error: 'Session is not currently generating',
+    })
+    expect(await steerLiveAgent('run-2', 0, 'hi')).toEqual({
+      success: false,
+      error: 'Session is not currently generating',
+    })
     untrack()
   })
 

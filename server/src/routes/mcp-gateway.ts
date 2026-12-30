@@ -139,7 +139,9 @@ function buildGatewayServer(name: string, chatId?: number): Server {
       }
     } catch (error) {
       if (error instanceof GatewayNeedsAuthError) return { tools: [connectRequiredTool(target)] }
-      logger.error(`tools/list failed for ${target.runtimeName}: ${error instanceof Error ? error.message : String(error)}`)
+      logger.error(
+        `tools/list failed for ${target.runtimeName}: ${error instanceof Error ? error.message : String(error)}`,
+      )
       throw error
     }
   })

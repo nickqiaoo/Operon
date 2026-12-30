@@ -25,7 +25,12 @@ import {
 import { z } from 'zod'
 import { ContentBlockSchema } from '@modelcontextprotocol/sdk/types.js'
 import type { CallToolRequest, CallToolResult, ContentBlock } from '@modelcontextprotocol/sdk/types.js'
-import { appThemeMessage, buildHtmlRenderDocument, STORAGE_LOST_MESSAGE, type HtmlRenderTheme } from '@shared/html-render'
+import {
+  appThemeMessage,
+  buildHtmlRenderDocument,
+  STORAGE_LOST_MESSAGE,
+  type HtmlRenderTheme,
+} from '@shared/html-render'
 import type { AppCsp } from '@shared/mcp-apps'
 import { useHtmlRenderTheme } from '@/hooks/useHtmlRenderTheme'
 import { TraceLine } from '@/components/ui/trace'
@@ -251,7 +256,8 @@ export default function McpAppFrame({
       z.object({ method: z.literal('openai/files/open'), params: z.object({ path: z.string() }) }),
       async ({ params }) => {
         const scope = useTabsStore.getState().coordinator
-        const root = content.file?.root ?? (scope ? scope.cwd : useProjectStore.getState().getActiveWorkspace()?.worktreePath)
+        const root =
+          content.file?.root ?? (scope ? scope.cwd : useProjectStore.getState().getActiveWorkspace()?.worktreePath)
         if (
           !root ||
           !params.path.startsWith(root.replace(/\/$/, '') + '/') ||
@@ -571,7 +577,10 @@ export default function McpAppFrame({
           <div ref={slot} className="relative min-h-0 flex-1">
             {error && (
               <TraceLine role="alert" status="error">
-                {error} <button onClick={() => retry((x) => x + 1)}><FormattedMessage id="editor.chat.loadFailed.retry" defaultMessage="Try again" /></button>
+                {error}{' '}
+                <button onClick={() => retry((x) => x + 1)}>
+                  <FormattedMessage id="editor.chat.loadFailed.retry" defaultMessage="Try again" />
+                </button>
               </TraceLine>
             )}
             {!error && !ready && (
@@ -649,7 +658,10 @@ export default function McpAppFrame({
         <>
           {error && (
             <TraceLine role="alert" status="error">
-              {error} <button onClick={() => retry((x) => x + 1)}><FormattedMessage id="editor.chat.loadFailed.retry" defaultMessage="Try again" /></button>
+              {error}{' '}
+              <button onClick={() => retry((x) => x + 1)}>
+                <FormattedMessage id="editor.chat.loadFailed.retry" defaultMessage="Try again" />
+              </button>
             </TraceLine>
           )}
           {!error && !ready && (

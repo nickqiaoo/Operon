@@ -1,18 +1,18 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useChatApi } from '@/lib/chat-api-context'
-import { useState } from "react"
-import { useMutation } from "@tanstack/react-query"
-import { useIntl } from "react-intl"
-import { AlertTriangle, Loader2 } from "lucide-react"
-import { toast } from "sonner"
-import { Switch } from "@/components/ui/switch"
-import { PluginLogo } from "@/components/settings/PluginLogo"
-import { usePluginCatalog } from "@/components/settings/PluginsSettings"
-import { invalidateAfterPluginChange } from "@/lib/plugin-queries"
-import { cn } from "@/lib/utils"
-import type { OperonPluginDTO } from "@/types/plugin"
-import { SearchInput } from "@/components/ui/search-input"
-import { EmptyState } from "@/components/ui/empty-state"
+import { useState } from 'react'
+import { useMutation } from '@tanstack/react-query'
+import { useIntl } from 'react-intl'
+import { AlertTriangle, Loader2 } from 'lucide-react'
+import { toast } from 'sonner'
+import { Switch } from '@/components/ui/switch'
+import { PluginLogo } from '@/components/settings/PluginLogo'
+import { usePluginCatalog } from '@/components/settings/PluginsSettings'
+import { invalidateAfterPluginChange } from '@/lib/plugin-queries'
+import { cn } from '@/lib/utils'
+import type { OperonPluginDTO } from '@/types/plugin'
+import { SearchInput } from '@/components/ui/search-input'
+import { EmptyState } from '@/components/ui/empty-state'
 
 /**
  * Every installed plugin in one list — the Plugins page's Installed tab, which
@@ -26,7 +26,7 @@ export function InstalledPlugins({ visible, onOpen }: { visible: boolean; onOpen
   const queryClient = useQueryClient()
   const intl = useIntl()
   const { installedQuery, entries, details } = usePluginCatalog(visible)
-  const [query, setQuery] = useState("")
+  const [query, setQuery] = useState('')
   const filter = query.trim().toLowerCase()
   const plugins = (installedQuery.data ?? [])
     .filter((p) => p.displayName.toLowerCase().includes(filter))
@@ -37,13 +37,13 @@ export function InstalledPlugins({ visible, onOpen }: { visible: boolean; onOpen
     onSettled: () => invalidateAfterPluginChange(queryClient),
     onError: (error) => toast.error(error instanceof Error ? error.message : String(error)),
   })
-  const searchLabel = intl.formatMessage({ id: "common.search", defaultMessage: "Search" })
+  const searchLabel = intl.formatMessage({ id: 'common.search', defaultMessage: 'Search' })
 
   return (
     <section className="space-y-4">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="flex items-baseline gap-2 text-xl font-semibold">
-          {intl.formatMessage({ id: "settings.plugins.installed", defaultMessage: "Installed" })}
+          {intl.formatMessage({ id: 'settings.plugins.installed', defaultMessage: 'Installed' })}
           {installedQuery.data && (
             <span className="text-sm font-normal tabular-nums text-muted-foreground">{installedQuery.data.length}</span>
           )}
@@ -61,16 +61,16 @@ export function InstalledPlugins({ visible, onOpen }: { visible: boolean; onOpen
       {installedQuery.isPending && (
         <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
           <Loader2 className="size-4 animate-spin" />
-          {intl.formatMessage({ id: "common.loading", defaultMessage: "Loading…" })}
+          {intl.formatMessage({ id: 'common.loading', defaultMessage: 'Loading…' })}
         </div>
       )}
       {installedQuery.error && <p className="text-sm text-status-error">{installedQuery.error.message}</p>}
       {installedQuery.isSuccess && installedQuery.data.length === 0 && (
-        <EmptyState title={intl.formatMessage({ id: "plugins.none", defaultMessage: "Nothing installed yet." })} />
+        <EmptyState title={intl.formatMessage({ id: 'plugins.none', defaultMessage: 'Nothing installed yet.' })} />
       )}
       {installedQuery.isSuccess && installedQuery.data.length > 0 && plugins.length === 0 && (
         <p className="text-sm text-muted-foreground">
-          {intl.formatMessage({ id: "sidebar.noMatches", defaultMessage: "No matches." })}
+          {intl.formatMessage({ id: 'sidebar.noMatches', defaultMessage: 'No matches.' })}
         </p>
       )}
 
@@ -89,24 +89,40 @@ export function InstalledPlugins({ visible, onOpen }: { visible: boolean; onOpen
                   onClick={() => onOpen(plugin.id)}
                   className="flex w-full min-w-0 items-center gap-3 py-3 pl-2 pr-24 text-left transition-colors hover:bg-row-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50"
                 >
-                  <PluginLogo name={plugin.displayName} url={detail?.logoUrl ?? plugin.logo} color={detail?.brandColor} />
+                  <PluginLogo
+                    name={plugin.displayName}
+                    url={detail?.logoUrl ?? plugin.logo}
+                    color={detail?.brandColor}
+                  />
                   <span className="min-w-0 flex-1">
                     <span className="flex min-w-0 items-center gap-2">
-                      <span className={cn("truncate text-sm font-medium", plugin.enabled ? "text-foreground" : "text-foreground/60")}>
+                      <span
+                        className={cn(
+                          'truncate text-sm font-medium',
+                          plugin.enabled ? 'text-foreground' : 'text-foreground/60',
+                        )}
+                      >
                         {plugin.displayName}
                       </span>
-                      {plugin.version && <span className="shrink-0 text-xs tabular-nums text-muted-foreground">v{plugin.version}</span>}
+                      {plugin.version && (
+                        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">v{plugin.version}</span>
+                      )}
                       {plugin.hasErrors && (
-                        <AlertTriangle className="size-3.5 shrink-0 text-status-warn" aria-label={intl.formatMessage({ id: "plugins.hasErrors", defaultMessage: "Has errors" })} />
+                        <AlertTriangle
+                          className="size-3.5 shrink-0 text-status-warn"
+                          aria-label={intl.formatMessage({ id: 'plugins.hasErrors', defaultMessage: 'Has errors' })}
+                        />
                       )}
                     </span>
-                    <span className="mt-0.5 block truncate text-xs text-muted-foreground">{describe(intl, plugin)}</span>
+                    <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                      {describe(intl, plugin)}
+                    </span>
                   </span>
                 </button>
                 <div className="absolute inset-y-0 right-2 flex items-center gap-2">
                   {plugin.builtIn ? (
                     <span className="text-xs text-muted-foreground">
-                      {intl.formatMessage({ id: "plugins.appExtensions.builtIn", defaultMessage: "Built-in" })}
+                      {intl.formatMessage({ id: 'plugins.appExtensions.builtIn', defaultMessage: 'Built-in' })}
                     </span>
                   ) : (
                     <>
@@ -115,9 +131,11 @@ export function InstalledPlugins({ visible, onOpen }: { visible: boolean; onOpen
                         checked={pending ? toggle.variables.enabled : plugin.enabled}
                         disabled={pending}
                         data-testid={`installed-plugin-switch-${plugin.id}`}
-                        aria-label={`${plugin.displayName}: ${plugin.enabled
-                          ? intl.formatMessage({ id: "settings.plugins.on", defaultMessage: "On" })
-                          : intl.formatMessage({ id: "settings.plugins.off", defaultMessage: "Off" })}`}
+                        aria-label={`${plugin.displayName}: ${
+                          plugin.enabled
+                            ? intl.formatMessage({ id: 'settings.plugins.on', defaultMessage: 'On' })
+                            : intl.formatMessage({ id: 'settings.plugins.off', defaultMessage: 'Off' })
+                        }`}
                         onCheckedChange={(enabled) => toggle.mutate({ id: plugin.id, enabled })}
                       />
                     </>
@@ -136,14 +154,17 @@ export function InstalledPlugins({ visible, onOpen }: { visible: boolean; onOpen
 function describe(intl: ReturnType<typeof useIntl>, plugin: OperonPluginDTO): string {
   const parts = [
     intl.formatMessage(
-      { id: "plugins.installed.skills", defaultMessage: "{count, plural, one {# skill} other {# skills}}" },
+      { id: 'plugins.installed.skills', defaultMessage: '{count, plural, one {# skill} other {# skills}}' },
       { count: plugin.skillCount },
     ),
     intl.formatMessage(
-      { id: "plugins.installed.mcpServers", defaultMessage: "{count, plural, one {# MCP server} other {# MCP servers}}" },
+      {
+        id: 'plugins.installed.mcpServers',
+        defaultMessage: '{count, plural, one {# MCP server} other {# MCP servers}}',
+      },
       { count: plugin.mcpServerCount },
     ),
     plugin.github ? `${plugin.github.owner}/${plugin.github.repo}` : plugin.builtIn ? null : plugin.originalSource,
   ]
-  return parts.filter(Boolean).join(" · ")
+  return parts.filter(Boolean).join(' · ')
 }

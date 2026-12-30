@@ -1,5 +1,5 @@
-import { createContext, useContext } from "react"
-import type { AvailableVariable } from "../hooks/useAvailableVariables"
+import { createContext, useContext } from 'react'
+import type { AvailableVariable } from '../hooks/useAvailableVariables'
 
 /**
  * The variables the node being configured can reference. Provided once by

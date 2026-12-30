@@ -1,29 +1,31 @@
 import { isBotAvatarId } from '../../../shared/bot-avatars.js'
 import { Hono, type Handler } from 'hono'
 import { streamSSE } from 'hono/streaming'
-import type {
-  ScopedChatStorageAdapter,
-  ChannelStorageAdapter,
-  ProjectStorageAdapter,
-} from '../storage/interface.js'
-import { emitInboxEvent, onChannelEvent, onProjectEvent, publishChannelMessage, publishChannelUnread, workingAgentIds } from '../services/channel-bus.js'
+import type { ScopedChatStorageAdapter, ChannelStorageAdapter, ProjectStorageAdapter } from '../storage/interface.js'
+import {
+  emitInboxEvent,
+  onChannelEvent,
+  onProjectEvent,
+  publishChannelMessage,
+  publishChannelUnread,
+  workingAgentIds,
+} from '../services/channel-bus.js'
 import { routeMessageToAgents } from '../services/channel/agent-orchestrator.js'
-import { channelSessionsWaiting, ensureThreadForHumanReply, removeThreadMember, resolveThreadRoot, threadView } from '../services/channel/threads.js'
+import {
+  channelSessionsWaiting,
+  ensureThreadForHumanReply,
+  removeThreadMember,
+  resolveThreadRoot,
+  threadView,
+} from '../services/channel/threads.js'
 import { listChannelUnreadWithAttention } from '../services/channel/channel-attention.js'
 import { sanitizeChannelAttachments } from '../services/channel/channel-attachments.js'
 import { resetScopedChat } from '../services/channel/scoped-chat-reset.js'
 import { handleChannelSlashCommand } from '../services/channel/channel-commands.js'
 import { abortChat } from '../services/ai.js'
-import type {
-  CreateAgentInput,
-  CreateChannelInput,
-  CreateMessageInput,
-  UpdateAgentInput,
-} from '../types/channel.js'
+import type { CreateAgentInput, CreateChannelInput, CreateMessageInput, UpdateAgentInput } from '../types/channel.js'
 
-type ChannelStorage = ChannelStorageAdapter
-  & Pick<ProjectStorageAdapter, 'getProject'>
-  & ScopedChatStorageAdapter
+type ChannelStorage = ChannelStorageAdapter & Pick<ProjectStorageAdapter, 'getProject'> & ScopedChatStorageAdapter
 
 export function agentRoutes(storage: ChannelStorage) {
   const router = new Hono()
@@ -36,8 +38,14 @@ export function agentRoutes(storage: ChannelStorage) {
 
   router.post('/', async (c) => {
     const input = await c.req.json<CreateAgentInput>()
-    if ([input.workerModel, input.backgroundModel].some(m => m !== undefined && (typeof m !== 'string' || m.length > 256 || m !== m.trim()))) return c.json({ error: 'Invalid worker model' }, 400)
-    if (input.canDelegate !== undefined && typeof input.canDelegate !== 'boolean') return c.json({ error: 'Invalid delegation setting' }, 400)
+    if (
+      [input.workerModel, input.backgroundModel].some(
+        (m) => m !== undefined && (typeof m !== 'string' || m.length > 256 || m !== m.trim()),
+      )
+    )
+      return c.json({ error: 'Invalid worker model' }, 400)
+    if (input.canDelegate !== undefined && typeof input.canDelegate !== 'boolean')
+      return c.json({ error: 'Invalid delegation setting' }, 400)
     if (input.avatarId !== undefined && !isBotAvatarId(input.avatarId)) return c.json({ error: 'Invalid avatar' }, 400)
     const agent = storage.createAgent(input)
     return c.json({ agent })
@@ -58,8 +66,14 @@ export function agentRoutes(storage: ChannelStorage) {
     if ('provider' in raw && (typeof raw.provider !== 'string' || !raw.provider.trim() || raw.provider.length > 64)) {
       return c.json({ error: 'Invalid provider' }, 400)
     }
-    if ([raw.workerModel, raw.backgroundModel].some(m => m !== undefined && (typeof m !== 'string' || m.length > 256 || m !== m.trim()))) return c.json({ error: 'Invalid worker model' }, 400)
-    if ('canDelegate' in raw && typeof raw.canDelegate !== 'boolean') return c.json({ error: 'Invalid delegation setting' }, 400)
+    if (
+      [raw.workerModel, raw.backgroundModel].some(
+        (m) => m !== undefined && (typeof m !== 'string' || m.length > 256 || m !== m.trim()),
+      )
+    )
+      return c.json({ error: 'Invalid worker model' }, 400)
+    if ('canDelegate' in raw && typeof raw.canDelegate !== 'boolean')
+      return c.json({ error: 'Invalid delegation setting' }, 400)
     if ('avatarId' in raw && !isBotAvatarId(raw.avatarId)) return c.json({ error: 'Invalid avatar' }, 400)
     storage.updateAgent(id, raw as UpdateAgentInput)
     return c.json({ agent: storage.getAgent(id) })
@@ -69,7 +83,7 @@ export function agentRoutes(storage: ChannelStorage) {
     const id = parseInt(c.req.param('id'), 10)
     const chats = storage.listScopedChats({ agentId: id })
     storage.deleteAgent(id)
-    await Promise.all(chats.map(chat => resetScopedChat(storage,chat,false)))
+    await Promise.all(chats.map((chat) => resetScopedChat(storage, chat, false)))
     return c.json({ success: true })
   })
 
@@ -77,12 +91,14 @@ export function agentRoutes(storage: ChannelStorage) {
   router.post('/:id/stop', async (c) => {
     const agentId = parseInt(c.req.param('id'), 10)
     const projectId = parseInt(c.req.query('projectId') ?? '0', 10)
-    const bindings = (['app', 'thread'] as const).flatMap((scopeKind) => storage.listScopedChats({
-      scopeKind,
-      agentId,
-      projectId: projectId > 0 ? projectId : undefined,
-      status: 'active',
-    }))
+    const bindings = (['app', 'thread'] as const).flatMap((scopeKind) =>
+      storage.listScopedChats({
+        scopeKind,
+        agentId,
+        projectId: projectId > 0 ? projectId : undefined,
+        status: 'active',
+      }),
+    )
     let stoppedAny = false
     for (const b of bindings) {
       if (b.firstStartedAt == null) continue
@@ -100,7 +116,8 @@ export function agentRoutes(storage: ChannelStorage) {
     const agentId = parseInt(c.req.param('id'), 10)
     const projectId = parseInt(c.req.query('projectId') ?? '0', 10)
     const bindings = (['app', 'thread'] as const).flatMap((scopeKind) =>
-      storage.listScopedChats({ scopeKind, agentId, projectId: projectId > 0 ? projectId : undefined }))
+      storage.listScopedChats({ scopeKind, agentId, projectId: projectId > 0 ? projectId : undefined }),
+    )
     for (const b of bindings) {
       await resetScopedChat(storage, b)
     }
@@ -126,8 +143,14 @@ export function scopedChatRoutes(storage: ChannelStorage) {
     const binding = storage.getScopedChat(executionChatId)
     if (!binding) return c.json({ error: 'Chat not found' }, 404)
     await resetScopedChat(storage, binding)
-    const next = storage.findScopedChat(binding.scopeKind,binding.scopeKey,binding.agentId,binding.imProviderInstanceId)
-    if (!next || next.metadata?.waitingForStop) return c.json({ error: 'The previous execution has not stopped. Retry reset.' }, 409)
+    const next = storage.findScopedChat(
+      binding.scopeKind,
+      binding.scopeKey,
+      binding.agentId,
+      binding.imProviderInstanceId,
+    )
+    if (!next || next.metadata?.waitingForStop)
+      return c.json({ error: 'The previous execution has not stopped. Retry reset.' }, 409)
     return c.json({ success: true, chatId: next.id })
   })
 
@@ -142,7 +165,9 @@ export function channelRoutes(storage: ChannelStorage) {
   // No projectId → every project's (the global board and Channels view).
   router.get('/agents/sessions', (c) => {
     const projectId = parseInt(c.req.query('projectId') ?? '0', 10)
-    return c.json({ sessions: storage.listScopedChats({ scopeKind: 'app', projectId: projectId > 0 ? projectId : undefined }) })
+    return c.json({
+      sessions: storage.listScopedChats({ scopeKind: 'app', projectId: projectId > 0 ? projectId : undefined }),
+    })
   })
 
   // ---- Channels CRUD ----
@@ -154,16 +179,18 @@ export function channelRoutes(storage: ChannelStorage) {
   })
 
   // Older clients still send DELETE. Keep their channels recoverable too.
-  const setArchived = (archived: boolean): Handler => (c) => {
-    const id = Number(c.req.param('id'))
-    if (!storage.setChannelArchived(id, archived)) return c.json({ error: 'Channel not found' }, 404)
-    if (archived) {
-      emitInboxEvent({ type: 'channel_unread', unread: { channelId: id, unread: 0, threads: {}, attention: 0 } })
-    } else {
-      publishChannelUnread(storage, id)
+  const setArchived =
+    (archived: boolean): Handler =>
+    (c) => {
+      const id = Number(c.req.param('id'))
+      if (!storage.setChannelArchived(id, archived)) return c.json({ error: 'Channel not found' }, 404)
+      if (archived) {
+        emitInboxEvent({ type: 'channel_unread', unread: { channelId: id, unread: 0, threads: {}, attention: 0 } })
+      } else {
+        publishChannelUnread(storage, id)
+      }
+      return c.json({ success: true })
     }
-    return c.json({ success: true })
-  }
   router.delete('/:id', setArchived(true))
   router.post('/:id/archive', setArchived(true))
   router.post('/:id/restore', setArchived(false))
@@ -242,11 +269,15 @@ export function channelRoutes(storage: ChannelStorage) {
   router.delete('/:id/members/:agentId', async (c) => {
     const channelId = parseInt(c.req.param('id'), 10)
     const agentId = parseInt(c.req.param('agentId'), 10)
-    const sessions = storage.listScopedChats({agentId}).filter(b =>
-      b.scopeKind === 'app' ? b.scopeKey === String(channelId) :
-        b.scopeKind === 'thread' && storage.getThread(Number(b.scopeKey))?.channelId === channelId)
+    const sessions = storage
+      .listScopedChats({ agentId })
+      .filter((b) =>
+        b.scopeKind === 'app'
+          ? b.scopeKey === String(channelId)
+          : b.scopeKind === 'thread' && storage.getThread(Number(b.scopeKey))?.channelId === channelId,
+      )
     storage.removeMember(channelId, agentId)
-    await Promise.all(sessions.map(b => resetScopedChat(storage, b, false)))
+    await Promise.all(sessions.map((b) => resetScopedChat(storage, b, false)))
     return c.json({ success: true })
   })
 
@@ -267,10 +298,20 @@ export function channelRoutes(storage: ChannelStorage) {
     const body = await c.req.json<Omit<CreateMessageInput, 'channelId'>>()
     // Only images already in this node's attachment store (POST /api/attachments first).
     const attachments = sanitizeChannelAttachments(body.attachments)
-    if (!body.content?.trim() && attachments.length === 0) return c.json({ error: 'A message needs text or an image' }, 400)
+    if (!body.content?.trim() && attachments.length === 0)
+      return c.json({ error: 'A message needs text or an image' }, 400)
     // Thread replies go through /replies, which checks the root.
-    const message = storage.createMessage({ ...body, content: body.content ?? '', channelId, threadRootId: null, senderChatId: null, attachments })
-    console.log(`[Channel] Message created: id=${message.id} channel=${channelId} sender=${message.senderName} type=${message.senderType}`)
+    const message = storage.createMessage({
+      ...body,
+      content: body.content ?? '',
+      channelId,
+      threadRootId: null,
+      senderChatId: null,
+      attachments,
+    })
+    console.log(
+      `[Channel] Message created: id=${message.id} channel=${channelId} sender=${message.senderName} type=${message.senderType}`,
+    )
     publishChannelMessage(storage, message)
     // Writing in the channel means you have seen it up to here.
     if (message.senderType === 'human') {
@@ -310,7 +351,8 @@ export function channelRoutes(storage: ChannelStorage) {
     if ('error' in resolved) return c.json({ error: resolved.error }, 400)
     const body = await c.req.json<Omit<CreateMessageInput, 'channelId' | 'threadRootId'>>()
     const attachments = sanitizeChannelAttachments(body.attachments)
-    if (!body.content?.trim() && attachments.length === 0) return c.json({ error: 'A reply needs text or an image' }, 400)
+    if (!body.content?.trim() && attachments.length === 0)
+      return c.json({ error: 'A reply needs text or an image' }, 400)
     ensureThreadForHumanReply(storage, resolved.root)
     const message = storage.createMessage({
       channelId,
@@ -387,12 +429,13 @@ export function channelRoutes(storage: ChannelStorage) {
 
       // Also forward agent_status events from the channel's project
       const channel = storage.getChannel(channelId)
-      const unsubProject = channel?.projectId != null
-        ? onProjectEvent(channel.projectId, (event) => {
-            if (closed) return
-            stream.writeSSE({ data: JSON.stringify(event) }).catch(() => {})
-          })
-        : undefined
+      const unsubProject =
+        channel?.projectId != null
+          ? onProjectEvent(channel.projectId, (event) => {
+              if (closed) return
+              stream.writeSSE({ data: JSON.stringify(event) }).catch(() => {})
+            })
+          : undefined
 
       while (!closed) {
         await new Promise<void>((resolve) => setTimeout(resolve, 1000))
@@ -408,7 +451,7 @@ export function channelRoutes(storage: ChannelStorage) {
 
 /** `{ upTo?: number }` from a read request; a missing or malformed body reads everything. */
 async function readUpTo(request: Request): Promise<number | undefined> {
-  const body = await request.json().catch(() => null) as { upTo?: unknown } | null
+  const body = (await request.json().catch(() => null)) as { upTo?: unknown } | null
   const upTo = body?.upTo
   return typeof upTo === 'number' && Number.isSafeInteger(upTo) && upTo > 0 ? upTo : undefined
 }

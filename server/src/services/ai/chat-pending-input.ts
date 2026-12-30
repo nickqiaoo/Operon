@@ -95,7 +95,9 @@ function previewOf(input: unknown): string | undefined {
   else if (typeof input === 'object' && !Array.isArray(input)) {
     const record = input as Record<string, unknown>
     // The field a person needs to judge the call, when the tool has an obvious one.
-    const primary = ['command', 'file_path', 'path', 'url', 'pattern'].map((key) => record[key]).find((v) => typeof v === 'string')
+    const primary = ['command', 'file_path', 'path', 'url', 'pattern']
+      .map((key) => record[key])
+      .find((v) => typeof v === 'string')
     text = typeof primary === 'string' ? primary : JSON.stringify(input)
   } else {
     text = JSON.stringify(input)

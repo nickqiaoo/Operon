@@ -1,7 +1,4 @@
-import {
-  MAX_SUBWORKFLOW_DEPTH,
-  type CanvasSubWorkflowNodeData,
-} from '../../../types/canvas-workflow.js'
+import { MAX_SUBWORKFLOW_DEPTH, type CanvasSubWorkflowNodeData } from '../../../types/canvas-workflow.js'
 import { runSubgraph } from '../engine.js'
 import { resolveWorkflowOutputs } from '../outputs.js'
 import { parseOutputValue, type Scope } from '../template.js'
@@ -61,7 +58,10 @@ export const subWorkflowNode: NodeExecutorDefinition = {
     const outputs = resolveWorkflowOutputs(child, result)
     if (result.failed.length > 0) {
       const first = result.failed[0]
-      ctx.storage.updateCanvasRunStatus(childRunId, 'error', { outputs, error: `Node "${first.name}" failed: ${first.error}` })
+      ctx.storage.updateCanvasRunStatus(childRunId, 'error', {
+        outputs,
+        error: `Node "${first.name}" failed: ${first.error}`,
+      })
       throw new Error(`subworkflow failed: "${child.name}" node "${first.name}": ${first.error}`)
     }
     ctx.storage.updateCanvasRunStatus(childRunId, 'success', { outputs })

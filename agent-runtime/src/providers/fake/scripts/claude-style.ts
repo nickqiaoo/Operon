@@ -305,7 +305,8 @@ export const claudeWriteDiff: FakeScript = async function* ({ session }) {
 export const claudePlan: FakeScript = async function* ({ session }) {
   const textId = `claude-text-${session.turnIndex}`
   const toolId = `toolu_${session.turnIndex}_plan`
-  const planMarkdown = '# Refactor auth module\n- Step 1: extract token validator\n- Step 2: split session creation\n- Step 3: add tests'
+  const planMarkdown =
+    '# Refactor auth module\n- Step 1: extract token validator\n- Step 2: split session creation\n- Step 3: add tests'
 
   yield { type: 'start' } as RuntimeStreamPart
   yield { type: 'text-start', id: textId } as RuntimeStreamPart
@@ -459,7 +460,11 @@ export const claudeAskUserQuestion: FakeScript = async function* ({ session }) {
 
   const closingId = `claude-text-${session.turnIndex}-end`
   yield { type: 'text-start', id: closingId } as RuntimeStreamPart
-  yield { type: 'text-delta', id: closingId, text: `You picked ${Object.values(answers).join(', ') || 'nothing'}.` } as RuntimeStreamPart
+  yield {
+    type: 'text-delta',
+    id: closingId,
+    text: `You picked ${Object.values(answers).join(', ') || 'nothing'}.`,
+  } as RuntimeStreamPart
   yield { type: 'text-end', id: closingId } as RuntimeStreamPart
   yield { type: 'finish', finishReason: 'stop', totalUsage: USAGE } as RuntimeStreamPart
 }

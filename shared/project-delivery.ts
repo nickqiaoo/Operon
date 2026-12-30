@@ -62,7 +62,12 @@ export function pullStage(pr?: PullSnapshot) {
 }
 
 export function canMergePull(pr: PullSnapshot) {
-  return pr.state === 'OPEN' && !pr.isDraft && !pr.checks.failed.length && !pr.checks.pending &&
+  return (
+    pr.state === 'OPEN' &&
+    !pr.isDraft &&
+    !pr.checks.failed.length &&
+    !pr.checks.pending &&
     !['CHANGES_REQUESTED', 'REVIEW_REQUIRED'].includes(pr.reviewDecision) &&
     !['BLOCKED', 'DIRTY', 'BEHIND', 'DRAFT'].includes(pr.mergeStateStatus)
+  )
 }

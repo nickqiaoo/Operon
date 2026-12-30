@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react"
-import { useThemeStore } from "@/stores/theme-store"
+import { useEffect, useState } from 'react'
+import { useThemeStore } from '@/stores/theme-store'
 
 /**
  * Reactive resolved theme mode ("light" | "dark"), accounting for the "system"
@@ -13,22 +13,20 @@ import { useThemeStore } from "@/stores/theme-store"
  * zustand store (no React hooks), or Vite's Fast Refresh re-evaluates it on
  * edit and re-creates the store instance, detaching existing subscribers.
  */
-export function useResolvedMode(): "light" | "dark" {
+export function useResolvedMode(): 'light' | 'dark' {
   const theme = useThemeStore((s) => s.theme)
   const [systemDark, setSystemDark] = useState(
-    () =>
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-color-scheme: dark)").matches
+    () => typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches,
   )
 
   useEffect(() => {
-    if (typeof window === "undefined") return
-    const mq = window.matchMedia("(prefers-color-scheme: dark)")
+    if (typeof window === 'undefined') return
+    const mq = window.matchMedia('(prefers-color-scheme: dark)')
     const onChange = () => setSystemDark(mq.matches)
-    mq.addEventListener("change", onChange)
-    return () => mq.removeEventListener("change", onChange)
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
   }, [])
 
-  if (theme === "system") return systemDark ? "dark" : "light"
+  if (theme === 'system') return systemDark ? 'dark' : 'light'
   return theme
 }

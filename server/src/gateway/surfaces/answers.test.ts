@@ -22,7 +22,11 @@ const question: SurfacePending = {
   toolName: 'AskUserQuestion',
   input: {
     questions: [
-      { question: 'Which database?', header: 'Storage', options: [{ label: 'Postgres' }, { label: 'SQLite', description: 'embedded' }] },
+      {
+        question: 'Which database?',
+        header: 'Storage',
+        options: [{ label: 'Postgres' }, { label: 'SQLite', description: 'embedded' }],
+      },
     ],
   },
   createdAt: 0,

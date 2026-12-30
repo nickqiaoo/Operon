@@ -29,7 +29,12 @@ export const appResource = (id: string, uri: string, instance: string, nodeId?: 
   queryOptions({
     queryKey: [...mcpAppsKey, 'resource', nodeId ?? 'local', id, uri, instance],
     queryFn: () =>
-      post<{ html: string; modes?: string[]; csp?: AppCsp; grant: string }>(id, 'resources/read', { uri, chatId }, nodeId),
+      post<{ html: string; modes?: string[]; csp?: AppCsp; grant: string }>(
+        id,
+        'resources/read',
+        { uri, chatId },
+        nodeId,
+      ),
     refetchOnWindowFocus: false,
   })
 export const callAppTool = (
@@ -66,7 +71,11 @@ export type AppFile = {
 export function appFileLocation(path: string, workspace?: { id: number; root: string }) {
   if (!workspace) return { relativePath: path }
   const root = workspace.root.replaceAll('\\', '/').replace(/\/+$/, '')
-  return { relativePath: path.replaceAll('\\', '/').slice(root.length + 1), workspaceId: workspace.id, root: workspace.root }
+  return {
+    relativePath: path.replaceAll('\\', '/').slice(root.length + 1),
+    workspaceId: workspace.id,
+    root: workspace.root,
+  }
 }
 export function readAppFile(file: AppFile, representation: 'text' | 'blob' = 'text') {
   return requestVia<({ text: string } | { blob: string }) & { etag: string; writable: boolean }>(

@@ -20,11 +20,25 @@ const PORT = 4399
 const certDir = await mkdtemp(path.join(tmpdir(), 'operon-pwa-cert-'))
 const keyPath = path.join(certDir, 'key.pem')
 const certPath = path.join(certDir, 'cert.pem')
-execFileSync('openssl', [
-  'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
-  '-keyout', keyPath, '-out', certPath,
-  '-days', '1', '-subj', '/CN=operon-pwa-verify',
-], { stdio: 'ignore' })
+execFileSync(
+  'openssl',
+  [
+    'req',
+    '-x509',
+    '-newkey',
+    'rsa:2048',
+    '-nodes',
+    '-keyout',
+    keyPath,
+    '-out',
+    certPath,
+    '-days',
+    '1',
+    '-subj',
+    '/CN=operon-pwa-verify',
+  ],
+  { stdio: 'ignore' },
+)
 const TLS = { key: await readFile(keyPath), cert: await readFile(certPath) }
 
 const TYPES = {
@@ -102,7 +116,12 @@ async function check(name, fn) {
   } finally {
     // Persistent context shares storage between pages — reset between checks.
     await page.goto(`${ORIGIN}/404.html`).catch(() => {})
-    await page.evaluate(() => { localStorage.clear(); sessionStorage.clear() }).catch(() => {})
+    await page
+      .evaluate(() => {
+        localStorage.clear()
+        sessionStorage.clear()
+      })
+      .catch(() => {})
     await page.close()
   }
 }

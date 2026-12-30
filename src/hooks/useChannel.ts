@@ -28,7 +28,12 @@ export function isLocalMessage(message: Pick<ChannelMessage, 'localState'>): boo
   return message.localState != null
 }
 
-export function localMessage(channelId: number, threadRootId: number | null, content: string, attachments: ChannelAttachment[]): ChannelMessage {
+export function localMessage(
+  channelId: number,
+  threadRootId: number | null,
+  content: string,
+  attachments: ChannelAttachment[],
+): ChannelMessage {
   nextLocalId += 1
   return {
     id: nextLocalId,
@@ -54,13 +59,19 @@ export function localMessage(channelId: number, threadRootId: number | null, con
 export function confirmLocal(list: ChannelMessage[], saved: ChannelMessage, localId?: number): ChannelMessage[] {
   let dropId = localId
   if (dropId == null && saved.senderType === 'human') {
-    dropId = list.find((m) => m.localState === 'sending' && m.threadRootId === saved.threadRootId && m.content === saved.content)?.id
+    dropId = list.find(
+      (m) => m.localState === 'sending' && m.threadRootId === saved.threadRootId && m.content === saved.content,
+    )?.id
   }
   const rest = dropId == null ? list : list.filter((m) => m.id !== dropId)
   return rest.some((m) => m.id === saved.id) ? rest : mergeMessages(rest, [saved])
 }
 
-function setLocalState(list: ChannelMessage[], localId: number, localState: ChannelMessage['localState']): ChannelMessage[] {
+function setLocalState(
+  list: ChannelMessage[],
+  localId: number,
+  localState: ChannelMessage['localState'],
+): ChannelMessage[] {
   return list.map((m) => (m.id === localId ? { ...m, localState } : m))
 }
 
@@ -89,25 +100,30 @@ export function useChannel({ channelId }: UseChannelOptions) {
     const activity = threadActivity.current.get(message.id)
     return activity && activity.replyCount > message.replyCount ? { ...message, ...activity } : message
   }, [])
-  const updateReplyCount = useCallback((reply: ChannelMessage, activity?: ThreadRootActivity) => {
-    if (activity) {
-      const previous = threadActivity.current.get(activity.id)
-      if (previous && previous.replyCount >= activity.replyCount) return
-      threadActivity.current.set(activity.id, activity)
-      setMessages((prev) => prev.map((message) => message.id === activity.id ? applyThreadActivity(message) : message))
-      return
-    }
-    // Older nodes send only the reply. Count its POST and SSE delivery once.
-    if (reply.threadRootId == null || legacyReplies.current.has(reply.id)) return
-    legacyReplies.current.add(reply.id)
-    setMessages((prev) =>
-      prev.map((m) =>
-        m.id === reply.threadRootId
-          ? { ...m, replyCount: m.replyCount + 1, lastReplyAt: Math.max(m.lastReplyAt ?? 0, reply.createdAt) }
-          : m
+  const updateReplyCount = useCallback(
+    (reply: ChannelMessage, activity?: ThreadRootActivity) => {
+      if (activity) {
+        const previous = threadActivity.current.get(activity.id)
+        if (previous && previous.replyCount >= activity.replyCount) return
+        threadActivity.current.set(activity.id, activity)
+        setMessages((prev) =>
+          prev.map((message) => (message.id === activity.id ? applyThreadActivity(message) : message)),
+        )
+        return
+      }
+      // Older nodes send only the reply. Count its POST and SSE delivery once.
+      if (reply.threadRootId == null || legacyReplies.current.has(reply.id)) return
+      legacyReplies.current.add(reply.id)
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === reply.threadRootId
+            ? { ...m, replyCount: m.replyCount + 1, lastReplyAt: Math.max(m.lastReplyAt ?? 0, reply.createdAt) }
+            : m,
+        ),
       )
-    )
-  }, [applyThreadActivity])
+    },
+    [applyThreadActivity],
+  )
 
   // Field selectors, not `useChannelStore()`. This hook backs the whole chat
   // view, so subscribing to the entire store re-rendered every message on any
@@ -131,10 +147,16 @@ export function useChannel({ channelId }: UseChannelOptions) {
     setMessages([])
     setHasMore(false)
     setLoading(true)
-    api.channelMessageList(channelId, { limit: PAGE_SIZE })
+    api
+      .channelMessageList(channelId, { limit: PAGE_SIZE })
       .then((res) => {
         if (cancelled) return
-        setMessages((prev) => mergeMessages(res.messages.filter((m) => !m.threadRootId), prev).map(applyThreadActivity))
+        setMessages((prev) =>
+          mergeMessages(
+            res.messages.filter((m) => !m.threadRootId),
+            prev,
+          ).map(applyThreadActivity),
+        )
         setHasMore(res.hasMore)
       })
       .catch((err: unknown) => {
@@ -208,9 +230,16 @@ export function useChannel({ channelId }: UseChannelOptions) {
     if (!threadRootId) return
     let cancelled = false
     setThreadMessages((prev) => prev.filter((m) => m.threadRootId === threadRootId))
-    api.channelThreadReplies(channelId, threadRootId)
+    api
+      .channelThreadReplies(channelId, threadRootId)
       .then(({ replies }) => {
-        if (!cancelled) setThreadMessages((prev) => mergeMessages(replies, prev.filter((m) => m.threadRootId === threadRootId)))
+        if (!cancelled)
+          setThreadMessages((prev) =>
+            mergeMessages(
+              replies,
+              prev.filter((m) => m.threadRootId === threadRootId),
+            ),
+          )
       })
       .catch((err: unknown) => {
         if (!cancelled) console.error(err)
@@ -234,53 +263,61 @@ export function useChannel({ channelId }: UseChannelOptions) {
     }
   }, [])
 
-  const handleEvent = useCallback((event: ChannelEvent) => {
-    if (event.type === 'channel_message') {
-      const msg = event.data
-      if (msg.threadRootId) {
-        if (msg.threadRootId === useChannelStore.getState().threadRootId) {
-          setThreadMessages((prev) => confirmLocal(prev.filter((m) => m.threadRootId === msg.threadRootId), msg))
+  const handleEvent = useCallback(
+    (event: ChannelEvent) => {
+      if (event.type === 'channel_message') {
+        const msg = event.data
+        if (msg.threadRootId) {
+          if (msg.threadRootId === useChannelStore.getState().threadRootId) {
+            setThreadMessages((prev) =>
+              confirmLocal(
+                prev.filter((m) => m.threadRootId === msg.threadRootId),
+                msg,
+              ),
+            )
+          }
+          updateReplyCount(msg, event.threadRoot)
+        } else {
+          setMessages((prev) => confirmLocal(prev, applyThreadActivity(msg)))
         }
-        updateReplyCount(msg, event.threadRoot)
-      } else {
-        setMessages((prev) => confirmLocal(prev, applyThreadActivity(msg)))
+        // Stop typing for this agent if it's an agent message
+        if (msg.senderType === 'agent' && msg.senderId) {
+          clearTyping(msg.senderId)
+        }
+      } else if (event.type === 'message_updated') {
+        const msg = event.data
+        setMessages((prev) => prev.map((m) => (m.id === msg.id ? msg : m)))
+        setThreadMessages((prev) => prev.map((m) => (m.id === msg.id ? msg : m)))
+      } else if (event.type === 'thread_updated') {
+        applyThreadUpdate(queryClient, event.data)
+      } else if (event.type === 'sessions_waiting') {
+        if (channelId) applyWaitingSessions(queryClient, channelId, event.data)
+      } else if (event.type === 'sessions_working') {
+        if (channelId) applyWorkingAgents(queryClient, channelId, event.agentIds)
+      } else if (event.type === 'agent_status') {
+        // Update session status in store in real time
+        useChannelStore.getState().updateSessionStatus(event.agentId, event.projectId, event.status)
+      } else if (event.type === 'typing_start') {
+        const { agentId } = event
+        // Clear first so a repeated typing_start replaces its predecessor's timer
+        // instead of leaking it.
+        clearTyping(agentId)
+        setTypingAgentIds((prev) => new Set([...prev, agentId]))
+        const timer = setTimeout(() => {
+          setTypingAgentIds((prev) => {
+            const next = new Set(prev)
+            next.delete(agentId)
+            return next
+          })
+          typingTimers.current.delete(agentId)
+        }, TYPING_TTL_MS)
+        typingTimers.current.set(agentId, timer)
+      } else if (event.type === 'typing_stop') {
+        clearTyping(event.agentId)
       }
-      // Stop typing for this agent if it's an agent message
-      if (msg.senderType === 'agent' && msg.senderId) {
-        clearTyping(msg.senderId)
-      }
-    } else if (event.type === 'message_updated') {
-      const msg = event.data
-      setMessages((prev) => prev.map((m) => (m.id === msg.id ? msg : m)))
-      setThreadMessages((prev) => prev.map((m) => (m.id === msg.id ? msg : m)))
-    } else if (event.type === 'thread_updated') {
-      applyThreadUpdate(queryClient, event.data)
-    } else if (event.type === 'sessions_waiting') {
-      if (channelId) applyWaitingSessions(queryClient, channelId, event.data)
-    } else if (event.type === 'sessions_working') {
-      if (channelId) applyWorkingAgents(queryClient, channelId, event.agentIds)
-    } else if (event.type === 'agent_status') {
-      // Update session status in store in real time
-      useChannelStore.getState().updateSessionStatus(event.agentId, event.projectId, event.status)
-    } else if (event.type === 'typing_start') {
-      const { agentId } = event
-      // Clear first so a repeated typing_start replaces its predecessor's timer
-      // instead of leaking it.
-      clearTyping(agentId)
-      setTypingAgentIds((prev) => new Set([...prev, agentId]))
-      const timer = setTimeout(() => {
-        setTypingAgentIds((prev) => {
-          const next = new Set(prev)
-          next.delete(agentId)
-          return next
-        })
-        typingTimers.current.delete(agentId)
-      }, TYPING_TTL_MS)
-      typingTimers.current.set(agentId, timer)
-    } else if (event.type === 'typing_stop') {
-      clearTyping(event.agentId)
-    }
-  }, [applyThreadActivity, channelId, clearTyping, queryClient, updateReplyCount])
+    },
+    [applyThreadActivity, channelId, clearTyping, queryClient, updateReplyCount],
+  )
 
   // SSE subscription
   useEffect(() => {
@@ -314,55 +351,69 @@ export function useChannel({ channelId }: UseChannelOptions) {
 
   // Sending shows your message at once (like the assistant), then swaps in the
   // saved copy; a failed send stays in place, marked, with retry and discard.
-  const postMessage = useCallback(async (local: ChannelMessage) => {
-    const channel = local.channelId
-    const body = {
-      senderType: 'human' as const,
-      senderName: 'you',
-      content: local.content,
-      ...(local.attachments && local.attachments.length > 0 ? { attachments: local.attachments } : {}),
-    }
-    const rootId = local.threadRootId
-    const setList = rootId == null ? setMessages : setThreadMessages
-    try {
-      if (rootId == null) {
-        const { message } = await api.channelMessageCreate(channel, body)
-        if (currentChannelRef.current !== channel) return
-        setMessages((prev) => confirmLocal(prev, message, local.id))
-      } else {
-        const { message, threadRoot } = await api.channelThreadReply(channel, rootId, body)
-        if (currentChannelRef.current !== channel) return
-        setThreadMessages((prev) => confirmLocal(prev, message, local.id))
-        updateReplyCount(message, threadRoot)
+  const postMessage = useCallback(
+    async (local: ChannelMessage) => {
+      const channel = local.channelId
+      const body = {
+        senderType: 'human' as const,
+        senderName: 'you',
+        content: local.content,
+        ...(local.attachments && local.attachments.length > 0 ? { attachments: local.attachments } : {}),
       }
-    } catch (error) {
-      console.error(error)
-      if (currentChannelRef.current === channel) setList((prev) => setLocalState(prev, local.id, 'failed'))
-    }
-  }, [updateReplyCount])
+      const rootId = local.threadRootId
+      const setList = rootId == null ? setMessages : setThreadMessages
+      try {
+        if (rootId == null) {
+          const { message } = await api.channelMessageCreate(channel, body)
+          if (currentChannelRef.current !== channel) return
+          setMessages((prev) => confirmLocal(prev, message, local.id))
+        } else {
+          const { message, threadRoot } = await api.channelThreadReply(channel, rootId, body)
+          if (currentChannelRef.current !== channel) return
+          setThreadMessages((prev) => confirmLocal(prev, message, local.id))
+          updateReplyCount(message, threadRoot)
+        }
+      } catch (error) {
+        console.error(error)
+        if (currentChannelRef.current === channel) setList((prev) => setLocalState(prev, local.id, 'failed'))
+      }
+    },
+    [updateReplyCount],
+  )
 
-  const sendMessage = useCallback(async (content: string, attachments: ChannelAttachment[] = []) => {
-    if (!channelId) return
-    const local = localMessage(channelId, null, content, attachments)
-    setMessages((prev) => [...prev, local])
-    await postMessage(local)
-  }, [channelId, postMessage])
+  const sendMessage = useCallback(
+    async (content: string, attachments: ChannelAttachment[] = []) => {
+      if (!channelId) return
+      const local = localMessage(channelId, null, content, attachments)
+      setMessages((prev) => [...prev, local])
+      await postMessage(local)
+    },
+    [channelId, postMessage],
+  )
 
-  const sendThreadReply = useCallback(async (content: string, attachments: ChannelAttachment[] = []) => {
-    if (!channelId || !threadRootId) return
-    const local = localMessage(channelId, threadRootId, content, attachments)
-    setThreadMessages((prev) => [...prev.filter((m) => m.threadRootId === threadRootId), local])
-    await postMessage(local)
-  }, [channelId, threadRootId, postMessage])
+  const sendThreadReply = useCallback(
+    async (content: string, attachments: ChannelAttachment[] = []) => {
+      if (!channelId || !threadRootId) return
+      const local = localMessage(channelId, threadRootId, content, attachments)
+      setThreadMessages((prev) => [...prev.filter((m) => m.threadRootId === threadRootId), local])
+      await postMessage(local)
+    },
+    [channelId, threadRootId, postMessage],
+  )
 
   /** Send a failed message again, where it is. */
-  const retrySend = useCallback((localId: number) => {
-    const local = [...messagesRef.current, ...threadMessagesRef.current].find((m) => m.id === localId && m.localState === 'failed')
-    if (!local) return
-    const setList = local.threadRootId == null ? setMessages : setThreadMessages
-    setList((prev) => setLocalState(prev, localId, 'sending'))
-    void postMessage(local)
-  }, [postMessage])
+  const retrySend = useCallback(
+    (localId: number) => {
+      const local = [...messagesRef.current, ...threadMessagesRef.current].find(
+        (m) => m.id === localId && m.localState === 'failed',
+      )
+      if (!local) return
+      const setList = local.threadRootId == null ? setMessages : setThreadMessages
+      setList((prev) => setLocalState(prev, localId, 'sending'))
+      void postMessage(local)
+    },
+    [postMessage],
+  )
 
   const discardSend = useCallback((localId: number) => {
     setMessages((prev) => prev.filter((m) => m.id !== localId))

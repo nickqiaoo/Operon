@@ -63,9 +63,7 @@ export function memoryRoutes() {
     if (!body.query?.trim()) return c.json({ error: 'query is required' }, 400)
 
     const rawTypes = body.types ?? (body.type ? [body.type] : undefined)
-    const types = rawTypes
-      ?.map((t) => parseType(t))
-      .filter((t): t is MemoryType => t !== undefined)
+    const types = rawTypes?.map((t) => parseType(t)).filter((t): t is MemoryType => t !== undefined)
 
     const results = await memorySearch(engine, body.query, {
       types,

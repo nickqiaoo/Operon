@@ -19,14 +19,16 @@ export const delegationKeys = {
  * The account's machines as `fromNodeId` sees them (`current` is that one).
  * Undefined: this machine.
  */
-export const delegationMachinesQuery = (fromNodeId?: string) => queryOptions({
-  queryKey: onNode(delegationKeys.machines(), fromNodeId),
-  queryFn: (): ReturnType<typeof api.delegationMachines> =>
-    !fromNodeId && __APP_TARGET__ === 'web' && hasDocumentNode()
-      ? webDirectory() : apiOn(fromNodeId).delegationMachines(),
-  staleTime: 10_000,
-  retry: false,
-})
+export const delegationMachinesQuery = (fromNodeId?: string) =>
+  queryOptions({
+    queryKey: onNode(delegationKeys.machines(), fromNodeId),
+    queryFn: (): ReturnType<typeof api.delegationMachines> =>
+      !fromNodeId && __APP_TARGET__ === 'web' && hasDocumentNode()
+        ? webDirectory()
+        : apiOn(fromNodeId).delegationMachines(),
+    staleTime: 10_000,
+    retry: false,
+  })
 
 /** Seen from the machine of the chat in scope; this machine outside a chat. */
 export function useDelegationMachines(options?: { enabled?: boolean; refetchInterval?: number }) {
@@ -62,5 +64,10 @@ export function useMacIcon(family: MacFamily | null): string | null | undefined 
 }
 
 export function useDelegationSettings() {
-  return useQuery({ queryKey: delegationKeys.settings(), queryFn: api.delegationSettings, refetchInterval: 5_000, retry: false })
+  return useQuery({
+    queryKey: delegationKeys.settings(),
+    queryFn: api.delegationSettings,
+    refetchInterval: 5_000,
+    retry: false,
+  })
 }

@@ -6,11 +6,12 @@ import { sshEnvironmentKeys } from './ssh-environment-queries'
 const endpoint = '/ssh-environments'
 export type SshEnvironmentInput = Omit<SshEnvironmentProfile, 'id'> & { password?: string }
 
-export const sshEnvironmentsQuery = (transport: ApiTransport) => queryOptions({
-  queryKey: sshEnvironmentKeys.all,
-  queryFn: () => requestVia<SshEnvironmentProfile[]>(transport, endpoint),
-  staleTime: 30_000,
-})
+export const sshEnvironmentsQuery = (transport: ApiTransport) =>
+  queryOptions({
+    queryKey: sshEnvironmentKeys.all,
+    queryFn: () => requestVia<SshEnvironmentProfile[]>(transport, endpoint),
+    staleTime: 30_000,
+  })
 
 export function saveSshEnvironment(id: string, profile: SshEnvironmentInput, transport: ApiTransport) {
   return requestVia<SshEnvironmentProfile | SshHostKeyChallenge>(transport, `${endpoint}/${id}`, {

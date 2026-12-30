@@ -1,10 +1,4 @@
-import type {
-  CollabAgentToolCall,
-  CommandExecution,
-  FileChange,
-  McpToolCall,
-  WebSearch,
-} from './sdk/protocol/index.js'
+import type { CollabAgentToolCall, CommandExecution, FileChange, McpToolCall, WebSearch } from './sdk/protocol/index.js'
 import { safeJsonStringify } from './message-mapper.js'
 
 export interface ToolInfo {

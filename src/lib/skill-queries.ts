@@ -1,6 +1,6 @@
 import type { Api } from './api'
 import { useChatApi } from '@/lib/chat-api-context'
-import { usePageVisible } from "./page-visibility"
+import { usePageVisible } from './page-visibility'
 import { queryOptions, useQuery } from '@tanstack/react-query'
 import type { InstalledSkill, SkillScope } from '@/types/skill'
 import { skillsList } from '@/components/editor/agent/agentControl'
@@ -38,10 +38,7 @@ export const installedSkillsOn = (nodeId?: string, workspacePath?: string | null
     queryKey: [...skillKeys.installed('global', workspacePath ?? undefined), nodeId ?? 'local'],
     queryFn: async () => {
       const qs = workspacePath ? `?scope=global&workspacePath=${encodeURIComponent(workspacePath)}` : '?scope=global'
-      const res = await requestVia<{ skills?: InstalledSkill[]; error?: string }>(
-        transportFor(nodeId),
-        `/skills${qs}`,
-      )
+      const res = await requestVia<{ skills?: InstalledSkill[]; error?: string }>(transportFor(nodeId), `/skills${qs}`)
       return unwrap(res).skills ?? []
     },
     staleTime: 60_000,
@@ -52,7 +49,8 @@ export function useInstalledSkills(scope: SkillScope, projectPath: string | unde
   const api = useChatApi()
   const visible = usePageVisible()
   return useQuery({
-    enabled: visible && enabled, queryKey: skillKeys.installed(scope, projectPath),
+    enabled: visible && enabled,
+    queryKey: skillKeys.installed(scope, projectPath),
     queryFn: async () => unwrap(await api.skillListInstalled(scope, projectPath)).skills ?? [],
     retry: false,
   })
@@ -62,7 +60,8 @@ export function useAvailableSkills(source: string) {
   const api = useChatApi()
   const enabled = usePageVisible()
   return useQuery({
-    enabled, queryKey: skillKeys.available(source),
+    enabled,
+    queryKey: skillKeys.available(source),
     queryFn: async () => unwrap(await api.skillListAvailable(source)).skills ?? [],
     retry: false,
   })
@@ -88,7 +87,8 @@ export function useSkillDetail(
   const api = useChatApi()
   const enabled = usePageVisible()
   return useQuery({
-    enabled, queryKey: skillKeys.detail(name, source, scope, workspacePath, installed),
+    enabled,
+    queryKey: skillKeys.detail(name, source, scope, workspacePath, installed),
     queryFn: async () => unwrap(await api.skillDetail(name, source, scope, workspacePath)).detail ?? null,
     retry: false,
   })

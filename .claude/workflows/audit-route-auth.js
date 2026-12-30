@@ -21,19 +21,25 @@ const BASELINE_SCHEMA = {
     authMechanisms: {
       type: 'array',
       items: {
-        type: 'object', additionalProperties: false,
+        type: 'object',
+        additionalProperties: false,
         required: ['name', 'how'],
         properties: {
           name: { type: 'string' },
-          how: { type: 'string', description: 'e.g. global app.use middleware, per-route requireAuth, applied at mount in app.ts, none' },
+          how: {
+            type: 'string',
+            description: 'e.g. global app.use middleware, per-route requireAuth, applied at mount in app.ts, none',
+          },
         },
       },
     },
     mounts: {
       type: 'array',
-      description: 'Each router mount: which router file, at what path, and whether auth middleware is applied at the mount point',
+      description:
+        'Each router mount: which router file, at what path, and whether auth middleware is applied at the mount point',
       items: {
-        type: 'object', additionalProperties: false,
+        type: 'object',
+        additionalProperties: false,
         required: ['routerVar', 'mountPath', 'authAtMount'],
         properties: {
           routerVar: { type: 'string' },
@@ -43,7 +49,8 @@ const BASELINE_SCHEMA = {
       },
     },
     intentionallyPublic: {
-      type: 'array', items: { type: 'string' },
+      type: 'array',
+      items: { type: 'string' },
       description: 'Routes/paths that are public by design (health, login, webhooks, pairing, metrics, etc.)',
     },
   },
@@ -64,7 +71,7 @@ Produce a precise picture of:
 3. Which endpoints/paths are public BY DESIGN (login, health, webhooks, mobile pairing, metrics, register, etc.).
 
 Be concrete with middleware names and file:line where it matters.`,
-  { label: 'baseline', phase: 'Baseline', schema: BASELINE_SCHEMA }
+  { label: 'baseline', phase: 'Baseline', schema: BASELINE_SCHEMA },
 )
 
 log(`baseline ready: ${baseline.mounts.length} mounts, ${baseline.authMechanisms.length} auth mechanisms`)
@@ -82,7 +89,8 @@ const AUDIT_SCHEMA = {
     endpoints: {
       type: 'array',
       items: {
-        type: 'object', additionalProperties: false,
+        type: 'object',
+        additionalProperties: false,
         required: ['method', 'path', 'line', 'inFileAuth', 'verdict', 'reasoning'],
         properties: {
           method: { type: 'string' },
@@ -106,7 +114,8 @@ const VERIFY_SCHEMA = {
     confirmedMissing: {
       type: 'array',
       items: {
-        type: 'object', additionalProperties: false,
+        type: 'object',
+        additionalProperties: false,
         required: ['method', 'path', 'line', 'severity', 'whatItExposes', 'whyReal'],
         properties: {
           method: { type: 'string' },
@@ -121,7 +130,8 @@ const VERIFY_SCHEMA = {
     dismissedFalsePositives: {
       type: 'array',
       items: {
-        type: 'object', additionalProperties: false,
+        type: 'object',
+        additionalProperties: false,
         required: ['path', 'why'],
         properties: { path: { type: 'string' }, why: { type: 'string' } },
       },
@@ -133,8 +143,9 @@ phase('Audit')
 const results = await pipeline(
   files,
   // stage 1: audit the file
-  (file) => agent(
-    `Audit this route file for MISSING AUTHENTICATION checks: ${file}
+  (file) =>
+    agent(
+      `Audit this route file for MISSING AUTHENTICATION checks: ${file}
 
 Read the full file. For EVERY HTTP endpoint it declares (router.get/post/put/delete/patch, app.get, .on, SSE/WS handlers), determine:
 - method, path, line number, handler name
@@ -145,12 +156,12 @@ IMPORTANT: only judge what is IN THIS FILE. Auth applied at the MOUNT point live
 
 Here is the project's auth baseline for reference (do not rely on it to clear findings — that's the verifier's job):
 ${baselineJson}`,
-    { label: `audit:${file.split('/').pop()}`, phase: 'Audit', schema: AUDIT_SCHEMA }
-  ),
+      { label: `audit:${file.split('/').pop()}`, phase: 'Audit', schema: AUDIT_SCHEMA },
+    ),
   // stage 2: verify only the suspected-missing ones against the mount map
   (audit, file) => {
     if (!audit || !audit.isEndpointFile) return { file, confirmedMissing: [] }
-    const suspects = audit.endpoints.filter(e => e.verdict === 'suspected-missing')
+    const suspects = audit.endpoints.filter((e) => e.verdict === 'suspected-missing')
     if (suspects.length === 0) return { file, confirmedMissing: [] }
     return agent(
       `Adversarially VERIFY suspected missing-auth findings in ${file}. Your job is to REFUTE false positives — default to dismissing a finding unless you can show an unauthenticated caller really can reach it.
@@ -167,21 +178,21 @@ ${baselineJson}
 
 Suspected endpoints to verify:
 ${JSON.stringify(suspects)}`,
-      { label: `verify:${file.split('/').pop()}`, phase: 'Verify', schema: VERIFY_SCHEMA }
+      { label: `verify:${file.split('/').pop()}`, phase: 'Verify', schema: VERIFY_SCHEMA },
     )
-  }
+  },
 )
 
 // ---------- aggregate ----------
 const clean = results.filter(Boolean)
 const findings = clean
-  .filter(r => r.confirmedMissing && r.confirmedMissing.length > 0)
-  .map(r => ({ file: r.file, missing: r.confirmedMissing }))
+  .filter((r) => r.confirmedMissing && r.confirmedMissing.length > 0)
+  .map((r) => ({ file: r.file, missing: r.confirmedMissing }))
 
 const sevRank = { critical: 0, high: 1, medium: 2, low: 3 }
 findings.sort((a, b) => {
-  const sa = Math.min(...a.missing.map(m => sevRank[m.severity] ?? 9))
-  const sb = Math.min(...b.missing.map(m => sevRank[m.severity] ?? 9))
+  const sa = Math.min(...a.missing.map((m) => sevRank[m.severity] ?? 9))
+  const sb = Math.min(...b.missing.map((m) => sevRank[m.severity] ?? 9))
   return sa - sb
 })
 

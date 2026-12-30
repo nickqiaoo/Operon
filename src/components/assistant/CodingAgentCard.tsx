@@ -1,27 +1,27 @@
-import { ArrowUpRight, GitBranch } from "lucide-react"
-import { FormattedMessage, useIntl } from "react-intl"
-import { Button } from "@/components/ui/button"
-import { ProviderIcon } from "@/components/editor/components/ModelSelectorPanel"
-import { AgentAvatar } from "@/components/icons/AgentAvatar"
-import { cn } from "@/lib/utils"
-import type { ActivityCoding } from "@shared/assistant"
-import type { ActivitySummary } from "./types"
-import { ActivityStatusBadge } from "./shared"
-import { activitySummary } from "./assistant-i18n"
-import { CodingPendingInputs } from "./CodingPendingInputs"
+import { ArrowUpRight, GitBranch } from 'lucide-react'
+import { FormattedMessage, useIntl } from 'react-intl'
+import { Button } from '@/components/ui/button'
+import { ProviderIcon } from '@/components/editor/components/ModelSelectorPanel'
+import { AgentAvatar } from '@/components/icons/AgentAvatar'
+import { cn } from '@/lib/utils'
+import type { ActivityCoding } from '@shared/assistant'
+import type { ActivitySummary } from './types'
+import { ActivityStatusBadge } from './shared'
+import { activitySummary } from './assistant-i18n'
+import { CodingPendingInputs } from './CodingPendingInputs'
 
 /** Names of the agents the assistant can start in a workspace (server: SUPPORTED_EXTERNAL_AGENT_IDS). */
 const AGENT_NAMES: Record<string, string> = {
-  custom: "Operon",
-  codex: "Codex",
-  "claude-code": "Claude Code",
-  opencode: "OpenCode",
-  kimi: "Kimi Code",
-  cursor: "Cursor",
-  grok: "Grok",
-  copilot: "GitHub Copilot",
-  antigravity: "Antigravity",
-  qoder: "Qoder",
+  custom: 'Operon',
+  codex: 'Codex',
+  'claude-code': 'Claude Code',
+  opencode: 'OpenCode',
+  kimi: 'Kimi Code',
+  cursor: 'Cursor',
+  grok: 'Grok',
+  copilot: 'GitHub Copilot',
+  antigravity: 'Antigravity',
+  qoder: 'Qoder',
 }
 
 export function codingAgentName(providerId: string): string {
@@ -42,7 +42,7 @@ interface CodingAgentCardProps {
 
 /** The model and effort the user chose, quieter than the agent's name. */
 function ModelLabel({ coding }: { coding: ActivityCoding }) {
-  const model = coding.model && coding.model !== "default" ? coding.model : undefined
+  const model = coding.model && coding.model !== 'default' ? coding.model : undefined
   return (
     <>
       {model && <span className="truncate text-muted-foreground">{model}</span>}
@@ -81,10 +81,10 @@ function DiffStatLabel({ coding, linesOnly }: { coding: ActivityCoding; linesOnl
               id="assistant.coding.changedFiles"
               defaultMessage="{count, plural, one {# file} other {# files}}"
               values={{ count: coding.diffStat.files }}
-            />{" "}
+            />{' '}
           </>
         )}
-        <span className="text-status-ok">+{coding.diffStat.additions}</span>{" "}
+        <span className="text-status-ok">+{coding.diffStat.additions}</span>{' '}
         <span className="text-status-error">−{coding.diffStat.deletions}</span>
       </span>
     </>
@@ -94,21 +94,25 @@ function DiffStatLabel({ coding, linesOnly }: { coding: ActivityCoding; linesOnl
 /** What the conversation waits on: answered right here when the requests came with them; otherwise in the conversation. */
 function CodingWaiting({ activity }: { activity: ActivitySummary }) {
   const c = activity.coding!
-  if (activity.status !== "waiting") return null
+  if (activity.status !== 'waiting') return null
   if (c.pending?.length) return <CodingPendingInputs chatId={c.chatId} pending={c.pending} />
   if (!c.waitingFor) return null
   return (
     <div className="rounded-lg border border-status-warn/15 bg-status-warn/10 px-3 py-2 text-xs text-status-warn">
-      <FormattedMessage id="assistant.coding.waitingFor" defaultMessage="Waiting for you: {what}" values={{ what: c.waitingFor }} />
+      <FormattedMessage
+        id="assistant.coding.waitingFor"
+        defaultMessage="Waiting for you: {what}"
+        values={{ what: c.waitingFor }}
+      />
     </div>
   )
 }
 
 function useOpenLabel(activity: ActivitySummary): string {
   const intl = useIntl()
-  return activity.status === "waiting" && !activity.coding?.pending?.length
-    ? intl.formatMessage({ id: "assistant.coding.goAnswer", defaultMessage: "Go to answer" })
-    : intl.formatMessage({ id: "assistant.coding.openConversation", defaultMessage: "Open conversation" })
+  return activity.status === 'waiting' && !activity.coding?.pending?.length
+    ? intl.formatMessage({ id: 'assistant.coding.goAnswer', defaultMessage: 'Go to answer' })
+    : intl.formatMessage({ id: 'assistant.coding.openConversation', defaultMessage: 'Open conversation' })
 }
 
 /**
@@ -121,13 +125,13 @@ export function CodingAgentCard({ activity, onOpen, compact }: CodingAgentCardPr
   const openLabel = useOpenLabel(activity)
   const c = activity.coding
   if (!c) return null
-  const settled = activity.status !== "running" && activity.status !== "waiting"
+  const settled = activity.status !== 'running' && activity.status !== 'waiting'
 
   return (
     <div
       className={cn(
-        "w-full space-y-2.5 rounded-xl border border-border/60 bg-popover p-3 shadow-card dark:border-border/35",
-        !compact && "min-w-[360px]",
+        'w-full space-y-2.5 rounded-xl border border-border/60 bg-popover p-3 shadow-card dark:border-border/35',
+        !compact && 'min-w-[360px]',
       )}
     >
       <div className="space-y-0.5">
@@ -153,7 +157,7 @@ export function CodingAgentCard({ activity, onOpen, compact }: CodingAgentCardPr
           <Button
             size="sm"
             variant="secondary"
-            className={cn("h-8 shrink-0 gap-1.5", compact && "w-8 px-0")}
+            className={cn('h-8 shrink-0 gap-1.5', compact && 'w-8 px-0')}
             onClick={() => onOpen(activity)}
             title={compact ? openLabel : undefined}
             aria-label={openLabel}
@@ -177,7 +181,9 @@ export function CodingAgentCard({ activity, onOpen, compact }: CodingAgentCardPr
 
       <CodingWaiting activity={activity} />
       {settled && activity.summary && (
-        <div className="line-clamp-2 pl-11 text-xs text-muted-foreground">{activitySummary(intl, activity.summary)}</div>
+        <div className="line-clamp-2 pl-11 text-xs text-muted-foreground">
+          {activitySummary(intl, activity.summary)}
+        </div>
       )}
     </div>
   )
@@ -188,7 +194,15 @@ export function CodingAgentCard({ activity, onOpen, compact }: CodingAgentCardPr
  * changed, the way into its conversation, and what it is waiting on. The title and state are
  * already in the detail's header.
  */
-export function CodingOverview({ activity, onOpen, large }: { activity: ActivitySummary; onOpen: (activity: ActivitySummary) => void; large?: boolean }) {
+export function CodingOverview({
+  activity,
+  onOpen,
+  large,
+}: {
+  activity: ActivitySummary
+  onOpen: (activity: ActivitySummary) => void
+  large?: boolean
+}) {
   const openLabel = useOpenLabel(activity)
   const c = activity.coding
   if (!c) return null
@@ -197,13 +211,18 @@ export function CodingOverview({ activity, onOpen, large }: { activity: Activity
       <div className="flex items-center gap-3 rounded-lg border border-border/40 bg-background/40 p-3 dark:border-border/35">
         <AgentAvatar provider={c.providerId} size="md" />
         <div className="min-w-0 flex-1">
-          <div className={cn("flex min-w-0 items-center gap-1.5 font-medium", large ? "text-base" : "text-sm")}>
+          <div className={cn('flex min-w-0 items-center gap-1.5 font-medium', large ? 'text-base' : 'text-sm')}>
             <span className="shrink-0">{codingAgentName(c.providerId)}</span>
             <span className="flex min-w-0 items-center gap-1 font-normal">
               <ModelLabel coding={c} />
             </span>
           </div>
-          <div className={cn("mt-0.5 flex min-w-0 items-center gap-1 text-muted-foreground", large ? "text-sm" : "text-xs")}>
+          <div
+            className={cn(
+              'mt-0.5 flex min-w-0 items-center gap-1 text-muted-foreground',
+              large ? 'text-sm' : 'text-xs',
+            )}
+          >
             <WhereLabel activity={activity} />
             <DiffStatLabel coding={c} />
           </div>
@@ -211,7 +230,7 @@ export function CodingOverview({ activity, onOpen, large }: { activity: Activity
         <Button
           size="sm"
           variant="secondary"
-          className={cn("shrink-0 gap-1.5", large ? "h-9" : "h-8")}
+          className={cn('shrink-0 gap-1.5', large ? 'h-9' : 'h-8')}
           onClick={() => onOpen(activity)}
         >
           <ArrowUpRight className="h-3.5 w-3.5" />
@@ -224,7 +243,13 @@ export function CodingOverview({ activity, onOpen, large }: { activity: Activity
 }
 
 /** Under a reply about one of those conversations: a quiet way into it. */
-export function CodingChip({ activity, onOpen }: { activity: ActivitySummary; onOpen: (activity: ActivitySummary) => void }) {
+export function CodingChip({
+  activity,
+  onOpen,
+}: {
+  activity: ActivitySummary
+  onOpen: (activity: ActivitySummary) => void
+}) {
   const intl = useIntl()
   const c = activity.coding
   if (!c) return null
@@ -232,7 +257,7 @@ export function CodingChip({ activity, onOpen }: { activity: ActivitySummary; on
     <button
       type="button"
       onClick={() => onOpen(activity)}
-      title={intl.formatMessage({ id: "assistant.coding.openConversation", defaultMessage: "Open conversation" })}
+      title={intl.formatMessage({ id: 'assistant.coding.openConversation', defaultMessage: 'Open conversation' })}
       className="flex max-w-full items-center gap-1.5 self-start rounded-lg px-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
     >
       <ProviderIcon id={c.providerId} size={12} />

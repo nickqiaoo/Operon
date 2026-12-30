@@ -1,27 +1,27 @@
-import { useId } from "react"
-import { Laptop, Monitor } from "lucide-react"
-import { cn } from "@/lib/utils"
-import { useMacIcon } from "@/lib/delegation-queries"
-import { resolveMachineDevice, type MachineDevice } from "@/lib/machine-device"
-import { isMacFamily, type MacFamily } from "@shared/machine-device"
+import { useId } from 'react'
+import { Laptop, Monitor } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { useMacIcon } from '@/lib/delegation-queries'
+import { resolveMachineDevice, type MachineDevice } from '@/lib/machine-device'
+import { isMacFamily, type MacFamily } from '@shared/machine-device'
 
 /**
  * The OS draws every Mac in one square, at its own scale and height: a laptop
  * sits low in it and an iMac fills it. These even them out.
  */
 const MAC_FIT: Record<MacFamily, string> = {
-  "macmini": "scale-100",
-  "macbook-air": "-translate-y-[3px]",
-  "macbook-pro": "-translate-y-[3px]",
-  "macbook-neo": "-translate-y-[3px]",
-  "macbook": "-translate-y-[3px]",
-  "imac": "scale-[.78]",
-  "macstudio": "-translate-y-px",
-  "macpro": "scale-[.72]",
+  macmini: 'scale-100',
+  'macbook-air': '-translate-y-[3px]',
+  'macbook-pro': '-translate-y-[3px]',
+  'macbook-neo': '-translate-y-[3px]',
+  macbook: '-translate-y-[3px]',
+  imac: 'scale-[.78]',
+  macstudio: '-translate-y-px',
+  macpro: 'scale-[.72]',
 }
 
 function isLaptop(device: MachineDevice): boolean {
-  return device === "laptop" || device === "windows-laptop" || device === "linux-laptop" || device.startsWith("macbook")
+  return device === 'laptop' || device === 'windows-laptop' || device === 'linux-laptop' || device.startsWith('macbook')
 }
 
 /** Brushed-aluminum 2U rack server SVG sized and shaded to sit naturally beside native Mac icons. */
@@ -33,7 +33,7 @@ function ServerDeviceIcon({ className }: { className?: string }) {
       data-device="server"
       viewBox="0 0 64 64"
       fill="none"
-      className={cn("size-9 max-w-none shrink-0", className)}
+      className={cn('size-9 max-w-none shrink-0', className)}
     >
       <defs>
         <linearGradient id={`${id}-top`} x1="0" y1="0" x2="0" y2="1">
@@ -87,18 +87,34 @@ function ServerDeviceIcon({ className }: { className?: string }) {
 }
 
 /** A machine as it looks: the OS's own picture of a Mac, our rack SVG for a server, else a line icon. */
-export function MachineDeviceIcon({ label, device, className }: { label: string; device?: MachineDevice; className?: string }) {
+export function MachineDeviceIcon({
+  label,
+  device,
+  className,
+}: {
+  label: string
+  device?: MachineDevice
+  className?: string
+}) {
   const resolved = resolveMachineDevice(label, device)
   const family = isMacFamily(resolved) ? resolved : null
   const icon = useMacIcon(family)
   // Loading: keep the room, rather than flash the line icon first.
   if (icon === undefined) return <span aria-hidden className="size-9" />
   if (icon && family) {
-    return <img src={icon} alt="" draggable={false} data-device={resolved} className={cn("size-9 max-w-none", MAC_FIT[family], className)} />
+    return (
+      <img
+        src={icon}
+        alt=""
+        draggable={false}
+        data-device={resolved}
+        className={cn('size-9 max-w-none', MAC_FIT[family], className)}
+      />
+    )
   }
-  if (resolved === "server") {
+  if (resolved === 'server') {
     return <ServerDeviceIcon className={className} />
   }
   const Icon = isLaptop(resolved) ? Laptop : Monitor
-  return <Icon aria-hidden data-device={resolved} className={cn("size-5 shrink-0", className)} strokeWidth={1.5} />
+  return <Icon aria-hidden data-device={resolved} className={cn('size-5 shrink-0', className)} strokeWidth={1.5} />
 }

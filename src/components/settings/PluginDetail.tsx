@@ -1,7 +1,7 @@
 import { useChatApi } from '@/lib/chat-api-context'
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react"
-import { useQueryClient } from "@tanstack/react-query"
-import { FormattedMessage, useIntl } from "react-intl"
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { FormattedMessage, useIntl } from 'react-intl'
 import {
   AlertTriangle,
   ArrowLeft,
@@ -12,18 +12,14 @@ import {
   Loader2,
   RefreshCw,
   Trash2,
-} from "lucide-react"
-import { Button } from "@/components/ui/button"
-import { AppSettings } from "@/components/mcp-apps/AppSettings"
-import { Switch } from "@/components/ui/switch"
-import { usePageVisible } from "@/lib/page-visibility"
-import {
-  invalidatePluginInfo,
-  useMarketplacePluginInfo,
-  usePluginInfo,
-} from "@/lib/plugin-queries"
-import { openExternalUrl } from "@/lib/open-external"
-import type { OperonPluginDTO } from "@/types/plugin"
+} from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { AppSettings } from '@/components/mcp-apps/AppSettings'
+import { Switch } from '@/components/ui/switch'
+import { usePageVisible } from '@/lib/page-visibility'
+import { invalidatePluginInfo, useMarketplacePluginInfo, usePluginInfo } from '@/lib/plugin-queries'
+import { openExternalUrl } from '@/lib/open-external'
+import type { OperonPluginDTO } from '@/types/plugin'
 import { APP_EXTENSION_SOURCE_PREFIX, type MarketEntryView } from './plugin-market'
 import { PluginLogo } from './PluginLogo'
 import { MarketMcpRow, McpServerRow, SkillRow } from './PluginContents'
@@ -62,7 +58,7 @@ export function PluginDetail({
 
   const visible = usePageVisible()
   const infoQuery = usePluginInfo(id, visible && isInstalled)
-  const info = isInstalled ? infoQuery.data ?? null : null
+  const info = isInstalled ? (infoQuery.data ?? null) : null
   const infoLoading = isInstalled && infoQuery.isFetching
   const [busy, setBusy] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -72,14 +68,18 @@ export function PluginDetail({
   const rawMarketSource = marketView?.entry.source
   const marketSource = rawMarketSource?.startsWith(APP_EXTENSION_SOURCE_PREFIX) ? undefined : rawMarketSource
   const marketInfoQuery = useMarketplacePluginInfo(marketSource, visible && !isInstalled)
-  const marketInfo = !isInstalled && marketSource ? marketInfoQuery.data ?? null : null
+  const marketInfo = !isInstalled && marketSource ? (marketInfoQuery.data ?? null) : null
   const marketInfoLoading = !isInstalled && !!marketSource && marketInfoQuery.isPending
 
   const loadInfo = useCallback(async () => {
     if (isInstalled) await invalidatePluginInfo(id, queryClient)
   }, [id, isInstalled])
 
-  const run = async (key: string, fn: () => Promise<{ error?: string }>, opts?: { reloadInfo?: boolean; back?: boolean }) => {
+  const run = async (
+    key: string,
+    fn: () => Promise<{ error?: string }>,
+    opts?: { reloadInfo?: boolean; back?: boolean },
+  ) => {
     setBusy(key)
     setActionError(null)
     try {
@@ -99,7 +99,12 @@ export function PluginDetail({
   const [connecting, setConnecting] = useState<string | null>(null)
   const [connectError, setConnectError] = useState<string | null>(null)
   const connectCancelled = useRef(false)
-  useEffect(() => { connectCancelled.current = false; return () => { connectCancelled.current = true } }, [])
+  useEffect(() => {
+    connectCancelled.current = false
+    return () => {
+      connectCancelled.current = true
+    }
+  }, [])
 
   const connectServer = async (server: string) => {
     setConnectError(null)
@@ -128,7 +133,7 @@ export function PluginDetail({
           // Flow ended without success (browser closed / denied / errored).
           setConnectError(
             intl.formatMessage({
-              id: "settings.plugins.auth.incomplete",
+              id: 'settings.plugins.auth.incomplete',
               defaultMessage: "Sign-in didn't complete. Try Connect again.",
             }),
           )
@@ -138,8 +143,8 @@ export function PluginDetail({
       if (!connectCancelled.current) {
         setConnectError(
           intl.formatMessage({
-            id: "settings.plugins.auth.timeout",
-            defaultMessage: "Sign-in timed out. Try Connect again.",
+            id: 'settings.plugins.auth.timeout',
+            defaultMessage: 'Sign-in timed out. Try Connect again.',
           }),
         )
       }
@@ -166,17 +171,19 @@ export function PluginDetail({
   const website = info?.website ?? homepage ?? marketInfo?.website
   const privacy = info?.privacyPolicy ?? marketInfo?.privacyPolicy
   const category =
-    info?.category ?? marketInfo?.category ?? (marketView && marketView.category !== "Other" ? marketView.category : undefined)
+    info?.category ??
+    marketInfo?.category ??
+    (marketView && marketView.category !== 'Other' ? marketView.category : undefined)
   const developer = info?.developer ?? marketInfo?.developer
   const examplePrompts = info?.examplePrompts ?? marketInfo?.examplePrompts ?? []
   const connectorBlocked =
-    marketView?.entry.connectorSupport !== undefined && marketView.entry.connectorSupport !== "supported"
+    marketView?.entry.connectorSupport !== undefined && marketView.entry.connectorSupport !== 'supported'
   // Most plugins bring one MCP server: the plugin's own switch and the sign-in card below stand for
   // it. Only with several does each row get its own switch and Connect.
   const soleServer = info?.mcpServers.length === 1 ? info.mcpServers[0] : undefined
   const serverToConnect =
     installedPlugin?.enabled && soleServer?.requiresAuth && !soleServer.authenticated ? soleServer : undefined
-  const blockedInstalledApps = (info?.apps ?? []).filter((app) => app.required && app.support !== "supported")
+  const blockedInstalledApps = (info?.apps ?? []).filter((app) => app.required && app.support !== 'supported')
 
   return (
     <div className="space-y-8">
@@ -186,8 +193,7 @@ export function PluginDetail({
         onClick={onBack}
         className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
       >
-        <ArrowLeft className="h-4 w-4" />{" "}
-        <FormattedMessage id="settings.plugins.back" defaultMessage="Back" />
+        <ArrowLeft className="h-4 w-4" /> <FormattedMessage id="settings.plugins.back" defaultMessage="Back" />
       </button>
 
       {/* Header */}
@@ -220,12 +226,7 @@ export function PluginDetail({
               </Button>
             )}
             {onOpenApp && (installedPlugin?.enabled ?? false) && (
-              <Button
-                size="sm"
-                variant="secondary"
-                className="h-8 shrink-0 gap-1.5"
-                onClick={onOpenApp}
-              >
+              <Button size="sm" variant="secondary" className="h-8 shrink-0 gap-1.5" onClick={onOpenApp}>
                 <FormattedMessage id="settings.plugins.open" defaultMessage="Open" />
               </Button>
             )}
@@ -235,7 +236,7 @@ export function PluginDetail({
                   aria-label={name}
                   checked={installedPlugin?.enabled ?? false}
                   disabled={busy !== null}
-                  onCheckedChange={(enabled) => run("enabled", () => api.pluginsSetEnabled(id, enabled))}
+                  onCheckedChange={(enabled) => run('enabled', () => api.pluginsSetEnabled(id, enabled))}
                 />
                 <span className="text-xs text-muted-foreground">
                   {installedPlugin?.enabled ? (
@@ -300,19 +301,27 @@ export function PluginDetail({
         </div>
       )}
 
-      {isInstalled && blockedInstalledApps.map((app) => (
-        <div key={app.alias} className="flex items-start gap-3 rounded-xl border border-status-warn/20 bg-status-warn/5 p-4">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-status-warn" />
-          <div>
-            <div className="text-sm font-medium">
-              <FormattedMessage id="settings.plugins.connectorUnavailable" defaultMessage="Connector unavailable" />
-            </div>
-            <div className="mt-0.5 text-xs text-muted-foreground">
-              {app.reason ?? intl.formatMessage({ id: "settings.plugins.connectorUnsupported", defaultMessage: "This required connector is not supported." })}
+      {isInstalled &&
+        blockedInstalledApps.map((app) => (
+          <div
+            key={app.alias}
+            className="flex items-start gap-3 rounded-xl border border-status-warn/20 bg-status-warn/5 p-4"
+          >
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-status-warn" />
+            <div>
+              <div className="text-sm font-medium">
+                <FormattedMessage id="settings.plugins.connectorUnavailable" defaultMessage="Connector unavailable" />
+              </div>
+              <div className="mt-0.5 text-xs text-muted-foreground">
+                {app.reason ??
+                  intl.formatMessage({
+                    id: 'settings.plugins.connectorUnsupported',
+                    defaultMessage: 'This required connector is not supported.',
+                  })}
+              </div>
             </div>
           </div>
-        </div>
-      ))}
+        ))}
 
       {/* Connect CTA — the plugin's only server needs a sign-in (signing in requires the plugin to be on) */}
       {serverToConnect && (
@@ -343,8 +352,13 @@ export function PluginDetail({
               </Button>
             </div>
           ) : (
-            <Button size="sm" variant="secondary" className="h-8 shrink-0 gap-1.5" onClick={() => connectServer(serverToConnect.name)}>
-              <KeyRound className="h-3.5 w-3.5" />{" "}
+            <Button
+              size="sm"
+              variant="secondary"
+              className="h-8 shrink-0 gap-1.5"
+              onClick={() => connectServer(serverToConnect.name)}
+            >
+              <KeyRound className="h-3.5 w-3.5" />{' '}
               <FormattedMessage id="settings.plugins.connect" defaultMessage="Connect" />
             </Button>
           )}
@@ -379,8 +393,12 @@ export function PluginDetail({
                     connecting={connecting}
                     onConnect={() => connectServer(s.name)}
                     onCancelConnect={() => cancelConnect(s.name)}
-                    onDisconnect={() => run(`disconnect:${s.name}`, () => api.pluginsMcpAuthDisconnect(id, s.name), { reloadInfo: true })}
-                    onToggleEnabled={(enabled) => run(`mcp:${s.name}`, () => api.pluginsSetMcpEnabled(id, s.name, enabled), { reloadInfo: true })}
+                    onDisconnect={() =>
+                      run(`disconnect:${s.name}`, () => api.pluginsMcpAuthDisconnect(id, s.name), { reloadInfo: true })
+                    }
+                    onToggleEnabled={(enabled) =>
+                      run(`mcp:${s.name}`, () => api.pluginsSetMcpEnabled(id, s.name, enabled), { reloadInfo: true })
+                    }
                   />
                 ))}
               </div>
@@ -417,7 +435,14 @@ export function PluginDetail({
           </DetailSection>
 
           <DetailSection title={<FormattedMessage id="settings.plugins.section.info" defaultMessage="Info" />}>
-            <InfoList developer={developer} category={category} version={version} website={website} privacy={privacy} installedAt={info?.installedAt} />
+            <InfoList
+              developer={developer}
+              category={category}
+              version={version}
+              website={website}
+              privacy={privacy}
+              installedAt={info?.installedAt}
+            />
           </DetailSection>
 
           {!installedPlugin?.builtIn && (
@@ -433,9 +458,13 @@ export function PluginDetail({
                 variant="ghost"
                 className="h-8 gap-1.5 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
                 disabled={busy !== null}
-                onClick={() => run("remove", () => api.pluginsRemove(id), { back: true })}
+                onClick={() => run('remove', () => api.pluginsRemove(id), { back: true })}
               >
-                {busy === "remove" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                {busy === 'remove' ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Trash2 className="h-3.5 w-3.5" />
+                )}
                 <FormattedMessage id="settings.plugins.remove" defaultMessage="Remove" />
               </Button>
             </div>
@@ -448,7 +477,7 @@ export function PluginDetail({
         <>
           {marketInfoLoading && (
             <div className="flex items-center gap-2 text-muted-foreground text-sm">
-              <Loader2 className="h-4 w-4 animate-spin" />{" "}
+              <Loader2 className="h-4 w-4 animate-spin" />{' '}
               <FormattedMessage id="settings.plugins.loading" defaultMessage="Loading…" />
             </div>
           )}
@@ -473,7 +502,13 @@ export function PluginDetail({
             >
               <div className="divide-y divide-border/30">
                 {marketInfo.skills.map((s) => (
-                  <SkillRow key={s} skill={s} logoUrl={logo?.logoUrl} brand={brand} origin={{ kind: 'marketplace', source: marketSource }} />
+                  <SkillRow
+                    key={s}
+                    skill={s}
+                    logoUrl={logo?.logoUrl}
+                    brand={brand}
+                    origin={{ kind: 'marketplace', source: marketSource }}
+                  />
                 ))}
               </div>
             </DetailSection>
@@ -481,7 +516,13 @@ export function PluginDetail({
 
           {(developer || category || version || website) && (
             <DetailSection title={<FormattedMessage id="settings.plugins.section.info" defaultMessage="Info" />}>
-              <InfoList developer={developer} category={category} version={version} website={website} privacy={privacy} />
+              <InfoList
+                developer={developer}
+                category={category}
+                version={version}
+                website={website}
+                privacy={privacy}
+              />
             </DetailSection>
           )}
         </>
@@ -535,20 +576,76 @@ function InfoList({
   installedAt?: string
 }) {
   const link = (href: string, label: ReactNode) => (
-    <a href={href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-foreground hover:text-primary">
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      className="inline-flex items-center gap-1 text-foreground hover:text-primary"
+    >
       {label} <ExternalLink className="h-3 w-3" />
     </a>
   )
   return (
     <dl className="grid grid-cols-[7rem_1fr] gap-y-2.5 text-sm">
-      {developer && (<><dt className="text-muted-foreground"><FormattedMessage id="settings.plugins.info.developer" defaultMessage="Developer" /></dt><dd>{developer}</dd></>)}
-      {category && (<><dt className="text-muted-foreground"><FormattedMessage id="settings.plugins.info.category" defaultMessage="Category" /></dt><dd>{category}</dd></>)}
-      {version && (<><dt className="text-muted-foreground"><FormattedMessage id="settings.plugins.info.version" defaultMessage="Version" /></dt><dd>v{version}</dd></>)}
-      <dt className="text-muted-foreground"><FormattedMessage id="settings.plugins.info.scope" defaultMessage="Scope" /></dt>
-      <dd className="text-muted-foreground"><FormattedMessage id="settings.plugins.info.scopeValue" defaultMessage="All agents" /></dd>
-      {website && (<><dt className="text-muted-foreground"><FormattedMessage id="settings.plugins.info.website" defaultMessage="Website" /></dt><dd>{link(website, prettyHost(website))}</dd></>)}
-      {privacy && (<><dt className="text-muted-foreground"><FormattedMessage id="settings.plugins.info.privacy" defaultMessage="Privacy" /></dt><dd>{link(privacy, <FormattedMessage id="settings.plugins.info.privacyPolicy" defaultMessage="Privacy policy" />)}</dd></>)}
-      {installedAt && (<><dt className="text-muted-foreground"><FormattedMessage id="settings.plugins.info.installed" defaultMessage="Installed" /></dt><dd>{formatDate(installedAt)}</dd></>)}
+      {developer && (
+        <>
+          <dt className="text-muted-foreground">
+            <FormattedMessage id="settings.plugins.info.developer" defaultMessage="Developer" />
+          </dt>
+          <dd>{developer}</dd>
+        </>
+      )}
+      {category && (
+        <>
+          <dt className="text-muted-foreground">
+            <FormattedMessage id="settings.plugins.info.category" defaultMessage="Category" />
+          </dt>
+          <dd>{category}</dd>
+        </>
+      )}
+      {version && (
+        <>
+          <dt className="text-muted-foreground">
+            <FormattedMessage id="settings.plugins.info.version" defaultMessage="Version" />
+          </dt>
+          <dd>v{version}</dd>
+        </>
+      )}
+      <dt className="text-muted-foreground">
+        <FormattedMessage id="settings.plugins.info.scope" defaultMessage="Scope" />
+      </dt>
+      <dd className="text-muted-foreground">
+        <FormattedMessage id="settings.plugins.info.scopeValue" defaultMessage="All agents" />
+      </dd>
+      {website && (
+        <>
+          <dt className="text-muted-foreground">
+            <FormattedMessage id="settings.plugins.info.website" defaultMessage="Website" />
+          </dt>
+          <dd>{link(website, prettyHost(website))}</dd>
+        </>
+      )}
+      {privacy && (
+        <>
+          <dt className="text-muted-foreground">
+            <FormattedMessage id="settings.plugins.info.privacy" defaultMessage="Privacy" />
+          </dt>
+          <dd>
+            {link(
+              privacy,
+              <FormattedMessage id="settings.plugins.info.privacyPolicy" defaultMessage="Privacy policy" />,
+            )}
+          </dd>
+        </>
+      )}
+      {installedAt && (
+        <>
+          <dt className="text-muted-foreground">
+            <FormattedMessage id="settings.plugins.info.installed" defaultMessage="Installed" />
+          </dt>
+          <dd>{formatDate(installedAt)}</dd>
+        </>
+      )}
     </dl>
   )
 }
@@ -559,13 +656,13 @@ export function EmptyLine({ children }: { children: ReactNode }) {
 
 // A soft, brand-tinted diagonal wash for the detail hero. Falls back to indigo for a missing/odd color.
 function heroBackground(brand?: string): CSSProperties {
-  const c = brand && /^#[0-9a-fA-F]{6}$/.test(brand) ? brand : "#6366f1"
+  const c = brand && /^#[0-9a-fA-F]{6}$/.test(brand) ? brand : '#6366f1'
   return { backgroundImage: `linear-gradient(120deg, ${c}40 0%, ${c}1f 42%, ${c}0a 100%)` }
 }
 
 function prettyHost(url: string): string {
   try {
-    return new URL(url).host.replace(/^www\./, "")
+    return new URL(url).host.replace(/^www\./, '')
   } catch {
     return url
   }

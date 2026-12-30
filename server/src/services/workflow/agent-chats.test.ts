@@ -15,7 +15,7 @@ const { chunksFromMessages, chunksFromStream, readAgentChatChunks } = await impo
 const user = (id: string, text: string, metadata?: Record<string, unknown>): UIMessage =>
   ({ id, role: 'user', parts: [{ type: 'text', text }], ...(metadata ? { metadata } : {}) }) as UIMessage
 
-describe('an agent chat as the run panel\'s chunks', () => {
+describe("an agent chat as the run panel's chunks", () => {
   it('leaves out the prompt and replays text and tool calls in order', () => {
     const chunks = chunksFromMessages([
       user('u1', 'the whole prompt'),
@@ -65,11 +65,13 @@ describe('an agent chat as the run panel\'s chunks', () => {
   })
 
   it('reads a turn still going from its stream', () => {
-    expect(chunksFromStream([
-      { type: 'start', messageId: 'm' },
-      { type: 'text-delta', id: 't', delta: 'Hel' },
-      { type: 'data-injected-input', id: 's', data: { id: 's', text: 'faster' } },
-    ])).toEqual([
+    expect(
+      chunksFromStream([
+        { type: 'start', messageId: 'm' },
+        { type: 'text-delta', id: 't', delta: 'Hel' },
+        { type: 'data-injected-input', id: 's', data: { id: 's', text: 'faster' } },
+      ]),
+    ).toEqual([
       { type: 'start', messageId: 'm' },
       { type: 'text-delta', id: 't', delta: 'Hel' },
       { type: 'data-steer', data: { text: 'faster' } },
@@ -78,11 +80,16 @@ describe('an agent chat as the run panel\'s chunks', () => {
 })
 
 describe('an agent chat with a turn still running', () => {
-  const assistant = (id: string, text: string): UIMessage => ({ id, role: 'assistant', parts: [{ type: 'text', text }] }) as UIMessage
+  const assistant = (id: string, text: string): UIMessage =>
+    ({ id, role: 'assistant', parts: [{ type: 'text', text }] }) as UIMessage
 
   it('stands the stream in for the running reply', () => {
     fixture.messages = [user('u1', 'prompt'), assistant('a1', 'checkpoint')]
-    fixture.stream = { isDone: false, messageId: 'a1', snapshotChunks: () => [{ type: 'text-delta', delta: 'live so far' }] }
+    fixture.stream = {
+      isDone: false,
+      messageId: 'a1',
+      snapshotChunks: () => [{ type: 'text-delta', delta: 'live so far' }],
+    }
     expect(readAgentChatChunks([1])).toEqual([{ type: 'text-delta', delta: 'live so far' }])
   })
 

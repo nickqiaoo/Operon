@@ -1,22 +1,22 @@
-import { useState } from "react"
-import { useQueryClient } from "@tanstack/react-query"
-import { Check, Loader2, MessageCircleQuestion, X } from "lucide-react"
-import { useChatApi } from "@/lib/chat-api-context"
-import { inboxKeys, useInboxChatApprovals, type InboxPendingApproval } from "@/lib/inbox-queries"
-import { Button } from "@/components/ui/button"
+import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { Check, Loader2, MessageCircleQuestion, X } from 'lucide-react'
+import { useChatApi } from '@/lib/chat-api-context'
+import { inboxKeys, useInboxChatApprovals, type InboxPendingApproval } from '@/lib/inbox-queries'
+import { Button } from '@/components/ui/button'
 import {
   AskUserQuestionRenderer,
   type ToolInvocationPart,
-} from "@/components/editor/components/AskUserQuestionRenderer"
-import { FormattedMessage, useIntl } from "react-intl"
-import { cn } from "@/lib/utils"
-import { approvalButtons, partitionApprovalButtons } from "@/components/editor/components/approval-options"
-import { ApprovalRulesHint } from "@/components/editor/components/ApprovalRulesHint"
-import { needsConversationToAnswer } from "@shared/pending-input"
+} from '@/components/editor/components/AskUserQuestionRenderer'
+import { FormattedMessage, useIntl } from 'react-intl'
+import { cn } from '@/lib/utils'
+import { approvalButtons, partitionApprovalButtons } from '@/components/editor/components/approval-options'
+import { ApprovalRulesHint } from '@/components/editor/components/ApprovalRulesHint'
+import { needsConversationToAnswer } from '@shared/pending-input'
 
 type Decide = (
   approvalId: string,
-  outcome: "allow" | "deny",
+  outcome: 'allow' | 'deny',
   // Answers to an AskUserQuestion ride the same round-trip as a plain approval.
   updatedInput?: Record<string, unknown>,
   optionId?: string,
@@ -24,7 +24,7 @@ type Decide = (
 
 /** Tool inputs cross the wire as `unknown`; the renderer needs a plain object. */
 function asToolInput(value: unknown): Record<string, unknown> | undefined {
-  return value != null && typeof value === "object" && !Array.isArray(value)
+  return value != null && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : undefined
 }
@@ -51,9 +51,10 @@ export function InboxApprovals({ chatId, version }: { chatId: number; version: n
     try {
       const result = await api.aiPermissionResponse({
         id: approvalId,
-        outcome: updatedInput || optionId
-          ? { outcome, ...(updatedInput ? { updatedInput } : {}), ...(optionId ? { optionId } : {}) }
-          : outcome,
+        outcome:
+          updatedInput || optionId
+            ? { outcome, ...(updatedInput ? { updatedInput } : {}), ...(optionId ? { optionId } : {}) }
+            : outcome,
         chatId,
       })
       // Also when refused: a stale entry (e.g. timed out) drops out of the list.
@@ -65,16 +66,14 @@ export function InboxApprovals({ chatId, version }: { chatId: number; version: n
   }
 
   const answerable = approvals.filter(
-    (a) =>
-      (a.toolName === "AskUserQuestion" && a.toolInput != null) ||
-      !needsConversationToAnswer(a),
+    (a) => (a.toolName === 'AskUserQuestion' && a.toolInput != null) || !needsConversationToAnswer(a),
   )
   if (answerable.length === 0) return null
 
   return (
     <div className="space-y-1.5">
       {answerable.map((a) =>
-        a.toolName === "AskUserQuestion" ? (
+        a.toolName === 'AskUserQuestion' ? (
           <QuestionApproval key={a.approvalId} approval={a} busy={busyId === a.approvalId} onDecide={decide} />
         ) : (
           <ToolApproval key={a.approvalId} approval={a} busy={busyId === a.approvalId} onDecide={decide} />
@@ -125,11 +124,11 @@ export function ToolApproval({
               size="sm"
               variant="outline"
               className={cn(
-                "h-7 gap-1.5 border-status-error/25 bg-status-error/10 text-xs text-status-error shadow-none",
-                "hover:border-status-error/45 hover:bg-status-error/20 hover:text-status-error",
+                'h-7 gap-1.5 border-status-error/25 bg-status-error/10 text-xs text-status-error shadow-none',
+                'hover:border-status-error/45 hover:bg-status-error/20 hover:text-status-error',
               )}
               disabled={busy}
-              onClick={() => onDecide(approval.approvalId, "deny", opt.updatedInput, opt.optionId)}
+              onClick={() => onDecide(approval.approvalId, 'deny', opt.updatedInput, opt.optionId)}
             >
               <X className="h-3.5 w-3.5" />
               {opt.label}
@@ -141,17 +140,21 @@ export function ToolApproval({
               <Button
                 key={opt.optionId ?? `allow-${i}`}
                 size="sm"
-                variant={primary ? "outline" : "secondary"}
+                variant={primary ? 'outline' : 'secondary'}
                 className={cn(
-                  "h-7 gap-1.5 text-xs shadow-none",
+                  'h-7 gap-1.5 text-xs shadow-none',
                   primary &&
-                    "border-status-ok/25 bg-status-ok/10 text-status-ok hover:border-status-ok/45 hover:bg-status-ok/20 hover:text-status-ok",
+                    'border-status-ok/25 bg-status-ok/10 text-status-ok hover:border-status-ok/45 hover:bg-status-ok/20 hover:text-status-ok',
                 )}
                 disabled={busy}
-                onClick={() => onDecide(approval.approvalId, "allow", opt.updatedInput, opt.optionId)}
+                onClick={() => onDecide(approval.approvalId, 'allow', opt.updatedInput, opt.optionId)}
               >
                 {primary ? (
-                  busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />
+                  busy ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Check className="h-3.5 w-3.5" />
+                  )
                 ) : null}
                 {opt.label}
               </Button>
@@ -181,11 +184,11 @@ export function QuestionApproval({
 }) {
   const [open, setOpen] = useState(false)
   const toolPart: ToolInvocationPart = {
-    type: "dynamic-tool",
-    toolName: "AskUserQuestion",
+    type: 'dynamic-tool',
+    toolName: 'AskUserQuestion',
     toolCallId: approval.approvalId,
     input: asToolInput(approval.toolInput),
-    state: "approval-requested",
+    state: 'approval-requested',
     approval: { id: approval.approvalId },
   }
   return (
@@ -204,19 +207,21 @@ export function QuestionApproval({
           )}
         </span>
         <Button size="sm" variant="ghost" className="h-7 gap-1.5 text-xs" onClick={() => setOpen((v) => !v)}>
-          {open
-            ? <FormattedMessage id="inbox.approval.hide" defaultMessage="Hide" />
-            : <FormattedMessage id="inbox.approval.answer" defaultMessage="Answer" />}
+          {open ? (
+            <FormattedMessage id="inbox.approval.hide" defaultMessage="Hide" />
+          ) : (
+            <FormattedMessage id="inbox.approval.answer" defaultMessage="Answer" />
+          )}
         </Button>
       </div>
       {open ? (
-        <div className={cn("mt-2", busy && "pointer-events-none opacity-60")}>
+        <div className={cn('mt-2', busy && 'pointer-events-none opacity-60')}>
           <AskUserQuestionRenderer
             toolPart={toolPart}
             messageId={`inbox-${approval.approvalId}`}
             partIndex={0}
             onPermissionDecide={(id, outcome, updatedInput) =>
-              onDecide(id, outcome === "deny" ? "deny" : "allow", updatedInput)
+              onDecide(id, outcome === 'deny' ? 'deny' : 'allow', updatedInput)
             }
           />
         </div>

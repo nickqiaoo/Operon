@@ -12,7 +12,11 @@ beforeEach(() => {
   systemDark = false
   setThemeSource.mockClear()
   Object.assign(window, {
-    matchMedia: (query: string) => ({ matches: query.includes('dark') && systemDark, addEventListener() {}, removeEventListener() {} }),
+    matchMedia: (query: string) => ({
+      matches: query.includes('dark') && systemDark,
+      addEventListener() {},
+      removeEventListener() {},
+    }),
     electronAPI: { setThemeSource },
   })
 })

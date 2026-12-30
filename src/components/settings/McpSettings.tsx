@@ -1,27 +1,27 @@
-import { LoadFailed, Loading } from "@/components/ui/load-state"
+import { LoadFailed, Loading } from '@/components/ui/load-state'
 import { useQueryClient } from '@tanstack/react-query'
 import { useChatApi } from '@/lib/chat-api-context'
-import { useState, useCallback } from "react"
-import { settingsKeys, useMcpPluginServers, useMcpServers } from "@/lib/settings-queries"
+import { useState, useCallback } from 'react'
+import { settingsKeys, useMcpPluginServers, useMcpServers } from '@/lib/settings-queries'
 import {
   type McpServerEntry,
   type McpStdioEntry,
   type McpHttpEntry,
   type McpSseEntry,
   type PluginMcpServerView,
-} from "@/lib/api"
-import { openPluginsPage } from "@/lib/open-settings"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { SegmentedControl } from "@/components/ui/segmented-control"
-import { cn } from "@/lib/utils"
-import { Plus, Trash2, ChevronDown, ChevronUp, Save, Loader2, ChevronRight, ShieldCheck } from "lucide-react"
-import { SettingsSection } from "./SettingsSection"
-import { FormattedMessage, useIntl } from "react-intl"
-import { useTransientFlag } from "@/hooks/useTransientFlag"
-import { Textarea } from "@/components/ui/textarea"
-import { FIELD_LABEL } from "@/components/ui/form-styles"
-import { EmptyState } from "@/components/ui/empty-state"
+} from '@/lib/api'
+import { openPluginsPage } from '@/lib/open-settings'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { SegmentedControl } from '@/components/ui/segmented-control'
+import { cn } from '@/lib/utils'
+import { Plus, Trash2, ChevronDown, ChevronUp, Save, Loader2, ChevronRight, ShieldCheck } from 'lucide-react'
+import { SettingsSection } from './SettingsSection'
+import { FormattedMessage, useIntl } from 'react-intl'
+import { useTransientFlag } from '@/hooks/useTransientFlag'
+import { Textarea } from '@/components/ui/textarea'
+import { FIELD_LABEL } from '@/components/ui/form-styles'
+import { EmptyState } from '@/components/ui/empty-state'
 
 type McpType = 'stdio' | 'http' | 'sse'
 
@@ -53,7 +53,9 @@ function entryToForm(name: string, entry: McpServerEntry): McpServerForm {
       type: 'stdio',
       command: e.command,
       args: (e.args ?? []).join(' '),
-      env: Object.entries(e.env ?? {}).map(([k, v]) => `${k}=${v}`).join('\n'),
+      env: Object.entries(e.env ?? {})
+        .map(([k, v]) => `${k}=${v}`)
+        .join('\n'),
       url: '',
       headers: '',
     }
@@ -66,7 +68,9 @@ function entryToForm(name: string, entry: McpServerEntry): McpServerForm {
     args: '',
     env: '',
     url: e.url,
-    headers: Object.entries(e.headers ?? {}).map(([k, v]) => `${k}=${v}`).join('\n'),
+    headers: Object.entries(e.headers ?? {})
+      .map(([k, v]) => `${k}=${v}`)
+      .join('\n'),
   }
 }
 
@@ -115,9 +119,8 @@ interface ServerRowProps {
 
 function ServerRow({ name, entry, editLabel, onEdit, onDelete }: ServerRowProps) {
   const typeLabel = !entry.type || entry.type === 'stdio' ? 'stdio' : entry.type.toUpperCase()
-  const detail = !entry.type || entry.type === 'stdio'
-    ? (entry as McpStdioEntry).command
-    : (entry as McpHttpEntry | McpSseEntry).url
+  const detail =
+    !entry.type || entry.type === 'stdio' ? (entry as McpStdioEntry).command : (entry as McpHttpEntry | McpSseEntry).url
 
   return (
     <div className="flex items-center gap-3 py-3 border-b border-border/40 last:border-b-0 hover:bg-row-hover transition-colors">
@@ -134,7 +137,12 @@ function ServerRow({ name, entry, editLabel, onEdit, onDelete }: ServerRowProps)
         <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={onEdit}>
           {editLabel}
         </Button>
-        <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive" onClick={onDelete}>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive"
+          onClick={onDelete}
+        >
           <Trash2 className="h-3.5 w-3.5" />
         </Button>
       </div>
@@ -150,13 +158,13 @@ function PluginServerRow({ server }: { server: PluginMcpServerView }) {
   const intl = useIntl()
   const note = server.shadowed
     ? intl.formatMessage({
-        id: "settings.mcp.plugin.shadowed",
-        defaultMessage: "Not mounted — a server above has the same name",
+        id: 'settings.mcp.plugin.shadowed',
+        defaultMessage: 'Not mounted — a server above has the same name',
       })
-    : server.mode === "skip"
+    : server.mode === 'skip'
       ? intl.formatMessage(
-          { id: "settings.mcp.plugin.skipped", defaultMessage: "Not mounted — {reason}" },
-          { reason: server.reason ?? "" },
+          { id: 'settings.mcp.plugin.skipped', defaultMessage: 'Not mounted — {reason}' },
+          { reason: server.reason ?? '' },
         )
       : null
   return (
@@ -171,12 +179,12 @@ function PluginServerRow({ server }: { server: PluginMcpServerView }) {
           <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] uppercase text-muted-foreground">
             {server.transport}
           </span>
-          {server.mode === "gateway" && server.gatewayReason === "oauth" && (
+          {server.mode === 'gateway' && server.gatewayReason === 'oauth' && (
             <span
               className="inline-flex items-center gap-1 text-[11px] text-muted-foreground"
               title={intl.formatMessage({
-                id: "settings.mcp.plugin.gatewayHint",
-                defaultMessage: "Agents reach it through Operon, which holds the sign-in — they never see the token.",
+                id: 'settings.mcp.plugin.gatewayHint',
+                defaultMessage: 'Agents reach it through Operon, which holds the sign-in — they never see the token.',
               })}
             >
               <ShieldCheck className="h-3 w-3" />
@@ -184,7 +192,7 @@ function PluginServerRow({ server }: { server: PluginMcpServerView }) {
             </span>
           )}
         </div>
-        <div className={cn("mt-0.5 truncate text-xs", note ? "text-status-warn" : "text-muted-foreground")}>
+        <div className={cn('mt-0.5 truncate text-xs', note ? 'text-status-warn' : 'text-muted-foreground')}>
           {note ?? (
             <FormattedMessage
               id="settings.mcp.plugin.via"
@@ -210,11 +218,9 @@ interface ServerFormPanelProps {
 function ServerFormPanel({ initial, existingNames, editingName, onSave, onCancel }: ServerFormPanelProps) {
   const intl = useIntl()
   const [form, setForm] = useState<McpServerForm>(initial)
-  const [showAdvanced, setShowAdvanced] = useState(
-    Boolean(initial.env || initial.headers || initial.args)
-  )
+  const [showAdvanced, setShowAdvanced] = useState(Boolean(initial.env || initial.headers || initial.args))
 
-  const set = (patch: Partial<McpServerForm>) => setForm(f => ({ ...f, ...patch }))
+  const set = (patch: Partial<McpServerForm>) => setForm((f) => ({ ...f, ...patch }))
 
   const nameConflict = form.name.trim() !== editingName && existingNames.includes(form.name.trim())
   const valid = isFormValid(form) && !nameConflict
@@ -227,8 +233,8 @@ function ServerFormPanel({ initial, existingNames, editingName, onSave, onCancel
         </label>
         <Input
           value={form.name}
-          onChange={e => set({ name: e.target.value })}
-          placeholder={intl.formatMessage({ id: "settings.mcp.serverName.placeholder", defaultMessage: "my-server" })}
+          onChange={(e) => set({ name: e.target.value })}
+          placeholder={intl.formatMessage({ id: 'settings.mcp.serverName.placeholder', defaultMessage: 'my-server' })}
           aria-invalid={nameConflict}
           className="h-8"
         />
@@ -245,9 +251,9 @@ function ServerFormPanel({ initial, existingNames, editingName, onSave, onCancel
         </label>
         <div>
           <SegmentedControl
-            aria-label={intl.formatMessage({ id: "settings.mcp.type.label", defaultMessage: "Type" })}
+            aria-label={intl.formatMessage({ id: 'settings.mcp.type.label', defaultMessage: 'Type' })}
             value={form.type}
-            onValueChange={type => set({ type })}
+            onValueChange={(type) => set({ type })}
             options={MCP_TYPES}
           />
         </div>
@@ -261,7 +267,7 @@ function ServerFormPanel({ initial, existingNames, editingName, onSave, onCancel
             </label>
             <Input
               value={form.command}
-              onChange={e => set({ command: e.target.value })}
+              onChange={(e) => set({ command: e.target.value })}
               placeholder="npx"
               className="h-8 font-mono"
             />
@@ -274,7 +280,7 @@ function ServerFormPanel({ initial, existingNames, editingName, onSave, onCancel
           </label>
           <Input
             value={form.url}
-            onChange={e => set({ url: e.target.value })}
+            onChange={(e) => set({ url: e.target.value })}
             placeholder={form.type === 'http' ? 'http://localhost:3000/mcp' : 'http://localhost:3000/sse'}
             className="h-8 font-mono"
           />
@@ -282,7 +288,7 @@ function ServerFormPanel({ initial, existingNames, editingName, onSave, onCancel
       )}
 
       <button
-        onClick={() => setShowAdvanced(v => !v)}
+        onClick={() => setShowAdvanced((v) => !v)}
         className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
       >
         {showAdvanced ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
@@ -299,7 +305,7 @@ function ServerFormPanel({ initial, existingNames, editingName, onSave, onCancel
                 </label>
                 <Input
                   value={form.args}
-                  onChange={e => set({ args: e.target.value })}
+                  onChange={(e) => set({ args: e.target.value })}
                   placeholder="-y @modelcontextprotocol/server-filesystem /path"
                   className="h-8 font-mono"
                 />
@@ -310,8 +316,8 @@ function ServerFormPanel({ initial, existingNames, editingName, onSave, onCancel
                 </label>
                 <Textarea
                   value={form.env}
-                  onChange={e => set({ env: e.target.value })}
-                  placeholder={"API_KEY=abc123\nDEBUG=true"}
+                  onChange={(e) => set({ env: e.target.value })}
+                  placeholder={'API_KEY=abc123\nDEBUG=true'}
                   rows={3}
                   className="font-mono"
                 />
@@ -325,8 +331,8 @@ function ServerFormPanel({ initial, existingNames, editingName, onSave, onCancel
               </label>
               <Textarea
                 value={form.headers}
-                onChange={e => set({ headers: e.target.value })}
-                placeholder={"Authorization=Bearer token\nX-Api-Key=key"}
+                onChange={(e) => set({ headers: e.target.value })}
+                placeholder={'Authorization=Bearer token\nX-Api-Key=key'}
                 rows={3}
                 className="font-mono"
               />
@@ -375,59 +381,74 @@ export function McpSettings() {
     }
   }, [])
 
-  const handleSaveForm = useCallback((form: McpServerForm, originalName?: string) => {
-    const next = { ...servers }
-    if (originalName && originalName !== form.name.trim()) {
-      delete next[originalName]
-    }
-    next[form.name.trim()] = formToEntry(form)
-    setEditing(null)
-    persist(next)
-  }, [servers, persist])
+  const handleSaveForm = useCallback(
+    (form: McpServerForm, originalName?: string) => {
+      const next = { ...servers }
+      if (originalName && originalName !== form.name.trim()) {
+        delete next[originalName]
+      }
+      next[form.name.trim()] = formToEntry(form)
+      setEditing(null)
+      persist(next)
+    },
+    [servers, persist],
+  )
 
-  const handleDelete = useCallback((name: string) => {
-    const next = { ...servers }
-    delete next[name]
-    persist(next)
-  }, [servers, persist])
+  const handleDelete = useCallback(
+    (name: string) => {
+      const next = { ...servers }
+      delete next[name]
+      persist(next)
+    },
+    [servers, persist],
+  )
 
   if (loading) return <Loading />
   if (serversQuery.isLoadingError) return <LoadFailed retry={serversQuery.refetch} />
 
   const names = Object.keys(servers)
-  const editLabel = intl.formatMessage({ id: "settings.mcp.edit", defaultMessage: "Edit" })
+  const editLabel = intl.formatMessage({ id: 'settings.mcp.edit', defaultMessage: 'Edit' })
 
   return (
     <div className="space-y-4">
       <SettingsSection
         title={<FormattedMessage id="settings.mcp.title" defaultMessage="MCP servers" />}
-        description={<FormattedMessage id="settings.mcp.desc" defaultMessage="Configure Model Context Protocol servers available to all providers." />}
-        action={editing !== 'new' && (
-          <Button
-            data-testid="settings-mcp-add-server"
-            variant="secondary"
-            size="sm"
-            className="h-8 gap-1.5"
-            onClick={() => setEditing('new')}
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <FormattedMessage id="settings.mcp.addServer" defaultMessage="Add server" />
-          </Button>
-        )}
+        description={
+          <FormattedMessage
+            id="settings.mcp.desc"
+            defaultMessage="Configure Model Context Protocol servers available to all providers."
+          />
+        }
+        action={
+          editing !== 'new' && (
+            <Button
+              data-testid="settings-mcp-add-server"
+              variant="secondary"
+              size="sm"
+              className="h-8 gap-1.5"
+              onClick={() => setEditing('new')}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <FormattedMessage id="settings.mcp.addServer" defaultMessage="Add server" />
+            </Button>
+          )
+        }
       >
         <div className="space-y-2">
           {names.length === 0 && editing !== 'new' && (
-            <EmptyState title={<FormattedMessage id="settings.mcp.empty" defaultMessage="No MCP servers configured yet." />} />
+            <EmptyState
+              title={<FormattedMessage id="settings.mcp.empty" defaultMessage="No MCP servers configured yet." />}
+            />
           )}
 
-          {names.map(name => (
+          {names.map((name) =>
             editing === name ? (
               <ServerFormPanel
                 key={name}
                 initial={entryToForm(name, servers[name])}
                 existingNames={names}
                 editingName={name}
-                onSave={form => handleSaveForm(form, name)}
+                onSave={(form) => handleSaveForm(form, name)}
                 onCancel={() => setEditing(null)}
               />
             ) : (
@@ -439,14 +460,14 @@ export function McpSettings() {
                 onEdit={() => setEditing(name)}
                 onDelete={() => handleDelete(name)}
               />
-            )
-          ))}
+            ),
+          )}
 
           {editing === 'new' && (
             <ServerFormPanel
               initial={emptyForm()}
               existingNames={names}
-              onSave={form => handleSaveForm(form)}
+              onSave={(form) => handleSaveForm(form)}
               onCancel={() => setEditing(null)}
             />
           )}
@@ -454,10 +475,17 @@ export function McpSettings() {
 
         {(saving || saved) && (
           <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            {saving
-              ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> <FormattedMessage id="settings.mcp.saving" defaultMessage="Saving…" /></>
-              : <><Save className="h-3.5 w-3.5 text-status-ok" /> <FormattedMessage id="settings.mcp.saved" defaultMessage="Saved" /></>
-            }
+            {saving ? (
+              <>
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />{' '}
+                <FormattedMessage id="settings.mcp.saving" defaultMessage="Saving…" />
+              </>
+            ) : (
+              <>
+                <Save className="h-3.5 w-3.5 text-status-ok" />{' '}
+                <FormattedMessage id="settings.mcp.saved" defaultMessage="Saved" />
+              </>
+            )}
           </div>
         )}
       </SettingsSection>
@@ -475,7 +503,7 @@ export function McpSettings() {
           }
         >
           <div className="space-y-2">
-            {pluginServers.map(server => (
+            {pluginServers.map((server) => (
               <PluginServerRow key={server.name} server={server} />
             ))}
           </div>

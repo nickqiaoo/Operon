@@ -39,9 +39,7 @@ function senderLabel(msg: ChannelMessage): string {
  */
 export function formatChannelMessage(msg: ChannelMessage, channelName: string, content = msg.content): string {
   const shortId = toShortId(msg.id)
-  const parentTarget = msg.threadRootId
-    ? `#${channelName}:${toShortId(msg.threadRootId)}`
-    : `#${channelName}`
+  const parentTarget = msg.threadRootId ? `#${channelName}:${toShortId(msg.threadRootId)}` : `#${channelName}`
   const time = toLocalTime(new Date(msg.createdAt).toISOString())
   const type = msg.senderType === 'human' ? 'user' : msg.senderType
   return `[target=${parentTarget} msg=${shortId} time=${time} sender=${senderLabel(msg)} type=${type}] ${content}${imageLines(msg)}`

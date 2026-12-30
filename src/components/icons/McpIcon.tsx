@@ -1,4 +1,4 @@
-import { cn } from "@/lib/utils"
+import { cn } from '@/lib/utils'
 
 /** Official Model Context Protocol mark, inheriting `currentColor`. */
 export function McpIcon({ className }: { className?: string }) {

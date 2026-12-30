@@ -14,7 +14,7 @@ declare global {
   }
 }
 
-export const HAS_SYSTEM_FONTS = __APP_TARGET__ === "electron"
+export const HAS_SYSTEM_FONTS = __APP_TARGET__ === 'electron'
 
 /** Fonts whose letters are pictures: no use as text, and their own name can't be read in them. */
 const PICTURE_FONT = /dingbats|webdings|wingdings|ornaments|emoji|braille|symbols?\b|last ?resort/i
@@ -24,13 +24,13 @@ export async function loadSystemFontFamilies(): Promise<string[]> {
   const families = new Set<string>()
   // One entry per face (Regular, Bold, …); a leading dot marks the OS's private fonts.
   for (const { family } of await window.queryLocalFonts()) {
-    if (!family.startsWith(".") && !PICTURE_FONT.test(family)) families.add(family)
+    if (!family.startsWith('.') && !PICTURE_FONT.test(family)) families.add(family)
   }
   return [...families].sort((a, b) => a.localeCompare(b))
 }
 
 export function quoteFamily(family: string): string {
-  return `"${family.replace(/["\\]/g, "")}"`
+  return `"${family.replace(/["\\]/g, '')}"`
 }
 
 /**
@@ -39,7 +39,7 @@ export function quoteFamily(family: string): string {
  */
 export function drawsMonospace(ctx: CanvasRenderingContext2D, cssFamily: string): boolean {
   ctx.font = `32px ${cssFamily}, serif`
-  return Math.abs(ctx.measureText("iiiii").width - ctx.measureText("WWWWW").width) < 0.5
+  return Math.abs(ctx.measureText('iiiii').width - ctx.measureText('WWWWW').width) < 0.5
 }
 
 const measured = new Map<string, boolean>()
@@ -50,7 +50,7 @@ const measured = new Map<string, boolean>()
  * window responsive, and remembers the answers.
  */
 export async function filterMonospace(families: readonly string[]): Promise<string[]> {
-  const ctx = document.createElement("canvas").getContext("2d")
+  const ctx = document.createElement('canvas').getContext('2d')
   if (!ctx) return []
   let sliceStart = performance.now()
   for (const family of families) {

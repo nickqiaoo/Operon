@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { buildPeerFollowUpPrompt, buildRecoveryPrompt, buildThreadStartPrompt, buildWakeUpPrompt } from './agent-system-prompt.js'
+import {
+  buildPeerFollowUpPrompt,
+  buildRecoveryPrompt,
+  buildThreadStartPrompt,
+  buildWakeUpPrompt,
+} from './agent-system-prompt.js'
 
 const line = '[target=#test msg=0000000b time=2026-11-22 19:15:25 sender=user type=user] 在么'
 

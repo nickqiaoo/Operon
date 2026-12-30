@@ -1,12 +1,12 @@
-import { useMemo, useState } from "react"
-import { useIntl, FormattedMessage } from "react-intl"
-import { useQuery } from "@tanstack/react-query"
-import { Check, ChevronDown, GitBranch, Search } from "lucide-react"
-import { cn } from "@/lib/utils"
-import { onNode, useChatApi, useChatNodeId } from "@/lib/chat-api-context"
-import { useGitCommits } from "@/lib/git-queries"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { TOOLBAR_PILL, TOOLBAR_PILL_BUTTON } from "@/components/ui/toolbar-styles"
+import { useMemo, useState } from 'react'
+import { useIntl, FormattedMessage } from 'react-intl'
+import { useQuery } from '@tanstack/react-query'
+import { Check, ChevronDown, GitBranch, Search } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { onNode, useChatApi, useChatNodeId } from '@/lib/chat-api-context'
+import { useGitCommits } from '@/lib/git-queries'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { TOOLBAR_PILL, TOOLBAR_PILL_BUTTON } from '@/components/ui/toolbar-styles'
 
 export function BranchPicker({
   rootPath,
@@ -23,43 +23,37 @@ export function BranchPicker({
   const nodeId = useChatNodeId()
   const intl = useIntl()
   const [open, setOpen] = useState(false)
-  const [query, setQuery] = useState("")
+  const [query, setQuery] = useState('')
   const branchQuery = useQuery({
-    queryKey: onNode(["git", rootPath, "branches"], nodeId),
+    queryKey: onNode(['git', rootPath, 'branches'], nodeId),
     queryFn: () => api.gitBranches(rootPath),
     enabled: open,
     staleTime: 30_000,
   })
   // `HEAD` first: it's the default when the remote's branch shares no history
   // with this one, and it means "just the uncommitted changes".
-  const names = useMemo(
-    () => ["HEAD", ...(branchQuery.data ?? []).map((b) => b.name)],
-    [branchQuery.data],
-  )
+  const names = useMemo(() => ['HEAD', ...(branchQuery.data ?? []).map((b) => b.name)], [branchQuery.data])
   const normalizedQuery = query.trim().toLowerCase()
   const visible = useMemo(
-    () =>
-      normalizedQuery.length === 0
-        ? names
-        : names.filter((name) => name.toLowerCase().includes(normalizedQuery)),
+    () => (normalizedQuery.length === 0 ? names : names.filter((name) => name.toLowerCase().includes(normalizedQuery))),
     [names, normalizedQuery],
   )
 
   return (
-    <span className={cn(TOOLBAR_PILL, "min-w-0 shrink gap-1.5 pl-3 text-muted-foreground")}>
-      <span className="whitespace-nowrap text-foreground">{head ?? "—"}</span>
+    <span className={cn(TOOLBAR_PILL, 'min-w-0 shrink gap-1.5 pl-3 text-muted-foreground')}>
+      <span className="whitespace-nowrap text-foreground">{head ?? '—'}</span>
       <span className="text-muted-foreground/70">→</span>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <button
             type="button"
-            className={cn(TOOLBAR_PILL_BUTTON, "min-w-0 shrink gap-1 pl-1 pr-2.5 data-[state=open]:bg-accent-active")}
+            className={cn(TOOLBAR_PILL_BUTTON, 'min-w-0 shrink gap-1 pl-1 pr-2.5 data-[state=open]:bg-accent-active')}
           >
             <span className="min-w-0 truncate">
               {base ??
                 intl.formatMessage({
-                  id: "review.selectBase",
-                  defaultMessage: "Select base…",
+                  id: 'review.selectBase',
+                  defaultMessage: 'Select base…',
                 })}
             </span>
             <ChevronDown className="h-3 w-3" />
@@ -72,8 +66,8 @@ export function BranchPicker({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={intl.formatMessage({
-                id: "review.searchBranches",
-                defaultMessage: "Search branches",
+                id: 'review.searchBranches',
+                defaultMessage: 'Search branches',
               })}
               className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground/70"
             />
@@ -95,16 +89,16 @@ export function BranchPicker({
                   onClick={() => {
                     onBaseChange(name)
                     setOpen(false)
-                    setQuery("")
+                    setQuery('')
                   }}
                   className={cn(
-                    "flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-row-hover",
-                    name === base && "bg-muted/70",
+                    'flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-row-hover',
+                    name === base && 'bg-muted/70',
                   )}
                 >
                   <GitBranch className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                   <span className="min-w-0 flex-1 truncate text-foreground">{name}</span>
-                  {name === "HEAD" && (
+                  {name === 'HEAD' && (
                     <span className="shrink-0 text-muted-foreground">
                       <FormattedMessage id="filePreview.diff.uncommitted" defaultMessage="Uncommitted" />
                     </span>
@@ -135,7 +129,7 @@ export function CommitPicker({
 }) {
   const intl = useIntl()
   const [open, setOpen] = useState(false)
-  const [query, setQuery] = useState("")
+  const [query, setQuery] = useState('')
   const commitsQuery = useGitCommits(rootPath, { enabled: open || selectedSha != null })
   const commits = commitsQuery.data ?? []
   const selected = commits.find((c) => c.sha === selectedSha)
@@ -146,8 +140,7 @@ export function CommitPicker({
         ? commits
         : commits.filter(
             (c) =>
-              c.subject.toLowerCase().includes(normalizedQuery) ||
-              c.shortSha.toLowerCase().includes(normalizedQuery),
+              c.subject.toLowerCase().includes(normalizedQuery) || c.shortSha.toLowerCase().includes(normalizedQuery),
           ),
     [commits, normalizedQuery],
   )
@@ -159,7 +152,7 @@ export function CommitPicker({
           type="button"
           className={cn(
             TOOLBAR_PILL,
-            "min-w-0 shrink gap-1 pl-3 pr-2.5 text-muted-foreground transition-colors hover:bg-accent-hover hover:text-foreground data-[state=open]:bg-accent-active"
+            'min-w-0 shrink gap-1 pl-3 pr-2.5 text-muted-foreground transition-colors hover:bg-accent-hover hover:text-foreground data-[state=open]:bg-accent-active',
           )}
         >
           <span className="max-w-65 truncate text-foreground">
@@ -168,8 +161,8 @@ export function CommitPicker({
               : selectedSha
                 ? selectedSha.slice(0, 7)
                 : intl.formatMessage({
-                    id: "review.selectCommit",
-                    defaultMessage: "Select commit…",
+                    id: 'review.selectCommit',
+                    defaultMessage: 'Select commit…',
                   })}
           </span>
           <ChevronDown className="h-3 w-3 shrink-0" />
@@ -182,8 +175,8 @@ export function CommitPicker({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={intl.formatMessage({
-              id: "review.searchCommits",
-              defaultMessage: "Search commits",
+              id: 'review.searchCommits',
+              defaultMessage: 'Search commits',
             })}
             className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground/70"
           />
@@ -205,20 +198,16 @@ export function CommitPicker({
                 onClick={() => {
                   onSelect(c.sha)
                   setOpen(false)
-                  setQuery("")
+                  setQuery('')
                 }}
                 className={cn(
-                  "flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-row-hover",
-                  c.sha === selectedSha && "bg-muted/70",
+                  'flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-row-hover',
+                  c.sha === selectedSha && 'bg-muted/70',
                 )}
               >
                 <span className="min-w-0 flex-1 truncate text-foreground">{c.subject}</span>
-                <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
-                  {c.shortSha}
-                </span>
-                <span className="shrink-0 text-[10px] text-muted-foreground">
-                  {c.relativeTime}
-                </span>
+                <span className="shrink-0 font-mono text-[10px] text-muted-foreground">{c.shortSha}</span>
+                <span className="shrink-0 text-[10px] text-muted-foreground">{c.relativeTime}</span>
               </button>
             ))
           )}
@@ -229,4 +218,3 @@ export function CommitPicker({
 }
 
 // ---------------------------------------------------------------------------
-

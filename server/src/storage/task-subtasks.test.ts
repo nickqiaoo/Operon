@@ -32,16 +32,25 @@ beforeEach(() => {
   lead = storage.createAgent({ name: 'lead', provider: 'claude', model: 'm' }).id
   builder = storage.createAgent({ name: 'builder', provider: 'codex', model: 'm' }).id
   const task = storage.taskCreate({ projectId, title: 'Parent', assignedAgentId: lead })
-  const binding = storage.ensureScopedChat({ agentId: lead, scopeKind: 'task', scopeKey: String(task.id), projectId, status: 'idle' })
+  const binding = storage.ensureScopedChat({
+    agentId: lead,
+    scopeKind: 'task',
+    scopeKey: String(task.id),
+    projectId,
+    status: 'idle',
+  })
   parent = storage.taskUpdate(task.id, { executionChatId: binding.id, status: 'in_progress' })!
 })
 afterEach(() => storage?.close())
 
-const proposalOf = (activityId: number) => storage.taskGetActivity(parent.id, activityId)!.meta as unknown as SubtaskProposalMeta
+const proposalOf = (activityId: number) =>
+  storage.taskGetActivity(parent.id, activityId)!.meta as unknown as SubtaskProposalMeta
 
 describe('sub-task proposals', () => {
   it('records what the agent was told and leaves the rest to the person', () => {
-    expect(() => proposeSubtasks(storage, parent, builder, 'builder', [{ title: 'x', description: '' }])).toThrow(SubtaskProposalError)
+    expect(() => proposeSubtasks(storage, parent, builder, 'builder', [{ title: 'x', description: '' }])).toThrow(
+      SubtaskProposalError,
+    )
 
     const { activity, unknownAssignees } = proposeSubtasks(storage, parent, lead, 'lead', [
       { title: 'API', description: 'Build the API', assignee: '@builder', workspace: 'new' },
@@ -57,15 +66,23 @@ describe('sub-task proposals', () => {
     })
     expect(storage.taskGet(parent.id)?.status).toBe('needs_input')
     // One open proposal at a time.
-    expect(() => proposeSubtasks(storage, storage.taskGet(parent.id)!, lead, 'lead', [{ title: 'y', description: '' }])).toThrow(/already has a proposal/)
+    expect(() =>
+      proposeSubtasks(storage, storage.taskGet(parent.id)!, lead, 'lead', [{ title: 'y', description: '' }]),
+    ).toThrow(/already has a proposal/)
   })
 
   it('creates and dispatches each confirmed item where the person said, then tells the agent', async () => {
     const { activity } = proposeSubtasks(storage, parent, lead, 'lead', [{ title: 'API', description: 'Build it' }])
-    const results = await confirmSubtaskProposal(storage, parent, activity.id, [
-      { title: 'API', description: 'Build it', assignedAgentId: builder, workspaceMode: 'shared' },
-      { title: 'Tests', description: '', assignedAgentId: lead, workspaceMode: 'new' },
-    ], 'You')
+    const results = await confirmSubtaskProposal(
+      storage,
+      parent,
+      activity.id,
+      [
+        { title: 'API', description: 'Build it', assignedAgentId: builder, workspaceMode: 'shared' },
+        { title: 'Tests', description: '', assignedAgentId: lead, workspaceMode: 'new' },
+      ],
+      'You',
+    )
 
     const children = storage.taskListChildren(parent.id)
     expect(children.map((c) => [c.title, c.assignedAgentId, c.workspaceMode])).toEqual([
@@ -74,10 +91,24 @@ describe('sub-task proposals', () => {
     ])
     expect(orchestrator.dispatchProjectTask.mock.calls.map((call) => call[0])).toEqual(children.map((c) => c.id))
     expect(proposalOf(activity.id)).toMatchObject({ state: 'confirmed', items: results })
-    expect(orchestrator.wakeTaskChat).toHaveBeenCalledWith(parent.executionChatId, expect.stringContaining('shared workspace'))
-    await expect(confirmSubtaskProposal(storage, parent, activity.id, results.map((r) => ({
-      title: r.title, description: r.description, assignedAgentId: r.assignedAgentId!, workspaceMode: r.workspaceMode!,
-    })), 'You')).rejects.toThrow(/already confirmed/)
+    expect(orchestrator.wakeTaskChat).toHaveBeenCalledWith(
+      parent.executionChatId,
+      expect.stringContaining('shared workspace'),
+    )
+    await expect(
+      confirmSubtaskProposal(
+        storage,
+        parent,
+        activity.id,
+        results.map((r) => ({
+          title: r.title,
+          description: r.description,
+          assignedAgentId: r.assignedAgentId!,
+          workspaceMode: r.workspaceMode!,
+        })),
+        'You',
+      ),
+    ).rejects.toThrow(/already confirmed/)
   })
 
   it('dismisses without creating anything', () => {
@@ -93,9 +124,17 @@ describe('sub-task proposals', () => {
     const child = storage.taskCreate({ projectId, title: 'Child', parentTaskId: parent.id, assignedAgentId: builder })
     storage.taskUpdate(child.id, { status: 'in_progress' })
     expect(orchestrator.wakeTaskChat).not.toHaveBeenCalled()
-    storage.taskAppendActivity(child.id, { kind: 'comment', actorType: 'agent', actorName: 'builder', body: 'Done: added the endpoint' })
+    storage.taskAppendActivity(child.id, {
+      kind: 'comment',
+      actorType: 'agent',
+      actorName: 'builder',
+      body: 'Done: added the endpoint',
+    })
     storage.taskUpdate(child.id, { status: 'in_review' })
-    expect(orchestrator.wakeTaskChat).toHaveBeenCalledWith(parent.executionChatId, expect.stringContaining('added the endpoint'))
+    expect(orchestrator.wakeTaskChat).toHaveBeenCalledWith(
+      parent.executionChatId,
+      expect.stringContaining('added the endpoint'),
+    )
     expect(storage.taskListActivity(parent.id).at(-1)?.meta).toMatchObject({ event: 'subtask.status', to: 'in_review' })
     // Done by a person: recorded on the parent, the agent is not woken for it.
     orchestrator.wakeTaskChat.mockClear()
@@ -107,10 +146,17 @@ describe('sub-task proposals', () => {
 
 describe('a change to the shared description', () => {
   const session = (task: Task) => {
-    const binding = storage.ensureScopedChat({ agentId: builder, scopeKind: 'task', scopeKey: String(task.id), projectId, status: 'idle' })
+    const binding = storage.ensureScopedChat({
+      agentId: builder,
+      scopeKind: 'task',
+      scopeKey: String(task.id),
+      projectId,
+      status: 'idle',
+    })
     return storage.taskUpdate(task.id, { executionChatId: binding.id, status: 'in_progress' })!
   }
-  const child = (title: string) => storage.taskCreate({ projectId, title, parentTaskId: parent.id, assignedAgentId: builder })
+  const child = (title: string) =>
+    storage.taskCreate({ projectId, title, parentTaskId: parent.id, assignedAgentId: builder })
   const woken = () => orchestrator.wakeTaskChat.mock.calls.map(([chatId]) => chatId)
 
   it('reaches the sub-tasks at work, and nobody else', () => {
@@ -132,7 +178,9 @@ describe('a change to the shared description', () => {
   })
 
   it('is left to the spec for its tickets', () => {
-    storage.specRunCreate({ taskId: parent.id, stage: 'building', config: {} } as unknown as Parameters<SqliteStorage['specRunCreate']>[0])
+    storage.specRunCreate({ taskId: parent.id, stage: 'building', config: {} } as unknown as Parameters<
+      SqliteStorage['specRunCreate']
+    >[0])
     session(child('Ticket'))
     initSubtaskReports(storage)
     storage.taskUpdate(parent.id, { description: 'Changed' })
@@ -142,7 +190,11 @@ describe('a change to the shared description', () => {
 
 describe('shared workspace mode', () => {
   it('is stored on the task, and a shared task does not own its workspace', () => {
-    const ws = storage.createWorkspace(projectId, { name: 'main', branchName: 'main', worktreePath: '/tmp/subtasks-test' })
+    const ws = storage.createWorkspace(projectId, {
+      name: 'main',
+      branchName: 'main',
+      worktreePath: '/tmp/subtasks-test',
+    })
     const shared = storage.taskCreate({ projectId, title: 'Shared', workspaceMode: 'shared' })
     expect(shared.workspaceMode).toBe('shared')
     storage.taskUpdate(shared.id, { workspaceId: ws.id })
@@ -157,17 +209,41 @@ describe('sub-task sessions in the project tree', () => {
     const parentChat = parent.executionChatId!
     storage.updateScopedChat(parent.executionChatId!, { firstStartedAt: parentChat })
     const child = storage.taskCreate({ projectId, title: 'API', parentTaskId: parent.id, assignedAgentId: builder })
-    const ws = storage.createWorkspace(projectId, { name: 'builder · task #2', branchName: 'operon/2', worktreePath: '/tmp/subtasks-test-2' })
+    const ws = storage.createWorkspace(projectId, {
+      name: 'builder · task #2',
+      branchName: 'operon/2',
+      worktreePath: '/tmp/subtasks-test-2',
+    })
     storage.setWorkspaceOriginChat(ws.id, parentChat)
-    const binding = storage.ensureScopedChat({ agentId: builder, scopeKind: 'task', scopeKey: String(child.id), projectId, status: 'idle' })
+    const binding = storage.ensureScopedChat({
+      agentId: builder,
+      scopeKind: 'task',
+      scopeKey: String(child.id),
+      projectId,
+      status: 'idle',
+    })
     const childChat = binding.id
     storage.updateScopedChat(binding.id, { firstStartedAt: Date.now(), workspaceId: ws.id })
     storage.taskUpdate(child.id, { executionChatId: binding.id, workspaceId: ws.id, status: 'in_progress' })
 
     const res = await projectRoutes(storage).request('/?include=workspaces')
-    const { projects } = (await res.json()) as { projects: Array<{ id: number; taskChildren: unknown[]; workspaces: Array<{ id: number; originChatId: number | null }> }> }
+    const { projects } = (await res.json()) as {
+      projects: Array<{
+        id: number
+        taskChildren: unknown[]
+        workspaces: Array<{ id: number; originChatId: number | null }>
+      }>
+    }
     const project = projects.find((p) => p.id === projectId)!
-    expect(project.taskChildren).toEqual([expect.objectContaining({ taskId: child.id, parentChatId: parentChat, chatId: childChat, workspaceId: ws.id, status: 'in_progress' })])
+    expect(project.taskChildren).toEqual([
+      expect.objectContaining({
+        taskId: child.id,
+        parentChatId: parentChat,
+        chatId: childChat,
+        workspaceId: ws.id,
+        status: 'in_progress',
+      }),
+    ])
     expect(project.workspaces.find((w) => w.id === ws.id)?.originChatId).toBe(parentChat)
   })
 })

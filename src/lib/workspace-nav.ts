@@ -5,7 +5,10 @@ import { projectsOn, useProjectStore, type Workspace } from '@/stores/project-st
  * The workspace and its project in the sidebar's tree, when the tree has it.
  * `nodeId`: in another machine's tree (absent: this machine's).
  */
-export function findWorkspace(workspaceId: number, nodeId?: string): { workspace: Workspace; projectId: number } | undefined {
+export function findWorkspace(
+  workspaceId: number,
+  nodeId?: string,
+): { workspace: Workspace; projectId: number } | undefined {
   for (const project of projectsOn(useProjectStore.getState(), nodeId)) {
     const workspace = project.workspaces.find((w) => w.id === workspaceId)
     if (workspace) return { workspace, projectId: project.id }
@@ -18,7 +21,12 @@ const reloadedFor = new Set<number>()
 let reloading: Promise<void> | null = null
 
 export function reloadTree(): Promise<void> {
-  reloading ??= useProjectStore.getState().loadProjects().finally(() => { reloading = null })
+  reloading ??= useProjectStore
+    .getState()
+    .loadProjects()
+    .finally(() => {
+      reloading = null
+    })
   return reloading
 }
 

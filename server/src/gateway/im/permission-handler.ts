@@ -13,19 +13,14 @@ export interface PendingPermission {
 }
 
 export interface PermissionHandlerDeps {
-  source: (channelKey:string)=>string | undefined
+  source: (channelKey: string) => string | undefined
   sessionConfigStore: SessionConfigStore
   /**
    * Custom-provider permission flow: dispatcher must mutate chat history and
    * re-issue startChat. Non-custom providers go directly through
    * sessionManager.resolvePermission.
    */
-  runApprovalResponse: (
-    channelKey: string,
-    approvalId: string,
-    approved: boolean,
-    reason?: string,
-  ) => void
+  runApprovalResponse: (channelKey: string, approvalId: string, approved: boolean, reason?: string) => void
 }
 
 export interface PermissionHandler {
@@ -57,17 +52,14 @@ export function createPermissionHandler(deps: PermissionHandlerDeps): Permission
     return p
   }
 
-  function respond(perm:PendingPermission,decision:PermissionDecision) {
-    const source=deps.source(perm.channelKey)
-    if (!source || !listPendingApprovals(perm.chatId).some(p=>p.approvalId===perm.approvalId)) return
-    const outcome=decision.type==='deny' ? 'deny' : 'allow'
-    handlePermissionResponse(perm.approvalId,{...decision,outcome},perm.chatId)
+  function respond(perm: PendingPermission, decision: PermissionDecision) {
+    const source = deps.source(perm.channelKey)
+    if (!source || !listPendingApprovals(perm.chatId).some((p) => p.approvalId === perm.approvalId)) return
+    const outcome = decision.type === 'deny' ? 'deny' : 'allow'
+    handlePermissionResponse(perm.approvalId, { ...decision, outcome }, perm.chatId)
   }
 
-  const resolvePermission = async (
-    approvalId: string,
-    choiceId: string,
-  ): Promise<void> => {
+  const resolvePermission = async (approvalId: string, choiceId: string): Promise<void> => {
     const perm = removePending(approvalId)
     if (!perm) return
 
@@ -149,7 +141,9 @@ export function createPermissionHandler(deps: PermissionHandlerDeps): Permission
     sendPermissionRequest(provider, ref, approvalId, toolName, input, options) {
       const text = formatPermissionText(toolName, input)
       provider.askChoice(ref, text, permissionChoices(options)).then(
-        (choiceId) => { void resolvePermission(approvalId, choiceId) },
+        (choiceId) => {
+          void resolvePermission(approvalId, choiceId)
+        },
         (err) => {
           console.error('[Interactive:Permission] askChoice failed:', err)
           pending.delete(approvalId)
@@ -190,7 +184,9 @@ export function createPermissionHandler(deps: PermissionHandlerDeps): Permission
       choices.push({ id: 'cancel', label: '❌ Cancel' })
 
       provider.askChoice(ref, text.trim(), choices).then(
-        (choiceId) => { void resolveAskUser(approvalId, choiceId, questions) },
+        (choiceId) => {
+          void resolveAskUser(approvalId, choiceId, questions)
+        },
         (err) => {
           console.error('[Interactive:Permission] askChoice (AskUser) failed:', err)
           pending.delete(approvalId)
@@ -234,11 +230,16 @@ function clip(text: string, max: number): string {
 /** How long an allow lasts, as a button says it. */
 function scopeLabel(option: ApprovalOption): string {
   switch (option.scope) {
-    case 'once': return 'Allow'
-    case 'session': return 'Allow for this chat'
-    case 'project': return 'Always allow in this project'
-    case 'user': return 'Always allow'
-    default: return option.label ?? 'Allow always'
+    case 'once':
+      return 'Allow'
+    case 'session':
+      return 'Allow for this chat'
+    case 'project':
+      return 'Always allow in this project'
+    case 'user':
+      return 'Always allow'
+    default:
+      return option.label ?? 'Allow always'
   }
 }
 

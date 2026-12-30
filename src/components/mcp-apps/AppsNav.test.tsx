@@ -16,9 +16,18 @@ it('keeps the Apps page local and hides cached app entries in remote contexts', 
   const root = createRoot(rootElement)
   const entry = { type: 'global', tool: 'diagram', uri: 'ui://drawio/app.html' } as const
   const app = {
-    id: 'drawio', title: 'Local diagram', description: 'Draw and edit diagrams.', mount: 'drawio', entrypoints: [entry],
-    tools: [], resources: [entry.uri], displayModes: {}, capabilities: {},
-    declaresApp: true, hasSettings: false, hasMentions: false,
+    id: 'drawio',
+    title: 'Local diagram',
+    description: 'Draw and edit diagrams.',
+    mount: 'drawio',
+    entrypoints: [entry],
+    tools: [],
+    resources: [entry.uri],
+    displayModes: {},
+    capabilities: {},
+    declaresApp: true,
+    hasSettings: false,
+    hasMentions: false,
   }
   client.setQueryData(appCatalog().queryKey, [app])
   client.setQueryData(appCatalog('air').queryKey, [{ ...app, title: 'Remote diagram' }])
@@ -26,16 +35,17 @@ it('keeps the Apps page local and hides cached app entries in remote contexts', 
     const apps = useLocalAppCatalog(nodeId, true)
     return <output>{apps?.length ?? 0}</output>
   }
-  const render = (nodeId?: string) => act(async () => {
-    root.render(
-      <IntlProvider locale="en">
-        <QueryClientProvider client={client}>
-          <AppsView selection={nodeId ? { ...entry, id: app.id, title: 'Remote diagram', nodeId } : undefined} />
-          <Entries nodeId={nodeId} />
-        </QueryClientProvider>
-      </IntlProvider>,
-    )
-  })
+  const render = (nodeId?: string) =>
+    act(async () => {
+      root.render(
+        <IntlProvider locale="en">
+          <QueryClientProvider client={client}>
+            <AppsView selection={nodeId ? { ...entry, id: app.id, title: 'Remote diagram', nodeId } : undefined} />
+            <Entries nodeId={nodeId} />
+          </QueryClientProvider>
+        </IntlProvider>,
+      )
+    })
   try {
     await render()
     expect(rootElement.querySelector('output')?.textContent).toBe('1')

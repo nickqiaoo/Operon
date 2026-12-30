@@ -1,15 +1,34 @@
-import { LoadFailed, SettingsSkeleton } from "@/components/ui/load-state"
+import { LoadFailed, SettingsSkeleton } from '@/components/ui/load-state'
 import { useQueryClient } from '@tanstack/react-query'
 import { useChatApi } from '@/lib/chat-api-context'
 import { useEffect, useMemo, useState } from 'react'
-import { Switch } from "@/components/ui/switch"
+import { Switch } from '@/components/ui/switch'
 import { invalidateProviderQueries, useProviderConfigs } from '@/lib/provider-queries'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { ArrowLeft, Check, ChevronRight, Eye, EyeOff, Loader2, RefreshCw, AlertCircle, Plus, Trash2, X } from 'lucide-react'
+import {
+  ArrowLeft,
+  Check,
+  ChevronRight,
+  Eye,
+  EyeOff,
+  Loader2,
+  RefreshCw,
+  AlertCircle,
+  Plus,
+  Trash2,
+  X,
+} from 'lucide-react'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { CUSTOM_PROVIDER_APIS, customProviderId, isCustomProviderApi, type CustomProviderApi, type CustomProviderInfo, type ProviderConfigState } from '@shared/provider-config'
+import {
+  CUSTOM_PROVIDER_APIS,
+  customProviderId,
+  isCustomProviderApi,
+  type CustomProviderApi,
+  type CustomProviderInfo,
+  type ProviderConfigState,
+} from '@shared/provider-config'
 import { cloudAuthMethod, cloudProvider, isCloudProviderReady } from '@shared/cloud-providers'
 import { CloudAuthMethodSelect, CloudProviderFields } from './CloudProviderFields'
 import { ModelIcon } from '@/components/icons/ProviderLabel'
@@ -25,7 +44,10 @@ import { Input } from '@/components/ui/input'
 import { FIELD_LABEL } from '@/components/ui/form-styles'
 import { confirmDialog } from '@/lib/confirm-dialog'
 
-interface ProviderModel { id: string; name: string }
+interface ProviderModel {
+  id: string
+  name: string
+}
 
 interface ProviderMeta {
   id: string
@@ -60,7 +82,14 @@ function customProviderMeta(id: string, custom: CustomProviderInfo): ProviderMet
 // ---------------------------------------------------------------------------
 // Right panel
 // ---------------------------------------------------------------------------
-function ProviderPanel({ provider, saved, takenIds, onSaved, onDeleted, onNameChange }: {
+function ProviderPanel({
+  provider,
+  saved,
+  takenIds,
+  onSaved,
+  onDeleted,
+  onNameChange,
+}: {
   provider: ProviderMeta
   saved: ProviderConfigState | undefined
   /** Every saved provider id, so a new custom one gets an id of its own. */
@@ -107,7 +136,16 @@ function ProviderPanel({ provider, saved, takenIds, onSaved, onDeleted, onNameCh
     setModelError('')
     setName(provider.custom?.name ?? '')
     setCustomApi(provider.custom?.api ?? 'openai-completions')
-  }, [provider.id, provider.custom?.name, provider.custom?.api, saved?.apiKey, saved?.baseUrl, saved?.manualModels, saved?.authMethod, saved?.env])
+  }, [
+    provider.id,
+    provider.custom?.name,
+    provider.custom?.api,
+    saved?.apiKey,
+    saved?.baseUrl,
+    saved?.manualModels,
+    saved?.authMethod,
+    saved?.env,
+  ])
 
   // A custom endpoint is reachable with just its address; a key is optional there.
   const cloud = isCustom ? undefined : cloudProvider(provider.id)
@@ -115,18 +153,19 @@ function ProviderPanel({ provider, saved, takenIds, onSaved, onDeleted, onNameCh
   const takesKey = !method || method.apiKey
   const hasCredential = cloud
     ? isCloudProviderReady(cloud, { apiKey, authMethod, env })
-    : isCustom ? !!baseUrl.trim() : !!apiKey.trim()
+    : isCustom
+      ? !!baseUrl.trim()
+      : !!apiKey.trim()
   const isConfigured = saved?.usable ?? false
   const isEnabled = saved?.enabled ?? false
   const manualModelsDirty =
-    manualModels.length !== savedManualModels.length ||
-    manualModels.some((m, i) => m !== savedManualModels[i])
-  const customDirty =
-    isCustom && (name.trim() !== (provider.custom?.name ?? '') || customApi !== provider.custom?.api)
-  const cloudDirty = !!cloud && !!method && (
-    method.id !== cloudAuthMethod(cloud, saved?.authMethod).id ||
-    method.fields.some((field) => (env[field.env] ?? '').trim() !== (saved?.env?.[field.env] ?? ''))
-  )
+    manualModels.length !== savedManualModels.length || manualModels.some((m, i) => m !== savedManualModels[i])
+  const customDirty = isCustom && (name.trim() !== (provider.custom?.name ?? '') || customApi !== provider.custom?.api)
+  const cloudDirty =
+    !!cloud &&
+    !!method &&
+    (method.id !== cloudAuthMethod(cloud, saved?.authMethod).id ||
+      method.fields.some((field) => (env[field.env] ?? '').trim() !== (saved?.env?.[field.env] ?? '')))
   const isDirty =
     (takesKey && apiKey.trim() !== (saved?.apiKey ?? '')) ||
     baseUrl.trim() !== (saved?.baseUrl ?? '') ||
@@ -140,7 +179,10 @@ function ProviderPanel({ provider, saved, takenIds, onSaved, onDeleted, onNameCh
 
   function addManualModel() {
     const id = newModelId.trim()
-    if (!id || manualModels.includes(id)) { setNewModelId(''); return }
+    if (!id || manualModels.includes(id)) {
+      setNewModelId('')
+      return
+    }
     setManualModels((prev) => [...prev, id])
     setNewModelId('')
   }
@@ -150,7 +192,9 @@ function ProviderPanel({ provider, saved, takenIds, onSaved, onDeleted, onNameCh
   }
 
   async function handleSave() {
-    setSaving(true); clearSavedOk(); clearSaveErr()
+    setSaving(true)
+    clearSavedOk()
+    clearSaveErr()
     try {
       const id = isNew ? customProviderId(name.trim(), takenIds) : provider.id
       await api.providerConfigSave(id, {
@@ -168,7 +212,9 @@ function ProviderPanel({ provider, saved, takenIds, onSaved, onDeleted, onNameCh
       onSaved(isNew ? id : undefined)
     } catch {
       flashSaveErr()
-    } finally { setSaving(false) }
+    } finally {
+      setSaving(false)
+    }
   }
 
   async function handleToggle(next: boolean) {
@@ -177,12 +223,19 @@ function ProviderPanel({ provider, saved, takenIds, onSaved, onDeleted, onNameCh
     try {
       await api.providerConfigSave(provider.id, { enabled: next })
       await invalidateProviderQueries(queryClient)
-    } finally { setToggling(false) }
+    } finally {
+      setToggling(false)
+    }
   }
 
   async function handleFetchModels() {
-    setFetchingModels(true); setModelError(''); setModels([])
-    const fallbackMsg = intl.formatMessage({ id: 'settings.providers.fetchFailed', defaultMessage: 'Failed to fetch models' })
+    setFetchingModels(true)
+    setModelError('')
+    setModels([])
+    const fallbackMsg = intl.formatMessage({
+      id: 'settings.providers.fetchFailed',
+      defaultMessage: 'Failed to fetch models',
+    })
     try {
       // An unsaved custom provider has no id yet; any `custom-*` one is fine, nothing is stored.
       const id = isNew ? customProviderId(name.trim() || 'draft', takenIds) : provider.id
@@ -201,16 +254,30 @@ function ProviderPanel({ provider, saved, takenIds, onSaved, onDeleted, onNameCh
       setModels(res.models)
     } catch (e) {
       setModelError(e instanceof Error ? e.message : fallbackMsg)
-    } finally { setFetchingModels(false) }
+    } finally {
+      setFetchingModels(false)
+    }
   }
 
   async function handleDelete() {
-    if (!(await confirmDialog({
-      title: intl.formatMessage({ id: 'settings.providers.removeTitle', defaultMessage: 'Remove “{name}”?' }, { name: provider.label }),
-      description: intl.formatMessage({ id: 'settings.providers.removeHint', defaultMessage: 'Its API key and model list are deleted from this machine.' }),
-      confirmLabel: intl.formatMessage({ id: 'settings.providers.removeProvider', defaultMessage: 'Remove provider' }),
-      destructive: true,
-    }))) return
+    if (
+      !(await confirmDialog({
+        title: intl.formatMessage(
+          { id: 'settings.providers.removeTitle', defaultMessage: 'Remove “{name}”?' },
+          { name: provider.label },
+        ),
+        description: intl.formatMessage({
+          id: 'settings.providers.removeHint',
+          defaultMessage: 'Its API key and model list are deleted from this machine.',
+        }),
+        confirmLabel: intl.formatMessage({
+          id: 'settings.providers.removeProvider',
+          defaultMessage: 'Remove provider',
+        }),
+        destructive: true,
+      }))
+    )
+      return
     await api.providerConfigDelete(provider.id)
     await invalidateProviderQueries(queryClient)
     onDeleted()
@@ -218,7 +285,6 @@ function ProviderPanel({ provider, saved, takenIds, onSaved, onDeleted, onNameCh
 
   return (
     <div className="space-y-5">
-
       {/* ── Header ── */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
@@ -232,7 +298,8 @@ function ProviderPanel({ provider, saved, takenIds, onSaved, onDeleted, onNameCh
                 : provider.label}
               {isConfigured && (
                 <span className="inline-flex items-center gap-1 text-[11px] font-normal text-status-ok">
-                  <Check className="h-3 w-3" /> <FormattedMessage id="settings.providers.configured" defaultMessage="Configured" />
+                  <Check className="h-3 w-3" />{' '}
+                  <FormattedMessage id="settings.providers.configured" defaultMessage="Configured" />
                 </span>
               )}
             </div>
@@ -242,12 +309,7 @@ function ProviderPanel({ provider, saved, takenIds, onSaved, onDeleted, onNameCh
         {!isNew && (
           <div className="flex items-center gap-2 flex-shrink-0">
             {isCustom && (
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => void handleDelete()}
-                className="h-7 gap-1.5 text-xs"
-              >
+              <Button size="sm" variant="ghost" onClick={() => void handleDelete()} className="h-7 gap-1.5 text-xs">
                 <Trash2 className="h-3.5 w-3.5" />
                 <FormattedMessage id="settings.providers.remove" defaultMessage="Remove" />
               </Button>
@@ -256,7 +318,10 @@ function ProviderPanel({ provider, saved, takenIds, onSaved, onDeleted, onNameCh
               checked={isEnabled}
               onCheckedChange={handleToggle}
               disabled={toggling}
-              aria-label={intl.formatMessage({ id: 'settings.providers.enable', defaultMessage: 'Enable {name}' }, { name: provider.label })}
+              aria-label={intl.formatMessage(
+                { id: 'settings.providers.enable', defaultMessage: 'Enable {name}' },
+                { name: provider.label },
+              )}
             />
           </div>
         )}
@@ -268,25 +333,42 @@ function ProviderPanel({ provider, saved, takenIds, onSaved, onDeleted, onNameCh
       {isCustom && (
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <div className={FIELD_LABEL}><FormattedMessage id="settings.providers.name" defaultMessage="Name" /></div>
+            <div className={FIELD_LABEL}>
+              <FormattedMessage id="settings.providers.name" defaultMessage="Name" />
+            </div>
             <Input
               type="text"
               value={name}
-              onChange={(e) => { setName(e.target.value); onNameChange?.(e.target.value) }}
-              placeholder={intl.formatMessage({ id: 'settings.providers.namePlaceholder', defaultMessage: 'e.g. DeepInfra' })}
+              onChange={(e) => {
+                setName(e.target.value)
+                onNameChange?.(e.target.value)
+              }}
+              placeholder={intl.formatMessage({
+                id: 'settings.providers.namePlaceholder',
+                defaultMessage: 'e.g. DeepInfra',
+              })}
               className="h-8"
               spellCheck={false}
             />
           </div>
           <div className="space-y-1.5">
-            <div className={FIELD_LABEL}><FormattedMessage id="settings.providers.apiType" defaultMessage="API" /></div>
-            <Select value={customApi} onValueChange={(v) => { if (isCustomProviderApi(v)) setCustomApi(v) }}>
+            <div className={FIELD_LABEL}>
+              <FormattedMessage id="settings.providers.apiType" defaultMessage="API" />
+            </div>
+            <Select
+              value={customApi}
+              onValueChange={(v) => {
+                if (isCustomProviderApi(v)) setCustomApi(v)
+              }}
+            >
               <SelectTrigger size="sm" className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 {CUSTOM_PROVIDER_APIS.map((a) => (
-                  <SelectItem key={a} value={a}>{CUSTOM_API_LABELS[a]}</SelectItem>
+                  <SelectItem key={a} value={a}>
+                    {CUSTOM_API_LABELS[a]}
+                  </SelectItem>
                 ))}
               </SelectContent>
             </Select>
@@ -298,35 +380,47 @@ function ProviderPanel({ provider, saved, takenIds, onSaved, onDeleted, onNameCh
       {cloud && method && <CloudAuthMethodSelect provider={cloud} method={method} onChange={setAuthMethod} />}
 
       {/* ── API Key ── */}
-      {takesKey && <div className="space-y-1.5">
-        <div className={FIELD_LABEL}><FormattedMessage id="settings.providers.apiKey" defaultMessage="API key" /></div>
-        <div className="relative">
-          <Input
-            type={showKey ? 'text' : 'password'}
-            value={apiKey}
-            onChange={(e) => setApiKey(e.target.value)}
-            placeholder={provider.placeholder}
-            className="h-8 pr-9 font-mono"
-            spellCheck={false}
-          />
-          {(apiKey.length > 0 || (!isCustom && hasCredential)) && (
-            <button
-              type="button"
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-              onClick={() => setShowKey((v) => !v)}
-            >
-              {showKey ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
-            </button>
-          )}
+      {takesKey && (
+        <div className="space-y-1.5">
+          <div className={FIELD_LABEL}>
+            <FormattedMessage id="settings.providers.apiKey" defaultMessage="API key" />
+          </div>
+          <div className="relative">
+            <Input
+              type={showKey ? 'text' : 'password'}
+              value={apiKey}
+              onChange={(e) => setApiKey(e.target.value)}
+              placeholder={provider.placeholder}
+              className="h-8 pr-9 font-mono"
+              spellCheck={false}
+            />
+            {(apiKey.length > 0 || (!isCustom && hasCredential)) && (
+              <button
+                type="button"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                onClick={() => setShowKey((v) => !v)}
+              >
+                {showKey ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+              </button>
+            )}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {isCustom ? (
+              <FormattedMessage
+                id="settings.providers.customKeyHint"
+                defaultMessage="Optional — leave blank for an endpoint that needs no key."
+              />
+            ) : hasCredential ? (
+              <FormattedMessage id="settings.providers.clickSaveToUpdate" defaultMessage="Click Save to update." />
+            ) : (
+              <FormattedMessage
+                id="settings.providers.apiKeyRequired"
+                defaultMessage="Required to use this provider."
+              />
+            )}
+          </p>
         </div>
-        <p className="text-xs text-muted-foreground">
-          {isCustom
-            ? <FormattedMessage id="settings.providers.customKeyHint" defaultMessage="Optional — leave blank for an endpoint that needs no key." />
-            : hasCredential
-              ? <FormattedMessage id="settings.providers.clickSaveToUpdate" defaultMessage="Click Save to update." />
-              : <FormattedMessage id="settings.providers.apiKeyRequired" defaultMessage="Required to use this provider." />}
-        </p>
-      </div>}
+      )}
 
       {/* ── Region, project, account… (cloud providers) ── */}
       {method && (
@@ -338,24 +432,36 @@ function ProviderPanel({ provider, saved, takenIds, onSaved, onDeleted, onNameCh
       )}
 
       {/* ── Base URL ── */}
-      {(!cloud || cloud.baseUrl) && <div className="space-y-1.5">
-        <div className={FIELD_LABEL}><FormattedMessage id="settings.providers.baseUrl" defaultMessage="Base URL" /></div>
-        <Textarea
-          aria-label={intl.formatMessage({ id: 'settings.providers.baseUrl', defaultMessage: 'Base URL' })}
-          rows={2}
-          value={baseUrl}
-          onChange={(e) => setBaseUrl(e.target.value.replace(/[\r\n]/g, ''))}
-          placeholder={isCustom ? CUSTOM_BASE_URL_PLACEHOLDERS[customApi] : provider.defaultBaseUrl}
-          // One line is as tall as the inputs around it; a long URL wraps.
-          className="min-h-8 py-1 leading-[22px] font-mono [overflow-wrap:anywhere]"
-          spellCheck={false}
-        />
-        <p className="text-xs text-muted-foreground">
-          {isCustom
-            ? <FormattedMessage id="settings.providers.customBaseUrlHint" defaultMessage="Required. The base URL from the provider's docs — OpenAI-compatible ones usually end in /v1." />
-            : <FormattedMessage id="settings.providers.baseUrlHint" defaultMessage="Leave blank to use the default endpoint. Override for proxies or self-hosted deployments." />}
-        </p>
-      </div>}
+      {(!cloud || cloud.baseUrl) && (
+        <div className="space-y-1.5">
+          <div className={FIELD_LABEL}>
+            <FormattedMessage id="settings.providers.baseUrl" defaultMessage="Base URL" />
+          </div>
+          <Textarea
+            aria-label={intl.formatMessage({ id: 'settings.providers.baseUrl', defaultMessage: 'Base URL' })}
+            rows={2}
+            value={baseUrl}
+            onChange={(e) => setBaseUrl(e.target.value.replace(/[\r\n]/g, ''))}
+            placeholder={isCustom ? CUSTOM_BASE_URL_PLACEHOLDERS[customApi] : provider.defaultBaseUrl}
+            // One line is as tall as the inputs around it; a long URL wraps.
+            className="min-h-8 py-1 leading-[22px] font-mono [overflow-wrap:anywhere]"
+            spellCheck={false}
+          />
+          <p className="text-xs text-muted-foreground">
+            {isCustom ? (
+              <FormattedMessage
+                id="settings.providers.customBaseUrlHint"
+                defaultMessage="Required. The base URL from the provider's docs — OpenAI-compatible ones usually end in /v1."
+              />
+            ) : (
+              <FormattedMessage
+                id="settings.providers.baseUrlHint"
+                defaultMessage="Leave blank to use the default endpoint. Override for proxies or self-hosted deployments."
+              />
+            )}
+          </p>
+        </div>
+      )}
 
       {/* ── Custom model IDs ── */}
       <div className="space-y-2">
@@ -368,9 +474,15 @@ function ProviderPanel({ provider, saved, takenIds, onSaved, onDeleted, onNameCh
             value={newModelId}
             onChange={(e) => setNewModelId(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') { e.preventDefault(); addManualModel() }
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                addManualModel()
+              }
             }}
-            placeholder={intl.formatMessage({ id: 'settings.providers.customModelsPlaceholder', defaultMessage: 'e.g. my-model-v1' })}
+            placeholder={intl.formatMessage({
+              id: 'settings.providers.customModelsPlaceholder',
+              defaultMessage: 'e.g. my-model-v1',
+            })}
             className="h-8 flex-1 font-mono"
             spellCheck={false}
           />
@@ -398,7 +510,10 @@ function ProviderPanel({ provider, saved, takenIds, onSaved, onDeleted, onNameCh
                   type="button"
                   onClick={() => removeManualModel(id)}
                   className="text-muted-foreground hover:text-foreground"
-                  aria-label={intl.formatMessage({ id: 'settings.providers.removeModel', defaultMessage: 'Remove model' })}
+                  aria-label={intl.formatMessage({
+                    id: 'settings.providers.removeModel',
+                    defaultMessage: 'Remove model',
+                  })}
                 >
                   <X className="h-3 w-3" />
                 </button>
@@ -434,14 +549,33 @@ function ProviderPanel({ provider, saved, takenIds, onSaved, onDeleted, onNameCh
           )}
           {models.length > 0 && !modelError && (
             <span className="text-xs text-muted-foreground">
-              <FormattedMessage id="settings.providers.modelsAvailable" defaultMessage="{count} models available" values={{ count: models.length }} />
+              <FormattedMessage
+                id="settings.providers.modelsAvailable"
+                defaultMessage="{count} models available"
+                values={{ count: models.length }}
+              />
             </span>
           )}
         </div>
         <div className="flex items-center gap-2 lg:justify-end">
-          {savedOk && <span className="flex items-center gap-1 text-xs text-status-ok"><Check className="h-3.5 w-3.5" /> <FormattedMessage id="common.saved" defaultMessage="Saved" /></span>}
-          {saveErr && <span className="flex items-center gap-1 text-xs text-destructive"><AlertCircle className="h-3.5 w-3.5" /> <FormattedMessage id="settings.providers.failed" defaultMessage="Failed" /></span>}
-          <Button size="sm" variant="secondary" onClick={handleSave} disabled={saving || !canSave} className="h-8 gap-1.5">
+          {savedOk && (
+            <span className="flex items-center gap-1 text-xs text-status-ok">
+              <Check className="h-3.5 w-3.5" /> <FormattedMessage id="common.saved" defaultMessage="Saved" />
+            </span>
+          )}
+          {saveErr && (
+            <span className="flex items-center gap-1 text-xs text-destructive">
+              <AlertCircle className="h-3.5 w-3.5" />{' '}
+              <FormattedMessage id="settings.providers.failed" defaultMessage="Failed" />
+            </span>
+          )}
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={handleSave}
+            disabled={saving || !canSave}
+            className="h-8 gap-1.5"
+          >
             {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             <FormattedMessage id="common.save" defaultMessage="Save" />
           </Button>
@@ -451,7 +585,9 @@ function ProviderPanel({ provider, saved, takenIds, onSaved, onDeleted, onNameCh
       {/* ── Model list ── */}
       {models.length > 0 && (
         <div className="space-y-2">
-          <div className={FIELD_LABEL}><FormattedMessage id="settings.providers.availableModels" defaultMessage="Available models" /></div>
+          <div className={FIELD_LABEL}>
+            <FormattedMessage id="settings.providers.availableModels" defaultMessage="Available models" />
+          </div>
           <div className="rounded-xl bg-muted/20 border border-border/60 p-3 max-h-52 overflow-y-auto code-scrollbar">
             <div className="grid grid-cols-1 gap-x-6 gap-y-1 sm:grid-cols-2">
               {models.map((m) => (
@@ -471,7 +607,12 @@ function ProviderPanel({ provider, saved, takenIds, onSaved, onDeleted, onNameCh
 // ---------------------------------------------------------------------------
 // Left column item
 // ---------------------------------------------------------------------------
-function ProviderItem({ provider, state, selected, onClick }: {
+function ProviderItem({
+  provider,
+  state,
+  selected,
+  onClick,
+}: {
   provider: ProviderMeta
   state: ProviderConfigState | undefined
   selected: boolean
@@ -489,19 +630,19 @@ function ProviderItem({ provider, state, selected, onClick }: {
             // Below lg the list is a page of its own: nothing stays open beside it.
             selected
               ? 'text-muted-foreground max-lg:hover:bg-row-hover lg:bg-row-selected lg:text-foreground'
-              : 'text-muted-foreground hover:bg-row-hover hover:text-foreground'
+              : 'text-muted-foreground hover:bg-row-hover hover:text-foreground',
           )}
         >
           <div className="flex items-center justify-center w-6 h-6 flex-shrink-0">
             <LogoImage logo={provider.logo} className="size-3.5 shrink-0" />
           </div>
-          <span className="line-clamp-2 min-w-0 flex-1 text-sm leading-snug font-medium break-words">
-            {label}
-          </span>
-          <span className={cn(
-            'h-1.5 w-1.5 rounded-full flex-shrink-0',
-            state?.enabled ? 'bg-accent-green' : state?.usable ? 'bg-accent-warm' : 'bg-muted-foreground/20'
-          )} />
+          <span className="line-clamp-2 min-w-0 flex-1 text-sm leading-snug font-medium break-words">{label}</span>
+          <span
+            className={cn(
+              'h-1.5 w-1.5 rounded-full flex-shrink-0',
+              state?.enabled ? 'bg-accent-green' : state?.usable ? 'bg-accent-warm' : 'bg-muted-foreground/20',
+            )}
+          />
           <ChevronRight className="size-4 shrink-0 text-muted-foreground/70 lg:hidden" />
         </button>
       </TooltipTrigger>
@@ -524,11 +665,15 @@ export function ProvidersTab() {
   const query = useProviderConfigs()
   const { data } = query
   const configs: Record<string, ProviderConfigState> = data?.configs ?? {}
-  const providers = useMemo<ProviderMeta[]>(() => (data?.providers ?? []).map((provider) => ({
-    ...provider,
-    logo: providerLogo(provider.logo) ?? endpointLogo,
-    placeholder: 'API key…',
-  })), [data?.providers])
+  const providers = useMemo<ProviderMeta[]>(
+    () =>
+      (data?.providers ?? []).map((provider) => ({
+        ...provider,
+        logo: providerLogo(provider.logo) ?? endpointLogo,
+        placeholder: 'API key…',
+      })),
+    [data?.providers],
+  )
   const [draftName, setDraftName] = useState('')
 
   if (query.isPending) return <SettingsSkeleton />
@@ -540,17 +685,19 @@ export function ProvidersTab() {
   const configPriority = (id: string): number => {
     const config = configs[id]
     if (config?.enabled) return 2
-    return config && (config.usable || config.hasApiKey || config.baseUrl || config.manualModels?.length || config.custom) ? 1 : 0
+    return config &&
+      (config.usable || config.hasApiKey || config.baseUrl || config.manualModels?.length || config.custom)
+      ? 1
+      : 0
   }
-  const sortedProviders = [...providers, ...customProviders].sort(
-    (a, b) => configPriority(b.id) - configPriority(a.id),
-  )
+  const sortedProviders = [...providers, ...customProviders].sort((a, b) => configPriority(b.id) - configPriority(a.id))
   const newCustom = customProviderMeta(NEW_CUSTOM_ID, { name: '', api: 'openai-completions' })
   const draftRow = { ...newCustom, label: draftName.trim() }
   const selectedProvider =
     (selectedId === NEW_CUSTOM_ID ? newCustom : undefined) ??
     [...providers, ...customProviders].find((p) => p.id === selectedId) ??
-    providers[0] ?? customProviders[0]
+    providers[0] ??
+    customProviders[0]
   const takenIds = new Set(Object.keys(configs))
 
   function open(id: string) {
@@ -569,12 +716,13 @@ export function ProvidersTab() {
 
   return (
     <div className="grid min-h-[520px] gap-4 lg:grid-cols-[256px_minmax(0,1fr)] lg:gap-6">
-
       {/* Left column */}
-      <div className={cn(
-        "min-h-0 flex-col self-start overflow-hidden lg:flex lg:max-h-[min(640px,70dvh)] lg:border-r lg:border-border/40 lg:pr-4",
-        detail ? "hidden" : "flex",
-      )}>
+      <div
+        className={cn(
+          'min-h-0 flex-col self-start overflow-hidden lg:flex lg:max-h-[min(640px,70dvh)] lg:border-r lg:border-border/40 lg:pr-4',
+          detail ? 'hidden' : 'flex',
+        )}
+      >
         <p className="heading-section px-2 pb-2 shrink-0">
           <FormattedMessage id="settings.providers.heading" defaultMessage="Providers" />
         </p>
@@ -598,7 +746,10 @@ export function ProvidersTab() {
             ) : (
               <button
                 type="button"
-                onClick={() => { setDraftName(''); open(NEW_CUSTOM_ID) }}
+                onClick={() => {
+                  setDraftName('')
+                  open(NEW_CUSTOM_ID)
+                }}
                 className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-sm text-muted-foreground transition-colors hover:bg-row-hover hover:text-foreground"
               >
                 <span className="flex items-center justify-center w-6 h-6 flex-shrink-0">
@@ -613,9 +764,21 @@ export function ProvidersTab() {
         {/* Legend */}
         <div className="mt-4 shrink-0 pt-3 px-2 space-y-1.5 border-t border-border/40">
           {[
-            { dot: 'bg-accent-green', key: 'enabled', label: <FormattedMessage id="settings.providers.legendEnabled" defaultMessage="Enabled" /> },
-            { dot: 'bg-accent-warm', key: 'configured', label: <FormattedMessage id="settings.providers.configured" defaultMessage="Configured" /> },
-            { dot: 'bg-muted-foreground/20', key: 'notConfigured', label: <FormattedMessage id="settings.providers.legendNotConfigured" defaultMessage="Not configured" /> },
+            {
+              dot: 'bg-accent-green',
+              key: 'enabled',
+              label: <FormattedMessage id="settings.providers.legendEnabled" defaultMessage="Enabled" />,
+            },
+            {
+              dot: 'bg-accent-warm',
+              key: 'configured',
+              label: <FormattedMessage id="settings.providers.configured" defaultMessage="Configured" />,
+            },
+            {
+              dot: 'bg-muted-foreground/20',
+              key: 'notConfigured',
+              label: <FormattedMessage id="settings.providers.legendNotConfigured" defaultMessage="Not configured" />,
+            },
           ].map(({ dot, key, label }) => (
             <div key={key} className="flex items-center gap-2 text-[10px] text-muted-foreground">
               <span className={cn('h-1.5 w-1.5 rounded-full flex-shrink-0', dot)} />
@@ -626,7 +789,7 @@ export function ProvidersTab() {
       </div>
 
       {/* Right column */}
-      <div className={cn("min-w-0 lg:block", detail ? "block" : "hidden")}>
+      <div className={cn('min-w-0 lg:block', detail ? 'block' : 'hidden')}>
         {/* The phone shell's own Back already returns to the list. */}
         <Button
           variant="ghost"
@@ -637,15 +800,17 @@ export function ProvidersTab() {
           <ArrowLeft className="h-3.5 w-3.5" />
           <FormattedMessage id="settings.tab.providers" defaultMessage="AI providers" />
         </Button>
-        {selectedProvider && <ProviderPanel
-          key={selectedProvider.id}
-          provider={selectedProvider}
-          saved={configs[selectedProvider.id]}
-          takenIds={takenIds}
-          onSaved={handleSaved}
-          onDeleted={handleDeleted}
-          onNameChange={selectedProvider.id === NEW_CUSTOM_ID ? setDraftName : undefined}
-        />}
+        {selectedProvider && (
+          <ProviderPanel
+            key={selectedProvider.id}
+            provider={selectedProvider}
+            saved={configs[selectedProvider.id]}
+            takenIds={takenIds}
+            onSaved={handleSaved}
+            onDeleted={handleDeleted}
+            onNameChange={selectedProvider.id === NEW_CUSTOM_ID ? setDraftName : undefined}
+          />
+        )}
       </div>
     </div>
   )

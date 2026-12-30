@@ -41,7 +41,16 @@ import type { SpecAgents } from './agents.js'
 import { addTicket, advance, notifySpec, sessionFor, type BuildStorage } from './build-run.js'
 import { familyOf, seatFor } from './config.js'
 import { onStepFailed, wakeCoordinator } from './coordinator.js'
-import { SPEC_FILES, branchReviewFile, readSpecFile, readSpecJson, restoreSpecFiles, specDir, writeSpecFiles, type SpecLocation } from './files.js'
+import {
+  SPEC_FILES,
+  branchReviewFile,
+  readSpecFile,
+  readSpecJson,
+  restoreSpecFiles,
+  specDir,
+  writeSpecFiles,
+  type SpecLocation,
+} from './files.js'
 import {
   BRANCH_REVIEW_SCHEMA,
   SPEC_REVIEW_SCHEMA,
@@ -77,9 +86,14 @@ const running = new Set<number>()
  */
 export function branchReviewers(config: SpecRunConfig): string[] {
   // A reviewer the user set is always one of them.
-  const order = [...(config.reviewer ? [config.reviewer] : []), config.judge, config.builder, ...config.candidates, config.lead, config.explorer].map(
-    (s) => s.providerId,
-  )
+  const order = [
+    ...(config.reviewer ? [config.reviewer] : []),
+    config.judge,
+    config.builder,
+    ...config.candidates,
+    config.lead,
+    config.explorer,
+  ].map((s) => s.providerId)
   const picked: string[] = []
   for (const id of order) {
     if (picked.length === 2) break
@@ -212,19 +226,35 @@ async function review(
           label: `review change · ${reviewer}`,
           phase: 'Review',
           seat: seatFor(run.config, reviewer),
-          prompt: branchReviewPrompt({ brief, design, tickets, rulings: run.rulings, diff, stat, base, peerReviewer: reviewers.length > 1 }),
+          prompt: branchReviewPrompt({
+            brief,
+            design,
+            tickets,
+            rulings: run.rulings,
+            diff,
+            stat,
+            base,
+            peerReviewer: reviewers.length > 1,
+          }),
         },
         BRANCH_REVIEW_SCHEMA,
       )
       // Saved as each lands, so a failure elsewhere never costs a finished review.
-      await writeSpecFiles(storage, loc, { [branchReviewFile(reviewer)]: JSON.stringify(result, null, 2) }, `review by ${reviewer}`)
+      await writeSpecFiles(
+        storage,
+        loc,
+        { [branchReviewFile(reviewer)]: JSON.stringify(result, null, 2) },
+        `review by ${reviewer}`,
+      )
       return { reviewer, result }
     }),
   )
   const reviews = outcomes.flatMap((o) => (o.status === 'fulfilled' ? [o.value] : []))
   if (reviews.length === 0) {
     const first = outcomes.find((o): o is PromiseRejectedResult => o.status === 'rejected')
-    throw new Error(`every reviewer failed${first ? `: ${first.reason instanceof Error ? first.reason.message : String(first.reason)}` : ''}`)
+    throw new Error(
+      `every reviewer failed${first ? `: ${first.reason instanceof Error ? first.reason.message : String(first.reason)}` : ''}`,
+    )
   }
 
   const consolidated = await agents.json<SpecReview>(
@@ -316,7 +346,12 @@ async function integrationReview(
     },
     SPEC_REVIEW_SCHEMA,
   )
-  const gate = await finalize(storage, spec, loc, { ...checked, head, base: stored.base, actOnBefore: stored.actOnBefore })
+  const gate = await finalize(storage, spec, loc, {
+    ...checked,
+    head,
+    base: stored.base,
+    actOnBefore: stored.actOnBefore,
+  })
   await writeSpecFiles(storage, loc, { [SPEC_FILES.integration]: null }, 'sign-off conflict reviewed')
   return gate
 }
@@ -327,15 +362,30 @@ async function integrationReview(
  * spec_integration_done, which sends the result to integrationReview. False when
  * there is no coordinator to wake — the spec stays at gate 2.
  */
-export async function startIntegration(storage: BuildStorage, spec: Task, target: string, files: string[]): Promise<boolean> {
+export async function startIntegration(
+  storage: BuildStorage,
+  spec: Task,
+  target: string,
+  files: string[],
+): Promise<boolean> {
   const loc = locate(storage, spec)
   const integration: SpecIntegration = { target, files, startedAt: Date.now() }
-  await writeSpecFiles(storage, loc, { [SPEC_FILES.integration]: JSON.stringify(integration, null, 2) }, 'sign-off conflict')
+  await writeSpecFiles(
+    storage,
+    loc,
+    { [SPEC_FILES.integration]: JSON.stringify(integration, null, 2) },
+    'sign-off conflict',
+  )
   setStage(storage, spec.id, 'integrating')
   const woke = await wakeCoordinator(
     storage,
     spec,
-    integrationMessage({ specNumber: spec.number, branch: spec.branchName ?? `operon/task-${spec.number}`, target, files }),
+    integrationMessage({
+      specNumber: spec.number,
+      branch: spec.branchName ?? `operon/task-${spec.number}`,
+      target,
+      files,
+    }),
   )
   if (!woke) {
     await writeSpecFiles(storage, loc, { [SPEC_FILES.integration]: null }, 'no coordinator for the sign-off conflict')
@@ -385,7 +435,13 @@ async function finalize(
       ? `#${spec.number} is ready for sign-off with open points — ${review.actOn.length} to act on, ${failing} criteria failing`
       : `#${spec.number} is built and reviewed — ready for your sign-off`,
   )
-  return { operonSpec: { task: spec.number, stage: 'awaiting_signoff', next: signoffNext(spec.number, crossFamilyReviewed(storage.specRunGet(spec.id)?.build ?? [])) } }
+  return {
+    operonSpec: {
+      task: spec.number,
+      stage: 'awaiting_signoff',
+      next: signoffNext(spec.number, crossFamilyReviewed(storage.specRunGet(spec.id)?.build ?? [])),
+    },
+  }
 }
 
 /** The gate 2 header's numbers, from review.json. */

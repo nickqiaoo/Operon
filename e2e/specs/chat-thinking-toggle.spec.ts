@@ -36,16 +36,26 @@ test('the narrow desktop composer keeps its controls in a row below the input', 
   const mode = composer.getByTestId('chat-mode-toggle')
   const submit = composer.getByTestId('chat-submit')
 
-  await expect.poll(async () => {
-    const [card, field, ...controls] = await Promise.all(
-      [composer, input, attach, model, thinking, mode, submit].map((element) => element.boundingBox()),
-    )
-    return !!card && !!field && controls.every((button) =>
-      button != null && button.y >= field.y + field.height &&
-      button.y === controls[0]?.y && button.y + button.height <= card.y + card.height &&
-      button.x >= card.x && button.x + button.width <= card.x + card.width,
-    )
-  }).toBe(true)
+  await expect
+    .poll(async () => {
+      const [card, field, ...controls] = await Promise.all(
+        [composer, input, attach, model, thinking, mode, submit].map((element) => element.boundingBox()),
+      )
+      return (
+        !!card &&
+        !!field &&
+        controls.every(
+          (button) =>
+            button != null &&
+            button.y >= field.y + field.height &&
+            button.y === controls[0]?.y &&
+            button.y + button.height <= card.y + card.height &&
+            button.x >= card.x &&
+            button.x + button.width <= card.x + card.width,
+        )
+      )
+    })
+    .toBe(true)
 
   // Whole or not at all: at this width the model name shows in full, no ellipsis.
   await expect(model.locator('span.whitespace-nowrap')).toBeVisible()

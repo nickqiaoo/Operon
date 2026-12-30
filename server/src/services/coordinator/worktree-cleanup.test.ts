@@ -6,9 +6,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Workspace } from '../../types/project.js'
 import { removeUntouchedWorktree } from './worktree-cleanup.js'
 
-const env = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't',
-  GIT_COMMITTER_EMAIL: 't@example.invalid', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' }
-const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-C', cwd, ...args], { env, encoding: 'utf8' }).trim()
+const env = {
+  ...process.env,
+  GIT_AUTHOR_NAME: 't',
+  GIT_AUTHOR_EMAIL: 't@example.invalid',
+  GIT_COMMITTER_NAME: 't',
+  GIT_COMMITTER_EMAIL: 't@example.invalid',
+  GIT_CONFIG_NOSYSTEM: '1',
+  GIT_CONFIG_GLOBAL: '/dev/null',
+}
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync('git', ['-C', cwd, ...args], { env, encoding: 'utf8' }).trim()
 
 let dir: string
 let root: string
@@ -86,7 +94,12 @@ describe('removeUntouchedWorktree', () => {
   it('deletes the branch only at the base it checked: a branch moved during removal is kept', async () => {
     const elsewhere = git(root, 'commit-tree', git(root, 'rev-parse', 'HEAD^{tree}'), '-p', base, '-m', 'racing commit')
     // The record is forgotten between removing the worktree and deleting the branch; move the branch there.
-    const racing = { ...deps(), forget: vi.fn(() => { git(root, 'update-ref', 'refs/heads/thread-1', elsewhere) }) }
+    const racing = {
+      ...deps(),
+      forget: vi.fn(() => {
+        git(root, 'update-ref', 'refs/heads/thread-1', elsewhere)
+      }),
+    }
     expect(await removeUntouchedWorktree(ws, base, racing)).toBe('branch_kept')
     expect(git(root, 'rev-parse', 'refs/heads/thread-1')).toBe(elsewhere)
   })
@@ -105,7 +118,9 @@ describe('removeUntouchedWorktree', () => {
     git(other, 'commit', '-q', '--allow-empty', '-m', 'x')
     expect(await removeUntouchedWorktree({ ...ws, worktreePath: other }, base, deps())).toBe('not_this_worktree')
     expect(await removeUntouchedWorktree(ws, base, { ...deps(), repositoryRoot: undefined })).toBe('repository_missing')
-    expect(await removeUntouchedWorktree({ ...ws, worktreePath: join(dir, 'gone') }, base, deps())).toBe('worktree_missing')
+    expect(await removeUntouchedWorktree({ ...ws, worktreePath: join(dir, 'gone') }, base, deps())).toBe(
+      'worktree_missing',
+    )
     expect(await removeUntouchedWorktree(ws, 'not-a-sha', deps())).toBe('unverifiable')
     expect(existsSync(other)).toBe(true)
     expect(forget).not.toHaveBeenCalled()

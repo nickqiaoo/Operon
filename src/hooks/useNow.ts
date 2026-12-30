@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useState } from 'react'
 
 /** The current time, ticking each second while `running`. */
 export function useNow(running: boolean): number {

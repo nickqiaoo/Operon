@@ -93,7 +93,9 @@ if (customBaseUrl || customApiKey) {
   const modelPrefix = (process.env.BENCH_EXTRACT_MODEL ?? '').split('/')[0]
   const customProviderId = process.env.BENCH_CUSTOM_PROVIDER_ID || modelPrefix
   if (!customProviderId) {
-    console.warn('[bench-adapter] BENCH_CUSTOM_* set but no provider id — set BENCH_CUSTOM_PROVIDER_ID or a slashed BENCH_EXTRACT_MODEL')
+    console.warn(
+      '[bench-adapter] BENCH_CUSTOM_* set but no provider id — set BENCH_CUSTOM_PROVIDER_ID or a slashed BENCH_EXTRACT_MODEL',
+    )
   } else {
     setProviderConfig(customProviderId, { enabled: true, apiKey: customApiKey, baseUrl: customBaseUrl })
     console.log(

@@ -9,10 +9,10 @@
  * and the guest receives via `ipcRenderer.on(CHANNEL, …)`.
  */
 
-export const BROWSER_RUNTIME_CHANNEL = "operon:browser-runtime"
+export const BROWSER_RUNTIME_CHANNEL = 'operon:browser-runtime'
 
 /** Interaction mode of the in-webview runtime. */
-export type BrowserInteractionMode = "browse" | "comment"
+export type BrowserInteractionMode = 'browse' | 'comment'
 
 /**
  * A captured annotation target — the element the user clicked while in comment
@@ -30,7 +30,7 @@ export interface AnchorRect {
 
 /** A comment anchored to a specific DOM element (click selection). */
 export interface ElementAnchor {
-  kind: "element"
+  kind: 'element'
   /** Stable-ish CSS selector (≤4 ancestors, id / tag.class / :nth-of-type). */
   selector: string | null
   /** Lowercased tag name, e.g. "button". */
@@ -53,7 +53,7 @@ export interface ElementAnchor {
 
 /** A comment anchored to a dragged rectangular region (no specific element). */
 export interface RegionAnchor {
-  kind: "region"
+  kind: 'region'
   /** Region box in document coords. */
   rect: AnchorRect
   pageUrl: string
@@ -116,27 +116,27 @@ export interface DesignSubmission {
 
 /** Host → guest. */
 export type BrowserRuntimeToGuest =
-  | { type: "ping"; sentAt: number }
-  | { type: "set-mode"; mode: BrowserInteractionMode }
+  | { type: 'ping'; sentAt: number }
+  | { type: 'set-mode'; mode: BrowserInteractionMode }
   /** Host finished capturing the screenshot — guest may clear the highlight. */
-  | { type: "capture-done" }
+  | { type: 'capture-done' }
   /** Full list of comments to render as pins (re-sent on reload). */
-  | { type: "sync-comments"; comments: PageComment[] }
+  | { type: 'sync-comments'; comments: PageComment[] }
   /**
    * Live design preview: apply these (changed-only) declarations + text to the
    * element whose editor is currently open. Sent as the user edits in the host
    * design panel; an empty set restores the element. Reverted on capture-done.
    */
-  | { type: "design-preview"; declarations: DesignDeclaration[]; text: DesignText | null }
+  | { type: 'design-preview'; declarations: DesignDeclaration[]; text: DesignText | null }
   /**
    * Before/after toggle (Phase 7): persistently apply EVERY submitted design
    * change to its element (resolved by selector) so the page shows the "after".
    * Re-sent whenever the annotation set changes while the toggle is on, and on
    * reload. Independent of the edit-time `design-preview`.
    */
-  | { type: "design-show-all"; changes: DesignElementChange[] }
+  | { type: 'design-show-all'; changes: DesignElementChange[] }
   /** Revert all `design-show-all` edits — show the original "before". */
-  | { type: "design-hide-all" }
+  | { type: 'design-hide-all' }
 
 /** One element's requested CSS changes for the before/after overlay. */
 export interface DesignElementChange {
@@ -148,9 +148,9 @@ export interface DesignElementChange {
 
 /** Guest → host. */
 export type BrowserRuntimeToHost =
-  | { type: "ready"; url: string }
-  | { type: "pong"; receivedAt: number }
-  | { type: "mode-changed"; mode: BrowserInteractionMode }
+  | { type: 'ready'; url: string }
+  | { type: 'pong'; receivedAt: number }
+  | { type: 'mode-changed'; mode: BrowserInteractionMode }
   /**
    * Editor opened on a target (comment in progress). `viewportRect` is the
    * target's rect in webview-viewport CSS px — the host converts it to screen
@@ -159,7 +159,7 @@ export type BrowserRuntimeToHost =
    * the host can offer the design ("adjust") panel.
    */
   | {
-      type: "open-editor"
+      type: 'open-editor'
       anchor: Anchor
       viewportRect: AnchorRect
       design: DesignSnapshot | null
@@ -172,6 +172,6 @@ export type BrowserRuntimeToHost =
    * the agent gets the whole page for context, not a cropped element. `design`
    * carries the requested CSS changes (null if none).
    */
-  | { type: "comment-submitted"; anchor: Anchor; text: string; design: DesignSubmission | null }
+  | { type: 'comment-submitted'; anchor: Anchor; text: string; design: DesignSubmission | null }
   /** Inline editor dismissed without submitting. */
-  | { type: "comment-cancelled" }
+  | { type: 'comment-cancelled' }

@@ -5,7 +5,13 @@ import { queryClient } from './query-client'
 
 const mocks = vi.hoisted(() => ({
   local: { cronjobList: vi.fn() },
-  air: { cronjobList: vi.fn(), cronjobCreate: vi.fn(), cronjobUpdate: vi.fn(), cronjobDelete: vi.fn(), cronjobRun: vi.fn() },
+  air: {
+    cronjobList: vi.fn(),
+    cronjobCreate: vi.fn(),
+    cronjobUpdate: vi.fn(),
+    cronjobDelete: vi.fn(),
+    cronjobRun: vi.fn(),
+  },
   subscribe: vi.fn(),
 }))
 vi.mock('./api', () => ({
@@ -18,8 +24,16 @@ vi.mock('./api', () => ({
 vi.mock('./event-stream', () => ({ subscribeEvents: mocks.subscribe }))
 
 const job = (name: string): CronjobTask => ({
-  id: 7, name, enabled: true, prompt: 'Check the build', providerId: 'fake', taskType: 'chat',
-  workspaceId: 4, schedule: { type: 'daily', time: '09:00', days: [1] }, createdAt: 1, updatedAt: 1,
+  id: 7,
+  name,
+  enabled: true,
+  prompt: 'Check the build',
+  providerId: 'fake',
+  taskType: 'chat',
+  workspaceId: 4,
+  schedule: { type: 'daily', time: '09:00', days: [1] },
+  createdAt: 1,
+  updatedAt: 1,
 })
 
 afterEach(() => {

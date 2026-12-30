@@ -135,12 +135,19 @@ const tools: Tool[] = [
             type: 'object',
             required: ['op'],
             properties: {
-              op: { type: 'string', enum: ['add_node', 'update_node', 'remove_node', 'connect', 'disconnect', 'layout'] },
+              op: {
+                type: 'string',
+                enum: ['add_node', 'update_node', 'remove_node', 'connect', 'disconnect', 'layout'],
+              },
               type: { type: 'string', enum: [...CANVAS_EDIT_NODE_TYPES] },
               id: string,
               name: string,
               data: { type: 'object' },
-              position: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, required: ['x', 'y'] },
+              position: {
+                type: 'object',
+                properties: { x: { type: 'number' }, y: { type: 'number' } },
+                required: ['x', 'y'],
+              },
               parentId: string,
               source: string,
               target: string,
@@ -357,18 +364,16 @@ export function canvasWorkflowMcpServer(storage: CombinedStorage & StorageAdapte
       }
       const settings = prefs.parse(storage.get(key) ?? initial)
       const list = () =>
-        storage
-          .listCanvasWorkflows()
-          .map(({ id, name, description, updatedAt, lastRun, nodes, workspaceId }) => ({
-            id,
-            name,
-            description,
-            updatedAt,
-            lastRun,
-            nodeCount: nodes.length,
-            workspaceId: workspaceId ?? null,
-            projectId: workspaceId ? (storage.getWorkspace(workspaceId)?.projectId ?? null) : null,
-          }))
+        storage.listCanvasWorkflows().map(({ id, name, description, updatedAt, lastRun, nodes, workspaceId }) => ({
+          id,
+          name,
+          description,
+          updatedAt,
+          lastRun,
+          nodeCount: nodes.length,
+          workspaceId: workspaceId ?? null,
+          projectId: workspaceId ? (storage.getWorkspace(workspaceId)?.projectId ?? null) : null,
+        }))
       const recent = () => storage.listRecentCanvasRuns(20)
       switch (name) {
         case 'workflow_settings':
@@ -422,8 +427,7 @@ export function canvasWorkflowMcpServer(storage: CombinedStorage & StorageAdapte
           }
           if (name === 'workflow_update') {
             const parsedBase = z.number().int().safeParse(args.baseVersion)
-            if (!parsedBase.success)
-              throw Error('baseVersion is required. Read the workflow with workflow_get first.')
+            if (!parsedBase.success) throw Error('baseVersion is required. Read the workflow with workflow_get first.')
             const baseVersion = parsedBase.data
             if (baseVersion !== previous!.updatedAt) {
               return {

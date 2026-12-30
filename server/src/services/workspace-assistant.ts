@@ -27,12 +27,19 @@ export function getOrCreateWorkspaceAssistant(
 }
 
 export type WorkspaceChatContextStorage = Pick<ChannelStorageAdapter, 'getAgentByName' | 'createAgent'> &
-  Pick<ProjectStorageAdapter, 'getWorkspace'> & Pick<ScopedChatStorageAdapter, 'getChatScope'>
+  Pick<ProjectStorageAdapter, 'getWorkspace'> &
+  Pick<ScopedChatStorageAdapter, 'getChatScope'>
 
 /** Resolve the actor for a user chat on both its first turn and a cold restore. */
-export function workspaceChatAgentContext(storage: WorkspaceChatContextStorage, chat: {
-  chatId?: number; workspaceId?: number; providerId?: string; modelId?: string
-}) {
+export function workspaceChatAgentContext(
+  storage: WorkspaceChatContextStorage,
+  chat: {
+    chatId?: number
+    workspaceId?: number
+    providerId?: string
+    modelId?: string
+  },
+) {
   const binding = chat.chatId != null ? storage.getChatScope(chat.chatId) : null
   if (binding?.scopeKind === 'task' && binding.projectId != null) {
     return { agentId: binding.agentId, projectId: binding.projectId }

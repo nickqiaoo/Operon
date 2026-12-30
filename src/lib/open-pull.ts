@@ -7,7 +7,9 @@ let phone: ((url: string) => void) | null = null
 /** While the phone shell is up, pull requests open on its own page, over whatever is on screen. */
 export function onPhoneOpenPull(open: (url: string) => void): () => void {
   phone = open
-  return () => { if (phone === open) phone = null }
+  return () => {
+    if (phone === open) phone = null
+  }
 }
 
 /** Opens a pull request on the Code Review page; anything that page cannot show opens in the browser. */

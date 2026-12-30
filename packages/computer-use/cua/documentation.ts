@@ -1,7 +1,7 @@
-import { CONFIRMATIONS_POLICY } from "./confirmations.ts";
+import { CONFIRMATIONS_POLICY } from './confirmations.ts'
 
 export interface Documentation {
-  core: string;
+  core: string
 }
 
 const COMMON_TYPES = `
@@ -10,7 +10,7 @@ type ObservationOptions = { emit?: boolean }; // emit: false returns the result 
 type StateOptions = ObservationOptions & { disableDiffing?: boolean };
 type Direction = "up" | "down" | "left" | "right";
 type MouseButton = "left" | "right" | "middle";
-type PasteOptions = { format?: "text" | "md" | "html" }; // "md" inserts the Markdown source`;
+type PasteOptions = { format?: "text" | "md" | "html" }; // "md" inserts the Markdown source`
 
 const appTypes = (mac: boolean) => `
 interface App {
@@ -31,11 +31,11 @@ interface App {
   invokeMenu(path: string[]): Promise<void>; // e.g. ["File", "Save"]
   setWindowFrame(frame: { x: number; y: number; width: number; height: number }): Promise<Frame>;
   bringToFront(): Promise<void>; // last resort: takes the foreground from the user
-  kill(): Promise<void>; // force-quit; press "${mac ? "super+q" : "alt+F4"}" first
+  kill(): Promise<void>; // force-quit; press "${mac ? 'super+q' : 'alt+F4'}" first
 }
 
 type AppInfo = { id: string; displayName?: string; lastUsedDate?: string; isRunning?: boolean };
-type Frame = { x: number; y: number; width: number; height: number };`;
+type Frame = { x: number; y: number; width: number; height: number };`
 
 const BROWSER_TYPES = `
 type BrowserInfo = { id: string; name: string; family?: string; type: string };
@@ -60,13 +60,15 @@ interface Tab {
   typeText(elementIndex: number | null, text: string): Promise<void>;
   pressKey(elementIndex: number | null, key: string, options?: { durationMs?: number }): Promise<void>;
   paste(elementIndex: number | null, text: string, options?: PasteOptions): Promise<void>;
-}`;
+}`
 
 const cuaDeclaration = (computer: boolean, browsers: boolean) => `
 declare const cua: {
   getState(options?: ObservationOptions): Promise<{ apps: AppInfo[]; browsers: Array<BrowserInfo & { tabs: TabInfo[] }>; errors?: string[] }>;
   rewriteDocumentation(): Promise<void>;
-${computer ? `
+${
+  computer
+    ? `
   getApp(app: string): Promise<App>; // name, bundle id or path; opened in the background if it is not running
   listApps(options?: ObservationOptions): Promise<AppInfo[]>; // installed apps too; getState lists the running ones
   computer: {
@@ -76,13 +78,19 @@ ${computer ? `
     clipboardRead(input?: { includeText?: boolean }): Promise<{ types: string[]; text?: string }>; // includeText asks the user
     clipboardWrite(input: { text?: string; imagePath?: string; filePath?: string }): Promise<{ types: string[] }>; // exactly one; asks the user
   };
-` : ""}${browsers ? `
+`
+    : ''
+}${
+  browsers
+    ? `
   getBrowser(options?: { id?: string; url?: string }): Promise<Browser>; // by id, family ("chrome", "edge") or type; opens no tab
   createBrowserTab(browserId: string, url?: string, options?: { visible?: boolean; sessionName?: string }): Promise<Tab>;
   getTab(reference: string | { url: string }, options?: { browser?: string }): Promise<Tab>; // a tab that is already open
   listBrowsers(options?: ObservationOptions): Promise<BrowserInfo[]>;
   listTabs(options?: { browser?: string } & ObservationOptions): Promise<TabInfo[]>;
-` : ""}};`;
+`
+    : ''
+}};`
 
 const workflow = (example: string) => `## Workflow
 
@@ -97,15 +105,15 @@ ${example}
 - Readings wait for the UI to settle by themselves. Do not add delays or timers before them. If a page or window is still loading when one returns, read again.
 - A reading that reports no changes will report the same again until something is done. Take a screenshot instead when the text does not show what you need.
 - Calls that show their result: \`getAXState\`, \`getScreenshot\`, \`getAXStateAndScreenshot\`, and every \`cua.get…\`, \`cua.list…\` and \`cua.createBrowserTab\`. Writing it again repeats it.
-- Stop once the requested result is visible. Performing an action is not the same as it having worked: check that the state shows the outcome, and try another way if it does not.`;
+- Stop once the requested result is visible. Performing an action is not the same as it having worked: check that the state shows the outcome, and try another way if it does not.`
 
 const MAC_BACKGROUND = `- **Stay in the background.** Every action reaches its app directly, whether or not it is in front, so the user can keep working. Never raise a window as preparation. \`bringToFront()\` is for a window that really cannot be operated otherwise (minimised, on another Space) once the other ways below have failed.
-- **The user goes first.** An action is refused with nothing done while they are using that app, or when they did something in it since your last reading. Wait as long as the error says, read the state again and go on from what it shows: what they changed is what they want. If they pressed Escape there, they stopped you for this turn.`;
+- **The user goes first.** An action is refused with nothing done while they are using that app, or when they did something in it since your last reading. Wait as long as the error says, read the state again and go on from what it shows: what they changed is what they want. If they pressed Escape there, they stopped you for this turn.`
 
 /** Windows and Linux: many apps take input only in front, which the engine sees
  *  to, and nothing there tells what the user is doing in an app. */
 const OTHER_BACKGROUND = `- **Stay in the background.** Actions reach their app without raising it where the app allows that. Where it does not, the window comes to the front for the moment of the action and the user's window comes back, all by itself. Never raise a window as preparation. \`bringToFront()\` is for a window that really cannot be operated otherwise, such as a minimised one, once the other ways below have failed.
-- **Disturb the user little.** They may be typing in another window. Prefer \`setValue\` and clicks on an element index, which most apps take in the background, to keys, typing and points, and \`paste\` to typing a long text.`;
+- **Disturb the user little.** They may be typing in another window. Prefer \`setValue\` and clicks on an element index, which most apps take in the background, to keys, typing and points, and \`paste\` to typing a long text.`
 
 const apps = (mac: boolean) => `## Desktop apps
 
@@ -117,11 +125,11 @@ ${mac ? MAC_BACKGROUND : OTHER_BACKGROUND}
 - Prefer element indexes to points. Use a screenshot and points when an element is missing from the tree or does not respond. A point is in pixels of the latest screenshot of that window. A large window is shrunk in it: pass \`{ fullResolution: true }\` to \`getScreenshot\` when something is too small to read.
 - A refused or ineffective click on an element: read the state, then try the same control by point.
 - \`setValue\` replaces the value of a field, slider, stepper or pop-up button (the option's title) in one step. \`typeText\` types at the focused field; a newline in it presses Return, which sends or submits in many apps. \`paste\` inserts several lines without that, and puts the user's clipboard back. To change part of a field, write the whole new value with \`setValue\`.
-- \`pressKey\` takes xdotool names: \`"a"\`, \`"Return"\`, \`"Tab"\`, \`"Escape"\`, \`"BackSpace"\`, \`"Page_Down"\`, ${mac ? '\`"super+c"\`' : '\`"ctrl+c"\`, \`"alt+F4"\`'}. ${mac ? "It goes to the app, so it cannot trigger system-wide shortcuts." : "It is for the shortcuts of the app, which use ctrl here and not super, and not for those of the desktop."}
+- \`pressKey\` takes xdotool names: \`"a"\`, \`"Return"\`, \`"Tab"\`, \`"Escape"\`, \`"BackSpace"\`, \`"Page_Down"\`, ${mac ? '\`"super+c"\`' : '\`"ctrl+c"\`, \`"alt+F4"\`'}. ${mac ? 'It goes to the app, so it cannot trigger system-wide shortcuts.' : 'It is for the shortcuts of the app, which use ctrl here and not super, and not for those of the desktop.'}
 - \`click([x, y], { key: "shift" })\` holds modifier keys around a click, for selecting a range or several items. It takes a point from a screenshot, not an element index, and the window comes to the front for a moment.
 - \`performSecondaryAction\` invokes an action the element's row lists in \`actions\` or \`custom_actions\`, such as \`"showmenu"\`. Do not guess names.
-- ${mac ? "Menu bar items are not in the window. Use" : "For an item of the menu bar, use"} \`invokeMenu(["File", "Save"])\`.
-- If an app is not found by name, use its id from \`cua.listApps()\`. Do not list apps just to look up a name you already know.`;
+- ${mac ? 'Menu bar items are not in the window. Use' : 'For an item of the menu bar, use'} \`invokeMenu(["File", "Save"])\`.
+- If an app is not found by name, use its id from \`cua.listApps()\`. Do not list apps just to look up a name you already know.`
 
 const BROWSERS = `## Browsers
 
@@ -131,35 +139,43 @@ const BROWSERS = `## Browsers
 - An MCP App's tab has no element indexes. Its state is a DOM snapshot, and its Playwright locators do the acting.
 - A click can open its page in a new tab, and the tab you clicked in then stays as it was. Find the new one with \`cua.listTabs()\` and take it with \`cua.getTab(id)\`.
 - Tabs you open close when your turn ends. Call \`tab.markDeliverable()\` on a page the user asked to see or keep, and \`tab.markHandoff()\` on one your next turn has to continue from.
-- The browser and tab objects are the same ones \`agent.browsers\` gives.`;
+- The browser and tab objects are the same ones \`agent.browsers\` gives.`
 
 const APP_EXAMPLE = `await app.click(42);
 await app.typeText("hello");
 await app.pressKey("Return");
-await app.getAXState();`;
+await app.getAXState();`
 
 const TAB_EXAMPLE = `await tab.setValue(12, "hello");
 await tab.pressKey(12, "Return");
-await tab.getAXState();`;
+await tab.getAXState();`
 
 /** The documentation for what this session can do, on the platform it runs on. */
-export function buildDocumentation(
-  { computer, browsers, platform = process.platform }: { computer: boolean; browsers: boolean; platform?: NodeJS.Platform },
-): Documentation {
-  const mac = platform === "darwin";
+export function buildDocumentation({
+  computer,
+  browsers,
+  platform = process.platform,
+}: {
+  computer: boolean
+  browsers: boolean
+  platform?: NodeJS.Platform
+}): Documentation {
+  const mac = platform === 'darwin'
   const types = [
     COMMON_TYPES,
     ...(computer ? [appTypes(mac)] : []),
     ...(browsers ? [BROWSER_TYPES] : []),
     cuaDeclaration(computer, browsers),
-  ].join("\n").trim();
+  ]
+    .join('\n')
+    .trim()
   const core = [
-    "# cua",
+    '# cua',
     `\`\`\`ts\n${types}\n\`\`\``,
     workflow(computer ? APP_EXAMPLE : TAB_EXAMPLE),
     ...(computer ? [apps(mac)] : []),
     ...(browsers ? [BROWSERS] : []),
     CONFIRMATIONS_POLICY,
-  ].join("\n\n");
-  return { core };
+  ].join('\n\n')
+  return { core }
 }

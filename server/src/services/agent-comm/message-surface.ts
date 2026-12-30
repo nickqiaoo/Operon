@@ -37,14 +37,12 @@ export interface ReadHistoryResult {
  * `pending` holds them (formatted, now marked read); the agent may resend with
  * `force` if its message still adds something.
  */
-export type SendMessageResult =
-  | { status: 'sent'; messageId: string }
-  | { status: 'held'; pending: string[] }
+export type SendMessageResult = { status: 'sent'; messageId: string } | { status: 'held'; pending: string[] }
 
 export interface AgentMessageSurface {
   /** Send a message to a channel or thread. Returns the short message id, or the messages that held it. */
   sendMessage(params: {
-    target: string            // '#channel' | '#channel:shortId' | 'dm:@name'
+    target: string // '#channel' | '#channel:shortId' | 'dm:@name'
     content: string
     agentId: number
     /** Absolute paths of local image files to attach; copied into the attachment store. */

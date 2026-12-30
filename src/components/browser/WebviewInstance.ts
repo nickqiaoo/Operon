@@ -1,7 +1,7 @@
-import { BROWSER_PARTITION } from "@shared/in-app-browser"
-import type { WebviewTag } from "electron"
-import { recordServerVisit } from "./serverHistory"
-import { recordHistoryFavicon, recordHistoryTitle, recordHistoryVisit } from "./browserHistory"
+import { BROWSER_PARTITION } from '@shared/in-app-browser'
+import type { WebviewTag } from 'electron'
+import { recordServerVisit } from './serverHistory'
+import { recordHistoryFavicon, recordHistoryTitle, recordHistoryVisit } from './browserHistory'
 import {
   BROWSER_RUNTIME_CHANNEL,
   type Anchor,
@@ -12,16 +12,12 @@ import {
   type DesignSnapshot,
   type DesignSubmission,
   type PageComment,
-} from "@/types/browser-runtime"
-import { panelComposerTarget } from "@/stores/composer-scope"
-import {
-  useAnnotationsStore,
-  annotationsForInstance,
-  type Annotation,
-} from "@/stores/annotations-store"
-import { useAnnotationEditorStore } from "@/stores/annotation-editor-store"
-import { DeviceResizeController } from "./DeviceResizeController"
-import { Z_HOST_SURFACE } from "@/lib/z-index"
+} from '@/types/browser-runtime'
+import { panelComposerTarget } from '@/stores/composer-scope'
+import { useAnnotationsStore, annotationsForInstance, type Annotation } from '@/stores/annotations-store'
+import { useAnnotationEditorStore } from '@/stores/annotation-editor-store'
+import { DeviceResizeController } from './DeviceResizeController'
+import { Z_HOST_SURFACE } from '@/lib/z-index'
 
 export interface WebviewBounds {
   x: number
@@ -74,22 +70,17 @@ function hostOf(url: string): string | null {
 
 /** Markdown context block describing the annotation target (sent to the agent). */
 const formatAnchorContext = (a: Anchor): string => {
-  const lines = [
-    "**Browser annotation**",
-    `- Page: ${a.pageTitle || a.pageUrl} (${a.pageUrl})`,
-  ]
-  if (a.kind === "region") {
+  const lines = ['**Browser annotation**', `- Page: ${a.pageTitle || a.pageUrl} (${a.pageUrl})`]
+  if (a.kind === 'region') {
     lines.push(
-      `- Region: ${Math.round(a.rect.width)}×${Math.round(a.rect.height)} at (${Math.round(a.rect.x)}, ${Math.round(a.rect.y)})`
+      `- Region: ${Math.round(a.rect.width)}×${Math.round(a.rect.height)} at (${Math.round(a.rect.x)}, ${Math.round(a.rect.y)})`,
     )
   } else {
-    lines.push(
-      `- Element: \`${a.tagName}\`${a.role ? ` (role=${a.role})` : ""}${a.name ? ` — "${a.name}"` : ""}`
-    )
+    lines.push(`- Element: \`${a.tagName}\`${a.role ? ` (role=${a.role})` : ''}${a.name ? ` — "${a.name}"` : ''}`)
     if (a.selector) lines.push(`- Selector: \`${a.selector}\``)
     if (a.text) lines.push(`- Element text: ${a.text}`)
   }
-  return lines.join("\n")
+  return lines.join('\n')
 }
 
 /**
@@ -101,29 +92,25 @@ const formatAnchorContext = (a: Anchor): string => {
  * nothing was changed.
  */
 const formatDesignContext = (design: DesignSubmission | null, anchor: Anchor): string => {
-  if (design == null) return ""
-  const selector = anchor.kind === "element" ? anchor.selector : null
+  if (design == null) return ''
+  const selector = anchor.kind === 'element' ? anchor.selector : null
   const parts: string[] = []
   if (design.declarations.length > 0) {
-    const body = design.declarations
-      .map((d) => `  ${d.property}: ${d.value}; /* was ${d.previousValue} */`)
-      .join("\n")
+    const body = design.declarations.map((d) => `  ${d.property}: ${d.value}; /* was ${d.previousValue} */`).join('\n')
     const rule = selector ? `${selector} {\n${body}\n}` : body
     parts.push(
       "The user adjusted this element's styling directly in the browser (the " +
-        "screenshot shows the intended result). Apply the equivalent change in " +
-        "the source CSS/styles — not as an inline style hack:\n\n```css\n" +
+        'screenshot shows the intended result). Apply the equivalent change in ' +
+        'the source CSS/styles — not as an inline style hack:\n\n```css\n' +
         rule +
-        "\n```"
+        '\n```',
     )
   }
   if (design.text != null) {
-    parts.push(
-      `Also change the element's text content from "${design.text.previousValue}" to "${design.text.value}".`
-    )
+    parts.push(`Also change the element's text content from "${design.text.previousValue}" to "${design.text.value}".`)
   }
-  if (parts.length === 0) return ""
-  return `\n\n**Design change request**\n${parts.join("\n\n")}`
+  if (parts.length === 0) return ''
+  return `\n\n**Design change request**\n${parts.join('\n\n')}`
 }
 
 // The webview container lives at body level, so its z-index competes directly
@@ -132,8 +119,8 @@ const formatDesignContext = (design: DesignSubmission | null, anchor: Anchor): s
 // overlay and full-screen page, so those cover it via normal stacking — no
 // "hide the webview on overlay" hack (cf. Codex, which also uses a plain z-index).
 const Z_INDEX = String(Z_HOST_SURFACE)
-const DETACHED_OPACITY = "0"
-const HIDDEN_KEEPALIVE_OPACITY = "0.001"
+const DETACHED_OPACITY = '0'
+const HIDDEN_KEEPALIVE_OPACITY = '0.001'
 const DEFAULT_BROWSER_USE_BOUNDS: WebviewBounds = {
   x: 0,
   y: 0,
@@ -142,14 +129,14 @@ const DEFAULT_BROWSER_USE_BOUNDS: WebviewBounds = {
 }
 
 const detachedStyles: Partial<CSSStyleDeclaration> = {
-  position: "fixed",
-  left: "-10000px",
-  top: "0",
-  width: "1px",
-  height: "1px",
-  visibility: "hidden",
+  position: 'fixed',
+  left: '-10000px',
+  top: '0',
+  width: '1px',
+  height: '1px',
+  visibility: 'hidden',
   opacity: DETACHED_OPACITY,
-  pointerEvents: "none",
+  pointerEvents: 'none',
   zIndex: Z_INDEX,
 }
 
@@ -188,7 +175,7 @@ export class WebviewInstance {
   /** Unsubscribe from the annotations store (pins derive from it). */
   private unsubAnnotations: (() => void) | null = null
   /** Last pin set pushed to the guest — to skip redundant re-syncs. */
-  private lastPinKey = ""
+  private lastPinKey = ''
   /** Draggable edge grips for the device-emulation viewport. */
   private readonly deviceResize: DeviceResizeController
 
@@ -222,7 +209,7 @@ export class WebviewInstance {
       viewportSize: null,
     }
 
-    this.container = document.createElement("div")
+    this.container = document.createElement('div')
     this.container.dataset.browserInstanceId = instanceId
     Object.assign(this.container.style, detachedStyles)
 
@@ -231,43 +218,40 @@ export class WebviewInstance {
       onResize: (size) => this.setDeviceSize(size),
     })
 
-    this.webview = document.createElement("webview") as WebviewTag
-    this.webview.style.cssText = "height:100%;width:100%;background-color:#fff;"
+    this.webview = document.createElement('webview') as WebviewTag
+    this.webview.style.cssText = 'height:100%;width:100%;background-color:#fff;'
     // partition MUST be set before the webview is attached / loads, per
     // Electron docs.
-    this.webview.setAttribute(
-      "partition",
-      BROWSER_PARTITION
-    )
+    this.webview.setAttribute('partition', BROWSER_PARTITION)
     // Without it a link for a new tab does nothing at all. No window ever opens:
     // the main process answers with a tab (openPageLinksInTabs).
-    this.webview.setAttribute("allowpopups", "")
+    this.webview.setAttribute('allowpopups', '')
 
     // Order matters in some Electron versions: attach to live DOM first,
     // wire events second, set src last (so we don't miss the very first
     // did-fail-load / dom-ready events).
-    this.browserUseCursor = document.createElement("div")
-    this.browserUseCursor.dataset.browserUseCursor = ""
+    this.browserUseCursor = document.createElement('div')
+    this.browserUseCursor.dataset.browserUseCursor = ''
     Object.assign(this.browserUseCursor.style, {
-      position: "absolute",
-      left: "0",
-      top: "0",
-      width: "18px",
-      height: "24px",
-      display: "none",
-      pointerEvents: "none",
-      zIndex: "2147483647",
-      background: "white",
-      clipPath: "polygon(0 0, 0 21px, 5px 16px, 9px 24px, 13px 22px, 9px 14px, 16px 14px)",
-      filter: "drop-shadow(0 0 1px rgba(0,0,0,.9)) drop-shadow(0 1px 2px rgba(0,0,0,.45))",
-      transform: "translate3d(-2px, -2px, 0)",
-      transformOrigin: "top left",
+      position: 'absolute',
+      left: '0',
+      top: '0',
+      width: '18px',
+      height: '24px',
+      display: 'none',
+      pointerEvents: 'none',
+      zIndex: '2147483647',
+      background: 'white',
+      clipPath: 'polygon(0 0, 0 21px, 5px 16px, 9px 24px, 13px 22px, 9px 14px, 16px 14px)',
+      filter: 'drop-shadow(0 0 1px rgba(0,0,0,.9)) drop-shadow(0 1px 2px rgba(0,0,0,.45))',
+      transform: 'translate3d(-2px, -2px, 0)',
+      transformOrigin: 'top left',
     } satisfies Partial<CSSStyleDeclaration>)
 
     this.container.append(this.webview, this.browserUseCursor)
     document.body.append(this.container)
     this.wireWebviewEvents()
-    this.webview.setAttribute("src", initialUrl)
+    this.webview.setAttribute('src', initialUrl)
 
     // Pins derive from the annotations store: any add/remove/clear (from the
     // page, the chat list, or the toolbar) re-syncs the on-page pins. This is
@@ -290,10 +274,10 @@ export class WebviewInstance {
       text: a.comment,
       anchor: a.anchor,
     }))
-    const key = comments.map((c) => `${c.id}:${c.index}`).join("|")
+    const key = comments.map((c) => `${c.id}:${c.index}`).join('|')
     if (force || key !== this.lastPinKey) {
       this.lastPinKey = key
-      this.sendToGuest({ type: "sync-comments", comments })
+      this.sendToGuest({ type: 'sync-comments', comments })
     }
     // Keep the before/after overlay in sync with the annotation set.
     if (this.state.designPreviewAll) this.pushDesignOverlay()
@@ -303,7 +287,7 @@ export class WebviewInstance {
   private designChanges(): DesignElementChange[] {
     const out: DesignElementChange[] = []
     for (const a of this.myAnnotations()) {
-      if (a.design == null || a.anchor.kind !== "element" || !a.anchor.selector) continue
+      if (a.design == null || a.anchor.kind !== 'element' || !a.anchor.selector) continue
       if (a.design.declarations.length === 0 && a.design.text == null) continue
       out.push({
         selector: a.anchor.selector,
@@ -315,7 +299,7 @@ export class WebviewInstance {
   }
 
   private pushDesignOverlay(): void {
-    this.sendToGuest({ type: "design-show-all", changes: this.designChanges() })
+    this.sendToGuest({ type: 'design-show-all', changes: this.designChanges() })
   }
 
   /** Toggle the before/after overlay (all submitted design changes on the page). */
@@ -323,7 +307,7 @@ export class WebviewInstance {
     if (this.disposed) return
     this.updateState({ designPreviewAll: on })
     if (on) this.pushDesignOverlay()
-    else this.sendToGuest({ type: "design-hide-all" })
+    else this.sendToGuest({ type: 'design-hide-all' })
   }
 
   /** Render the webview overlaid on the given on-screen bounds. */
@@ -340,42 +324,40 @@ export class WebviewInstance {
     const factor = scale * zoom
     // The container fills the placeholder area. In device mode it becomes a dark
     // letterbox backdrop and the webview shrinks to the emulated size, centered.
-    const device =
-      this.browserUseViewportSize ??
-      (this.state.deviceToolbar ? this.state.deviceSize : null)
+    const device = this.browserUseViewportSize ?? (this.state.deviceToolbar ? this.state.deviceSize : null)
     Object.assign(this.container.style, {
-      position: "fixed",
+      position: 'fixed',
       left: `${bounds.x * zoom}px`,
       top: `${bounds.y * zoom}px`,
       width: `${Math.round(bounds.width * factor)}px`,
       height: `${Math.round(bounds.height * factor)}px`,
-      visibility: "visible",
-      opacity: "1",
-      pointerEvents: "auto",
+      visibility: 'visible',
+      opacity: '1',
+      pointerEvents: 'auto',
       zIndex: Z_INDEX,
-      transform: "",
-      contain: "",
-      display: device != null ? "flex" : "block",
-      alignItems: device != null ? "flex-start" : "",
-      justifyContent: device != null ? "center" : "",
-      background: device != null ? "rgba(0,0,0,0.18)" : "",
-      overflow: device != null ? "auto" : "",
+      transform: '',
+      contain: '',
+      display: device != null ? 'flex' : 'block',
+      alignItems: device != null ? 'flex-start' : '',
+      justifyContent: device != null ? 'center' : '',
+      background: device != null ? 'rgba(0,0,0,0.18)' : '',
+      overflow: device != null ? 'auto' : '',
     } satisfies Partial<CSSStyleDeclaration>)
     if (device != null) {
       Object.assign(this.webview.style, {
         width: `${device.width}px`,
         height: `${device.height}px`,
-        flex: "0 0 auto",
-        transform: factor === 1 ? "" : `scale(${factor})`,
-        transformOrigin: "top center",
+        flex: '0 0 auto',
+        transform: factor === 1 ? '' : `scale(${factor})`,
+        transformOrigin: 'top center',
       } satisfies Partial<CSSStyleDeclaration>)
     } else {
       Object.assign(this.webview.style, {
         width: `${bounds.width}px`,
         height: `${bounds.height}px`,
-        flex: "",
-        transform: factor === 1 ? "" : `scale(${factor})`,
-        transformOrigin: "top left",
+        flex: '',
+        transform: factor === 1 ? '' : `scale(${factor})`,
+        transformOrigin: 'top left',
       } satisfies Partial<CSSStyleDeclaration>)
     }
 
@@ -393,10 +375,7 @@ export class WebviewInstance {
         device != null
           ? { width: device.width, height: device.height }
           : { width: Math.round(bounds.width), height: Math.round(bounds.height) }
-      if (
-        this.state.viewportSize?.width !== css.width ||
-        this.state.viewportSize?.height !== css.height
-      ) {
+      if (this.state.viewportSize?.width !== css.width || this.state.viewportSize?.height !== css.height) {
         this.updateState({ viewportSize: css })
       }
     } else {
@@ -423,21 +402,22 @@ export class WebviewInstance {
   positionHidden(): void {
     if (this.disposed) return
     const last = this.lastVisibleBounds ?? DEFAULT_BROWSER_USE_BOUNDS
-    const bounds = this.browserUseViewportSize == null
-      ? last
-      : { ...last, width: this.browserUseViewportSize.width, height: this.browserUseViewportSize.height }
+    const bounds =
+      this.browserUseViewportSize == null
+        ? last
+        : { ...last, width: this.browserUseViewportSize.width, height: this.browserUseViewportSize.height }
     Object.assign(this.container.style, {
-      position: "fixed",
+      position: 'fixed',
       left: `${bounds.x}px`,
       top: `${bounds.y}px`,
       width: `${bounds.width}px`,
       height: `${bounds.height}px`,
-      visibility: "visible",
+      visibility: 'visible',
       opacity: HIDDEN_KEEPALIVE_OPACITY,
-      pointerEvents: "none",
+      pointerEvents: 'none',
       zIndex: Z_INDEX,
-      contain: "layout paint size style",
-      transform: "translate3d(0, 0, 0)",
+      contain: 'layout paint size style',
+      transform: 'translate3d(0, 0, 0)',
     } satisfies Partial<CSSStyleDeclaration>)
   }
 
@@ -454,30 +434,30 @@ export class WebviewInstance {
     const width = Math.max(1, Math.ceil(size.width))
     const height = Math.max(1, Math.ceil(size.height))
     Object.assign(this.container.style, {
-      position: "fixed",
-      left: "0px",
-      top: "0px",
+      position: 'fixed',
+      left: '0px',
+      top: '0px',
       width: `${width}px`,
       height: `${height}px`,
-      visibility: "visible",
+      visibility: 'visible',
       opacity: HIDDEN_KEEPALIVE_OPACITY,
-      pointerEvents: "none",
+      pointerEvents: 'none',
       zIndex: Z_INDEX,
-      contain: "layout paint size style",
-      transform: "translate3d(0, 0, 0)",
-      transformOrigin: "",
-      display: "block",
-      alignItems: "",
-      justifyContent: "",
-      background: "",
-      overflow: "",
+      contain: 'layout paint size style',
+      transform: 'translate3d(0, 0, 0)',
+      transformOrigin: '',
+      display: 'block',
+      alignItems: '',
+      justifyContent: '',
+      background: '',
+      overflow: '',
     } satisfies Partial<CSSStyleDeclaration>)
     Object.assign(this.webview.style, {
-      width: "100%",
-      height: "100%",
-      flex: "",
-      transform: "",
-      transformOrigin: "",
+      width: '100%',
+      height: '100%',
+      flex: '',
+      transform: '',
+      transformOrigin: '',
     } satisfies Partial<CSSStyleDeclaration>)
     this.deviceResize.layout(null)
   }
@@ -491,12 +471,11 @@ export class WebviewInstance {
   setBrowserUseCursor(cursor: { x: number; y: number } | null): void {
     if (this.disposed) return
     if (cursor == null) {
-      this.browserUseCursor.style.display = "none"
+      this.browserUseCursor.style.display = 'none'
       return
     }
-    this.browserUseCursor.style.display = "block"
-    this.browserUseCursor.style.transform =
-      `translate3d(${cursor.x - 2}px, ${cursor.y - 2}px, 0)`
+    this.browserUseCursor.style.display = 'block'
+    this.browserUseCursor.style.transform = `translate3d(${cursor.x - 2}px, ${cursor.y - 2}px, 0)`
   }
 
   setBrowserUseViewport(size: { width: number; height: number } | null): void {
@@ -570,7 +549,7 @@ export class WebviewInstance {
   }
 
   /** Clear cookies and/or cache for the shared built-in-browser profile. */
-  async clearData(kinds: Array<"cookies" | "cache">): Promise<void> {
+  async clearData(kinds: Array<'cookies' | 'cache'>): Promise<void> {
     await window.electronAPI?.browser?.clearData(BROWSER_PARTITION, kinds)
   }
 
@@ -637,7 +616,7 @@ export class WebviewInstance {
   setCommentMode(on: boolean): void {
     if (this.disposed) return
     this.updateState({ commentMode: on })
-    this.sendToGuest({ type: "set-mode", mode: on ? "comment" : "browse" })
+    this.sendToGuest({ type: 'set-mode', mode: on ? 'comment' : 'browse' })
   }
 
   getState(): WebviewState {
@@ -674,27 +653,27 @@ export class WebviewInstance {
 
   private handleRuntimeMessage(msg: BrowserRuntimeToHost): void {
     switch (msg.type) {
-      case "ready":
+      case 'ready':
         // Re-assert mode + re-send pins after a navigation (the fresh guest
         // starts in browse with no comments). Unresolvable pins simply hide,
         // so this naturally no-ops on a different page and re-shows on return.
-        if (this.state.commentMode) this.sendToGuest({ type: "set-mode", mode: "comment" })
+        if (this.state.commentMode) this.sendToGuest({ type: 'set-mode', mode: 'comment' })
         // Fresh guest has no pins — force a re-push of our annotations.
         this.syncPins(true)
         break
-      case "pong":
+      case 'pong':
         break
-      case "mode-changed":
+      case 'mode-changed':
         // Guest toggled mode itself (e.g. Escape) — sync the toolbar.
-        this.updateState({ commentMode: msg.mode === "comment" })
+        this.updateState({ commentMode: msg.mode === 'comment' })
         break
-      case "open-editor":
+      case 'open-editor':
         this.handleOpenEditor(msg.anchor, msg.viewportRect, msg.design, msg.editId)
         break
-      case "comment-submitted":
+      case 'comment-submitted':
         void this.handleCommentSubmitted(msg.anchor, msg.text, msg.design)
         break
-      case "comment-cancelled":
+      case 'comment-cancelled':
         break
     }
   }
@@ -704,16 +683,13 @@ export class WebviewInstance {
     anchor: Anchor,
     viewportRect: AnchorRect,
     design: DesignSnapshot | null,
-    editId?: string
+    editId?: string,
   ): void {
     const bounds = this.lastVisibleBounds
     if (bounds == null) return
     // Editing an existing pin: pre-fill its comment + prior design so the user
     // tweaks rather than starts over, and update that annotation on submit.
-    const existing =
-      editId != null
-        ? useAnnotationsStore.getState().items.find((a) => a.id === editId) ?? null
-        : null
+    const existing = editId != null ? (useAnnotationsStore.getState().items.find((a) => a.id === editId) ?? null) : null
     // Target top-left → screen coords: the renderer content origin
     // (window.screenX/Y) + the webview's offset in the window (bounds) + the
     // target's offset within the webview viewport. (Assumes window zoom = 1.)
@@ -723,18 +699,18 @@ export class WebviewInstance {
         y: window.screenY + bounds.y + viewportRect.y,
       },
       targetHeight: viewportRect.height,
-      targetLabel: anchor.kind === "element" ? anchor.tagName : "region",
+      targetLabel: anchor.kind === 'element' ? anchor.tagName : 'region',
       design,
-      initialText: existing?.comment ?? "",
+      initialText: existing?.comment ?? '',
       initialDesign: existing?.design ?? null,
       onDesignChange: (declarations, text) => {
-        this.sendToGuest({ type: "design-preview", declarations, text })
+        this.sendToGuest({ type: 'design-preview', declarations, text })
       },
       onSubmit: ({ text, design: submission }) => {
         void this.handleCommentSubmitted(anchor, text, submission, editId)
       },
       onCancel: () => {
-        this.sendToGuest({ type: "capture-done" }) // clear highlight + revert preview
+        this.sendToGuest({ type: 'capture-done' }) // clear highlight + revert preview
       },
     })
   }
@@ -749,7 +725,7 @@ export class WebviewInstance {
     anchor: Anchor,
     text: string,
     design: DesignSubmission | null,
-    editId?: string
+    editId?: string,
   ): Promise<void> {
     // Capture the full viewport — the design preview is still applied in the
     // guest, so the screenshot shows the requested result. Like codex, the
@@ -764,12 +740,12 @@ export class WebviewInstance {
     }
     // Let the guest clear the highlight + revert the preview now that the
     // screenshot is taken.
-    this.sendToGuest({ type: "capture-done" })
+    this.sendToGuest({ type: 'capture-done' })
     if (this.disposed) return
     // Editing reuses the existing id (keeps pin order); new ones get a fresh id.
     const id =
       editId ??
-      (typeof crypto !== "undefined" && "randomUUID" in crypto
+      (typeof crypto !== 'undefined' && 'randomUUID' in crypto
         ? crypto.randomUUID()
         : `${Date.now()}-${Math.random().toString(36).slice(2)}`)
     // Upsert into the single source of truth — the store subscription re-syncs
@@ -819,30 +795,24 @@ export class WebviewInstance {
     // case did-attach was missed; registration is idempotent (a Map set).
     const register = () => {
       try {
-        window.electronAPI?.browser?.registerTab(
-          this.instanceId,
-          this.webview.getWebContentsId(),
-          this.owner
-        )
+        window.electronAPI?.browser?.registerTab(this.instanceId, this.webview.getWebContentsId(), this.owner)
       } catch {
         // Browser Use is optional; never let registration break the browser.
       }
     }
-    this.webview.addEventListener("did-attach", register)
-    this.webview.addEventListener("dom-ready", register)
+    this.webview.addEventListener('did-attach', register)
+    this.webview.addEventListener('dom-ready', register)
 
-    this.webview.addEventListener("did-start-loading", () =>
-      this.updateState({ isLoading: true })
-    )
-    this.webview.addEventListener("did-stop-loading", () =>
+    this.webview.addEventListener('did-start-loading', () => this.updateState({ isLoading: true }))
+    this.webview.addEventListener('did-stop-loading', () =>
       this.updateState({
         isLoading: false,
         canGoBack: this.webview.canGoBack?.() ?? false,
         canGoForward: this.webview.canGoForward?.() ?? false,
-      })
+      }),
     )
-    this.webview.addEventListener("did-navigate", (event) => {
-      if (this.pendingUrl != null && event.url === "about:blank") return
+    this.webview.addEventListener('did-navigate', (event) => {
+      if (this.pendingUrl != null && event.url === 'about:blank') return
       this.pendingUrl = null
       this.updateState({
         url: event.url,
@@ -859,28 +829,26 @@ export class WebviewInstance {
       recordServerVisit(event.url)
       recordHistoryVisit(event.url)
     })
-    this.webview.addEventListener("did-navigate-in-page", (event) => {
+    this.webview.addEventListener('did-navigate-in-page', (event) => {
       this.updateState({ url: event.url })
     })
-    this.webview.addEventListener("page-title-updated", (event) => {
+    this.webview.addEventListener('page-title-updated', (event) => {
       this.updateState({ title: event.title || this.state.url })
       recordServerVisit(this.state.url, event.title)
       recordHistoryTitle(this.state.url, event.title)
     })
-    this.webview.addEventListener("page-favicon-updated", (event) => {
+    this.webview.addEventListener('page-favicon-updated', (event) => {
       this.setFavicon(event.favicons[0] ?? null)
     })
     // Chromium only reports favicons once the page finishes loading, which on a
     // heavy site is many seconds. The <link> tags are there at dom-ready, so
     // read them then; page-favicon-updated still corrects it afterwards.
-    this.webview.addEventListener("dom-ready", () => {
+    this.webview.addEventListener('dom-ready', () => {
       const url = this.state.url
       this.webview
-        .executeJavaScript(
-          `document.querySelector('link[rel~="icon"][href]')?.href ?? null`
-        )
+        .executeJavaScript(`document.querySelector('link[rel~="icon"][href]')?.href ?? null`)
         .then((href: unknown) => {
-          if (typeof href !== "string" || this.disposed || this.state.url !== url) return
+          if (typeof href !== 'string' || this.disposed || this.state.url !== url) return
           this.setFavicon(href)
         })
         .catch(() => {
@@ -891,16 +859,16 @@ export class WebviewInstance {
     // Top-level navigation failures. `isMainFrame` distinguishes from
     // sub-frame failures we don't care about. errorCode -3 is ABORTED which
     // happens during normal navigation cancellation — ignore it.
-    this.webview.addEventListener("did-fail-load", (event) => {
+    this.webview.addEventListener('did-fail-load', (event) => {
       const failEvent = event as Electron.DidFailLoadEvent
       if (failEvent.isMainFrame !== true) return
       if (failEvent.errorCode === -3) return
       console.warn(
-        "[WebviewInstance] did-fail-load",
+        '[WebviewInstance] did-fail-load',
         this.instanceId,
         failEvent.errorCode,
         failEvent.errorDescription,
-        failEvent.validatedURL
+        failEvent.validatedURL,
       )
       this.updateState({
         isLoading: false,
@@ -914,7 +882,7 @@ export class WebviewInstance {
 
     // Messages from the in-webview runtime (guest preload). Phase 1: log the
     // round-trip and answer `ready` with a `ping` to prove both directions.
-    this.webview.addEventListener("ipc-message", (event) => {
+    this.webview.addEventListener('ipc-message', (event) => {
       if (event.channel !== BROWSER_RUNTIME_CHANNEL) return
       const msg = event.args[0] as BrowserRuntimeToHost
       this.handleRuntimeMessage(msg)
@@ -922,7 +890,7 @@ export class WebviewInstance {
 
     // Mirror guest console output to host devtools — invaluable for diagnosing
     // load failures and CSP issues.
-    this.webview.addEventListener("console-message", (event) => {
+    this.webview.addEventListener('console-message', (event) => {
       const msg = event as Electron.ConsoleMessageEvent
       const tag = `[webview:${this.instanceId}]`
       // Level 0=verbose, 1=info, 2=warning, 3=error.

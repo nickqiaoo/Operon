@@ -38,10 +38,7 @@ export function extractSlackMentions(rawText: string): string[] {
  * SDK didn't surface entities (older gramio context, message edits without
  * entities reparse, etc.).
  */
-export function extractTelegramMentions(
-  text: string,
-  entities: TelegramMessageEntity[] | undefined,
-): string[] {
+export function extractTelegramMentions(text: string, entities: TelegramMessageEntity[] | undefined): string[] {
   if (!entities?.length || !text) return []
   const out: string[] = []
   for (const e of entities) {

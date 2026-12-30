@@ -34,7 +34,8 @@ export function parseExternalAgentRun(part: UIMessage['parts'][number]): Externa
   const isExternalAgentRun =
     toolName === 'external_agent_run' ||
     toolName === 'mcp__external_agent__external_agent_run' ||
-    toolName.endsWith('external_agent_run') || toolName.endsWith('external_agent_send')
+    toolName.endsWith('external_agent_run') ||
+    toolName.endsWith('external_agent_send')
 
   if (!isExternalAgentRun) return null
 
@@ -119,7 +120,14 @@ export function parseExternalAgentRun(part: UIMessage['parts'][number]): Externa
  * Two runs with the same title and agent resolve to the newer one.
  */
 export function matchExternalAgentRun(
-  agents: Iterable<{ agentId: string; parentChatId: number; assistantActivityId?: string; providerId: string; description: string; childChatId: number }>,
+  agents: Iterable<{
+    agentId: string
+    parentChatId: number
+    assistantActivityId?: string
+    providerId: string
+    description: string
+    childChatId: number
+  }>,
   parentChatId: number | undefined,
   call: { agentType?: unknown; description?: unknown },
 ): string | undefined {

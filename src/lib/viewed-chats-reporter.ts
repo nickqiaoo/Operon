@@ -1,5 +1,5 @@
-import { apiOn } from "./chat-api-context"
-import { hasAppFocus, onAppFocusChange } from "./app-foreground"
+import { apiOn } from './chat-api-context'
+import { hasAppFocus, onAppFocusChange } from './app-foreground'
 
 /**
  * Tells the server which chats this window has in front of the user, so a turn
@@ -14,7 +14,7 @@ import { hasAppFocus, onAppFocusChange } from "./app-foreground"
 const HEARTBEAT_MS = 30_000
 
 const clientId =
-  typeof crypto !== "undefined" && "randomUUID" in crypto
+  typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
     : `client-${Date.now()}-${Math.random().toString(36).slice(2)}`
 
@@ -27,16 +27,17 @@ let heartbeat: ReturnType<typeof setInterval> | null = null
 let stopListening: (() => void) | undefined
 
 function onScreen(): boolean {
-  return document.visibilityState === "visible" && hasAppFocus()
+  return document.visibilityState === 'visible' && hasAppFocus()
 }
 
 function currentChatIds() {
   const nodes = new Map<string | undefined, number[]>()
-  if (onScreen()) for (const { chatId, nodeId } of surfaces.values()) {
-    const ids = nodes.get(nodeId) ?? []
-    if (!ids.includes(chatId)) ids.push(chatId)
-    nodes.set(nodeId, ids)
-  }
+  if (onScreen())
+    for (const { chatId, nodeId } of surfaces.values()) {
+      const ids = nodes.get(nodeId) ?? []
+      if (!ids.includes(chatId)) ids.push(chatId)
+      nodes.set(nodeId, ids)
+    }
   return nodes
 }
 
@@ -45,9 +46,11 @@ function currentAssistant(): boolean {
 }
 
 function send(nodeId: string | undefined, chatIds: number[], assistant: boolean): void {
-  apiOn(nodeId).inboxSetViewing({ clientId, chatIds, assistant }).catch(() => {
-    // Best effort: a missed report only means one extra inbox row.
-  })
+  apiOn(nodeId)
+    .inboxSetViewing({ clientId, chatIds, assistant })
+    .catch(() => {
+      // Best effort: a missed report only means one extra inbox row.
+    })
 }
 
 function sync(): void {
@@ -62,7 +65,7 @@ function sync(): void {
   if (assistant && !chatIds.has(undefined)) chatIds.set(undefined, [])
   for (const nodeId of new Set([...lastSent.keys(), ...chatIds.keys()])) {
     const ids = chatIds.get(nodeId) ?? []
-    if (ids.join(",") !== lastSent.get(nodeId)?.join(",") || (!nodeId && assistant !== lastSentAssistant)) {
+    if (ids.join(',') !== lastSent.get(nodeId)?.join(',') || (!nodeId && assistant !== lastSentAssistant)) {
       send(nodeId, ids, !nodeId && assistant)
     }
   }
@@ -81,7 +84,7 @@ function sync(): void {
 
 /** Register a chat surface that is currently shown. Returns the unregister. */
 export function registerViewedChat(chatId: number, nodeId?: string): () => void {
-  const key = Symbol("chat-surface")
+  const key = Symbol('chat-surface')
   surfaces.set(key, { chatId, nodeId })
   sync()
   return () => {
@@ -95,7 +98,7 @@ export function registerViewedChat(chatId: number, nodeId?: string): () => void 
  * land in the inbox or buzz your phone. Returns the unregister.
  */
 export function registerViewedAssistant(): () => void {
-  const key = Symbol("assistant-surface")
+  const key = Symbol('assistant-surface')
   assistantSurfaces.add(key)
   sync()
   return () => {

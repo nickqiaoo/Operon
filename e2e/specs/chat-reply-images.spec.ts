@@ -9,7 +9,10 @@ const apiUrl = `http://127.0.0.1:${process.env.PW_CI_SERVER_PORT ?? 4100}/api`
 const CHAT_TITLE = 'Screenshots of the card'
 const PROJECT_NAME = 'Image Repo'
 /** A real 1x1 png, so the test proves the bytes load and not only that an <img> exists. */
-const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64',
+)
 
 test.beforeEach(async () => {
   fakeOnly()
@@ -24,22 +27,43 @@ test('a finished reply shows the local images it mentions under its text', async
   for (const file of [listed, inSentence, markdownImage]) writeFileSync(file, PNG)
   const missing = join(root, 'gone.png')
 
-  const { project } = await (await page.request.post(`${apiUrl}/projects`, { data: { name: PROJECT_NAME, rootPath: root } })).json() as { project: Project }
-  const { workspace } = await (await page.request.post(`${apiUrl}/projects/${project.id}/workspaces`, { data: { name: 'repo-main', branchName: 'main', worktreePath: root } })).json() as { workspace: Workspace }
-  await page.request.post(`${apiUrl}/chat-history`, { data: {
-    providerId: 'fake', model: 'fake-1', workspaceId: workspace.id, tp: 'chat', title: CHAT_TITLE,
-    messages: [
-      { id: 'user-1', role: 'user', parts: [{ type: 'text', text: 'Show me the card' }] },
-      { id: 'assistant-1', role: 'assistant', parts: [{ type: 'text', text: [
-        'The menu is at ' + inSentence + ', and the result is here ![](' + markdownImage + ').',
-        '',
-        'Screenshots:',
-        '',
-        '- ' + listed,
-        '- ' + missing,
-      ].join('\n') }] },
-    ],
-  } })
+  const { project } = (await (
+    await page.request.post(`${apiUrl}/projects`, { data: { name: PROJECT_NAME, rootPath: root } })
+  ).json()) as { project: Project }
+  const { workspace } = (await (
+    await page.request.post(`${apiUrl}/projects/${project.id}/workspaces`, {
+      data: { name: 'repo-main', branchName: 'main', worktreePath: root },
+    })
+  ).json()) as { workspace: Workspace }
+  await page.request.post(`${apiUrl}/chat-history`, {
+    data: {
+      providerId: 'fake',
+      model: 'fake-1',
+      workspaceId: workspace.id,
+      tp: 'chat',
+      title: CHAT_TITLE,
+      messages: [
+        { id: 'user-1', role: 'user', parts: [{ type: 'text', text: 'Show me the card' }] },
+        {
+          id: 'assistant-1',
+          role: 'assistant',
+          parts: [
+            {
+              type: 'text',
+              text: [
+                'The menu is at ' + inSentence + ', and the result is here ![](' + markdownImage + ').',
+                '',
+                'Screenshots:',
+                '',
+                '- ' + listed,
+                '- ' + missing,
+              ].join('\n'),
+            },
+          ],
+        },
+      ],
+    },
+  })
   await page.reload()
 
   const workspaceRow = page.getByText('repo-main').first()
@@ -51,7 +75,9 @@ test('a finished reply shows the local images it mentions under its text', async
   const gallery = page.getByTestId('reply-image-gallery')
   // Reading order, and the missing file drops out of the gallery.
   await expect(gallery.locator('figcaption')).toHaveText(['2-menu.png', '3-dispatched.png', '1-card.png'])
-  await expect.poll(() => gallery.locator('img').evaluateAll((imgs) => imgs.map((img) => (img as HTMLImageElement).naturalWidth))).toEqual([1, 1, 1])
+  await expect
+    .poll(() => gallery.locator('img').evaluateAll((imgs) => imgs.map((img) => (img as HTMLImageElement).naturalWidth)))
+    .toEqual([1, 1, 1])
 
   // The prose keeps the paths, and a local image no longer renders as a broken one.
   const reply = page.getByTestId('message-assistant')
@@ -76,7 +102,10 @@ test('a reply ending with images settles at the bottom without opening and closi
     await route.fallback()
   })
   await chat.openNewChat(page, 'echo')
-  await chat.sendMessage(page, 'Long enough to scroll.\n\n' + Array.from({ length: 60 }, (_, i) => `Line ${i}`).join('\n\n'))
+  await chat.sendMessage(
+    page,
+    'Long enough to scroll.\n\n' + Array.from({ length: 60 }, (_, i) => `Line ${i}`).join('\n\n'),
+  )
   await waitForStreamIdle(page)
 
   const scroller = page.locator('[data-conversation-scroller]')
@@ -105,9 +134,14 @@ test('a reply ending with images settles at the bottom without opening and closi
   const gallery = page.getByTestId('reply-image-gallery').last()
   await expect(gallery.locator('figcaption')).toHaveText(['1-card.png'])
   await expect.poll(() => gallery.locator('img').evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBe(1)
-  await expect.poll(() => scroller.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThanOrEqual(2)
+  await expect
+    .poll(() => scroller.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop))
+    .toBeLessThanOrEqual(2)
 
-  const samples = await page.evaluate(() => (window as unknown as { __replySamples: { height: number; captions: string[]; gap: number }[] }).__replySamples)
+  const samples = await page.evaluate(
+    () =>
+      (window as unknown as { __replySamples: { height: number; captions: string[]; gap: number }[] }).__replySamples,
+  )
   expect(samples.flatMap((sample) => sample.captions)).not.toContain('gone.png')
   const heights = samples.map((sample) => sample.height)
   expect(heights.every((height, index) => index === 0 || height >= heights[index - 1])).toBe(true)

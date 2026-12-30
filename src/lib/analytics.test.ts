@@ -86,38 +86,36 @@ describe('analytics privacy', () => {
   it('removes query parameters and fragments from web URLs', async () => {
     const { sanitizeAnalyticsUrl } = await import('./analytics')
 
-    expect(sanitizeAnalyticsUrl('https://app.example/auth/callback?code=secret#done'))
-      .toBe('https://app.example/auth/callback')
-    expect(sanitizeAnalyticsUrl('https://referrer.example/path?q=private'))
-      .toBe('https://referrer.example/path')
+    expect(sanitizeAnalyticsUrl('https://app.example/auth/callback?code=secret#done')).toBe(
+      'https://app.example/auth/callback',
+    )
+    expect(sanitizeAnalyticsUrl('https://referrer.example/path?q=private')).toBe('https://referrer.example/path')
   })
 
   it('uses one stable identifier for native app URLs', async () => {
     const { sanitizeAnalyticsUrl } = await import('./analytics')
 
-    expect(sanitizeAnalyticsUrl('file:///Users/example/private/project/index.html?token=secret'))
-      .toBe('app://operon')
-    expect(sanitizeAnalyticsUrl('capacitor://localhost/auth/callback?code=secret'))
-      .toBe('app://operon')
+    expect(sanitizeAnalyticsUrl('file:///Users/example/private/project/index.html?token=secret')).toBe('app://operon')
+    expect(sanitizeAnalyticsUrl('capacitor://localhost/auth/callback?code=secret')).toBe('app://operon')
     expect(sanitizeAnalyticsUrl('app://operon')).toBe('app://operon')
   })
 
   it('sanitizes every URL property PostHog can persist', async () => {
     const { sanitizeAnalyticsProperties } = await import('./analytics')
     const properties = {
-      '$current_url': 'https://app.example/?token=current',
-      '$referrer': 'https://referrer.example/path?token=referrer',
-      '$initial_current_url': 'https://app.example/auth/callback?code=initial',
-      '$initial_referrer': 'file:///private/source.html',
+      $current_url: 'https://app.example/?token=current',
+      $referrer: 'https://referrer.example/path?token=referrer',
+      $initial_current_url: 'https://app.example/auth/callback?code=initial',
+      $initial_referrer: 'file:///private/source.html',
       safe: 'unchanged',
     }
 
     expect(sanitizeAnalyticsProperties(properties)).toEqual({
       // Replaced by the logical screen, not merely stripped — see the screen tests.
-      '$current_url': 'app://operon/desktop/home',
-      '$referrer': 'https://referrer.example/path',
-      '$initial_current_url': 'https://app.example/auth/callback',
-      '$initial_referrer': 'app://operon',
+      $current_url: 'app://operon/desktop/home',
+      $referrer: 'https://referrer.example/path',
+      $initial_current_url: 'https://app.example/auth/callback',
+      $initial_referrer: 'app://operon',
       safe: 'unchanged',
     })
   })
@@ -127,23 +125,27 @@ describe('analytics privacy', () => {
 
     // `$pathname` is location.pathname, which no URL rule covered: on the
     // packaged desktop app it is wherever the user installed the bundle.
-    expect(sanitizeAnalyticsProperties({
-      '$pathname': '/Users/someone/dev/operon/dist/index.html',
-      '$initial_pathname': '/Users/someone/dev/operon/dist/index.html',
-    })).toEqual({
-      '$pathname': '/desktop/home',
-      '$initial_pathname': '/desktop/home',
+    expect(
+      sanitizeAnalyticsProperties({
+        $pathname: '/Users/someone/dev/operon/dist/index.html',
+        $initial_pathname: '/Users/someone/dev/operon/dist/index.html',
+      }),
+    ).toEqual({
+      $pathname: '/desktop/home',
+      $initial_pathname: '/desktop/home',
     })
   })
 
   it('sanitizes URLs through the supported before-send hook', async () => {
     const { sanitizeAnalyticsEvent } = await import('./analytics')
 
-    expect(sanitizeAnalyticsEvent({
-      uuid: 'event-id',
-      event: '$pageview' as const,
-      properties: { '$referrer': 'https://referrer.example/path?token=secret#private' },
-    })?.properties['$referrer']).toBe('https://referrer.example/path')
+    expect(
+      sanitizeAnalyticsEvent({
+        uuid: 'event-id',
+        event: '$pageview' as const,
+        properties: { $referrer: 'https://referrer.example/path?token=secret#private' },
+      })?.properties['$referrer'],
+    ).toBe('https://referrer.example/path')
     expect(sanitizeAnalyticsEvent(null)).toBeNull()
   })
 
@@ -155,7 +157,9 @@ describe('analytics privacy', () => {
       properties: { $exception_list: [{ type: 'Error', value }] },
     })
 
-    expect(sanitizeAnalyticsEvent(exception('ResizeObserver loop completed with undelivered notifications.'))).toBeNull()
+    expect(
+      sanitizeAnalyticsEvent(exception('ResizeObserver loop completed with undelivered notifications.')),
+    ).toBeNull()
     expect(sanitizeAnalyticsEvent(exception('TypeError: x is undefined'))).not.toBeNull()
   })
 })
@@ -167,21 +171,25 @@ describe('analytics platform attribution', () => {
     // Injected through before_send rather than register(), so it also covers
     // the events we never construct: autocapture, web vitals, exceptions, and
     // the initial pageview PostHog emits from inside init().
-    expect(sanitizeAnalyticsEvent({
-      uuid: 'event-id',
-      event: '$autocapture' as const,
-      properties: {},
-    })?.properties.app_platform).toBe('desktop')
+    expect(
+      sanitizeAnalyticsEvent({
+        uuid: 'event-id',
+        event: '$autocapture' as const,
+        properties: {},
+      })?.properties.app_platform,
+    ).toBe('desktop')
   })
 
   it('lets an explicit property win over the detected surface', async () => {
     const { sanitizeAnalyticsEvent } = await import('./analytics')
 
-    expect(sanitizeAnalyticsEvent({
-      uuid: 'event-id',
-      event: 'app_opened' as const,
-      properties: { app_platform: 'ios' },
-    })?.properties.app_platform).toBe('ios')
+    expect(
+      sanitizeAnalyticsEvent({
+        uuid: 'event-id',
+        event: 'app_opened' as const,
+        properties: { app_platform: 'ios' },
+      })?.properties.app_platform,
+    ).toBe('ios')
   })
 
   it('records the surface on the person record at sign-in', async () => {
@@ -199,8 +207,9 @@ describe('analytics screens', () => {
     initAnalytics()
     setAnalyticsScreen('settings')
 
-    expect(sanitizeAnalyticsProperties({ '$current_url': 'file:///whatever' }))
-      .toEqual({ '$current_url': 'app://operon/desktop/settings' })
+    expect(sanitizeAnalyticsProperties({ $current_url: 'file:///whatever' })).toEqual({
+      $current_url: 'app://operon/desktop/settings',
+    })
   })
 
   it('emits the pageview PostHog cannot emit itself', async () => {

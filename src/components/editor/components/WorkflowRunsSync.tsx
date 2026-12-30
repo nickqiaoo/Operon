@@ -1,8 +1,8 @@
-import { useEffect } from 'react';
-import { subscribeEvents } from '@/lib/event-stream';
-import type { WorkflowFeedFrame } from '@/lib/api';
-import { useWorkflowRunsStore } from '@/stores/workflow-runs-store';
-import { nodeKeyOf } from '@/lib/chat-ref';
+import { useEffect } from 'react'
+import { subscribeEvents } from '@/lib/event-stream'
+import type { WorkflowFeedFrame } from '@/lib/api'
+import { useWorkflowRunsStore } from '@/stores/workflow-runs-store'
+import { nodeKeyOf } from '@/lib/chat-ref'
 
 /**
  * Keeps the app's view of workflow runs in sync with the node. Renders nothing.
@@ -16,26 +16,26 @@ import { nodeKeyOf } from '@/lib/chat-ref';
  * reads its chat and watches that chat's turn stream (useWorkflowAgentTranscript).
  */
 export function WorkflowRunsSync() {
-  const setRuns = useWorkflowRunsStore((s) => s.setRuns);
-  const upsertRun = useWorkflowRunsStore((s) => s.upsertRun);
-  const noteRunStarted = useWorkflowRunsStore((s) => s.noteRunStarted);
+  const setRuns = useWorkflowRunsStore((s) => s.setRuns)
+  const upsertRun = useWorkflowRunsStore((s) => s.upsertRun)
+  const noteRunStarted = useWorkflowRunsStore((s) => s.noteRunStarted)
 
   useEffect(() => {
     const subscription = subscribeEvents<WorkflowFeedFrame>('workflow', {
       onEvent: (frame) => {
-        if (frame.t === 'sync' && Array.isArray(frame.runs)) setRuns(frame.runs);
+        if (frame.t === 'sync' && Array.isArray(frame.runs)) setRuns(frame.runs)
         else if (frame.t === 'run') {
-          upsertRun(frame.run);
+          upsertRun(frame.run)
           // The one place a run is known to be BEGINNING rather than merely
           // present. `sync` never gets this treatment — it is the backlog.
-          if (frame.kind === 'started') noteRunStarted(frame.run.runId, frame.id);
+          if (frame.kind === 'started') noteRunStarted(frame.run.runId, frame.id)
         }
       },
-    });
-    return () => subscription.close();
-  }, [setRuns, upsertRun, noteRunStarted]);
+    })
+    return () => subscription.close()
+  }, [setRuns, upsertRun, noteRunStarted])
 
-  return null;
+  return null
 }
 
 /**
@@ -45,18 +45,22 @@ export function WorkflowRunsSync() {
  */
 export function RemoteWorkflowRunsSync({ nodeId }: { nodeId: string }) {
   useEffect(() => {
-    const node = nodeKeyOf(nodeId);
-    const store = useWorkflowRunsStore.getState();
-    const subscription = subscribeEvents<WorkflowFeedFrame>('workflow', {
-      onEvent: (frame) => {
-        if (frame.t === 'sync' && Array.isArray(frame.runs)) store.setRemoteRuns(node, frame.runs);
-        else if (frame.t === 'run') store.upsertRemoteRun(node, frame.run);
+    const node = nodeKeyOf(nodeId)
+    const store = useWorkflowRunsStore.getState()
+    const subscription = subscribeEvents<WorkflowFeedFrame>(
+      'workflow',
+      {
+        onEvent: (frame) => {
+          if (frame.t === 'sync' && Array.isArray(frame.runs)) store.setRemoteRuns(node, frame.runs)
+          else if (frame.t === 'run') store.upsertRemoteRun(node, frame.run)
+        },
       },
-    }, nodeId);
+      nodeId,
+    )
     return () => {
-      subscription.close();
-      store.setRemoteRuns(node, []);
-    };
-  }, [nodeId]);
-  return null;
+      subscription.close()
+      store.setRemoteRuns(node, [])
+    }
+  }, [nodeId])
+  return null
 }

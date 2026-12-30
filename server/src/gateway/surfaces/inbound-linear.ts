@@ -30,7 +30,11 @@ import { REPO_LABEL_PREFIX, repoFromLabels } from './linear-mapping.js'
 // Linear opens when the desktop publishes a task and assigns the issue to the
 // workspace agent).
 
-type Storage = TaskStorageAdapter & ChannelStorageAdapter & ProjectStorageAdapter & NotificationStorageAdapter & ScopedChatStorageAdapter
+type Storage = TaskStorageAdapter &
+  ChannelStorageAdapter &
+  ProjectStorageAdapter &
+  NotificationStorageAdapter &
+  ScopedChatStorageAdapter
 
 export interface InboundMeta {
   event: string
@@ -66,7 +70,16 @@ interface SessionEvent {
   action: string
   orgId: string
   sessionId: string
-  issue: { id: string; identifier: string; title: string; description: string; url: string; teamId: string; projectId: string; priority: number }
+  issue: {
+    id: string
+    identifier: string
+    title: string
+    description: string
+    url: string
+    teamId: string
+    projectId: string
+    priority: number
+  }
   /** Empty when Linear opened the session without a human (automation, the app user). */
   creatorName: string
   /** Root comment of the thread the session lives in; replies there arrive as `prompted`. */
@@ -109,7 +122,13 @@ function parseSessionEvent(payload: unknown): SessionEvent | null {
     creatorName: firstStr(payload, 'agentActivity.user.name', 'agentSession.creator.name', 'actor.name'),
     commentId: firstStr(payload, 'agentSession.commentId', 'agentSession.comment.id'),
     // AgentActivityWebhookPayload.content is the activity JSON ({ type: 'prompt', body }).
-    text: firstStr(payload, 'agentActivity.content.body', 'agentActivity.body', 'agentSession.comment.body', 'comment.body'),
+    text: firstStr(
+      payload,
+      'agentActivity.content.body',
+      'agentActivity.body',
+      'agentSession.comment.body',
+      'comment.body',
+    ),
     signal: firstStr(payload, 'agentActivity.signal').toLowerCase(),
     promptCommentId: firstStr(payload, 'agentActivity.sourceCommentId'),
     promptContext: firstStr(payload, 'promptContext', 'agentSession.promptContext'),
@@ -153,7 +172,9 @@ function firstPrompt(ev: SessionEvent, issue: SessionEvent['issue'], nodeLabel: 
     ev.trigger === 'delegated'
       ? `You were **delegated** this Linear issue by ${who}: implement it.`
       : `You were **mentioned** on this Linear issue by ${who}: read it and answer; do not change code until asked.`
-  const parts = [`From ${who} on Linear (${ev.trigger}) — ${heading}${issue.url ? `\n${issue.url}` : ''}\n${how}\n(Running on ${nodeLabel}.)`]
+  const parts = [
+    `From ${who} on Linear (${ev.trigger}) — ${heading}${issue.url ? `\n${issue.url}` : ''}\n${how}\n(Running on ${nodeLabel}.)`,
+  ]
   if (issue.description) parts.push(issue.description)
   if (ev.promptContext) parts.push(ev.promptContext.trim())
   if (ev.text.trim() && ev.text.trim() !== ev.promptContext.trim()) {
@@ -232,7 +253,9 @@ async function onSessionCreated(storage: Storage, meta: InboundMeta, ev: Session
         : `Linear opened an agent session on ${where}`,
       meta: {
         event: ev.creatorName
-          ? ev.trigger === 'delegated' ? 'linear.delegated' : 'linear.mentioned'
+          ? ev.trigger === 'delegated'
+            ? 'linear.delegated'
+            : 'linear.mentioned'
           : 'linear.sessionOpened',
         creator: ev.creatorName,
         where,
@@ -255,7 +278,12 @@ async function onSessionCreated(storage: Storage, meta: InboundMeta, ev: Session
     attachSession(existing)
     if (existing.executionChatId != null) {
       // Running: its next activities land here; a thought is enough.
-      await ack(orgId, ev.sessionId, `Attached to operon task #${existing.number}; the agent is already working on it.`, false)
+      await ack(
+        orgId,
+        ev.sessionId,
+        `Attached to operon task #${existing.number}; the agent is already working on it.`,
+        false,
+      )
     } else {
       await sessionResponse(
         orgId,
@@ -363,23 +391,35 @@ async function onSessionPrompted(storage: Storage, meta: InboundMeta, ev: Sessio
   const surface = storage.taskSurfaceFind('linear_session', ev.sessionId)
   const task = surface ? storage.taskGet(surface.taskId) : null
   if (!task) {
-    await sessionError(orgId, ev.sessionId, 'This session is unknown on this machine. Delegate the issue again to start over.')
+    await sessionError(
+      orgId,
+      ev.sessionId,
+      'This session is unknown on this machine. Delegate the issue again to start over.',
+    )
     return
   }
   if (ev.promptCommentId) {
     sessionPromptComments.add(ev.promptCommentId)
-    if (sessionPromptComments.size > 500) sessionPromptComments.delete(sessionPromptComments.values().next().value as string)
+    if (sessionPromptComments.size > 500)
+      sessionPromptComments.delete(sessionPromptComments.values().next().value as string)
   }
   // Sessions attached before the root comment id was recorded learn it here.
   if (ev.commentId && surface && surface.meta?.commentId !== ev.commentId) {
-    storage.taskSurfaceUpsert({ taskId: task.id, kind: 'linear_session', externalId: ev.sessionId, meta: { commentId: ev.commentId } })
+    storage.taskSurfaceUpsert({
+      taskId: task.id,
+      kind: 'linear_session',
+      externalId: ev.sessionId,
+      meta: { commentId: ev.commentId },
+    })
   }
   const text = ev.text.trim()
   // Only the task's owner steers the agent (design §8.5); everyone else is
   // recorded and acknowledged.
   if (meta.actor !== 'owner') {
     if (!text) return
-    recordNonOwnerComment(task.id, 'linear_session', ev.creatorName || 'someone on Linear', text, { sessionId: ev.sessionId })
+    recordNonOwnerComment(task.id, 'linear_session', ev.creatorName || 'someone on Linear', text, {
+      sessionId: ev.sessionId,
+    })
     broadcastTask(storage, task.id)
     const owner = getLinearAppConfig()?.linearUserName ?? 'the task owner'
     await ack(orgId, ev.sessionId, `Noted. Waiting for ${owner} to pick this up.`)
@@ -409,7 +449,11 @@ async function onSessionPrompted(storage: Storage, meta: InboundMeta, ev: Sessio
     if (resolved > 0) return
   }
   if (task.executionChatId == null) {
-    await sessionError(orgId, ev.sessionId, 'The agent session on this machine has ended. Delegate the issue again to start over.')
+    await sessionError(
+      orgId,
+      ev.sessionId,
+      'The agent session on this machine has ended. Delegate the issue again to start over.',
+    )
     return
   }
   await wakeTaskChat(task.executionChatId, `From ${ev.creatorName || 'the task owner'} on Linear:\n\n${text}`)
@@ -422,7 +466,8 @@ async function handleIssueEvent(payload: unknown): Promise<void> {
   const action = firstStr(payload, 'action')
   if (action !== 'update' && action !== 'remove') return
   const updatedFrom = pick(payload, 'updatedFrom')
-  const changed = updatedFrom && typeof updatedFrom === 'object' ? Object.keys(updatedFrom as Record<string, unknown>) : []
+  const changed =
+    updatedFrom && typeof updatedFrom === 'object' ? Object.keys(updatedFrom as Record<string, unknown>) : []
   const priorityRaw = pick(payload, 'data.priority')
   const stateId = firstStr(payload, 'data.state.id', 'data.stateId')
   const assigneeRaw = pick(payload, 'data.assigneeId')
@@ -431,9 +476,12 @@ async function handleIssueEvent(payload: unknown): Promise<void> {
     issueId,
     actorName: firstStr(payload, 'actor.name') || 'Linear',
     title: firstStr(payload, 'data.title') || undefined,
-    description: typeof pick(payload, 'data.description') === 'string' ? (pick(payload, 'data.description') as string) : undefined,
+    description:
+      typeof pick(payload, 'data.description') === 'string' ? (pick(payload, 'data.description') as string) : undefined,
     priority: typeof priorityRaw === 'number' ? priorityRaw : undefined,
-    state: stateId ? { id: stateId, name: firstStr(payload, 'data.state.name'), type: firstStr(payload, 'data.state.type') } : undefined,
+    state: stateId
+      ? { id: stateId, name: firstStr(payload, 'data.state.name'), type: firstStr(payload, 'data.state.type') }
+      : undefined,
     assigneeId: action === 'remove' ? null : assigneeId,
     changed: action === 'remove' ? ['assigneeId'] : changed,
   })

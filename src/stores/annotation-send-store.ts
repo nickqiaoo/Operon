@@ -1,5 +1,5 @@
-import type { ComposerScope } from "@/stores/composer-scope"
-import { create } from "zustand"
+import type { ComposerScope } from '@/stores/composer-scope'
+import { create } from 'zustand'
 
 /**
  * One-shot bridge so the browser annotation toolbar's "send" can trigger the

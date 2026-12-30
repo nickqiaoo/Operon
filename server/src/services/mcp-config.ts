@@ -76,7 +76,12 @@ export type BuildMcpOptions = AgentMcpContext & {
 export const CUA_REPL_TOOLS = ['js', 'js_reset'] as const
 
 /** The tools of `project_threads` (routes/project-threads-mcp.ts). */
-export const PROJECT_THREAD_TOOLS = ['project_task_list', 'project_task_get', 'project_thread_list', 'project_thread_send'] as const
+export const PROJECT_THREAD_TOOLS = [
+  'project_task_list',
+  'project_task_get',
+  'project_thread_list',
+  'project_thread_send',
+] as const
 
 /**
  * The MCP servers that are wholly Operon's own plumbing — agents talking to the
@@ -86,7 +91,14 @@ export const PROJECT_THREAD_TOOLS = ['project_task_list', 'project_task_get', 'p
  * `approvedMcpServers`). An unattended channel or thread session would otherwise
  * stall on a prompt nobody in the channel can see.
  */
-export const OPERON_OWN_MCP_SERVERS = ['memory', 'workspace_chat', 'taskboard', 'im_chat', 'team_inbox', 'project_threads'] as const
+export const OPERON_OWN_MCP_SERVERS = [
+  'memory',
+  'workspace_chat',
+  'taskboard',
+  'im_chat',
+  'team_inbox',
+  'project_threads',
+] as const
 
 // First-party loopback MCP servers must present the startup token like every
 // other /api caller. It rides the URL query, NOT a `headers` field, for the
@@ -132,8 +144,10 @@ export function userMcpServersForCli(providerId: string, chatId?: number | strin
     if (!entry || !('url' in entry)) continue
     try {
       const url = new URL(entry.url)
-      if (['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
-        && ['/api/node-repl-mcp', '/api/operonrepl-mcp', '/api/operon-cua-repl-mcp'].includes(url.pathname)) {
+      if (
+        ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) &&
+        ['/api/node-repl-mcp', '/api/operonrepl-mcp', '/api/operon-cua-repl-mcp'].includes(url.pathname)
+      ) {
         delete servers[name]
       }
     } catch {
@@ -148,7 +162,9 @@ export function userMcpServersForCli(providerId: string, chatId?: number | strin
   if (providerId !== 'operon') {
     for (const mount of listPluginMcpMounts()) {
       if (servers[mount.name] !== undefined) {
-        console.warn(`[MCP] plugin server ${mount.runtimeName} skipped: "${mount.name}" is already configured in Settings → MCP`)
+        console.warn(
+          `[MCP] plugin server ${mount.runtimeName} skipped: "${mount.name}" is already configured in Settings → MCP`,
+        )
         continue
       }
       if (mount.kind === 'skip') {
@@ -171,7 +187,11 @@ export function userMcpServersForCli(providerId: string, chatId?: number | strin
  * Pass agentId (+ channelId for messaging, projectId for taskboard, or imBridge: true for
  * IM) to also inject first-party agent communication MCP servers.
  */
-export function buildMcpServersForCli(providerId: string, options?: BuildMcpOptions, callerProviderId?: string): McpServersConfig {
+export function buildMcpServersForCli(
+  providerId: string,
+  options?: BuildMcpOptions,
+  callerProviderId?: string,
+): McpServersConfig {
   return buildMcpMountsForCli(providerId, options, callerProviderId).servers
 }
 
@@ -259,7 +279,7 @@ function buildMcpMountsForCli(
     type: 'http',
     url: withApiToken(
       `http://127.0.0.1:${appPort}/api/external-agent-mcp` +
-      `?caller=${encodeURIComponent(callerProviderId ?? '')}&chatId=${urlChatId}`,
+        `?caller=${encodeURIComponent(callerProviderId ?? '')}&chatId=${urlChatId}`,
     ),
   }
 
@@ -284,7 +304,7 @@ function buildMcpMountsForCli(
     type: 'http',
     url: withApiToken(
       `http://127.0.0.1:${appPort}/api/workflow-mcp?sessionId=${urlChatId}` +
-      `&cwd=${encodeURIComponent(options?.cwd ?? '')}`,
+        `&cwd=${encodeURIComponent(options?.cwd ?? '')}`,
     ),
   }
 
@@ -318,12 +338,12 @@ function buildMcpMountsForCli(
       type: 'http',
       url: withApiToken(
         `http://127.0.0.1:${appPort}/api/workspace-chat-mcp?sessionChatId=${options.chatId ?? ''}&agentId=${options.agentId}` +
-        (options.projectId ? `&projectId=${options.projectId}` : '') +
-        // The session's own channel: each channel has its own session, so
-        // check_messages must not read (and mark read) another channel's.
-        (options.channelId ? `&channelId=${options.channelId}` : '') +
-        // A thread session reads only its thread.
-        (options.threadRootId ? `&threadRootId=${options.threadRootId}` : ''),
+          (options.projectId ? `&projectId=${options.projectId}` : '') +
+          // The session's own channel: each channel has its own session, so
+          // check_messages must not read (and mark read) another channel's.
+          (options.channelId ? `&channelId=${options.channelId}` : '') +
+          // A thread session reads only its thread.
+          (options.threadRootId ? `&threadRootId=${options.threadRootId}` : ''),
       ),
     }
   }
@@ -332,11 +352,11 @@ function buildMcpMountsForCli(
       type: 'http',
       url: withApiToken(
         `http://127.0.0.1:${appPort}/api/task-board-mcp?sessionChatId=${options.chatId ?? ''}&agentId=${options.agentId}&projectId=${options.projectId}` +
-        // Where the board's calls come from — derived server-side, never model-supplied. A channel
-        // agent carries channelId; a direct user chat carries sourceChatId (mutually
-        // exclusive).
-        (options.channelId ? `&channelId=${options.channelId}` : '') +
-        (options.sourceChatId ? `&sourceChatId=${options.sourceChatId}` : ''),
+          // Where the board's calls come from — derived server-side, never model-supplied. A channel
+          // agent carries channelId; a direct user chat carries sourceChatId (mutually
+          // exclusive).
+          (options.channelId ? `&channelId=${options.channelId}` : '') +
+          (options.sourceChatId ? `&sourceChatId=${options.sourceChatId}` : ''),
       ),
     }
     console.log(
@@ -383,7 +403,15 @@ export function mountMcpForFakeAgent(): void {
 }
 
 /** The tools of `code_review` (routes/code-review-mcp.ts). All of them only read. */
-export const CODE_REVIEW_TOOLS = ['pull_request', 'changed_files', 'read_diff', 'read_file', 'find_files', 'search_code', 'line_comments'] as const
+export const CODE_REVIEW_TOOLS = [
+  'pull_request',
+  'changed_files',
+  'read_diff',
+  'read_file',
+  'find_files',
+  'search_code',
+  'line_comments',
+] as const
 
 /**
  * What the conversation beside a pull request gets, and all it gets: it reads
@@ -396,7 +424,9 @@ export function resolveReviewMcp(providerId: string, chatId: number) {
   const servers: McpServersConfig = {
     code_review: {
       type: 'http',
-      url: withApiToken(`http://127.0.0.1:${process.env.OPERON_PORT ?? '3100'}/api/code-review-mcp?chatId=${providerId === 'opencode' ? '' : chatId}`),
+      url: withApiToken(
+        `http://127.0.0.1:${process.env.OPERON_PORT ?? '3100'}/api/code-review-mcp?chatId=${providerId === 'opencode' ? '' : chatId}`,
+      ),
       alwaysLoadTools: CODE_REVIEW_TOOLS,
     },
   }

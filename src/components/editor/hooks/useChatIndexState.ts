@@ -10,12 +10,11 @@ import {
   type ChatIndexState,
 } from '../utils/chat-derived'
 
-const sameSet = (a: Set<string>, b: Set<string>) =>
-  a.size === b.size && [...a].every((value) => b.has(value))
+const sameSet = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].every((value) => b.has(value))
 
 // Entries are re-parsed from tool parts on every pass, so compare by content.
 // They are small (one per external agent run), so JSON is cheap enough.
-const sameMap = <V,>(a: Map<string, V>, b: Map<string, V>) =>
+const sameMap = <V>(a: Map<string, V>, b: Map<string, V>) =>
   a.size === b.size &&
   [...a].every(([key, value]) => {
     const other = b.get(key)
@@ -31,10 +30,15 @@ export function useChatIndexState({
   messages: UIMessage[]
   historyLoaded: boolean
 }) {
-  const chatIndexesByChatRef = useRef(new Map<string, {
-    state: ChatIndexState
-    sources: ChatIndexSources
-  }>())
+  const chatIndexesByChatRef = useRef(
+    new Map<
+      string,
+      {
+        state: ChatIndexState
+        sources: ChatIndexSources
+      }
+    >(),
+  )
   const [chatIndexState, setChatIndexState] = useState<ChatIndexState>(createEmptyChatIndexState)
 
   const getChatIndexEntry = useCallback((targetChatId: string) => {
@@ -122,8 +126,7 @@ export function useChatIndexState({
     }
 
     const lastMessageChanged =
-      sources.lastMessageId === lastMessage?.id &&
-      sources.lastMessageSignature !== lastMessageSignature
+      sources.lastMessageId === lastMessage?.id && sources.lastMessageSignature !== lastMessageSignature
 
     if (lastMessageChanged && lastMessage) {
       cloneState()
@@ -147,7 +150,10 @@ export function useChatIndexState({
       const externalAgentTasksById = sameMap(previous.externalAgentTasksById, nextState.externalAgentTasksById)
         ? previous.externalAgentTasksById
         : nextState.externalAgentTasksById
-      const externalAgentNotificationsByTaskId = sameMap(previous.externalAgentNotificationsByTaskId, nextState.externalAgentNotificationsByTaskId)
+      const externalAgentNotificationsByTaskId = sameMap(
+        previous.externalAgentNotificationsByTaskId,
+        nextState.externalAgentNotificationsByTaskId,
+      )
         ? previous.externalAgentNotificationsByTaskId
         : nextState.externalAgentNotificationsByTaskId
       if (
@@ -161,9 +167,12 @@ export function useChatIndexState({
     }
   }, [chatId, getChatIndexEntry, historyLoaded, messages])
 
-  return useMemo(() => ({
-    backgroundTaskIds: chatIndexState.backgroundTaskIds,
-    externalAgentTasks: Array.from(chatIndexState.externalAgentTasksById.values()),
-    externalAgentNotificationsByTaskId: chatIndexState.externalAgentNotificationsByTaskId,
-  }), [chatIndexState])
+  return useMemo(
+    () => ({
+      backgroundTaskIds: chatIndexState.backgroundTaskIds,
+      externalAgentTasks: Array.from(chatIndexState.externalAgentTasksById.values()),
+      externalAgentNotificationsByTaskId: chatIndexState.externalAgentNotificationsByTaskId,
+    }),
+    [chatIndexState],
+  )
 }

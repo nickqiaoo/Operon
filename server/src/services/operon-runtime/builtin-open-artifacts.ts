@@ -74,7 +74,11 @@ export function isBuiltinOpenArtifactsTarget(config: McpServerConfig): boolean {
 }
 
 export function isManagedOpenArtifacts(id: string, root: string, server: string): boolean {
-  return id === openArtifactsPluginId && resolve(root) === resolve(openArtifactsManagedRoot) && server === openArtifactsPluginId
+  return (
+    id === openArtifactsPluginId &&
+    resolve(root) === resolve(openArtifactsManagedRoot) &&
+    server === openArtifactsPluginId
+  )
 }
 
 export function builtinOpenArtifactsConfig(

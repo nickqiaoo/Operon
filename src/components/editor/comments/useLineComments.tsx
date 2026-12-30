@@ -1,18 +1,18 @@
-import type { ComposerScope } from "@/stores/composer-scope"
-import { useCallback, useMemo, useRef, type ReactNode } from "react"
-import type { SelectedLineRange } from "@pierre/diffs"
-import { useChatNodeId } from "@/lib/chat-api-context"
+import type { ComposerScope } from '@/stores/composer-scope'
+import { useCallback, useMemo, useRef, type ReactNode } from 'react'
+import type { SelectedLineRange } from '@pierre/diffs'
+import { useChatNodeId } from '@/lib/chat-api-context'
 import {
   useLineCommentsStore,
   lineCommentsForFile,
   formatCommentLocation,
   type CommentSide,
   type LineComment,
-} from "@/stores/line-comments-store"
-import { LineCommentCard } from "./LineCommentCard"
+} from '@/stores/line-comments-store'
+import { LineCommentCard } from './LineCommentCard'
 
 /** Which surface the comments live on. Files are single-sided (`right`). */
-export type LineCommentMode = "file" | "diff"
+export type LineCommentMode = 'file' | 'diff'
 
 /**
  * Metadata carried on a pierre line annotation so `renderAnnotation` knows what
@@ -36,9 +36,9 @@ export interface CommentEntry {
 }
 
 const sideFromRange = (range: SelectedLineRange, mode: LineCommentMode): CommentSide => {
-  if (mode === "file") return "right"
+  if (mode === 'file') return 'right'
   const s = range.side ?? range.endSide
-  return s === "deletions" ? "left" : "right"
+  return s === 'deletions' ? 'left' : 'right'
 }
 
 interface UseLineCommentsArgs {
@@ -66,11 +66,7 @@ interface UseLineCommentsResult {
  * (keyed by workspace, so the chat can send them). Returns the pieces each
  * surface feeds to pierre.
  */
-export function useLineComments({
-  workspaceId,
-  path,
-  mode,
-}: UseLineCommentsArgs): UseLineCommentsResult {
+export function useLineComments({ workspaceId, path, mode }: UseLineCommentsArgs): UseLineCommentsResult {
   // The workspace's machine: diffs and previews render under its provider.
   const nodeId = useChatNodeId()
   const items = useLineCommentsStore((s) => s.items)
@@ -110,11 +106,11 @@ export function useLineComments({
         side,
         line: end,
         startLine,
-        text: "",
+        text: '',
         createdAt: Date.now(),
       })
     },
-    [add, mode, path, workspaceId, nodeId]
+    [add, mode, path, workspaceId, nodeId],
   )
 
   const entries = useMemo<CommentEntry[]>(() => {
@@ -147,7 +143,7 @@ export function useLineComments({
         />
       )
     },
-    [updateText, remove]
+    [updateText, remove],
   )
 
   return {

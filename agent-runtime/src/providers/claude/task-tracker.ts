@@ -16,7 +16,13 @@ type SDKTaskMessage =
   | SDKTaskNotificationMessage
   | SDKBackgroundTasksChangedMessage
 
-const TASK_SUBTYPES = new Set(['task_started', 'task_progress', 'task_updated', 'task_notification', 'background_tasks_changed'])
+const TASK_SUBTYPES = new Set([
+  'task_started',
+  'task_progress',
+  'task_updated',
+  'task_notification',
+  'background_tasks_changed',
+])
 
 export function isTaskMessage(message: SDKMessage): message is SDKTaskMessage {
   return message.type === 'system' && TASK_SUBTYPES.has(message.subtype)

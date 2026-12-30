@@ -22,7 +22,8 @@ export function initClaudeTogglesService(adapter: StorageAdapter): void {
 export function getClaudeToggles(): ClaudeToggles {
   const saved = storage?.get<Partial<ClaudeToggles>>(KV_KEY) ?? {}
   return {
-    promptSuggestions: typeof saved.promptSuggestions === 'boolean' ? saved.promptSuggestions : DEFAULT_CLAUDE_TOGGLES.promptSuggestions,
+    promptSuggestions:
+      typeof saved.promptSuggestions === 'boolean' ? saved.promptSuggestions : DEFAULT_CLAUDE_TOGGLES.promptSuggestions,
     autoMemory: typeof saved.autoMemory === 'boolean' ? saved.autoMemory : DEFAULT_CLAUDE_TOGGLES.autoMemory,
   }
 }

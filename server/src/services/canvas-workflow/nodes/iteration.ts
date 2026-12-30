@@ -1,14 +1,14 @@
-import {
-  MAX_ITERATION_CONCURRENCY,
-  type CanvasIterationNodeData,
-} from '../../../types/canvas-workflow.js'
+import { MAX_ITERATION_CONCURRENCY, type CanvasIterationNodeData } from '../../../types/canvas-workflow.js'
 import { parseOutputValue, renderTemplate } from '../template.js'
 import type { NodeExecutorDefinition } from '../types.js'
 import { collectBody, reportProgress, runBodyOnce } from './group.js'
 
 function parseItems(rendered: string, mode: CanvasIterationNodeData['sourceMode']): unknown[] {
   if (mode === 'lines') {
-    return rendered.split(/\r?\n/).map((line) => line.trim()).filter((line) => line.length > 0)
+    return rendered
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0)
   }
   const value = parseOutputValue(rendered)
   if (!Array.isArray(value)) throw new Error('iteration failed: source did not render to a JSON array')

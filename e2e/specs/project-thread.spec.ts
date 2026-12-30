@@ -11,7 +11,10 @@ test.describe('Project thread in Overview', () => {
     await page.getByTestId('new-project-submit').click()
     await expect(page.getByTestId('project-title')).toHaveText('Desktop release')
     await setFakeScript(script)
-    await page.getByTestId('logical-project-page').getByRole('button', { name: /New thread|新建线程/i }).click()
+    await page
+      .getByTestId('logical-project-page')
+      .getByRole('button', { name: /New thread|新建线程/i })
+      .click()
     await page.getByTestId('new-thread-dialog').locator('textarea').fill('Check release notes')
     await page.getByTestId('new-thread-submit').click()
     const thread = page.getByTestId('project-thread')

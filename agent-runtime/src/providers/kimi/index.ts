@@ -1,6 +1,12 @@
 import { defineProvider } from '../../runtime.js'
 import type { RuntimeContext } from '../../context.js'
-import type { AgentSession, ProviderDescriptor, ProviderInfo, RuntimeProviderFactory, SessionOptions } from '../../types.js'
+import type {
+  AgentSession,
+  ProviderDescriptor,
+  ProviderInfo,
+  RuntimeProviderFactory,
+  SessionOptions,
+} from '../../types.js'
 import { AcpRuntimeSession, buildAcpDescriptor, probeAcpModels } from '../acp/index.js'
 import { KIMI_CONFIG } from './config.js'
 
@@ -22,11 +28,7 @@ export class KimiRuntimeProvider implements RuntimeProviderFactory {
     const ctx = await probeAcpModels(this.ctx, KIMI_CONFIG)
     const { models, currentModelId } = KIMI_CONFIG.extractModels(ctx, this.currentModelId)
     this.currentModelId = currentModelId
-    return buildAcpDescriptor(
-      KIMI_CONFIG,
-      { models, currentModelId, currentModeId: this.currentModeId },
-      ctx,
-    )
+    return buildAcpDescriptor(KIMI_CONFIG, { models, currentModelId, currentModeId: this.currentModeId }, ctx)
   }
 
   async createSession(params: SessionOptions): Promise<AgentSession> {

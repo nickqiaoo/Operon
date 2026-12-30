@@ -1,26 +1,25 @@
-import { prepareFileTreeInput } from "@pierre/trees"
-import type { FileChange } from "./types"
+import { prepareFileTreeInput } from '@pierre/trees'
+import type { FileChange } from './types'
 
-export const joinPath = (root: string, leaf: string) =>
-  `${root.replace(/[\\/]+$/, "")}/${leaf.replace(/^[/\\]+/, "")}`
+export const joinPath = (root: string, leaf: string) => `${root.replace(/[\\/]+$/, '')}/${leaf.replace(/^[/\\]+/, '')}`
 
 export const isUntracked = (entry: { status: string; index: string; workingDir: string }) =>
-  entry.status === "?" || entry.index === "?" || entry.workingDir === "?"
+  entry.status === '?' || entry.index === '?' || entry.workingDir === '?'
 
 /** Build a synthetic unified diff for an untracked (new) file. */
 export const buildUntrackedDiff = (relativePath: string, content: string): string => {
   const lines = content.split(/\r?\n/)
-  const safePath = relativePath.replace(/\\/g, "/")
+  const safePath = relativePath.replace(/\\/g, '/')
   const header = [
     `diff --git a/${safePath} b/${safePath}`,
-    "new file mode 100644",
-    "index 0000000..0000000",
-    "--- /dev/null",
+    'new file mode 100644',
+    'index 0000000..0000000',
+    '--- /dev/null',
     `+++ b/${safePath}`,
     `@@ -0,0 +1,${lines.length} @@`,
   ]
   const body = lines.map((line) => `+${line}`)
-  return [...header, ...body].join("\n")
+  return [...header, ...body].join('\n')
 }
 
 export const countDiffMetrics = (diff: string) => {
@@ -29,12 +28,12 @@ export const countDiffMetrics = (diff: string) => {
   let changedBytes = 0
   let maxChangedLineBytes = 0
   for (const line of diff.split(/\r?\n/)) {
-    if (line.startsWith("+") && !line.startsWith("+++")) {
+    if (line.startsWith('+') && !line.startsWith('+++')) {
       const changedLineBytes = line.length - 1
       additions += 1
       changedBytes += changedLineBytes
       maxChangedLineBytes = Math.max(maxChangedLineBytes, changedLineBytes)
-    } else if (line.startsWith("-") && !line.startsWith("---")) {
+    } else if (line.startsWith('-') && !line.startsWith('---')) {
       const changedLineBytes = line.length - 1
       deletions += 1
       changedBytes += changedLineBytes
@@ -60,8 +59,8 @@ export const splitCombinedDiff = (combined: string): Map<string, string> => {
   // Each file section starts at a line beginning with "diff --git ".
   const sections = combined.split(/\n(?=diff --git )/)
   for (const section of sections) {
-    if (!section.startsWith("diff --git ")) continue
-    const firstLineEnd = section.indexOf("\n")
+    if (!section.startsWith('diff --git ')) continue
+    const firstLineEnd = section.indexOf('\n')
     const header = firstLineEnd === -1 ? section : section.slice(0, firstLineEnd)
     if (header.includes('"')) continue // quoted path → per-file fallback
     const match = header.match(/^diff --git a\/(.+) b\/(.+)$/)
@@ -86,7 +85,7 @@ export async function mapEntryPatches(
   const misses = entries.filter((entry) => !map.has(entry.path))
   if (misses.length > 0) {
     const fetched = await Promise.all(
-      misses.map(async (entry) => [entry.path, await fetchOne(entry.path).catch(() => "")] as const),
+      misses.map(async (entry) => [entry.path, await fetchOne(entry.path).catch(() => '')] as const),
     )
     for (const [path, diff] of fetched) {
       if (diff.length > 0) map.set(path, diff)
@@ -119,12 +118,11 @@ export const sortFileChangesInTreeOrder = (files: FileChange[]): FileChange[] =>
 /** Codex-only patches use a `@@` header — prepend file headers if missing. */
 export const normalizePatch = (path: string, diff: string): string => {
   const trimmed = diff.trimStart()
-  if (trimmed.length === 0 || trimmed.startsWith("diff ") || trimmed.startsWith("---")) {
+  if (trimmed.length === 0 || trimmed.startsWith('diff ') || trimmed.startsWith('---')) {
     return diff
   }
-  if (trimmed.startsWith("@@")) {
+  if (trimmed.startsWith('@@')) {
     return `--- a/${path}\n+++ b/${path}\n${diff}`
   }
   return diff
 }
-

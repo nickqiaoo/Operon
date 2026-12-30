@@ -266,7 +266,10 @@ function setup(env: Record<string, string> = {}) {
   const logPath = join(dir, 'methods.jsonl')
   const ctx = createRuntimeContext({ env: () => ({ ACP_LOG: logPath, ...env }) })
   const methods = () =>
-    readFileSync(logPath, 'utf8').trim().split('\n').filter(Boolean)
+    readFileSync(logPath, 'utf8')
+      .trim()
+      .split('\n')
+      .filter(Boolean)
       .map((line) => JSON.parse(line) as LoggedCall)
   return { ctx, methods, cwd: dir }
 }
@@ -282,7 +285,10 @@ interface LoggedCall {
 }
 
 const textOf = (parts: RuntimeStreamPart[]) =>
-  parts.filter((part) => part.type === 'text-delta').map((part) => part.text).join('')
+  parts
+    .filter((part) => part.type === 'text-delta')
+    .map((part) => part.text)
+    .join('')
 
 afterEach(() => {
   disposeAllAcpConnections()
@@ -312,14 +318,16 @@ describe('permission requests with several options of one kind', () => {
     const call = parts.find((part) => part.type === 'tool-call')
     expect(call).toMatchObject({ toolCallId: 'q1', toolName: 'AskUserQuestion' })
     expect(JSON.parse(call?.type === 'tool-call' ? String(call.input) : '{}')).toEqual({
-      questions: [{
-        id: 'choice',
-        question: 'Pick a color',
-        header: 'Pick a color',
-        options: [{ label: 'Red' }, { label: 'Blue' }, { label: 'Neither' }],
-        multiSelect: false,
-        allowOther: false,
-      }],
+      questions: [
+        {
+          id: 'choice',
+          question: 'Pick a color',
+          header: 'Pick a color',
+          options: [{ label: 'Red' }, { label: 'Blue' }, { label: 'Neither' }],
+          multiSelect: false,
+          allowOther: false,
+        },
+      ],
     })
     // The agent got the answer, not "the first allow_once".
     expect(textOf(parts)).toBe('picked:blue')
@@ -342,7 +350,11 @@ describe('form elicitations (elicitation/create)', () => {
     sessionMode?: string,
   ) {
     const { ctx, methods, cwd } = setup()
-    const session = new AcpRuntimeSession({ cwd, ...(sessionMode ? { mode: sessionMode } : {}) }, config(overrides), ctx)
+    const session = new AcpRuntimeSession(
+      { cwd, ...(sessionMode ? { mode: sessionMode } : {}) },
+      config(overrides),
+      ctx,
+    )
     const parts: RuntimeStreamPart[] = []
     try {
       for await (const part of session.send('elicit')) {
@@ -395,9 +407,7 @@ describe('form elicitations (elicitation/create)', () => {
       ],
     })
     expect(textOf(parts)).toBe('elicit:{"action":"accept","content":{"q1_other":"Custom scope","q2":["a","b"]}}')
-    expect(
-      parts.find((part) => part.type === 'tool-result' && part.toolName === 'AskUserQuestion'),
-    ).toMatchObject({
+    expect(parts.find((part) => part.type === 'tool-result' && part.toolName === 'AskUserQuestion')).toMatchObject({
       output: { answers: { q1: 'Custom scope', q2: 'Tech, Casual' } },
     })
   })
@@ -421,9 +431,9 @@ describe('form elicitations (elicitation/create)', () => {
   it('maps Cancel to action: cancel', async () => {
     const { parts } = await elicit((approvalId, session) => session.respond(approvalId, { type: 'deny' }))
     expect(textOf(parts)).toBe('elicit:{"action":"cancel"}')
-    expect(
-      parts.find((part) => part.type === 'tool-result' && part.toolName === 'AskUserQuestion'),
-    ).toMatchObject({ output: { answers: {} } })
+    expect(parts.find((part) => part.type === 'tool-result' && part.toolName === 'AskUserQuestion')).toMatchObject({
+      output: { answers: {} },
+    })
   })
 })
 
@@ -458,7 +468,9 @@ describe('signing in between messages', () => {
     const authFile = join(mkdtempSync(join(tmpdir(), 'acp-auth-')), 'signed-in')
     const { ctx, cwd } = setup({ ACP_AUTH_FILE: authFile })
     const session = new AcpRuntimeSession({ cwd }, config(), ctx)
-    const send = async () => { for await (const part of session.send('hello')) void part }
+    const send = async () => {
+      for await (const part of session.send('hello')) void part
+    }
     try {
       await expect(send()).rejects.toThrow('Scripted is not signed in')
       writeFileSync(authFile, '')
@@ -480,7 +492,9 @@ describe('closing a conversation', () => {
     // Round trip on the same pipe: the close was written before it.
     for await (const part of second.send('again')) void part
     await second.close()
-    return methods().filter((entry) => entry.method === 'session/close').map((entry) => entry.sessionId)
+    return methods()
+      .filter((entry) => entry.method === 'session/close')
+      .map((entry) => entry.sessionId)
   }
 
   it('closes its session when the agent can', async () => {
@@ -495,11 +509,19 @@ describe('closing a conversation', () => {
 describe('mode ids the agent has renamed', () => {
   it('maps a saved id, at connect and on a later switch', async () => {
     const { ctx, methods, cwd } = setup()
-    const session = new AcpRuntimeSession({ cwd, mode: 'old-edit' }, config({ modeAliases: { 'old-edit': 'edit', 'old-all': 'all' } }), ctx)
+    const session = new AcpRuntimeSession(
+      { cwd, mode: 'old-edit' },
+      config({ modeAliases: { 'old-edit': 'edit', 'old-all': 'all' } }),
+      ctx,
+    )
     try {
       for await (const part of session.send('hello')) void part
       await session.set({ mode: 'old-all' })
-      expect(methods().filter((entry) => entry.method === 'session/set_mode').map((entry) => entry.modeId)).toEqual(['edit', 'all'])
+      expect(
+        methods()
+          .filter((entry) => entry.method === 'session/set_mode')
+          .map((entry) => entry.modeId),
+      ).toEqual(['edit', 'all'])
     } finally {
       await session.close()
     }
@@ -509,9 +531,16 @@ describe('mode ids the agent has renamed', () => {
 describe('acpUsageToRuntime', () => {
   it('reads an agent that reports uncached input beside the cache (Antigravity, live numbers)', async () => {
     const { acpUsageToRuntime } = await import('./event-mapper.js')
-    expect(acpUsageToRuntime({
-      totalTokens: 29844, inputTokens: 4428, outputTokens: 130, thoughtTokens: 61, cachedReadTokens: 25286, cachedWriteTokens: 0,
-    })).toEqual({
+    expect(
+      acpUsageToRuntime({
+        totalTokens: 29844,
+        inputTokens: 4428,
+        outputTokens: 130,
+        thoughtTokens: 61,
+        cachedReadTokens: 25286,
+        cachedWriteTokens: 0,
+      }),
+    ).toEqual({
       inputTokens: 29714,
       outputTokens: 130,
       totalTokens: 29844,
@@ -522,7 +551,9 @@ describe('acpUsageToRuntime', () => {
 
   it('reads an agent whose input already includes the cache', async () => {
     const { acpUsageToRuntime } = await import('./event-mapper.js')
-    expect(acpUsageToRuntime({ totalTokens: 3100, inputTokens: 3000, outputTokens: 100, cachedReadTokens: 2500 })).toMatchObject({
+    expect(
+      acpUsageToRuntime({ totalTokens: 3100, inputTokens: 3000, outputTokens: 100, cachedReadTokens: 2500 }),
+    ).toMatchObject({
       inputTokens: 3000,
       outputTokens: 100,
       inputTokenDetails: { noCacheTokens: 500, cacheReadTokens: 2500 },
@@ -531,7 +562,9 @@ describe('acpUsageToRuntime', () => {
 
   it('adds thought tokens the agent kept out of output', async () => {
     const { acpUsageToRuntime } = await import('./event-mapper.js')
-    expect(acpUsageToRuntime({ totalTokens: 160, inputTokens: 100, outputTokens: 40, thoughtTokens: 20 })).toMatchObject({
+    expect(
+      acpUsageToRuntime({ totalTokens: 160, inputTokens: 100, outputTokens: 40, thoughtTokens: 20 }),
+    ).toMatchObject({
       outputTokens: 60,
       outputTokenDetails: { textTokens: 40, reasoningTokens: 20 },
     })
@@ -541,7 +574,11 @@ describe('acpUsageToRuntime', () => {
 describe('session instructions', () => {
   async function run(env: Record<string, string>, overrides: Partial<AcpProviderConfig> = {}, resume?: string) {
     const { ctx, methods, cwd } = setup(env)
-    const session = new AcpRuntimeSession({ cwd, instructions: 'You are Luna.', ...(resume ? { resume } : {}) }, config(overrides), ctx)
+    const session = new AcpRuntimeSession(
+      { cwd, instructions: 'You are Luna.', ...(resume ? { resume } : {}) },
+      config(overrides),
+      ctx,
+    )
     try {
       for await (const part of session.send('hello')) void part
       return { log: methods(), mcp: await session.native.mcp.list() }
@@ -584,10 +621,17 @@ describe('session instructions', () => {
 describe('MCP servers in the Session panel', () => {
   it('lists what was handed to the agent, as configured', async () => {
     const { ctx, cwd } = setup()
-    const session = new AcpRuntimeSession({
-      cwd,
-      mcpServers: { operon: { command: 'node', args: ['mcp.js'] }, docs: { type: 'http', url: 'http://localhost/mcp' } },
-    }, config(), ctx)
+    const session = new AcpRuntimeSession(
+      {
+        cwd,
+        mcpServers: {
+          operon: { command: 'node', args: ['mcp.js'] },
+          docs: { type: 'http', url: 'http://localhost/mcp' },
+        },
+      },
+      config(),
+      ctx,
+    )
     try {
       await expect(session.native.mcp.list()).rejects.toThrow(/No active session/)
       for await (const part of session.send('hello')) void part
@@ -612,11 +656,15 @@ describe('mid-turn steering over ACP', () => {
   const interjecting = () =>
     steerConfig({
       steering: {
-        deliver: async (request, message) => { await request('_test/interject', message) },
+        deliver: async (request, message) => {
+          await request('_test/interject', message)
+        },
         ownTurn: (method, params) =>
-          method !== '_test/own-turn' || typeof params.id !== 'string' ? undefined
-          : params.type === 'started' ? { type: 'started', id: params.id }
-          : { type: 'ended', id: params.id, stopReason: 'end_turn' },
+          method !== '_test/own-turn' || typeof params.id !== 'string'
+            ? undefined
+            : params.type === 'started'
+              ? { type: 'started', id: params.id }
+              : { type: 'ended', id: params.id, stopReason: 'end_turn' },
       },
     })
 
@@ -633,7 +681,14 @@ describe('mid-turn steering over ACP', () => {
         parts.push(part)
         if (steered || part.type !== 'text-delta' || !part.text.includes('before')) continue
         steered = true
-        await session.steer!(input, { id: 's-1' }).then((r) => { receipt = r }, (error: unknown) => { steerError = error })
+        await session.steer!(input, { id: 's-1' }).then(
+          (r) => {
+            receipt = r
+          },
+          (error: unknown) => {
+            steerError = error
+          },
+        )
       }
     } finally {
       await session.close()
@@ -747,7 +802,10 @@ describe('mid-turn steering over ACP', () => {
   it('queues images behind a turn the agent can only steer with text', async () => {
     const { ctx, methods, cwd } = setup()
     const session = new AcpRuntimeSession({ cwd }, interjecting(), ctx)
-    const image: AgentInput = [{ type: 'text', text: 'look' }, { type: 'image', image: 'aGk=', mediaType: 'image/png' }]
+    const image: AgentInput = [
+      { type: 'text', text: 'look' },
+      { type: 'image', image: 'aGk=', mediaType: 'image/png' },
+    ]
     let receipt: Awaited<ReturnType<NonNullable<typeof session.steer>>> | undefined
     try {
       for await (const part of session.send('steer:interject')) {
@@ -765,8 +823,11 @@ describe('mid-turn steering over ACP', () => {
   it('runs a steer refused late after the turn instead of losing it', async () => {
     const { parts, receipt, methods } = await steerOnce(steerConfig(), 'steer:late-reject', 'hello')
     expect(receipt?.mode).toBe('steer')
-    expect(methods().filter((entry) => entry.method === 'session/prompt').map((entry) => entry.text))
-      .toEqual(['steer:late-reject', 'hello', 'hello'])
+    expect(
+      methods()
+        .filter((entry) => entry.method === 'session/prompt')
+        .map((entry) => entry.text),
+    ).toEqual(['steer:late-reject', 'hello', 'hello'])
     expect(injected(parts)).toEqual([{ type: 'injected-input', id: 's-1', text: 'hello' }])
     expect(parts.filter((part) => part.type === 'error')).toHaveLength(0)
     expect(parts.filter((part) => part.type === 'finish')).toHaveLength(1)
@@ -838,9 +899,14 @@ describe('mid-turn steering over ACP', () => {
 
 describe('the agent retrying a model request', () => {
   const retryConfig = config({
-    retryState: (method, params) => method === '_test/retry'
-      ? { attempt: params.attempt as number, maxAttempts: params.max as number, ...(typeof params.reason === 'string' ? { reason: params.reason } : {}) }
-      : undefined,
+    retryState: (method, params) =>
+      method === '_test/retry'
+        ? {
+            attempt: params.attempt as number,
+            maxAttempts: params.max as number,
+            ...(typeof params.reason === 'string' ? { reason: params.reason } : {}),
+          }
+        : undefined,
   })
 
   it('shows each attempt as the live retry status, and clears it once the model answers', async () => {
@@ -852,14 +918,17 @@ describe('the agent retrying a model request', () => {
     const retries = parts.flatMap((part) =>
       part.type === 'message-metadata' && part.metadata && typeof part.metadata === 'object' && 'retry' in part.metadata
         ? [(part.metadata as { retry: unknown }).retry]
-        : [])
+        : [],
+    )
     expect(retries).toEqual([
       expect.objectContaining({ attempt: 1, maxAttempts: 5, reason: 'tls handshake eof', retryAt: expect.any(Number) }),
       expect.objectContaining({ attempt: 2, maxAttempts: 5 }),
       null,
     ])
     // Cleared before the answer streams, not after it.
-    const cleared = parts.findIndex((part) => part.type === 'message-metadata' && (part.metadata as { retry?: unknown }).retry === null)
+    const cleared = parts.findIndex(
+      (part) => part.type === 'message-metadata' && (part.metadata as { retry?: unknown }).retry === null,
+    )
     expect(cleared).toBeLessThan(parts.findIndex((part) => part.type === 'text-delta'))
     expect(textOf(parts)).toBe('answered')
     await session.close()
@@ -871,21 +940,35 @@ describe('context usage from the agent', () => {
     const { ctx, cwd } = setup()
     const withContext = config({
       async contextUsage(request, { sessionId, modelId }) {
-        const reply = await request('_test/context', { sessionId }) as { used: number; sessionId: string }
+        const reply = (await request('_test/context', { sessionId })) as { used: number; sessionId: string }
         return {
           categories: [{ name: reply.sessionId, tokens: reply.used, color: '', kind: 'used' }],
-          totalTokens: reply.used, maxTokens: 100, rawMaxTokens: 100, percentage: reply.used,
-          model: modelId, memoryFiles: [], isAutoCompactEnabled: false, apiUsage: null,
+          totalTokens: reply.used,
+          maxTokens: 100,
+          rawMaxTokens: 100,
+          percentage: reply.used,
+          model: modelId,
+          memoryFiles: [],
+          isAutoCompactEnabled: false,
+          apiUsage: null,
         }
       },
     })
-    expect(buildAcpDescriptor(withContext, { models: [], currentModelId: 'model', currentModeId: 'default' }).features.contextUsage).toBe(true)
-    expect(buildAcpDescriptor(config(), { models: [], currentModelId: 'model', currentModeId: 'default' }).features.contextUsage).toBeUndefined()
+    expect(
+      buildAcpDescriptor(withContext, { models: [], currentModelId: 'model', currentModeId: 'default' }).features
+        .contextUsage,
+    ).toBe(true)
+    expect(
+      buildAcpDescriptor(config(), { models: [], currentModelId: 'model', currentModeId: 'default' }).features
+        .contextUsage,
+    ).toBeUndefined()
 
     const session = new AcpRuntimeSession({ cwd, mcpServers: {} }, withContext, ctx)
     // Nothing to ask before the session exists.
     expect(await session.contextUsage()).toBeNull()
-    for await (const _ of session.send('hello')) { /* drain */ }
+    for await (const _ of session.send('hello')) {
+      /* drain */
+    }
     const usage = await session.contextUsage()
     expect(usage?.totalTokens).toBe(42)
     expect(usage?.categories[0]?.name).toBe('session-1')

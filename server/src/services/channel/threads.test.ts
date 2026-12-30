@@ -15,7 +15,14 @@ vi.mock('../ai/chat-pending-input.js', () => ({
 const { SqliteStorage } = await import('../../storage/sqlite.js')
 const { WorkspaceChatService } = await import('../agent-comm/workspace-chat-service.js')
 const { toShortId } = await import('../agent-comm/channel-message-format.js')
-const { channelSessionsWaiting, ensureThreadForHumanReply, registerThreadDelivery, removeThreadMember, routeThreadMessage, threadView } = await import('./threads.js')
+const {
+  channelSessionsWaiting,
+  ensureThreadForHumanReply,
+  registerThreadDelivery,
+  removeThreadMember,
+  routeThreadMessage,
+  threadView,
+} = await import('./threads.js')
 const { MAX_AGENT_FOLLOW_UPS, setFollowUps } = await import('./peer-awareness.js')
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'operon-threads-'))
@@ -64,8 +71,12 @@ function setup() {
   for (const a of [alice, bob]) {
     storage.addMember(channel.id, a.id)
     storage.ensureScopedChat({
-      agentId: a.id, scopeKind: 'app', scopeKey: String(channel.id), projectId: project.id,
-      workspaceId: 100 + a.id, status: 'idle',
+      agentId: a.id,
+      scopeKind: 'app',
+      scopeKey: String(channel.id),
+      projectId: project.id,
+      workspaceId: 100 + a.id,
+      status: 'idle',
     })
   }
   const human = (content: string, threadRootId: number | null = null) =>
@@ -86,9 +97,14 @@ describe.skipIf(!opened)('channel threads', () => {
       const alice = db.createAgent({ name: 'Alice', provider: 'claude-code', model: 'sonnet' })
       const bob = db.createAgent({ name: 'Bob', provider: 'codex', model: 'gpt' })
       for (const member of [alice, bob]) db.addMember(channel.id, member.id)
-      const post = (content: string) => db.createMessage({
-        channelId: channel.id, threadRootId: null, senderType: 'human', senderName: 'you', content,
-      })
+      const post = (content: string) =>
+        db.createMessage({
+          channelId: channel.id,
+          threadRootId: null,
+          senderType: 'human',
+          senderName: 'you',
+          content,
+        })
       const first = post('@Alice 17 + 8?')
       db.close()
       db = new SqliteStorage(file)
@@ -98,9 +114,16 @@ describe.skipIf(!opened)('channel threads', () => {
       expect(db.hasWakeMessage(peer.id, first.id)).toBe(false)
       const next = post('@Bob What was the question?')
       const pending = db.getUnreadChannelMessages(bob.id, channel.id)
-      expect(pending.map(m => [m.id, m.deferUntilNextTurn])).toEqual([[first.id, true], [next.id, false]])
+      expect(pending.map((m) => [m.id, m.deferUntilNextTurn])).toEqual([
+        [first.id, true],
+        [next.id, false],
+      ])
       expect(db.hasWakeMessage(peer.id, next.id)).toBe(true)
-      db.beginStream(peer.id, pending.map(m => m.id), 'reopened')
+      db.beginStream(
+        peer.id,
+        pending.map((m) => m.id),
+        'reopened',
+      )
       db.finishStream(peer.id, 'reopened', [], true)
       expect(db.getUnreadChannelMessages(bob.id, channel.id)).toEqual([])
       expect(db.hasWakeMessage(session(alice.id).id, first.id)).toBe(true)
@@ -122,13 +145,22 @@ describe.skipIf(!opened)('channel threads', () => {
     const second = human(`@${bob.name} your turn`)
     expect(storage.hasWakeMessage(peer.id, second.id)).toBe(true)
     const pending = storage.getUnreadChannelMessages(bob.id, channel.id)
-    expect(pending.map(m => [m.id, m.deferUntilNextTurn])).toEqual([[first.id, true], [second.id, false]])
-    storage.beginStream(peer.id, pending.map(m => m.id), 'next-turn')
+    expect(pending.map((m) => [m.id, m.deferUntilNextTurn])).toEqual([
+      [first.id, true],
+      [second.id, false],
+    ])
+    storage.beginStream(
+      peer.id,
+      pending.map((m) => m.id),
+      'next-turn',
+    )
     storage.finishStream(peer.id, 'next-turn', [], true)
     expect(storage.getUnreadChannelMessages(bob.id, channel.id)).toEqual([])
   })
 
-  it('reports a held send as unsuccessful over MCP and keeps deferred posts for the next turn', async ({ onTestFinished }) => {
+  it('reports a held send as unsuccessful over MCP and keeps deferred posts for the next turn', async ({
+    onTestFinished,
+  }) => {
     const { buildWorkspaceChatMcpServer } = await import('../../routes/workspace-chat-mcp.js')
     const { Client } = await import('@modelcontextprotocol/sdk/client/index.js')
     const { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js')
@@ -143,9 +175,11 @@ describe.skipIf(!opened)('channel threads', () => {
     await server.connect(a)
     await client.connect(b)
     onTestFinished(() => client.close())
-    const send = () => client.callTool({
-      name: 'send_message', arguments: { target: `#${channel.name}`, content: 'my answer' },
-    })
+    const send = () =>
+      client.callTool({
+        name: 'send_message',
+        arguments: { target: `#${channel.name}`, content: 'my answer' },
+      })
     const held = await send()
     expect(held.isError).toBe(true)
     expect(held.content).toMatchObject([{ text: expect.stringContaining('new post for everyone') }])
@@ -155,7 +189,7 @@ describe.skipIf(!opened)('channel threads', () => {
     expect(retry.isError).not.toBe(true)
     expect(retry.content).toMatchObject([{ text: expect.stringContaining('Message sent') }])
     expect(storage.listMessages(channel.id).messages).toHaveLength(3)
-    expect(storage.getUnreadChannelMessages(bob.id, channel.id).map(m => m.id)).toEqual([deferred.id])
+    expect(storage.getUnreadChannelMessages(bob.id, channel.id).map((m) => m.id)).toEqual([deferred.id])
   })
 
   it('delivers multiple mentions once each and keeps unaddressed messages shared', () => {
@@ -163,7 +197,7 @@ describe.skipIf(!opened)('channel threads', () => {
     const both = human(`@${bob.name} and @${alice.name} please compare`)
     const all = human('What do you think?')
     for (const member of [alice, bob]) {
-      expect(storage.getUnreadChannelMessages(member.id, channel.id).map(m => m.id)).toEqual([both.id, all.id])
+      expect(storage.getUnreadChannelMessages(member.id, channel.id).map((m) => m.id)).toEqual([both.id, all.id])
       expect(storage.hasWakeMessage(channelSession(member.id).id, both.id)).toBe(true)
       expect(storage.hasWakeMessage(channelSession(member.id).id, all.id)).toBe(true)
     }
@@ -173,7 +207,11 @@ describe.skipIf(!opened)('channel threads', () => {
     const { channel, alice, human, service } = setup()
     const root = human('the build is flaky, can someone look?')
 
-    const result = await service.openThread({ agentId: alice.id, message: toShortId(root.id), brief: 'Looking into the flaky build.' })
+    const result = await service.openThread({
+      agentId: alice.id,
+      message: toShortId(root.id),
+      brief: 'Looking into the flaky build.',
+    })
     expect(result).toMatchObject({ status: 'opened', owner: alice.name })
 
     expect(storage.getThread(root.id)?.ownerAgentId).toBe(alice.id)
@@ -186,7 +224,9 @@ describe.skipIf(!opened)('channel threads', () => {
     const session = toThread[0]
     expect(session).toMatchObject({ scopeKind: 'thread', scopeKey: String(root.id), agentId: alice.id })
     expect(session.workspaceId).toBeNull()
-    expect(storage.getUnreadThreadMessages(alice.id, root.id).map((m) => m.content)).toEqual(['Looking into the flaky build.'])
+    expect(storage.getUnreadThreadMessages(alice.id, root.id).map((m) => m.content)).toEqual([
+      'Looking into the flaky build.',
+    ])
   })
 
   it("the brief reaches the opener's own thread session even before it has a channel session", async () => {
@@ -194,8 +234,11 @@ describe.skipIf(!opened)('channel threads', () => {
     const carol = storage.createAgent({ name: `carol${seq}`, provider: 'claude-code', model: 'sonnet' })
     storage.addMember(channel.id, carol.id)
     const root = human('q')
-    await new WorkspaceChatService(storage, project.id, channel.id)
-      .openThread({ agentId: carol.id, message: toShortId(root.id), brief: 'Taking this.' })
+    await new WorkspaceChatService(storage, project.id, channel.id).openThread({
+      agentId: carol.id,
+      message: toShortId(root.id),
+      brief: 'Taking this.',
+    })
     expect(storage.findScopedChat('app', String(channel.id), carol.id)).not.toBeNull()
     expect(storage.getUnreadThreadMessages(carol.id, root.id).map((m) => m.content)).toEqual(['Taking this.'])
   })
@@ -206,7 +249,11 @@ describe.skipIf(!opened)('channel threads', () => {
     await service.openThread({ agentId: alice.id, message: toShortId(root.id), brief: 'On it.' })
     const second = await service.openThread({ agentId: bob.id, message: toShortId(root.id), brief: 'Me too.' })
     // The one that didn't get it sees the owner's brief, so it can tell whether it has anything to add.
-    expect(second).toMatchObject({ status: 'taken', owner: alice.name, latest: [{ sender: alice.name, content: 'On it.' }] })
+    expect(second).toMatchObject({
+      status: 'taken',
+      owner: alice.name,
+      latest: [{ sender: alice.name, content: 'On it.' }],
+    })
     expect(storage.listThreadReplies(root.id)).toHaveLength(1)
   })
 
@@ -217,7 +264,12 @@ describe.skipIf(!opened)('channel threads', () => {
     await vi.waitFor(() => expect(toThread).toHaveLength(1))
     storage.updateThread(root.id, { status: 'done' })
     toThread.length = 0
-    const late = await service.openThread({ agentId: alice.id, message: toShortId(root.id), brief: 'On it (again).', agent: bob.name })
+    const late = await service.openThread({
+      agentId: alice.id,
+      message: toShortId(root.id),
+      brief: 'On it (again).',
+      agent: bob.name,
+    })
     expect(late).toMatchObject({ status: 'exists', owner: bob.name })
     expect(storage.listThreadReplies(root.id)).toHaveLength(1)
     expect(storage.getThread(root.id)?.status).toBe('done')
@@ -234,7 +286,12 @@ describe.skipIf(!opened)('channel threads', () => {
     await service.openThread({ agentId: bob.id, message: toShortId(root.id), brief: "I'll look into it." })
     await vi.waitFor(() => expect(toThread).toHaveLength(1))
     toThread.length = 0
-    const late = await service.openThread({ agentId: alice.id, message: toShortId(root.id), brief: '@bob please take this.', agent: bob.name })
+    const late = await service.openThread({
+      agentId: alice.id,
+      message: toShortId(root.id),
+      brief: '@bob please take this.',
+      agent: bob.name,
+    })
     expect(late).toMatchObject({ status: 'exists', owner: bob.name })
     expect(storage.listThreadReplies(root.id).map((m) => m.content)).toEqual(["I'll look into it."])
     await new Promise((r) => setTimeout(r, 20))
@@ -251,15 +308,24 @@ describe.skipIf(!opened)('channel threads', () => {
     pendingByChat.set(aliceThread.id, [{ approvalId: 'a1', toolName: 'Bash' }])
     pendingByChat.set(channelSession(bob.id).id, [{ approvalId: 'b1', toolName: 'Write' }])
 
-    expect(threadView(storage, storage.getThread(root.id)!).waiting).toEqual([{ agentId: alice.id, chatId: aliceThread.id, approvalIds: ['a1'] }])
-    expect(channelSessionsWaiting(storage, channel.id)).toEqual([{ agentId: bob.id, chatId: channelSession(bob.id).id, approvalIds: ['b1'] }])
+    expect(threadView(storage, storage.getThread(root.id)!).waiting).toEqual([
+      { agentId: alice.id, chatId: aliceThread.id, approvalIds: ['a1'] },
+    ])
+    expect(channelSessionsWaiting(storage, channel.id)).toEqual([
+      { agentId: bob.id, chatId: channelSession(bob.id).id, approvalIds: ['b1'] },
+    ])
     pendingByChat.clear()
   })
 
   it('can hand the thread to another member', async () => {
     const { alice, bob, human, service } = setup()
     const root = human('needs codex')
-    await service.openThread({ agentId: alice.id, message: toShortId(root.id), brief: 'Bob knows this one.', agent: bob.name })
+    await service.openThread({
+      agentId: alice.id,
+      message: toShortId(root.id),
+      brief: 'Bob knows this one.',
+      agent: bob.name,
+    })
     expect(storage.getThread(root.id)?.ownerAgentId).toBe(bob.id)
     await vi.waitFor(() => expect(toThread.map((b) => b.agentId)).toEqual([bob.id]))
   })
@@ -270,21 +336,40 @@ describe.skipIf(!opened)('channel threads', () => {
     storage.addMember(other.id, alice.id)
     const root = human('q')
     const reply = human('a reply', root.id)
-    const notice = storage.createMessage({ channelId: root.channelId, senderType: 'system', senderName: 'system', content: 'x joined' })
-    const foreign = storage.createMessage({ channelId: other.id, senderType: 'human', senderName: 'you', content: 'elsewhere' })
-    await expect(service.openThread({ agentId: alice.id, message: toShortId(reply.id), brief: 'b' })).rejects.toThrow(/nested/)
-    await expect(service.openThread({ agentId: alice.id, message: toShortId(notice.id), brief: 'b' })).rejects.toThrow(/system/)
-    await expect(service.openThread({ agentId: alice.id, message: toShortId(foreign.id), brief: 'b' })).rejects.toThrow(/No such message/)
+    const notice = storage.createMessage({
+      channelId: root.channelId,
+      senderType: 'system',
+      senderName: 'system',
+      content: 'x joined',
+    })
+    const foreign = storage.createMessage({
+      channelId: other.id,
+      senderType: 'human',
+      senderName: 'you',
+      content: 'elsewhere',
+    })
+    await expect(service.openThread({ agentId: alice.id, message: toShortId(reply.id), brief: 'b' })).rejects.toThrow(
+      /nested/,
+    )
+    await expect(service.openThread({ agentId: alice.id, message: toShortId(notice.id), brief: 'b' })).rejects.toThrow(
+      /system/,
+    )
+    await expect(service.openThread({ agentId: alice.id, message: toShortId(foreign.id), brief: 'b' })).rejects.toThrow(
+      /No such message/,
+    )
     // A root from one channel under another channel's name.
-    await expect(service.sendMessage({ agentId: alice.id, target: `#${other.name}:${toShortId(root.id)}`, content: 'x' }))
-      .rejects.toThrow(/No such message/)
+    await expect(
+      service.sendMessage({ agentId: alice.id, target: `#${other.name}:${toShortId(root.id)}`, content: 'x' }),
+    ).rejects.toThrow(/No such message/)
   })
 
   it('a thread session cannot open threads, and a channel session cannot report on one', async () => {
     const { alice, human, service, threadService } = setup()
     const root = human('q')
     await service.openThread({ agentId: alice.id, message: toShortId(root.id), brief: 'b' })
-    await expect(threadService(root.id).openThread({ agentId: alice.id, message: toShortId(root.id), brief: 'b' })).rejects.toThrow(/nested/)
+    await expect(
+      threadService(root.id).openThread({ agentId: alice.id, message: toShortId(root.id), brief: 'b' }),
+    ).rejects.toThrow(/nested/)
     await expect(service.updateThread({ agentId: alice.id, status: 'done' })).rejects.toThrow(/thread sessions/)
   })
 
@@ -302,7 +387,10 @@ describe.skipIf(!opened)('channel threads', () => {
     const forBob = storage.getUnreadChannelMessages(bob.id, channel.id).map((m) => m.id)
     expect(forBob).toEqual([unowned.id, inUnowned.id])
     expect(forBob).not.toContain(inOwned.id)
-    expect(storage.getUnreadThreadMessages(alice.id, owned.id).map((m) => m.content)).toEqual(['mine', 'detail for alice'])
+    expect(storage.getUnreadThreadMessages(alice.id, owned.id).map((m) => m.content)).toEqual([
+      'mine',
+      'detail for alice',
+    ])
   })
 
   it("a thread session's report reaches its own channel session, and wakes nobody", async () => {
@@ -313,12 +401,17 @@ describe.skipIf(!opened)('channel threads', () => {
     toThread.length = 0
 
     const result = await threadService(root.id).updateThread({
-      agentId: alice.id, status: 'done', summary: 'Fixed the race', channelMessage: 'Fixed — see the thread.',
+      agentId: alice.id,
+      status: 'done',
+      summary: 'Fixed the race',
+      channelMessage: 'Fixed — see the thread.',
     })
     expect(result.status).toBe('done')
     expect(storage.getThread(root.id)).toMatchObject({ status: 'done', summary: 'Fixed the race' })
     // The same agent, another session: unread for its channel session.
-    expect(storage.getUnreadChannelMessages(alice.id, channel.id).map((m) => m.content)).toEqual(['Fixed — see the thread.'])
+    expect(storage.getUnreadChannelMessages(alice.id, channel.id).map((m) => m.content)).toEqual([
+      'Fixed — see the thread.',
+    ])
     expect(toThread).toHaveLength(0)
     expect(toChannel).toHaveLength(0)
     expect(toChannelSession).toHaveLength(0)
@@ -366,9 +459,11 @@ describe.skipIf(!opened)('channel threads', () => {
     const request = human(`@${bob.name} can you look at the tests?`, root.id)
     await routeThreadMessage(storage, channel, request)
     expect(toThread.map((b) => b.agentId)).toEqual([bob.id])
-    expect(storage.getUnreadThreadMessages(alice.id, root.id).map(m => m.id)).toContain(request.id)
+    expect(storage.getUnreadThreadMessages(alice.id, root.id).map((m) => m.id)).toContain(request.id)
     expect(storage.getThread(root.id)?.ownerAgentId).toBe(alice.id)
-    expect(threadView(storage, storage.getThread(root.id)!).participantAgentIds.sort()).toEqual([alice.id, bob.id].sort())
+    expect(threadView(storage, storage.getThread(root.id)!).participantAgentIds.sort()).toEqual(
+      [alice.id, bob.id].sort(),
+    )
     toThread.length = 0
 
     // A plain reply wakes the owner and stays pending for other participants.
@@ -386,7 +481,11 @@ describe.skipIf(!opened)('channel threads', () => {
     toThread.length = 0
 
     const stopped: number[] = []
-    expect(await removeThreadMember(storage, root.id, bob.id, async (b) => { stopped.push(b.agentId) })).toBe(true)
+    expect(
+      await removeThreadMember(storage, root.id, bob.id, async (b) => {
+        stopped.push(b.agentId)
+      }),
+    ).toBe(true)
     expect(stopped).toEqual([bob.id])
     expect(storage.findScopedChat('thread', String(root.id), bob.id)).toBeNull()
 
@@ -425,7 +524,13 @@ describe.skipIf(!opened)('channel threads', () => {
 
   it("replying under an agent's message makes that agent the thread's owner", () => {
     const { channel, bob } = setup()
-    const answer = storage.createMessage({ channelId: channel.id, senderType: 'agent', senderId: bob.id, senderName: bob.name, content: 'answer' })
+    const answer = storage.createMessage({
+      channelId: channel.id,
+      senderType: 'agent',
+      senderId: bob.id,
+      senderName: bob.name,
+      content: 'answer',
+    })
     expect(ensureThreadForHumanReply(storage, answer).ownerAgentId).toBe(bob.id)
   })
 
@@ -436,7 +541,12 @@ describe.skipIf(!opened)('channel threads', () => {
     await vi.waitFor(() => expect(toThread).toHaveLength(1))
     toThread.length = 0
     for (let i = 0; i < 4; i++) {
-      await service.sendMessage({ agentId: bob.id, target: `#${storage.getChannel(root.channelId)!.name}:${toShortId(root.id)}`, content: `fyi ${i}`, force: true })
+      await service.sendMessage({
+        agentId: bob.id,
+        target: `#${storage.getChannel(root.channelId)!.name}:${toShortId(root.id)}`,
+        content: `fyi ${i}`,
+        force: true,
+      })
     }
     await vi.waitFor(() => expect(toThread.map((b) => b.agentId)).toEqual([alice.id, alice.id, alice.id, alice.id]))
   })
@@ -452,7 +562,12 @@ describe.skipIf(!opened)('channel threads', () => {
     toThread.length = 0
     const target = `#${channel.name}:${toShortId(root.id)}`
     for (let i = 0; i < MAX_AGENT_FOLLOW_UPS + 3; i++) {
-      await threadService(root.id).sendMessage({ agentId: alice.id, target, content: `@${bob.name} ping ${i}`, force: true })
+      await threadService(root.id).sendMessage({
+        agentId: alice.id,
+        target,
+        content: `@${bob.name} ping ${i}`,
+        force: true,
+      })
     }
     await new Promise((r) => setTimeout(r, 20))
     expect(toThread.filter((b) => b.agentId === bob.id)).toHaveLength(MAX_AGENT_FOLLOW_UPS)
@@ -462,7 +577,11 @@ describe.skipIf(!opened)('channel threads', () => {
     const { channel, alice, bob, service } = setup()
     const carol = storage.createAgent({ name: `carol${seq}`, provider: 'claude-code', model: 'sonnet' })
     storage.addMember(channel.id, carol.id)
-    await service.sendMessage({ agentId: alice.id, target: `#${channel.name}`, content: `@${bob.name} can you take a look?` })
+    await service.sendMessage({
+      agentId: alice.id,
+      target: `#${channel.name}`,
+      content: `@${bob.name} can you take a look?`,
+    })
     await vi.waitFor(() => expect(toChannelSession).toHaveLength(1))
     expect(toChannelSession[0]).toMatchObject({ agentId: bob.id, scopeKind: 'app', scopeKey: String(channel.id) })
     // Without a mention an agent's message still wakes nobody.
@@ -475,13 +594,23 @@ describe.skipIf(!opened)('channel threads', () => {
   it('main-channel mentions between agents are bounded, and a human speaking resets the count', async () => {
     const { channel, alice, bob, channelSession, service } = setup()
     for (let i = 0; i < MAX_AGENT_FOLLOW_UPS + 3; i++) {
-      await service.sendMessage({ agentId: alice.id, target: `#${channel.name}`, content: `@${bob.name} ping ${i}`, force: true })
+      await service.sendMessage({
+        agentId: alice.id,
+        target: `#${channel.name}`,
+        content: `@${bob.name} ping ${i}`,
+        force: true,
+      })
     }
     await new Promise((r) => setTimeout(r, 20))
     expect(toChannelSession.filter((b) => b.agentId === bob.id)).toHaveLength(MAX_AGENT_FOLLOW_UPS)
     // What a human message does on its way to the channel sessions.
     setFollowUps(storage, channelSession(bob.id).id, 0)
-    await service.sendMessage({ agentId: alice.id, target: `#${channel.name}`, content: `@${bob.name} again`, force: true })
+    await service.sendMessage({
+      agentId: alice.id,
+      target: `#${channel.name}`,
+      content: `@${bob.name} again`,
+      force: true,
+    })
     await vi.waitFor(() => expect(toChannelSession).toHaveLength(MAX_AGENT_FOLLOW_UPS + 1))
   })
 
@@ -498,7 +627,9 @@ describe.skipIf(!opened)('channel threads', () => {
     const root = human('fix it')
     await service.openThread({ agentId: alice.id, message: toShortId(root.id), brief: 'Fixing.' })
     await threadService(root.id).updateThread({
-      agentId: alice.id, status: 'done', channelMessage: `Fixed. @${bob.name} can you review?`,
+      agentId: alice.id,
+      status: 'done',
+      channelMessage: `Fixed. @${bob.name} can you review?`,
     })
     await vi.waitFor(() => expect(toChannelSession).toHaveLength(1))
     expect(toChannelSession[0]).toMatchObject({ agentId: bob.id, scopeKind: 'app', scopeKey: String(channel.id) })
@@ -507,7 +638,11 @@ describe.skipIf(!opened)('channel threads', () => {
   it('posting under a message with no thread opens one the channel session owns, without starting anyone', async () => {
     const { channel, alice, human, service } = setup()
     const root = human('logs please')
-    const result = await service.sendMessage({ agentId: alice.id, target: `#${channel.name}:${toShortId(root.id)}`, content: 'long logs…' })
+    const result = await service.sendMessage({
+      agentId: alice.id,
+      target: `#${channel.name}:${toShortId(root.id)}`,
+      content: 'long logs…',
+    })
     expect(result.status).toBe('sent')
     expect(storage.getThread(root.id)?.ownerAgentId).toBe(alice.id)
     await new Promise((r) => setTimeout(r, 20))
@@ -525,12 +660,12 @@ describe.skipIf(!opened)('channel threads', () => {
     await service.sendMessage({ agentId: alice.id, target: `#${channel.name}:${message}`, content: 'logs' })
     expect(toThread).toHaveLength(0)
     expect(threadView(storage, storage.getThread(root.id)!).participantAgentIds).toEqual([])
-    expect(storage.getUnreadChannelMessages(alice.id, channel.id).map(m => m.id)).toEqual([root.id])
+    expect(storage.getUnreadChannelMessages(alice.id, channel.id).map((m) => m.id)).toEqual([root.id])
     const request = { agentId: alice.id, message, brief: 'Check the logs' }
     expect(await service.openThread(request)).toMatchObject({ status: 'opened' })
     expect(await service.openThread(request)).toMatchObject({ status: 'exists' })
-    expect(toThread.map(b => b.agentId)).toEqual([alice.id])
-    expect(storage.listThreadReplies(root.id).map(m => m.content)).toEqual(['logs', request.brief])
+    expect(toThread.map((b) => b.agentId)).toEqual([alice.id])
+    expect(storage.listThreadReplies(root.id).map((m) => m.content)).toEqual(['logs', request.brief])
   })
 
   it('does not enroll a third party just because an open_thread brief mentions them', async () => {
@@ -538,9 +673,9 @@ describe.skipIf(!opened)('channel threads', () => {
     const root = human('review request')
     await service.openThread({ agentId: alice.id, message: toShortId(root.id), brief: `Review @${bob.name}'s work` })
     expect(threadView(storage, storage.getThread(root.id)!).participantAgentIds).toEqual([alice.id])
-    expect(toThread.map(b => b.agentId)).toEqual([alice.id])
+    expect(toThread.map((b) => b.agentId)).toEqual([alice.id])
     await routeThreadMessage(storage, storage.getChannel(root.channelId)!, human('continue', root.id))
-    expect(toThread.map(b => b.agentId)).toEqual([alice.id, alice.id])
+    expect(toThread.map((b) => b.agentId)).toEqual([alice.id, alice.id])
   })
 
   it('read_history reads the channels the agent is in and their threads, and no others', async () => {
@@ -552,13 +687,23 @@ describe.skipIf(!opened)('channel threads', () => {
 
     const main = await service.readHistory({ channel: `#${channel.name}`, limit: 50, agentId: alice.id })
     expect(main.messages.map((m) => m.formatted).join('\n')).toContain('q')
-    const thread = await service.readHistory({ channel: `#${channel.name}:${toShortId(root.id)}`, limit: 50, agentId: alice.id })
+    const thread = await service.readHistory({
+      channel: `#${channel.name}:${toShortId(root.id)}`,
+      limit: 50,
+      agentId: alice.id,
+    })
     expect(thread.messages).toHaveLength(2)
-    await expect(service.readHistory({ channel: `#${other.name}`, limit: 50, agentId: alice.id })).rejects.toThrow(/not a member/)
-    await expect(service.sendMessage({ agentId: alice.id, target: `#${other.name}`, content: 'hi' })).rejects.toThrow(/not a member/)
+    await expect(service.readHistory({ channel: `#${other.name}`, limit: 50, agentId: alice.id })).rejects.toThrow(
+      /not a member/,
+    )
+    await expect(service.sendMessage({ agentId: alice.id, target: `#${other.name}`, content: 'hi' })).rejects.toThrow(
+      /not a member/,
+    )
     expect(storage.listMessages(other.id).messages).toHaveLength(1)
     storage.addMember(other.id, alice.id)
-    expect((await service.readHistory({ channel: `#${other.name}`, limit: 50, agentId: alice.id })).messages).toHaveLength(1)
+    expect(
+      (await service.readHistory({ channel: `#${other.name}`, limit: 50, agentId: alice.id })).messages,
+    ).toHaveLength(1)
   })
 
   it('list_server lists only the channels the agent is in, with the other members of each', async () => {

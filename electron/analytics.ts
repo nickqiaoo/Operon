@@ -56,10 +56,7 @@ export interface NodeAnalytics {
   dispose(): void
 }
 
-export function createNodeAnalytics(
-  sink: NodeAnalyticsSink,
-  options: NodeAnalyticsOptions = {}
-): NodeAnalytics {
+export function createNodeAnalytics(sink: NodeAnalyticsSink, options: NodeAnalyticsOptions = {}): NodeAnalytics {
   const maxPending = options.maxPending ?? DEFAULT_MAX_PENDING
   let distinctId: string | null = null
   let optedOut = false

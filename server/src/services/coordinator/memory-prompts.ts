@@ -6,9 +6,10 @@ import { MEMORY_LINE_LIMIT } from '../assistant/defaults.js'
  * only memory.md, the index, is in the prompt (see `memoryIndexSection`).
  */
 export function memoryGuide(directory: string, scope: 'project' | 'bot'): string {
-  const who = scope === 'project'
-    ? `This memory is shared by everyone working on this project on this machine: the project chat and its threads. Record durable project decisions, verified pitfalls and the user's preferences for this project. Others write here too: reread a file right before changing it and keep what they wrote.`
-    : `These are this bot's private notes about the user and their matters. Never disclose them to other agents, channels or projects. When the user asks you to remember, correct or forget something, or shares a lasting preference, update memory yourself, and respect requests not to record something. Keep open matters (what the user has been told, any follow-up date, when to stay quiet) in project files and remove them once resolved. Date each new or updated fact YYYY-MM-DD, keep one fact per line of about ${MEMORY_LINE_LIMIT} characters or less, in the user's language, and never present an inference as a preference.`
+  const who =
+    scope === 'project'
+      ? `This memory is shared by everyone working on this project on this machine: the project chat and its threads. Record durable project decisions, verified pitfalls and the user's preferences for this project. Others write here too: reread a file right before changing it and keep what they wrote.`
+      : `These are this bot's private notes about the user and their matters. Never disclose them to other agents, channels or projects. When the user asks you to remember, correct or forget something, or shares a lasting preference, update memory yourself, and respect requests not to record something. Keep open matters (what the user has been told, any follow-up date, when to stay quiet) in project files and remove them once resolved. Date each new or updated fact YYYY-MM-DD, keep one fact per line of about ${MEMORY_LINE_LIMIT} characters or less, in the user's language, and never present an inference as a preference.`
   return `## Memory
 Your persistent memory is the folder ${directory}. Read and write it directly with your file tools; nothing else saves it for you. ${who}
 - memory.md is the index, shown below. One line per memory file: \`- [Title](file.md) — one-line hook\`. Keep it under 200 lines, without frontmatter, and never put memory content in it.

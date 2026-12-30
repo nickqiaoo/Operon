@@ -40,23 +40,18 @@ export const SPEC_SKILL: ManagedSkill = {
   marker: '<!-- OPERON_MANAGED_SPEC_SKILL -->',
   sourceFile: () => {
     const resourcesPath = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath
-    const packaged = resourcesPath
-      ? path.join(resourcesPath, 'operon-runtime', 'skills', 'spec', 'SKILL.md')
-      : ''
+    const packaged = resourcesPath ? path.join(resourcesPath, 'operon-runtime', 'skills', 'spec', 'SKILL.md') : ''
     if (packaged && existsSync(packaged)) return packaged
     return repoSkillFile()
   },
 }
 
-export const installSpecSkill = (
-  options: ManagedSkillOptions = {},
-): Promise<ManagedSkillInstallResult> => installManagedSkill(SPEC_SKILL, options)
+export const installSpecSkill = (options: ManagedSkillOptions = {}): Promise<ManagedSkillInstallResult> =>
+  installManagedSkill(SPEC_SKILL, options)
 
 export const uninstallSpecSkill = (
   options: Pick<ManagedSkillOptions, 'homeDir'> = {},
 ): Promise<ManagedSkillUninstallResult> => uninstallManagedSkill(SPEC_SKILL, options)
 
-export const syncSpecSkill = (
-  enabled: boolean,
-  options: ManagedSkillOptions = {},
-): Promise<void> => syncManagedSkill(SPEC_SKILL, enabled, options)
+export const syncSpecSkill = (enabled: boolean, options: ManagedSkillOptions = {}): Promise<void> =>
+  syncManagedSkill(SPEC_SKILL, enabled, options)

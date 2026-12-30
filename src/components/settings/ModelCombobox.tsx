@@ -1,25 +1,25 @@
-import { useMemo, useState } from "react"
-import { CheckIcon, ChevronDownIcon, Loader2 } from "lucide-react"
-import { useIntl } from "react-intl"
+import { useMemo, useState } from 'react'
+import { CheckIcon, ChevronDownIcon, Loader2 } from 'lucide-react'
+import { useIntl } from 'react-intl'
 import {
   ModelSelectorEmpty,
   ModelSelectorInput,
   ModelSelectorItem,
   ModelSelectorList,
-} from "@/components/ai-elements/model-selector"
-import { ModelIcon } from "@/components/icons/ProviderLabel"
-import { MobileSheet } from "@/components/mobile/MobileSheet"
-import { Command } from "@/components/ui/command"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { TruncatedText } from "@/components/ui/truncated-text"
-import { useIsMobileShell } from "@/hooks/useIsMobile"
-import { hasNativeTabBar, pickNative } from "@/lib/native"
-import type { ProviderModelOption } from "@/lib/provider-queries"
-import { cn } from "@/lib/utils"
-import { FIELD_SURFACE } from "@/components/ui/form-styles"
+} from '@/components/ai-elements/model-selector'
+import { ModelIcon } from '@/components/icons/ProviderLabel'
+import { MobileSheet } from '@/components/mobile/MobileSheet'
+import { Command } from '@/components/ui/command'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { TruncatedText } from '@/components/ui/truncated-text'
+import { useIsMobileShell } from '@/hooks/useIsMobile'
+import { hasNativeTabBar, pickNative } from '@/lib/native'
+import type { ProviderModelOption } from '@/lib/provider-queries'
+import { cn } from '@/lib/utils'
+import { FIELD_SURFACE } from '@/components/ui/form-styles'
 
 /** cmdk needs a non-empty value to highlight the "no specific model" row. */
-const DEFAULT_ITEM = "__default__"
+const DEFAULT_ITEM = '__default__'
 
 function modelLabel(model: ProviderModelOption): string {
   return model.name === model.modelId ? model.modelId : `${model.name} · ${model.modelId}`
@@ -35,7 +35,7 @@ interface ModelComboboxProps {
   placeholder?: string
   loading?: boolean
   disabled?: boolean
-  "aria-label"?: string
+  'aria-label'?: string
   className?: string
 }
 
@@ -48,13 +48,13 @@ export function ModelCombobox({
   placeholder,
   loading,
   disabled,
-  "aria-label": ariaLabel,
+  'aria-label': ariaLabel,
   className,
 }: ModelComboboxProps) {
   const intl = useIntl()
   const isMobile = useIsMobileShell()
   const [open, setOpen] = useState(false)
-  const title = ariaLabel ?? intl.formatMessage({ id: "editor.model.selectTitle", defaultMessage: "Select model" })
+  const title = ariaLabel ?? intl.formatMessage({ id: 'editor.model.selectTitle', defaultMessage: 'Select model' })
 
   const selected = models.find((m) => m.modelId === value)
   const label = selected ? modelLabel(selected) : value || defaultLabel || placeholder
@@ -82,16 +82,19 @@ export function ModelCombobox({
     }
     pickNative({
       title,
-      searchPlaceholder: intl.formatMessage({ id: "editor.modelSearch", defaultMessage: "Search models…" }),
-      emptyText: intl.formatMessage({ id: "editor.model.noModelsFound", defaultMessage: "No models found." }),
+      searchPlaceholder: intl.formatMessage({ id: 'editor.modelSearch', defaultMessage: 'Search models…' }),
+      emptyText: intl.formatMessage({ id: 'editor.model.noModelsFound', defaultMessage: 'No models found.' }),
       selectedId: value || (defaultLabel !== undefined ? DEFAULT_ITEM : undefined),
       items: [
         ...(defaultLabel !== undefined ? [{ id: DEFAULT_ITEM, label: defaultLabel }] : []),
         ...models.map((m) => ({ id: m.modelId, label: m.name, detail: m.name !== m.modelId ? m.modelId : undefined })),
       ],
-    }).then((picked) => {
-      if (picked != null) onValueChange(picked === DEFAULT_ITEM ? "" : picked)
-    }, () => setOpen(true))
+    }).then(
+      (picked) => {
+        if (picked != null) onValueChange(picked === DEFAULT_ITEM ? '' : picked)
+      },
+      () => setOpen(true),
+    )
   }
 
   const trigger = (
@@ -105,14 +108,14 @@ export function ModelCombobox({
       onClick={isMobile ? openSheet : undefined}
       className={cn(
         FIELD_SURFACE,
-        "flex h-8 items-center justify-between gap-2 px-3 text-xs whitespace-nowrap",
+        'flex h-8 items-center justify-between gap-2 px-3 text-xs whitespace-nowrap',
         className,
       )}
     >
       <span className="flex min-w-0 flex-1 items-center gap-2">
         {value && <ModelIcon model={value} />}
-        <TruncatedText className={cn("min-w-0 truncate", !value && !defaultLabel && "text-muted-foreground")}>
-          {label ?? ""}
+        <TruncatedText className={cn('min-w-0 truncate', !value && !defaultLabel && 'text-muted-foreground')}>
+          {label ?? ''}
         </TruncatedText>
       </span>
       <ChevronDownIcon className="size-4 shrink-0 text-muted-foreground opacity-50" />
@@ -154,12 +157,12 @@ function ModelComboboxList({
   loading,
   title,
   onPick,
-}: Pick<ModelComboboxProps, "value" | "models" | "defaultLabel" | "loading"> & {
+}: Pick<ModelComboboxProps, 'value' | 'models' | 'defaultLabel' | 'loading'> & {
   title: string
   onPick: (modelId: string) => void
 }) {
   const intl = useIntl()
-  const [search, setSearch] = useState("")
+  const [search, setSearch] = useState('')
   const query = search.toLowerCase()
 
   const filtered = useMemo(
@@ -174,17 +177,17 @@ function ModelComboboxList({
         value={search}
         onValueChange={setSearch}
         aria-label={title}
-        placeholder={intl.formatMessage({ id: "editor.modelSearch", defaultMessage: "Search models…" })}
+        placeholder={intl.formatMessage({ id: 'editor.modelSearch', defaultMessage: 'Search models…' })}
         className="text-base md:text-sm"
       />
       <ModelSelectorList className="max-h-[min(18rem,50vh)] p-1">
         {!loading && (
           <ModelSelectorEmpty>
-            {intl.formatMessage({ id: "editor.model.noModelsFound", defaultMessage: "No models found." })}
+            {intl.formatMessage({ id: 'editor.model.noModelsFound', defaultMessage: 'No models found.' })}
           </ModelSelectorEmpty>
         )}
         {showDefault && (
-          <ModelSelectorItem value={DEFAULT_ITEM} onSelect={() => onPick("")} className="py-2 text-xs md:py-1.5">
+          <ModelSelectorItem value={DEFAULT_ITEM} onSelect={() => onPick('')} className="py-2 text-xs md:py-1.5">
             <span className="min-w-0 flex-1 truncate">{defaultLabel}</span>
             {!value && <CheckIcon className="size-3.5 shrink-0 text-tint" />}
           </ModelSelectorItem>
@@ -198,14 +201,16 @@ function ModelComboboxList({
           >
             <ModelIcon model={m.modelId} />
             <TruncatedText className="min-w-0 flex-1 truncate">{m.name}</TruncatedText>
-            {m.name !== m.modelId && <TruncatedText className="max-w-[45%] truncate text-muted-foreground">{m.modelId}</TruncatedText>}
+            {m.name !== m.modelId && (
+              <TruncatedText className="max-w-[45%] truncate text-muted-foreground">{m.modelId}</TruncatedText>
+            )}
             {value === m.modelId && <CheckIcon className="size-3.5 shrink-0 text-tint" />}
           </ModelSelectorItem>
         ))}
         {loading && (
           <div className="flex items-center gap-2 px-2 py-1.5 text-xs text-muted-foreground">
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            {intl.formatMessage({ id: "assistant.settings.loadingModels", defaultMessage: "Loading models…" })}
+            {intl.formatMessage({ id: 'assistant.settings.loadingModels', defaultMessage: 'Loading models…' })}
           </div>
         )}
       </ModelSelectorList>

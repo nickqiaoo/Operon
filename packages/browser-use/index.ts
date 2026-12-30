@@ -9,7 +9,7 @@
  */
 
 /** Exposed inside nodeRepl.env so the installed skill never hard-codes an app path. */
-export const OPERON_BROWSER_CLIENT_PATH_ENV = "OPERON_BROWSER_CLIENT_PATH";
+export const OPERON_BROWSER_CLIENT_PATH_ENV = 'OPERON_BROWSER_CLIENT_PATH'
 
 export {
   IabBackend,
@@ -18,25 +18,21 @@ export {
   type BrowserUseTab,
   type TabOrigin,
   type TabStatus,
-} from "./IabBackend.ts";
+} from './IabBackend.ts'
 
-export { endBrowserTurn, type BrowserTurn } from "./turn-end.ts";
-export { JsonRpcPeer, type RpcRequest, type RpcHandler } from "./JsonRpcPeer.ts";
+export { endBrowserTurn, type BrowserTurn } from './turn-end.ts'
+export { JsonRpcPeer, type RpcRequest, type RpcHandler } from './JsonRpcPeer.ts'
 
 // Chrome backend: the extension is the backend, these are the pipe to it and its setup.
-export {
-  ChromeNativeHost,
-  type ChromeNativeHostOptions,
-  MAX_FRAME_BYTES,
-} from "./ChromeNativeHost.ts";
-export { runChromeNativeHost } from "./chrome-native-host-main.ts";
+export { ChromeNativeHost, type ChromeNativeHostOptions, MAX_FRAME_BYTES } from './ChromeNativeHost.ts'
+export { runChromeNativeHost } from './chrome-native-host-main.ts'
 export {
   detectChromeExtension,
   chromeUserDataDir,
   type ChromeDetection,
   type ProfileDetection,
   type DetectOptions as ChromeDetectOptions,
-} from "./chrome-extension-detect.ts";
+} from './chrome-extension-detect.ts'
 export {
   installChromeNativeHost,
   uninstallChromeNativeHost,
@@ -48,18 +44,15 @@ export {
   DEFAULT_EXTENSION_IDS as CHROME_EXTENSION_IDS,
   type InstallOptions as ChromeNativeHostInstallOptions,
   type InstallResult as ChromeNativeHostInstallResult,
-} from "./chrome-native-host-install.ts";
-export {
-  ChromeAccessDeniedError,
-  isAccessDenied as isChromeAccessDenied,
-} from "./chrome-fs-access.ts";
+} from './chrome-native-host-install.ts'
+export { ChromeAccessDeniedError, isAccessDenied as isChromeAccessDenied } from './chrome-fs-access.ts'
 export {
   readChromePresence,
   recordHostLifecycle as recordChromeHostLifecycle,
   presenceDir as chromePresenceDir,
   type ChromePresence,
   type ConnectedExtension as ConnectedChromeExtension,
-} from "./chrome-host-presence.ts";
+} from './chrome-host-presence.ts'
 
 export {
   // framing
@@ -76,4 +69,4 @@ export {
   // IAB runtime identity: client and backend must agree on the flavour.
   OPERON_BUILD_FLAVOR,
   BUILD_FLAVOR_ENV,
-} from "./wire.ts";
+} from './wire.ts'

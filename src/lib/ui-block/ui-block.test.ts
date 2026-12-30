@@ -12,7 +12,8 @@ describe('parseUi', () => {
   })
 
   it('never throws and never reorders on any prefix', () => {
-    const source = '<col><bar-chart title="a>b" max={10}>\n<bar label=\'x\' value="1"/>\n</bar-chart>\n<box><title>T &lt; 2</title></box></col>'
+    const source =
+      '<col><bar-chart title="a>b" max={10}>\n<bar label=\'x\' value="1"/>\n</bar-chart>\n<box><title>T &lt; 2</title></box></col>'
     let previous = 0
     for (let end = 0; end <= source.length; end++) {
       const { nodes } = parseUi(source.slice(0, end))
@@ -55,7 +56,9 @@ describe('parseUi', () => {
 
 describe('validateUi', () => {
   it('drops unknown tags and props but keeps the rest', () => {
-    const { elements, diagnostics } = validated('<script src="x"/><metric label="A" value="1" style="position:fixed" onclick="x"/>')
+    const { elements, diagnostics } = validated(
+      '<script src="x"/><metric label="A" value="1" style="position:fixed" onclick="x"/>',
+    )
     expect(elements).toHaveLength(1)
     expect(elements[0].props).toEqual({ label: 'A', value: '1' })
     expect(diagnostics.map((item) => item.code)).toEqual(['unknown_component', 'unknown_prop', 'unknown_prop'])
@@ -68,7 +71,9 @@ describe('validateUi', () => {
   })
 
   it('drops the old flow and stages blocks', () => {
-    const { elements, diagnostics } = validated('<flow><node id="a" label="A"/></flow><stages><stage title="B"/></stages>')
+    const { elements, diagnostics } = validated(
+      '<flow><node id="a" label="A"/></flow><stages><stage title="B"/></stages>',
+    )
     expect(elements).toHaveLength(0)
     expect(diagnostics.map((item) => [item.code, item.name])).toEqual([
       ['unknown_component', 'flow'],
@@ -77,7 +82,9 @@ describe('validateUi', () => {
   })
 
   it('enforces where a component may sit', () => {
-    const { elements, diagnostics } = validated('<bar label="a" value="1"/><title><box/>Hi</title><text><badge>x</badge>y</text>')
+    const { elements, diagnostics } = validated(
+      '<bar label="a" value="1"/><title><box/>Hi</title><text><badge>x</badge>y</text>',
+    )
     expect(elements.map((element) => element.type)).toEqual(['title', 'text'])
     expect(diagnostics.map((item) => [item.code, item.name])).toEqual([
       ['wrong_parent', 'bar'],
@@ -87,7 +94,9 @@ describe('validateUi', () => {
   })
 
   it('drops an invalid optional value and a node missing a required one', () => {
-    const { elements, diagnostics } = validated('<bar-chart max="tall"><bar label="a" value="-1"/><bar label="b" value="2"/></bar-chart>')
+    const { elements, diagnostics } = validated(
+      '<bar-chart max="tall"><bar label="a" value="-1"/><bar label="b" value="2"/></bar-chart>',
+    )
     expect(elements[0].props).toEqual({})
     expect(elements[0].children).toHaveLength(1)
     expect(diagnostics.map((item) => item.code)).toEqual(['invalid_value', 'invalid_value', 'missing_prop'])
@@ -96,27 +105,43 @@ describe('validateUi', () => {
 
 describe('building blocks', () => {
   it('reads spacing steps, flags, tones and statuses', () => {
-    const { elements, diagnostics } = validated('<box id="a" padding="4" gap="2" border tone="blue" status="error" align="center"><title size="md">A</title></box>')
+    const { elements, diagnostics } = validated(
+      '<box id="a" padding="4" gap="2" border tone="blue" status="error" align="center"><title size="md">A</title></box>',
+    )
     expect(diagnostics).toEqual([])
-    expect(elements[0].props).toEqual({ id: 'a', padding: 4, gap: 2, border: true, tone: 'blue', status: 'error', align: 'center' })
+    expect(elements[0].props).toEqual({
+      id: 'a',
+      padding: 4,
+      gap: 2,
+      border: true,
+      tone: 'blue',
+      status: 'error',
+      align: 'center',
+    })
   })
 
   it('refuses a length, a color or a status it does not know', () => {
-    const { elements, diagnostics } = validated('<box padding="12px" tone="#f00" status="dead"><text size="xl">A</text></box>')
+    const { elements, diagnostics } = validated(
+      '<box padding="12px" tone="#f00" status="dead"><text size="xl">A</text></box>',
+    )
     expect(elements[0].props).toEqual({})
     expect(elements[0].children[0].props).toEqual({})
     expect(diagnostics.map((item) => item.name)).toEqual(['padding', 'tone', 'status', 'size'])
   })
 
   it('lets an icon sit in a title but not in text', () => {
-    const { elements, diagnostics } = validated('<title><icon name="server"/>API</title><text><icon name="server"/>API</text>')
+    const { elements, diagnostics } = validated(
+      '<title><icon name="server"/>API</title><text><icon name="server"/>API</text>',
+    )
     expect(elements[0].children.map((child) => child.type)).toEqual(['icon', '#text'])
     expect(elements[1].children.map((child) => child.type)).toEqual(['#text'])
     expect(diagnostics.map((item) => item.code)).toEqual(['wrong_parent'])
   })
 
   it('keeps bare text in a layout and requires both ends of a link', () => {
-    const { elements, diagnostics } = validated('<box>Node A</box><link from="a"/><link from="a" to="b" dir="sideways"/>')
+    const { elements, diagnostics } = validated(
+      '<box>Node A</box><link from="a"/><link from="a" to="b" dir="sideways"/>',
+    )
     expect(elements[0].children[0].props).toEqual({ text: 'Node A' })
     expect(elements).toHaveLength(2)
     expect(diagnostics.map((item) => [item.code, item.name])).toEqual([
@@ -126,7 +151,9 @@ describe('building blocks', () => {
   })
 
   it('allows a negative point but only known step statuses', () => {
-    const { elements, diagnostics } = validated('<line-chart><point label="a" value="-3"/></line-chart><timeline><step title="b" status="stuck"/></timeline>')
+    const { elements, diagnostics } = validated(
+      '<line-chart><point label="a" value="-3"/></line-chart><timeline><step title="b" status="stuck"/></timeline>',
+    )
     expect(elements[0].children[0].props).toEqual({ label: 'a', value: -3 })
     expect(elements[1].children[0].props).toEqual({ title: 'b' })
     expect(diagnostics.map((item) => item.name)).toEqual(['status'])

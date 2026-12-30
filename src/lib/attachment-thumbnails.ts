@@ -47,10 +47,12 @@ export function composerThumbnail(url: string): Promise<string | undefined> {
       img.onerror = () => resolve(undefined)
       img.src = url
     })
-    pending = pending.then((thumbnail) => {
-      if (thumbnail) rememberThumbnail(url, thumbnail)
-      return thumbnail
-    }).finally(() => pendingThumbnails.delete(url))
+    pending = pending
+      .then((thumbnail) => {
+        if (thumbnail) rememberThumbnail(url, thumbnail)
+        return thumbnail
+      })
+      .finally(() => pendingThumbnails.delete(url))
     pendingThumbnails.set(url, pending)
   }
   return pending

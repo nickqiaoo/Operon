@@ -1,4 +1,12 @@
-import { test, fakeOnly, expect, waitForStreamIdle, setFakeScript, resetServerState, approvePermission } from '../ci-fixtures'
+import {
+  test,
+  fakeOnly,
+  expect,
+  waitForStreamIdle,
+  setFakeScript,
+  resetServerState,
+  approvePermission,
+} from '../ci-fixtures'
 import { chat } from '../helpers'
 
 test.beforeEach(async () => {
@@ -21,9 +29,7 @@ test('claude-permission: approval flow streams tool result on allow', async ({ p
   // After permission allow, the script emits a tool-result and a closing
   // "Command finished." text part. Each text part renders as its own
   // <Message data-testid="message-assistant"> element, so check the LAST one.
-  await expect(page.locator('[data-testid="message-assistant"]').last()).toContainText(
-    /Command finished/i,
-  )
+  await expect(page.locator('[data-testid="message-assistant"]').last()).toContainText(/Command finished/i)
 })
 
 test('codex-permission: deny short-circuits the tool', async ({ page }) => {

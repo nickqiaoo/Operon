@@ -1,8 +1,8 @@
-import { create } from "zustand"
-import { chatRefOfTab, chatTabId, workspaceBucketKey, type ChatRef } from "@/lib/chat-ref"
-import { useEditorStore } from "./editor-store"
-import { findWorkspaceOn, useProjectStore } from "./project-store"
-import { useNavigationStore, type MainView, type PluginsView } from "./navigation-store"
+import { create } from 'zustand'
+import { chatRefOfTab, chatTabId, workspaceBucketKey, type ChatRef } from '@/lib/chat-ref'
+import { useEditorStore } from './editor-store'
+import { findWorkspaceOn, useProjectStore } from './project-store'
+import { useNavigationStore, type MainView, type PluginsView } from './navigation-store'
 
 /**
  * Back / Forward across the whole shell, one list for everything (VS Code's
@@ -16,7 +16,7 @@ import { useNavigationStore, type MainView, type PluginsView } from "./navigatio
 
 /** A chat or terminal tab in a workspace: what the workbench shows. */
 interface WorkbenchLocation {
-  kind: "workbench"
+  kind: 'workbench'
   workspaceId: number | null
   projectId: number | null
   nodeId: string | null
@@ -28,8 +28,8 @@ interface WorkbenchLocation {
 
 /** Any other main view, with the sub-view it was on. */
 interface PageLocation {
-  kind: "page"
-  main: Exclude<MainView, { kind: "workbench" }>
+  kind: 'page'
+  main: Exclude<MainView, { kind: 'workbench' }>
   scheduleJobId?: number | null
   scheduleNodeId?: string
   pluginsView?: PluginsView
@@ -71,12 +71,12 @@ function publish(entries: readonly NavigationLocation[], index: number): void {
 
 export function currentLocation(): NavigationLocation {
   const nav = useNavigationStore.getState()
-  if (nav.main.kind !== "workbench") {
+  if (nav.main.kind !== 'workbench') {
     return {
-      kind: "page",
+      kind: 'page',
       main: nav.main,
-      ...(nav.main.kind === "schedule" ? { scheduleJobId: nav.scheduleJobId, scheduleNodeId: nav.scheduleNodeId } : {}),
-      ...(nav.main.kind === "plugins" ? { pluginsView: nav.pluginsView } : {}),
+      ...(nav.main.kind === 'schedule' ? { scheduleJobId: nav.scheduleJobId, scheduleNodeId: nav.scheduleNodeId } : {}),
+      ...(nav.main.kind === 'plugins' ? { pluginsView: nav.pluginsView } : {}),
     }
   }
   const project = useProjectStore.getState()
@@ -84,7 +84,7 @@ export function currentLocation(): NavigationLocation {
   const tab = editor.tabs.find((t) => t.id === editor.activeTabId)
   const chat = tab ? chatRefOfTab(tab) : undefined
   return {
-    kind: "workbench",
+    kind: 'workbench',
     workspaceId: project.activeWorkspaceId,
     projectId: project.activeProjectId,
     nodeId: project.activeNodeId,
@@ -95,16 +95,22 @@ export function currentLocation(): NavigationLocation {
 
 /** Two locations are the same place when this matches; titles don't count. */
 export function locationKey(location: NavigationLocation): string {
-  if (location.kind === "workbench") {
-    return JSON.stringify(["w", location.nodeId, location.workspaceId, location.tabId])
+  if (location.kind === 'workbench') {
+    return JSON.stringify(['w', location.nodeId, location.workspaceId, location.tabId])
   }
-  return JSON.stringify(["p", location.main, location.scheduleNodeId, location.scheduleJobId ?? null, location.pluginsView ?? null])
+  return JSON.stringify([
+    'p',
+    location.main,
+    location.scheduleNodeId,
+    location.scheduleJobId ?? null,
+    location.pluginsView ?? null,
+  ])
 }
 
 function showPage(location: PageLocation): void {
   const nav = useNavigationStore.getState()
-  if (location.main.kind === "schedule") nav.selectSchedule(location.scheduleJobId ?? null, location.scheduleNodeId)
-  else if (location.main.kind === "plugins" && location.pluginsView) nav.selectPlugins(location.pluginsView)
+  if (location.main.kind === 'schedule') nav.selectSchedule(location.scheduleJobId ?? null, location.scheduleNodeId)
+  else if (location.main.kind === 'plugins' && location.pluginsView) nav.selectPlugins(location.pluginsView)
   else nav.showMain(location.main)
 }
 
@@ -114,7 +120,7 @@ function showPage(location: PageLocation): void {
  * (a terminal, a chat never sent).
  */
 function restore(location: NavigationLocation): boolean {
-  if (location.kind === "page") {
+  if (location.kind === 'page') {
     showPage(location)
     return true
   }
@@ -123,11 +129,10 @@ function restore(location: NavigationLocation): boolean {
   if (location.workspaceId != null && !findWorkspaceOn(project, location.nodeId, location.workspaceId)) return false
 
   const editor = useEditorStore.getState()
-  const sameWorkspace =
-    project.activeWorkspaceId === location.workspaceId && project.activeNodeId === location.nodeId
+  const sameWorkspace = project.activeWorkspaceId === location.workspaceId && project.activeNodeId === location.nodeId
   const bucketTabs = sameWorkspace
     ? editor.tabs
-    : editor.workspaceStates[workspaceBucketKey(location.workspaceId, location.nodeId)]?.tabs ?? []
+    : (editor.workspaceStates[workspaceBucketKey(location.workspaceId, location.nodeId)]?.tabs ?? [])
   const tabOpen = location.tabId != null && bucketTabs.some((t) => t.id === location.tabId)
   if (location.tabId != null && !tabOpen && location.chat == null) return false
 
@@ -148,7 +153,7 @@ let restoring = false
 let landed = false
 let settleTimer: ReturnType<typeof setTimeout> | null = null
 /** The place last written to the list; store writes that leave it unchanged are skipped cheaply. */
-let lastKey = ""
+let lastKey = ''
 
 /** Add where the shell is now to the list, or overwrite the entry it already is. */
 export function recordNavigation(): void {
@@ -156,7 +161,11 @@ export function recordNavigation(): void {
   lastKey = locationKey(location)
   const { entries, index } = useNavigationHistory.getState()
   const top = entries[index]
-  const replaceTop = () => publish(entries.map((entry, i) => (i === index ? location : entry)), index)
+  const replaceTop = () =>
+    publish(
+      entries.map((entry, i) => (i === index ? location : entry)),
+      index,
+    )
 
   if (landed) {
     // Where `go` really ended up, which an effect may have finished after it returned.
@@ -164,7 +173,7 @@ export function recordNavigation(): void {
     replaceTop()
   } else if (top && locationKey(top) === lastKey) {
     // Same place; keeps a chat's title current for reopening it.
-    if (top.kind === "workbench" && location.kind === "workbench" && top.title !== location.title) replaceTop()
+    if (top.kind === 'workbench' && location.kind === 'workbench' && top.title !== location.title) replaceTop()
   } else {
     const next = [...entries.slice(0, index + 1), location].slice(-MAX_HISTORY_ENTRIES)
     publish(next, next.length - 1)
@@ -202,7 +211,10 @@ function go(step: -1 | 1): void {
   }
   const reached = target >= 0 && target < entries.length
   const at = reached ? target : index
-  publish(entries.filter((_, i) => !dead.has(i)), at - [...dead].filter((i) => i < at).length)
+  publish(
+    entries.filter((_, i) => !dead.has(i)),
+    at - [...dead].filter((i) => i < at).length,
+  )
   if (reached) {
     landed = true
     scheduleSettle()

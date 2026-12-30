@@ -33,8 +33,10 @@ export function dispatchMode(
   options: { wanted?: string; supportsAutoMode?: boolean } = {},
 ): string | undefined {
   const { wanted, supportsAutoMode } = options
-  const offered = (id: string | undefined) => id != null &&
-    (modes.length === 0 || modes.some((mode) => mode.id === id)) && !(id === 'auto' && supportsAutoMode === false)
+  const offered = (id: string | undefined) =>
+    id != null &&
+    (modes.length === 0 || modes.some((mode) => mode.id === id)) &&
+    !(id === 'auto' && supportsAutoMode === false)
   if (offered(wanted)) return wanted
   const auto = AUTO_APPROVAL_MODE[providerId]
   // Every agent lists the mode that asks first.

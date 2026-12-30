@@ -40,10 +40,15 @@ describe('/api/ai', () => {
         yield { type: 'text-delta', id: `text-${turn}`, text: `Plan ${turn}` } as RuntimeStreamPart
         yield { type: 'text-end', id: `text-${turn}` } as RuntimeStreamPart
         yield {
-          type: 'tool-call', toolCallId: id, toolName: 'ExitPlanMode', input: {}, dynamic: true,
+          type: 'tool-call',
+          toolCallId: id,
+          toolName: 'ExitPlanMode',
+          input: {},
+          dynamic: true,
         } as RuntimeStreamPart
         yield {
-          type: 'tool-approval-request', approvalId: id,
+          type: 'tool-approval-request',
+          approvalId: id,
           toolCall: { toolCallId: id, toolName: 'ExitPlanMode', input: {} },
         } as RuntimeStreamPart
         yield { type: 'finish', finishReason: 'stop' } as RuntimeStreamPart
@@ -55,8 +60,12 @@ describe('/api/ai', () => {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({
-            chatId, workspaceId: ctx.workspaceId, providerId: 'fake', modelId: 'fake-1',
-            messages, skipSnapshot: true,
+            chatId,
+            workspaceId: ctx.workspaceId,
+            providerId: 'fake',
+            modelId: 'fake-1',
+            messages,
+            skipSnapshot: true,
           }),
         })
         expect(response.status).toBe(200)
@@ -87,14 +96,19 @@ describe('/api/ai', () => {
         expect(saved.map((message) => message.id)).toEqual([user.id, assistantId])
         const text = saved[1].parts.filter((part) => part.type === 'text').map((part) => part.text)
         expect(text).toEqual(Array.from({ length: deniedTurn + 1 }, (_, index) => `Plan ${index + 1}`))
-        expect(saved[1].parts).toContainEqual(expect.objectContaining({
-          toolCallId: `plan-approval-turn-${deniedTurn}`, state: 'approval-responded',
-          approval: { id: `plan-approval-turn-${deniedTurn}`, approved: false },
-        }))
+        expect(saved[1].parts).toContainEqual(
+          expect.objectContaining({
+            toolCallId: `plan-approval-turn-${deniedTurn}`,
+            state: 'approval-responded',
+            approval: { id: `plan-approval-turn-${deniedTurn}`, approved: false },
+          }),
+        )
       }
 
       const implement: UIMessage = {
-        id: 'implement-user', role: 'user', parts: [{ type: 'text', text: 'Implement the plan.' }],
+        id: 'implement-user',
+        role: 'user',
+        parts: [{ type: 'text', text: 'Implement the plan.' }],
       }
       // The transport only sends the current turn when the user starts a new one.
       await send([implement])
@@ -118,7 +132,8 @@ describe('/api/ai', () => {
       const continued = await history()
       expect(continued.map((message) => message.id)).toEqual(implemented.map((message) => message.id))
       expect(continued[3].parts.filter((part) => part.type === 'text').map((part) => part.text)).toEqual([
-        'Plan 4', 'Plan 5',
+        'Plan 4',
+        'Plan 5',
       ])
     })
 
@@ -143,11 +158,13 @@ describe('/api/ai', () => {
           workspaceId: ctx.workspaceId,
           providerId: 'fake',
           modelId: 'fake-1',
-          messages: [{
-            id: 'u1',
-            role: 'user',
-            parts: [{ type: 'text', text: 'say hi' }],
-          }],
+          messages: [
+            {
+              id: 'u1',
+              role: 'user',
+              parts: [{ type: 'text', text: 'say hi' }],
+            },
+          ],
           skipSnapshot: true,
         }),
       })
@@ -183,11 +200,13 @@ describe('/api/ai', () => {
           // Intentionally omit workspaceId so resolveWorkspaceCwd throws.
           providerId: 'fake',
           modelId: 'fake-1',
-          messages: [{
-            id: 'u1',
-            role: 'user',
-            parts: [{ type: 'text', text: 'hi' }],
-          }],
+          messages: [
+            {
+              id: 'u1',
+              role: 'user',
+              parts: [{ type: 'text', text: 'hi' }],
+            },
+          ],
           skipSnapshot: true,
         }),
       })
@@ -226,11 +245,13 @@ describe('/api/ai', () => {
           workspaceId: ctx.workspaceId,
           providerId: 'fake',
           modelId: 'fake-1',
-          messages: [{
-            id: 'u1',
-            role: 'user',
-            parts: [{ type: 'text', text: 'wait for it' }],
-          }],
+          messages: [
+            {
+              id: 'u1',
+              role: 'user',
+              parts: [{ type: 'text', text: 'wait for it' }],
+            },
+          ],
           skipSnapshot: true,
         }),
       })

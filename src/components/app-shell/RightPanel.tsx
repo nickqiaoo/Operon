@@ -1,12 +1,12 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useRef } from "react"
-import { motion, useMotionValue } from "motion/react"
-import { cn } from "@/lib/utils"
-import { useAppShellStore } from "@/stores/app-shell-store"
-import { useTabsStore } from "@/stores/tabs-store"
-import { ResizeHandle } from "./ResizeHandle"
-import { usePanelAnimation, usePanelTargetWidth } from "./use-panel-animation"
-import { rightPanelAnimatedWidth } from "./TopBarControlsReserve"
-import { leftSidebarAnimatedWidth, leftSidebarGivenWidth, leftSidebarOpenWidth } from "./sidebar-motion"
+import { memo, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
+import { motion, useMotionValue } from 'motion/react'
+import { cn } from '@/lib/utils'
+import { useAppShellStore } from '@/stores/app-shell-store'
+import { useTabsStore } from '@/stores/tabs-store'
+import { ResizeHandle } from './ResizeHandle'
+import { usePanelAnimation, usePanelTargetWidth } from './use-panel-animation'
+import { rightPanelAnimatedWidth } from './TopBarControlsReserve'
+import { leftSidebarAnimatedWidth, leftSidebarGivenWidth, leftSidebarOpenWidth } from './sidebar-motion'
 import {
   CENTER_CONTENT_MIN_WIDTH,
   BOT_PANEL_DEFAULT_WIDTH,
@@ -15,11 +15,11 @@ import {
   RIGHT_PANEL_DEFAULT_WIDTH,
   RIGHT_PANEL_MAX_WIDTH,
   RIGHT_PANEL_MIN_WIDTH,
-} from "./constants"
-import { TabBar } from "./tabs/TabBar"
-import { TabContent } from "./tabs/TabContent"
-import { useVisiblePanelTabs } from "./tabs/use-visible-tabs"
-import { NewTabPage } from "./content/NewTabPage"
+} from './constants'
+import { TabBar } from './tabs/TabBar'
+import { TabContent } from './tabs/TabContent'
+import { useVisiblePanelTabs } from './tabs/use-visible-tabs'
+import { NewTabPage } from './content/NewTabPage'
 
 const defaultWidths = {
   bot: BOT_PANEL_DEFAULT_WIDTH,
@@ -44,23 +44,23 @@ interface RightPanelProps {
  */
 export function RightPanel({ className }: RightPanelProps) {
   const containerRef = useRef<HTMLElement | null>(null)
-  const ownerKey = useTabsStore(s => s.coordinator?.key)
+  const ownerKey = useTabsStore((s) => s.coordinator?.key)
   const isOpen = useAppShellStore((s) => s.rightPanelOpen)
   // A tool tab (browser, terminal, files...) opened beside a bot's or project's own
   // tabs gets the tools width; the owner's tabs keep the narrower one.
-  const toolTabActive = useTabsStore(s => {
-    const active = s.right.tabs.find(t => t.tabId === s.right.activeTabId)
-    return active != null && active.payload.type !== "coordinator"
+  const toolTabActive = useTabsStore((s) => {
+    const active = s.right.tabs.find((t) => t.tabId === s.right.activeTabId)
+    return active != null && active.payload.type !== 'coordinator'
   })
-  const layout = !ownerKey || toolTabActive ? "tools" : ownerKey.startsWith("coordinator/bot/") ? "bot" : "project"
-  const preferredWidth = useAppShellStore(s => {
-    if (layout === "tools") return s.rightPanelWidth
-    return layout === "bot" ? s.botPanelWidth : s.coordinatorPanelWidth
+  const layout = !ownerKey || toolTabActive ? 'tools' : ownerKey.startsWith('coordinator/bot/') ? 'bot' : 'project'
+  const preferredWidth = useAppShellStore((s) => {
+    if (layout === 'tools') return s.rightPanelWidth
+    return layout === 'bot' ? s.botPanelWidth : s.coordinatorPanelWidth
   })
   const setOpen = useAppShellStore((s) => s.setRightPanelOpen)
-  const setWidth = useAppShellStore(s => {
-    if (layout === "tools") return s.setRightPanelWidth
-    return layout === "bot" ? s.setBotPanelWidth : s.setCoordinatorPanelWidth
+  const setWidth = useAppShellStore((s) => {
+    if (layout === 'tools') return s.setRightPanelWidth
+    return layout === 'bot' ? s.setBotPanelWidth : s.setCoordinatorPanelWidth
   })
   const expanded = useAppShellStore((s) => s.rightPanelExpanded)
   const panel = useTabsStore((s) => s.right)
@@ -100,8 +100,15 @@ export function RightPanel({ className }: RightPanelProps) {
     rightPanelAnimatedWidth.set(shown)
   }, [width, animatedSize, progress, measuredParentWidth, sidebarAtMeasure, targetWidth])
   useLayoutEffect(() => {
-    const inputs = [targetWidth, progress, measuredParentWidth, sidebarAtMeasure, leftSidebarOpenWidth, leftSidebarAnimatedWidth]
-    const unsubscribe = inputs.map((value) => value.on("change", recomputeWidth))
+    const inputs = [
+      targetWidth,
+      progress,
+      measuredParentWidth,
+      sidebarAtMeasure,
+      leftSidebarOpenWidth,
+      leftSidebarAnimatedWidth,
+    ]
+    const unsubscribe = inputs.map((value) => value.on('change', recomputeWidth))
     recomputeWidth()
     return () => unsubscribe.forEach((stop) => stop())
   }, [recomputeWidth, targetWidth, progress, measuredParentWidth, sidebarAtMeasure])
@@ -111,24 +118,32 @@ export function RightPanel({ className }: RightPanelProps) {
   const workspaceId = useTabsStore((state) => state.currentWorkspaceId)
   const previousPanel = useRef({ workspaceId, count: panel.tabs.length })
   useEffect(() => {
-    if (previousPanel.current.workspaceId === workspaceId && previousPanel.current.count > 0 && panel.tabs.length === 0 && isOpen) {
+    if (
+      previousPanel.current.workspaceId === workspaceId &&
+      previousPanel.current.count > 0 &&
+      panel.tabs.length === 0 &&
+      isOpen
+    ) {
       setOpen(false)
     }
     previousPanel.current = { workspaceId, count: panel.tabs.length }
   }, [workspaceId, panel.tabs.length, isOpen, setOpen])
 
-  const handleResize = useCallback((next: number) => {
-    if (next < RIGHT_PANEL_AUTO_CLOSE_BELOW) {
-      setOpen(false)
-      return
-    }
-    const sidebarNow = leftSidebarAnimatedWidth.get()
-    const room = roomBesideCenter(measuredParentWidth.get() + sidebarAtMeasure.get() - sidebarNow)
-    // Stored as the width with the sidebar open: a drag while it's closed
-    // shouldn't make the panel jump by the sidebar's width when it reopens.
-    const given = leftSidebarGivenWidth(leftSidebarOpenWidth.get(), sidebarNow)
-    setWidth(Math.max(RIGHT_PANEL_AUTO_CLOSE_BELOW, Math.min(room, next)) - given)
-  }, [setOpen, setWidth, measuredParentWidth, sidebarAtMeasure])
+  const handleResize = useCallback(
+    (next: number) => {
+      if (next < RIGHT_PANEL_AUTO_CLOSE_BELOW) {
+        setOpen(false)
+        return
+      }
+      const sidebarNow = leftSidebarAnimatedWidth.get()
+      const room = roomBesideCenter(measuredParentWidth.get() + sidebarAtMeasure.get() - sidebarNow)
+      // Stored as the width with the sidebar open: a drag while it's closed
+      // shouldn't make the panel jump by the sidebar's width when it reopens.
+      const given = leftSidebarGivenWidth(leftSidebarOpenWidth.get(), sidebarNow)
+      setWidth(Math.max(RIGHT_PANEL_AUTO_CLOSE_BELOW, Math.min(room, next)) - given)
+    },
+    [setOpen, setWidth, measuredParentWidth, sidebarAtMeasure],
+  )
 
   useLayoutEffect(() => {
     if (!isOpen || expanded) return
@@ -162,10 +177,10 @@ export function RightPanel({ className }: RightPanelProps) {
       inert={collapsed}
       aria-hidden={collapsed}
       className={cn(
-        "relative ml-auto h-full min-h-0 min-w-0 overflow-visible",
-        expanded ? "w-full flex-1" : "shrink-0",
-        collapsed && "invisible",
-        className
+        'relative ml-auto h-full min-h-0 min-w-0 overflow-visible',
+        expanded ? 'w-full flex-1' : 'shrink-0',
+        collapsed && 'invisible',
+        className,
       )}
       style={
         expanded
@@ -177,7 +192,7 @@ export function RightPanel({ className }: RightPanelProps) {
               // that frame a greedy width would stick out past the window
               // edge. Capping against the center's CSS reserve (AppShell) holds
               // the invariant on every frame.
-              maxWidth: "calc(100% - var(--app-shell-center-min, 0px))",
+              maxWidth: 'calc(100% - var(--app-shell-center-min, 0px))',
             }
       }
     >
@@ -186,9 +201,7 @@ export function RightPanel({ className }: RightPanelProps) {
           edge="left"
           defaultSize={defaultWidths[layout]}
           getSizeFromPointer={({ x }) => {
-            const right =
-              containerRef.current?.getBoundingClientRect().right ??
-              window.innerWidth
+            const right = containerRef.current?.getBoundingClientRect().right ?? window.innerWidth
             return right - x
           }}
           setSize={handleResize}
@@ -197,11 +210,7 @@ export function RightPanel({ className }: RightPanelProps) {
       <div className="absolute inset-0 min-h-0 min-w-0 overflow-hidden">
         <motion.div
           className="absolute top-0 bottom-0 left-0 flex min-w-0 flex-col border-l border-border/50 bg-background"
-          style={
-            expanded
-              ? { width: "100%", minWidth: 0, right: 0 }
-              : { width, minWidth: 0 }
-          }
+          style={expanded ? { width: '100%', minWidth: 0, right: 0 } : { width, minWidth: 0 }}
         >
           <RightPanelBody expanded={expanded} collapsed={collapsed} />
         </motion.div>
@@ -213,10 +222,7 @@ export function RightPanel({ className }: RightPanelProps) {
 /** Widest the panel may be in a parent this wide: the center keeps its minimum. */
 function roomBesideCenter(parentWidth: number): number {
   // Match the center's minimum in AppShell, including manual splits in compact windows.
-  const centerWidth = Math.min(
-    CENTER_CONTENT_MIN_WIDTH,
-    Math.max(parentWidth / 2, parentWidth - RIGHT_PANEL_MIN_WIDTH)
-  )
+  const centerWidth = Math.min(CENTER_CONTENT_MIN_WIDTH, Math.max(parentWidth / 2, parentWidth - RIGHT_PANEL_MIN_WIDTH))
   return Math.min(RIGHT_PANEL_MAX_WIDTH, Math.floor(parentWidth - centerWidth))
 }
 
@@ -226,14 +232,20 @@ function roomBesideCenter(parentWidth: number): number {
  * sidebar's animation while the panel is clamped), and none of that reaches
  * the tabs.
  */
-const RightPanelBody = memo(function RightPanelBody({ expanded, collapsed }: { expanded: boolean; collapsed: boolean }) {
+const RightPanelBody = memo(function RightPanelBody({
+  expanded,
+  collapsed,
+}: {
+  expanded: boolean
+  collapsed: boolean
+}) {
   // Render from the *visible* list: browser tabs are filtered by the active
   // conversation (see use-visible-tabs.ts). RightPanel's `panel` still drives
   // "collapse once the last tab closes", which has to read the real count:
   // the filtered one would make the whole panel vanish the moment you switch
   // to a conversation that has no browser tabs.
   const rightTabs = useTabsStore((s) => s.right.tabs)
-  const { tabs: visibleTabs, activeTabId: visibleActiveTabId } = useVisiblePanelTabs("right")
+  const { tabs: visibleTabs, activeTabId: visibleActiveTabId } = useVisiblePanelTabs('right')
 
   return (
     <>
@@ -249,7 +261,7 @@ const RightPanelBody = memo(function RightPanelBody({ expanded, collapsed }: { e
       />
       <div className="relative min-h-0 flex-1 overflow-hidden">
         {rightTabs
-          .filter((tab) => tab.payload.type === "mcp-app" || visibleTabs.includes(tab))
+          .filter((tab) => tab.payload.type === 'mcp-app' || visibleTabs.includes(tab))
           .map((tab) => {
             const isActive = tab.tabId === visibleActiveTabId
             return (
@@ -257,21 +269,21 @@ const RightPanelBody = memo(function RightPanelBody({ expanded, collapsed }: { e
                 key={tab.tabId}
                 className="absolute inset-0 overflow-hidden"
                 style={{
-                  visibility: isActive ? "visible" : "hidden",
-                  contentVisibility: !isActive && tab.payload.type === "coordinator" ? "hidden" : undefined,
+                  visibility: isActive ? 'visible' : 'hidden',
+                  contentVisibility: !isActive && tab.payload.type === 'coordinator' ? 'hidden' : undefined,
                   opacity: isActive ? 1 : 0,
                   zIndex: isActive ? 1 : 0,
-                  pointerEvents: isActive ? "auto" : "none",
+                  pointerEvents: isActive ? 'auto' : 'none',
                 }}
                 inert={!isActive}
                 aria-hidden={!isActive}
               >
                 {/* Browser / terminal overlays hide on !isActive, which is
                   what unmounting used to do for them on close. */}
-              <TabContent panelId="right" tab={tab} isActive={isActive && !collapsed} />
-            </div>
-          )
-        })}
+                <TabContent panelId="right" tab={tab} isActive={isActive && !collapsed} />
+              </div>
+            )
+          })}
         {/* Nothing open: the new-tab page itself, so the panel is never blank.
             Without a tab to replace, whatever it opens is a new tab. */}
         {visibleTabs.length === 0 && <NewTabPage panelId="right" isActive={!collapsed} />}

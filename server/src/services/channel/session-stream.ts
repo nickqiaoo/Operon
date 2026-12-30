@@ -15,11 +15,13 @@ import type { ChannelMessage } from '../../types/channel.js'
 import { toShortId } from '../agent-comm/channel-message-format.js'
 
 export type SessionStream =
-  | { kind: 'channel'; channelId: number }
-  | { kind: 'thread'; channelId: number; rootMessageId: number }
+  { kind: 'channel'; channelId: number } | { kind: 'thread'; channelId: number; rootMessageId: number }
 
-type StreamStorage = Pick<ChannelStorageAdapter, 'getThread' | 'getChannelMessage' | 'getUnreadChannelMessages' | 'getUnreadThreadMessages'>
-  & Pick<ScopedChatStorageAdapter, 'findScopedChat' | 'settleStream'>
+type StreamStorage = Pick<
+  ChannelStorageAdapter,
+  'getThread' | 'getChannelMessage' | 'getUnreadChannelMessages' | 'getUnreadThreadMessages'
+> &
+  Pick<ScopedChatStorageAdapter, 'findScopedChat' | 'settleStream'>
 
 /** The stream a binding's session reads, or null for bindings that are not channel sessions (task, IM…). */
 export function streamOfChat(
@@ -47,11 +49,21 @@ export function canWake(message: ChannelMessage): boolean {
   return !message.deferUntilNextTurn && message.senderType !== 'system'
 }
 
-export function markReadIn(storage: StreamStorage, agentId: number, stream: SessionStream, messages: ChannelMessage[]): void {
-  const chat = stream.kind === 'channel'
-    ? storage.findScopedChat('app', String(stream.channelId), agentId)
-    : storage.findScopedChat('thread', String(stream.rootMessageId), agentId)
-  if (chat) storage.settleStream(chat.id, messages.map(m => m.id))
+export function markReadIn(
+  storage: StreamStorage,
+  agentId: number,
+  stream: SessionStream,
+  messages: ChannelMessage[],
+): void {
+  const chat =
+    stream.kind === 'channel'
+      ? storage.findScopedChat('app', String(stream.channelId), agentId)
+      : storage.findScopedChat('thread', String(stream.rootMessageId), agentId)
+  if (chat)
+    storage.settleStream(
+      chat.id,
+      messages.map((m) => m.id),
+    )
 }
 
 /** How a prompt or tool names the stream: '#general' or '#general:0000002a'. */

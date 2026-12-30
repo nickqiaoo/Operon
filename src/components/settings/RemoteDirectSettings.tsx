@@ -10,7 +10,13 @@ import { api } from '@/lib/api'
 import { directLinkKeys, useDirectLinkStatus } from '@/lib/direct-link-queries'
 import { useMachinePeers } from '@/lib/machine-peer-queries'
 import { cn } from '@/lib/utils'
-import type { DirectLinkStatus, DirectPeerStatus, DirectPhoneStatus, DirectRouteMode, TailscaleInfo } from '@shared/delegations'
+import type {
+  DirectLinkStatus,
+  DirectPeerStatus,
+  DirectPhoneStatus,
+  DirectRouteMode,
+  TailscaleInfo,
+} from '@shared/delegations'
 
 /** Where a tailnet admin turns on MagicDNS and HTTPS certificates. */
 const TAILSCALE_DNS_ADMIN_URL = 'https://login.tailscale.com/admin/dns'
@@ -42,7 +48,8 @@ export function RemoteDirectSettings() {
 
   const save = (next: DirectLinkStatus) => queryClient.setQueryData(directLinkKeys.status(), next)
   const update = useMutation({
-    mutationFn: (input: { enabled?: boolean; port?: number; broker?: boolean; lan?: boolean }) => api.setDirectLink(input),
+    mutationFn: (input: { enabled?: boolean; port?: number; broker?: boolean; lan?: boolean }) =>
+      api.setDirectLink(input),
     onSuccess: save,
   })
   const setMode = useMutation({
@@ -60,13 +67,18 @@ export function RemoteDirectSettings() {
     const name = nameOf(nodeId)
     if (!name) return nodeId.slice(0, 8)
     // A reinstall registers a new machine under the same name; tell them apart.
-    return routable.some((peer) => peer.nodeId !== nodeId && nameOf(peer.nodeId) === name) ? `${name} (${nodeId.slice(0, 8)})` : name
+    return routable.some((peer) => peer.nodeId !== nodeId && nameOf(peer.nodeId) === name)
+      ? `${name} (${nodeId.slice(0, 8)})`
+      : name
   }
   const portValue = Number(port)
   // One above it is the phone address.
   const portValid = Number.isInteger(portValue) && portValue >= 1024 && portValue <= 65_534
   const error = update.error?.message ?? setMode.error?.message ?? status.error?.message
-  const title = intl.formatMessage({ id: 'settings.remote.direct.title', defaultMessage: 'Direct connections (Tailscale)' })
+  const title = intl.formatMessage({
+    id: 'settings.remote.direct.title',
+    defaultMessage: 'Direct connections (Tailscale)',
+  })
   const lanTitle = intl.formatMessage({ id: 'settings.remote.lan.title', defaultMessage: 'Local Network' })
 
   return (
@@ -97,15 +109,28 @@ export function RemoteDirectSettings() {
           <div className="min-w-0 space-y-1">
             <h3 className="text-sm font-medium">{lanTitle}</h3>
             <p className="text-xs text-muted-foreground">
-              <FormattedMessage id="settings.remote.lan.description" defaultMessage="Let paired phones connect directly on the same Wi-Fi or Ethernet network. No account or Tailscale needed." />
+              <FormattedMessage
+                id="settings.remote.lan.description"
+                defaultMessage="Let paired phones connect directly on the same Wi-Fi or Ethernet network. No account or Tailscale needed."
+              />
             </p>
             {data.lan.enabled && data.lan.addresses.length > 0 && (
-              <p className="select-all break-words font-mono text-xs text-status-ok">{data.lan.addresses.join(' · ')}</p>
+              <p className="select-all break-words font-mono text-xs text-status-ok">
+                {data.lan.addresses.join(' · ')}
+              </p>
             )}
-            {data.lan.enabled && data.lan.error && <p role="status" className="text-xs text-status-warn">{data.lan.error}</p>}
+            {data.lan.enabled && data.lan.error && (
+              <p role="status" className="text-xs text-status-warn">
+                {data.lan.error}
+              </p>
+            )}
           </div>
-          <Switch aria-label={lanTitle} checked={data.lan.enabled} disabled={update.isPending}
-            onCheckedChange={(lan) => update.mutate({ lan })} />
+          <Switch
+            aria-label={lanTitle}
+            checked={data.lan.enabled}
+            disabled={update.isPending}
+            onCheckedChange={(lan) => update.mutate({ lan })}
+          />
         </section>
       )}
       <section className="space-y-3 border-t border-border/40 pt-4">
@@ -154,9 +179,11 @@ export function RemoteDirectSettings() {
                 <span>
                   <FormattedMessage id="settings.remote.direct.address" defaultMessage="Address for other computers" />
                 </span>
-                {data.address
-                  ? <span className="min-w-0 select-all truncate font-mono text-foreground/85">{data.address}</span>
-                  : <span className="min-w-0 text-status-warn">{data.error}</span>}
+                {data.address ? (
+                  <span className="min-w-0 select-all truncate font-mono text-foreground/85">{data.address}</span>
+                ) : (
+                  <span className="min-w-0 text-status-warn">{data.error}</span>
+                )}
               </>
             )}
           </div>
@@ -180,16 +207,22 @@ export function RemoteDirectSettings() {
               onChange={(event) => setPort(event.target.value.replace(/\D/g, '').slice(0, 5))}
               className="h-8 w-24 font-mono"
             />
-            <Button type="submit" size="sm" variant="secondary" className="h-8 gap-1.5" disabled={update.isPending || !portValid || portValue === data.port}>
-              {update.isPending && update.variables?.port !== undefined && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            <Button
+              type="submit"
+              size="sm"
+              variant="secondary"
+              className="h-8 gap-1.5"
+              disabled={update.isPending || !portValid || portValue === data.port}
+            >
+              {update.isPending && update.variables?.port !== undefined && (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              )}
               <FormattedMessage id="settings.remote.direct.savePort" defaultMessage="Save" />
             </Button>
           </form>
         )}
 
-        {data?.enabled && (
-          <PhoneDirect phones={data.phones} />
-        )}
+        {data?.enabled && <PhoneDirect phones={data.phones} />}
 
         {data?.enabled && routable.length > 0 && (
           <ul className="divide-y divide-border/40 dark:divide-border/35 dark:border-border/35">
@@ -202,36 +235,49 @@ export function RemoteDirectSettings() {
                     {peerDetail(intl, peer)}
                   </div>
                 </div>
-                <span className={cn('shrink-0 text-xs', peer.route === 'direct' ? 'text-status-ok' : 'text-muted-foreground')}>
+                <span
+                  className={cn(
+                    'shrink-0 text-xs',
+                    peer.route === 'direct' ? 'text-status-ok' : 'text-muted-foreground',
+                  )}
+                >
                   {routeText(intl, peer)}
                 </span>
-                {brokerOn && <Select
-                  value={peer.mode}
-                  disabled={setMode.isPending}
-                  onValueChange={(mode) => setMode.mutate({ nodeId: peer.nodeId, mode: mode as DirectRouteMode })}
-                >
-                  <SelectTrigger
-                    size="sm"
-                    aria-label={intl.formatMessage(
-                      { id: 'settings.remote.direct.modeLabel', defaultMessage: 'How to reach {name}' },
-                      { name: labelOf(peer.nodeId) },
-                    )}
-                    className="h-7 w-[124px] shrink-0 text-xs"
+                {brokerOn && (
+                  <Select
+                    value={peer.mode}
+                    disabled={setMode.isPending}
+                    onValueChange={(mode) => setMode.mutate({ nodeId: peer.nodeId, mode: mode as DirectRouteMode })}
                   >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {MODES.map((mode) => (
-                      <SelectItem key={mode} value={mode} className="text-xs">{intl.formatMessage(MODE_LABELS[mode])}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>}
+                    <SelectTrigger
+                      size="sm"
+                      aria-label={intl.formatMessage(
+                        { id: 'settings.remote.direct.modeLabel', defaultMessage: 'How to reach {name}' },
+                        { name: labelOf(peer.nodeId) },
+                      )}
+                      className="h-7 w-[124px] shrink-0 text-xs"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {MODES.map((mode) => (
+                        <SelectItem key={mode} value={mode} className="text-xs">
+                          {intl.formatMessage(MODE_LABELS[mode])}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
               </li>
             ))}
           </ul>
         )}
 
-        {error && <div role="status" className="flex items-center gap-2 text-xs text-destructive">{error}</div>}
+        {error && (
+          <div role="status" className="flex items-center gap-2 text-xs text-destructive">
+            {error}
+          </div>
+        )}
       </section>
     </>
   )
@@ -269,7 +315,12 @@ function PhoneDirect({ phones }: { phones: DirectPhoneStatus }) {
                 defaultMessage="Turn on MagicDNS and HTTPS Certificates for your tailnet in the <link>Tailscale admin console</link>, then come back. Machine names become visible in the public certificate log."
                 values={{
                   link: (chunks) => (
-                    <a href={TAILSCALE_DNS_ADMIN_URL} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-foreground">
+                    <a
+                      href={TAILSCALE_DNS_ADMIN_URL}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="underline underline-offset-2 hover:text-foreground"
+                    >
                       {chunks}
                     </a>
                   ),
@@ -297,7 +348,10 @@ function tailscaleText(intl: IntlShape, info: TailscaleInfo): string {
         { name: info.dnsName ?? info.ipv4 ?? '' },
       )
     case 'needs_login':
-      return intl.formatMessage({ id: 'settings.remote.direct.tailscale.needsLogin', defaultMessage: 'Installed, not signed in' })
+      return intl.formatMessage({
+        id: 'settings.remote.direct.tailscale.needsLogin',
+        defaultMessage: 'Installed, not signed in',
+      })
     case 'stopped':
       return intl.formatMessage({ id: 'settings.remote.direct.tailscale.stopped', defaultMessage: 'Not connected' })
     default:
@@ -306,9 +360,13 @@ function tailscaleText(intl: IntlShape, info: TailscaleInfo): string {
 }
 
 function peerDetail(intl: IntlShape, peer: DirectPeerStatus): string {
-  if (peer.mode === 'broker') return intl.formatMessage({ id: 'settings.remote.direct.peer.brokerOnly', defaultMessage: 'Always through Broker' })
+  if (peer.mode === 'broker')
+    return intl.formatMessage({ id: 'settings.remote.direct.peer.brokerOnly', defaultMessage: 'Always through Broker' })
   if (!peer.address) {
-    return intl.formatMessage({ id: 'settings.remote.direct.peer.noAddress', defaultMessage: 'This computer has no Tailscale address for this device.' })
+    return intl.formatMessage({
+      id: 'settings.remote.direct.peer.noAddress',
+      defaultMessage: 'This computer has no Tailscale address for this device.',
+    })
   }
   if (peer.error) return `${peer.address} · ${peer.error}`
   return peer.address

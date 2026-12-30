@@ -38,10 +38,13 @@ const weights = new WeakMap<object, number>()
 function chunkWeight(chunk: UIMessageChunk): number {
   const cached = weights.get(chunk)
   if (cached !== undefined) return cached
-  const delta = (chunk as { delta?: unknown; inputTextDelta?: unknown }).delta ??
+  const delta =
+    (chunk as { delta?: unknown; inputTextDelta?: unknown }).delta ??
     (chunk as { inputTextDelta?: unknown }).inputTextDelta
-  const weight = typeof delta === 'string' && !('providerMetadata' in chunk && chunk.providerMetadata)
-    ? delta.length + 64 : Buffer.byteLength(JSON.stringify(chunk))
+  const weight =
+    typeof delta === 'string' && !('providerMetadata' in chunk && chunk.providerMetadata)
+      ? delta.length + 64
+      : Buffer.byteLength(JSON.stringify(chunk))
   weights.set(chunk, weight)
   return weight
 }

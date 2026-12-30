@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react"
-import { FormattedMessage, useIntl } from "react-intl"
-import { MessageSquare, Trash2 } from "lucide-react"
-import { Button } from "@/components/ui/button"
-import { cn } from "@/lib/utils"
-import { Textarea } from "@/components/ui/textarea"
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { FormattedMessage, useIntl } from 'react-intl'
+import { MessageSquare, Trash2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
+import { Textarea } from '@/components/ui/textarea'
 
 type LineCommentCardProps = {
   /** Human line label, e.g. "R16" or "R16-R18". */
@@ -67,11 +67,11 @@ export function LineCommentCard({
   }, [initialText, onCancel])
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === "Escape") {
+    if (event.key === 'Escape') {
       event.preventDefault()
       cancel()
     }
-    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
       event.preventDefault()
       submit()
     }
@@ -82,8 +82,8 @@ export function LineCommentCard({
   return (
     <div
       className={cn(
-        "w-full max-w-2xl min-w-0 rounded-lg border border-border/50 bg-popover/95 p-2.5 font-sans shadow-card",
-        className
+        'w-full max-w-2xl min-w-0 rounded-lg border border-border/50 bg-popover/95 p-2.5 font-sans shadow-card',
+        className,
       )}
       onPointerDown={stop}
       onClick={(event) => event.stopPropagation()}
@@ -112,8 +112,8 @@ export function LineCommentCard({
             onChange={(event) => setText(event.target.value)}
             onKeyDown={handleKeyDown}
             placeholder={intl.formatMessage({
-              id: "editor.lineComment.placeholder",
-              defaultMessage: "Request change",
+              id: 'editor.lineComment.placeholder',
+              defaultMessage: 'Request change',
             })}
             rows={2}
             className="min-h-[52px]"
@@ -163,12 +163,7 @@ export function LineCommentCard({
                 <FormattedMessage id="editor.lineComment.delete" defaultMessage="Delete" />
               </Button>
             ) : null}
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-7 px-2.5 text-xs"
-              onClick={() => setEditing(true)}
-            >
+            <Button variant="ghost" size="sm" className="h-7 px-2.5 text-xs" onClick={() => setEditing(true)}>
               <FormattedMessage id="editor.lineComment.edit" defaultMessage="Edit" />
             </Button>
           </div>

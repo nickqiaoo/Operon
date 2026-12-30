@@ -1,16 +1,11 @@
-import { useIntl } from "react-intl"
-import {
-  Download,
-  Folder,
-  Globe,
-  Loader2,
-} from "lucide-react"
-import type { SkillScope } from "@/types/skill"
-import { type Project } from "@/stores/project-store"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { SearchInput } from "@/components/ui/search-input"
+import { useIntl } from 'react-intl'
+import { Download, Folder, Globe, Loader2 } from 'lucide-react'
+import type { SkillScope } from '@/types/skill'
+import { type Project } from '@/stores/project-store'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { SearchInput } from '@/components/ui/search-input'
 
 // ── Scope: which set of directories the whole page is talking about ──────────
 /** Global, or any one project — not just the one whose workspace happens to be open. */
@@ -26,23 +21,23 @@ export function ScopeSwitcher({
   onChange: (scope: SkillScope, projectId?: number) => void
 }) {
   const intl = useIntl()
-  const value = scope === "project" && projectId != null ? `project:${projectId}` : "global"
+  const value = scope === 'project' && projectId != null ? `project:${projectId}` : 'global'
 
   return (
     <Select
       value={value}
       onValueChange={(next) => {
-        if (next === "global") onChange("global")
-        else onChange("project", Number(next.slice("project:".length)))
+        if (next === 'global') onChange('global')
+        else onChange('project', Number(next.slice('project:'.length)))
       }}
     >
       <SelectTrigger size="sm" className="max-w-56 gap-1.5 text-xs">
-        {scope === "global" ? <Globe className="h-3.5 w-3.5 shrink-0" /> : <Folder className="h-3.5 w-3.5 shrink-0" />}
+        {scope === 'global' ? <Globe className="h-3.5 w-3.5 shrink-0" /> : <Folder className="h-3.5 w-3.5 shrink-0" />}
         <SelectValue />
       </SelectTrigger>
       <SelectContent position="popper" align="end" sideOffset={6}>
         <SelectItem value="global">
-          {intl.formatMessage({ id: "skill.scope.global", defaultMessage: "Global" })}
+          {intl.formatMessage({ id: 'skill.scope.global', defaultMessage: 'Global' })}
         </SelectItem>
         {projects.length > 0 && <SelectSeparator />}
         {projects.map((p) => (
@@ -65,11 +60,11 @@ export function ProjectScopeHint({ path }: { path: string }) {
     <div className="flex items-start gap-2 rounded-lg border border-border/40 bg-muted/20 p-3 text-xs text-muted-foreground">
       <Folder className="mt-0.5 h-3.5 w-3.5 shrink-0" />
       <span className="min-w-0 break-words">
-        <code className="font-mono text-foreground">{path}/.agents/skills</code>{" "}
+        <code className="font-mono text-foreground">{path}/.agents/skills</code>{' '}
         {intl.formatMessage({
-          id: "skill.scope.projectHint",
+          id: 'skill.scope.projectHint',
           defaultMessage:
-            "— project skills are written into the repository and will show up in git status. Commit them to share the set with your team.",
+            '— project skills are written into the repository and will show up in git status. Commit them to share the set with your team.',
         })}
       </span>
     </div>
@@ -92,10 +87,10 @@ export function FilterInput({
       value={value}
       onChange={(e) => onChange(e.target.value)}
       placeholder={intl.formatMessage({
-        id: "skill.filter.placeholder",
-        defaultMessage: "Search skills…",
+        id: 'skill.filter.placeholder',
+        defaultMessage: 'Search skills…',
       })}
-      className={compact ? undefined : "h-9"}
+      className={compact ? undefined : 'h-9'}
     />
   )
 }
@@ -119,7 +114,7 @@ export function SourceInput({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Enter") onLoad()
+          if (e.key === 'Enter') onLoad()
         }}
         placeholder="owner/repo"
         className="h-8 flex-1 font-mono"
@@ -133,7 +128,7 @@ export function SourceInput({
         disabled={loading || !value.trim()}
       >
         {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-        {intl.formatMessage({ id: "skill.browse.loadSource", defaultMessage: "Load" })}
+        {intl.formatMessage({ id: 'skill.browse.loadSource', defaultMessage: 'Load' })}
       </Button>
     </div>
   )

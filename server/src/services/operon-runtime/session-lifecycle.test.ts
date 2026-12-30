@@ -46,7 +46,10 @@ describe('host session restoration', () => {
   it('hands the live tools a session was created with back in on a restore', async () => {
     const f = fixture()
     const tools = [{ schema: { name: 'helper_start', description: '', parameters: {} }, resolve: vi.fn() }]
-    await resumeRuntimeSession(f.harness, 'existing', async () => ({ replaceConfig: {}, bindings: { extraTools: tools } }))
+    await resumeRuntimeSession(f.harness, 'existing', async () => ({
+      replaceConfig: {},
+      bindings: { extraTools: tools },
+    }))
     expect(f.resumeSession).toHaveBeenCalledWith('existing', { replaceConfig: {}, bindings: { extraTools: tools } })
   })
 
@@ -62,7 +65,11 @@ describe('host session restoration', () => {
 
   it('does not open on defaults when host configuration fails', async () => {
     const f = fixture()
-    await expect(resumeRuntimeSession(f.harness, 'existing', async () => { throw new Error('MCP unavailable') })).rejects.toThrow('MCP unavailable')
+    await expect(
+      resumeRuntimeSession(f.harness, 'existing', async () => {
+        throw new Error('MCP unavailable')
+      }),
+    ).rejects.toThrow('MCP unavailable')
     expect(f.resumeSession).not.toHaveBeenCalled()
     expect(f.createSession).not.toHaveBeenCalled()
   })
@@ -77,8 +84,12 @@ describe('host session restoration', () => {
 
   it('closes a newly restored instance when observer wiring fails', async () => {
     const f = fixture()
-    observe.mockImplementationOnce(() => { throw new Error('observer failed') })
-    await expect(resumeRuntimeSession(f.harness, 'existing', async () => ({ replaceConfig: {} }))).rejects.toThrow('observer failed')
+    observe.mockImplementationOnce(() => {
+      throw new Error('observer failed')
+    })
+    await expect(resumeRuntimeSession(f.harness, 'existing', async () => ({ replaceConfig: {} }))).rejects.toThrow(
+      'observer failed',
+    )
     expect(f.session.close).toHaveBeenCalledOnce()
     expect(await resumeRuntimeSession(f.harness, 'existing', async () => ({ replaceConfig: {} }))).toBe(f.session)
   })

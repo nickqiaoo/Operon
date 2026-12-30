@@ -90,7 +90,12 @@ export function withAgentPrompts<D extends AnyProviderDefinition>(definition: D)
         createSession({
           ...params,
           // Bot Home has private notes and no visual or global memory tools.
-          instructions: params.coordinationOnly ? params.instructions : withStandingAgentInstructions(params.instructions, 'privateMemory' in params && params.privateMemory === true),
+          instructions: params.coordinationOnly
+            ? params.instructions
+            : withStandingAgentInstructions(
+                params.instructions,
+                'privateMemory' in params && params.privateMemory === true,
+              ),
         })
       return provider
     },
@@ -99,7 +104,12 @@ export function withAgentPrompts<D extends AnyProviderDefinition>(definition: D)
 
 /** Put the host's standing instructions before the session-specific prompt. */
 export function withStandingAgentInstructions(instructions?: string, privateMemory = false): string {
-  return [VECTOR_MEMORY_IN_CHATS && !privateMemory && MEMORY_RESOLVER_PROMPT, FILE_REFERENCE_PROMPT, VISUAL_REPLY_PROMPT, instructions?.trim()]
+  return [
+    VECTOR_MEMORY_IN_CHATS && !privateMemory && MEMORY_RESOLVER_PROMPT,
+    FILE_REFERENCE_PROMPT,
+    VISUAL_REPLY_PROMPT,
+    instructions?.trim(),
+  ]
     .filter(Boolean)
     .join('\n\n')
 }

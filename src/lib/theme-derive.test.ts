@@ -4,8 +4,9 @@ import { allThemes, darkThemes, type UIThemeColors } from './ui-themes'
 
 /** The order surfaces must keep; equal steps are allowed where the ported palettes have them. */
 function expectLadder(mode: ThemeMode, colors: UIThemeColors) {
-  const [background, sidebar, muted, popover] = [colors.background, colors.sidebar, colors.muted, colors.popover]
-    .map((color) => contrastRatio(color, '#000000'))
+  const [background, sidebar, muted, popover] = [colors.background, colors.sidebar, colors.muted, colors.popover].map(
+    (color) => contrastRatio(color, '#000000'),
+  )
   if (mode === 'dark') {
     expect(sidebar).toBeGreaterThan(background)
     expect(muted).toBeGreaterThan(sidebar)
@@ -38,7 +39,10 @@ describe('deriveUIThemeColors', () => {
   it('keeps the surface order at any contrast', () => {
     for (const theme of allThemes) {
       for (const contrast of [0, 25, 75, 100]) {
-        expectLadder(theme.mode, deriveUIThemeColors(theme.mode, { ...presetSeed(theme.colors), contrast }, theme.colors))
+        expectLadder(
+          theme.mode,
+          deriveUIThemeColors(theme.mode, { ...presetSeed(theme.colors), contrast }, theme.colors),
+        )
       }
     }
   })

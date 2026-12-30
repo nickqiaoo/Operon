@@ -1,9 +1,9 @@
-import { useCallback, useEffect } from "react"
-import { useInboxStore } from "@/stores/inbox-store"
-import { registerViewedAssistant } from "@/lib/viewed-chats-reporter"
+import { useCallback, useEffect } from 'react'
+import { useInboxStore } from '@/stores/inbox-store'
+import { registerViewedAssistant } from '@/lib/viewed-chats-reporter'
 
 /** Inbox rows the assistant raises: `assistant:message` and `assistant:approval:<id>`. */
-const ASSISTANT_SOURCE_PREFIX = "assistant:"
+const ASSISTANT_SOURCE_PREFIX = 'assistant:'
 
 /**
  * The assistant's counterpart to useVisibleChatInboxRead: while its thread is on screen
@@ -22,22 +22,22 @@ export function useVisibleAssistantInboxRead(surfaceVisible: boolean): void {
     state.items
       .filter((item) => item.readAt == null && item.sourceKey.startsWith(ASSISTANT_SOURCE_PREFIX))
       .map((item) => `${item.id}:${item.updatedAt}`)
-      .join(","),
+      .join(','),
   )
 
   const markIfVisible = useCallback(() => {
     if (!surfaceVisible) return
-    if (document.visibilityState !== "visible" || !document.hasFocus()) return
+    if (document.visibilityState !== 'visible' || !document.hasFocus()) return
     void markReadBySourcePrefix(ASSISTANT_SOURCE_PREFIX)
   }, [markReadBySourcePrefix, surfaceVisible])
 
   useEffect(() => {
     markIfVisible()
-    window.addEventListener("focus", markIfVisible)
-    document.addEventListener("visibilitychange", markIfVisible)
+    window.addEventListener('focus', markIfVisible)
+    document.addEventListener('visibilitychange', markIfVisible)
     return () => {
-      window.removeEventListener("focus", markIfVisible)
-      document.removeEventListener("visibilitychange", markIfVisible)
+      window.removeEventListener('focus', markIfVisible)
+      document.removeEventListener('visibilitychange', markIfVisible)
     }
   }, [markIfVisible])
 

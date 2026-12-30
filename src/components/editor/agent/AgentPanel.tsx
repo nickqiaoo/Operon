@@ -1,9 +1,5 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
-import {
-  Loader2,
-  RefreshCw,
-  X,
-} from 'lucide-react'
+import { Loader2, RefreshCw, X } from 'lucide-react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { cn } from '@/lib/utils'
 
@@ -110,7 +106,19 @@ const MAX_PULLS = 3
  */
 // Memoized: ChatPanel re-renders on every streamed chunk, and redrawing the open
 // panel (MCP rows, skills, usage cards) each time cost ~30ms a chunk in dev.
-export const AgentPanel = memo(function AgentPanel({ open, live = open, chatId, providerId, running = false, onClose, onUseSkill, variant = 'inline', floating = false, usageCards = EMPTY_USAGE_CARDS, facts }: AgentPanelProps) {
+export const AgentPanel = memo(function AgentPanel({
+  open,
+  live = open,
+  chatId,
+  providerId,
+  running = false,
+  onClose,
+  onUseSkill,
+  variant = 'inline',
+  floating = false,
+  usageCards = EMPTY_USAGE_CARDS,
+  facts,
+}: AgentPanelProps) {
   const intl = useIntl()
   // Two-phase open/close so the panel can animate both IN and OUT:
   //   `render` keeps it mounted a beat longer than `open`, so the slide-out has
@@ -216,7 +224,7 @@ export const AgentPanel = memo(function AgentPanel({ open, live = open, chatId, 
   const teamMembers = peers.data?.teams.flatMap((t) => t.members) ?? []
   const runningMembers = teamMembers.filter((m) => m.status === 'running').length
   const blockedMembers = teamMembers.filter(memberNeedsAttention).length
-  const teamPaused = peers.data?.stats?.exceeded != null || peers.data?.teams.some(t => t.stats?.exceeded != null)
+  const teamPaused = peers.data?.stats?.exceeded != null || peers.data?.teams.some((t) => t.stats?.exceeded != null)
 
   // The branch can change under the chat (a checkout in the terminal), so read it
   // from git while the panel is up instead of trusting the workspace record.
@@ -247,7 +255,13 @@ export const AgentPanel = memo(function AgentPanel({ open, live = open, chatId, 
   const refreshing =
     mcp.loading ||
     (fullSessionInspector &&
-      (tasks.loading || subagents.loading || skills.loading || cron.loading || plugins.loading || extensions.loading || peers.loading))
+      (tasks.loading ||
+        subagents.loading ||
+        skills.loading ||
+        cron.loading ||
+        plugins.loading ||
+        extensions.loading ||
+        peers.loading))
   const noSession = chatId == null || (mcp.error != null && NO_SESSION.test(mcp.error))
   const anySettled = mcp.settled || (fullSessionInspector && skills.settled)
 
@@ -260,25 +274,49 @@ export const AgentPanel = memo(function AgentPanel({ open, live = open, chatId, 
     // is and whether anything is wrong, readable without expanding a thing.
     <section className={cn(CARD, 'shrink-0 px-3 py-2.5', sheet && 'px-3.5 py-3')}>
       {/* No icon: the top-bar button that opened it already says what this is. */}
-      {!sheet && <div className="flex items-center gap-2">
-        <span className="flex-1 text-[13px] font-semibold tracking-tight"><FormattedMessage id="editor.session.title" defaultMessage="Session" /></span>
-        {!noSession && !skillDetail && (
-          <IconButton onClick={reloadAll} disabled={refreshing} label={refreshLabel}>
-            <RefreshIcon className={cn('size-3.5', refreshing && 'animate-spin')} />
-          </IconButton>
-        )}
-        {/* Inline, the top-bar button closes it; in the apps the shell's back does.
+      {!sheet && (
+        <div className="flex items-center gap-2">
+          <span className="flex-1 text-[13px] font-semibold tracking-tight">
+            <FormattedMessage id="editor.session.title" defaultMessage="Session" />
+          </span>
+          {!noSession && !skillDetail && (
+            <IconButton onClick={reloadAll} disabled={refreshing} label={refreshLabel}>
+              <RefreshIcon className={cn('size-3.5', refreshing && 'animate-spin')} />
+            </IconButton>
+          )}
+          {/* Inline, the top-bar button closes it; in the apps the shell's back does.
             Only a phone browser has nothing else to close it with. */}
-        {overlay && !hasNativeTabBar() && (
-          <IconButton onClick={onClose} label={intl.formatMessage({ id: 'editor.session.close', defaultMessage: 'Close session panel' })}>
-            <X className="h-4 w-4" />
-          </IconButton>
-        )}
-      </div>}
+          {overlay && !hasNativeTabBar() && (
+            <IconButton
+              onClick={onClose}
+              label={intl.formatMessage({ id: 'editor.session.close', defaultMessage: 'Close session panel' })}
+            >
+              <X className="h-4 w-4" />
+            </IconButton>
+          )}
+        </div>
+      )}
       {/* Workspace facts first: they hold before the first message, too. */}
-      <SessionFactRows sheet={sheet} cwd={facts?.sshCwd ?? cwd} git={git.data} diffStat={diffStat.data} model={facts?.model} effort={facts?.effort} nodeId={facts?.nodeId ?? undefined} sshName={facts?.sshName} parentChat={facts?.parentChat} pulls={pulls} live={open && live} />
+      <SessionFactRows
+        sheet={sheet}
+        cwd={facts?.sshCwd ?? cwd}
+        git={git.data}
+        diffStat={diffStat.data}
+        model={facts?.model}
+        effort={facts?.effort}
+        nodeId={facts?.nodeId ?? undefined}
+        sshName={facts?.sshName}
+        parentChat={facts?.parentChat}
+        pulls={pulls}
+        live={open && live}
+      />
       {noSession ? (
-        <div className={cn("mt-1 text-[11px] leading-relaxed text-muted-foreground", sheet && "mt-3 text-[13px] leading-5")}>
+        <div
+          className={cn(
+            'mt-1 text-[11px] leading-relaxed text-muted-foreground',
+            sheet && 'mt-3 text-[13px] leading-5',
+          )}
+        >
           <FormattedMessage
             id="editor.session.noneHint"
             defaultMessage="MCP servers, skills and running work show up here once you send a message."
@@ -288,33 +326,97 @@ export const AgentPanel = memo(function AgentPanel({ open, live = open, chatId, 
         <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
           {!anySettled ? (
             <span className="flex items-center gap-1.5 text-muted-foreground">
-              <Loader2 className="h-3 w-3 animate-spin" /> <FormattedMessage id="editor.session.loading" defaultMessage="Loading session…" />
+              <Loader2 className="h-3 w-3 animate-spin" />{' '}
+              <FormattedMessage id="editor.session.loading" defaultMessage="Loading session…" />
             </span>
           ) : (
             <>
               <Stat tone={mcpProblems > 0 ? 'warn' : undefined}>
-                MCP {providerId === 'codex' && !servers.length ? '—' : mcpStatusUnknown ? servers.length : `${mcpConnected}/${servers.length}`}
+                MCP{' '}
+                {providerId === 'codex' && !servers.length
+                  ? '—'
+                  : mcpStatusUnknown
+                    ? servers.length
+                    : `${mcpConnected}/${servers.length}`}
               </Stat>
               {fullSessionInspector ? (
                 <>
-                  <Stat><FormattedMessage id="editor.session.stat.skills" defaultMessage="{count, plural, one {# skill} other {# skills}}" values={{ count: skillList.length }} /></Stat>
-                  {runningTasks > 0 && <Stat tone="info"><FormattedMessage id="editor.session.stat.running" defaultMessage="{count, plural, one {# background task} other {# background tasks}} running" values={{ count: runningTasks }} /></Stat>}
-                  {runningAgents > 0 && <Stat tone="info"><FormattedMessage id="editor.session.stat.subagents" defaultMessage="{count, plural, one {# subagent} other {# subagents}}" values={{ count: runningAgents }} /></Stat>}
-                  {runningMembers > 0 && <Stat tone="info"><FormattedMessage id="editor.session.stat.teammates" defaultMessage="{count, plural, one {# teammate} other {# teammates}} working" values={{ count: runningMembers }} /></Stat>}
-                  {teamPaused && <Stat tone="warn"><FormattedMessage id="editor.session.stat.teamPaused" defaultMessage="team paused" /></Stat>}
-                  {cronList.length > 0 && <Stat><FormattedMessage id="editor.session.stat.scheduled" defaultMessage="{count} scheduled" values={{ count: cronList.length }} /></Stat>}
+                  <Stat>
+                    <FormattedMessage
+                      id="editor.session.stat.skills"
+                      defaultMessage="{count, plural, one {# skill} other {# skills}}"
+                      values={{ count: skillList.length }}
+                    />
+                  </Stat>
+                  {runningTasks > 0 && (
+                    <Stat tone="info">
+                      <FormattedMessage
+                        id="editor.session.stat.running"
+                        defaultMessage="{count, plural, one {# background task} other {# background tasks}} running"
+                        values={{ count: runningTasks }}
+                      />
+                    </Stat>
+                  )}
+                  {runningAgents > 0 && (
+                    <Stat tone="info">
+                      <FormattedMessage
+                        id="editor.session.stat.subagents"
+                        defaultMessage="{count, plural, one {# subagent} other {# subagents}}"
+                        values={{ count: runningAgents }}
+                      />
+                    </Stat>
+                  )}
+                  {runningMembers > 0 && (
+                    <Stat tone="info">
+                      <FormattedMessage
+                        id="editor.session.stat.teammates"
+                        defaultMessage="{count, plural, one {# teammate} other {# teammates}} working"
+                        values={{ count: runningMembers }}
+                      />
+                    </Stat>
+                  )}
+                  {teamPaused && (
+                    <Stat tone="warn">
+                      <FormattedMessage id="editor.session.stat.teamPaused" defaultMessage="team paused" />
+                    </Stat>
+                  )}
+                  {cronList.length > 0 && (
+                    <Stat>
+                      <FormattedMessage
+                        id="editor.session.stat.scheduled"
+                        defaultMessage="{count} scheduled"
+                        values={{ count: cronList.length }}
+                      />
+                    </Stat>
+                  )}
                   {mcpProblems + brokenPlugins + blockedMembers > 0 && (
                     <Stat tone="danger">
-                      <FormattedMessage id="editor.session.stat.attention" defaultMessage="{count} need attention" values={{ count: mcpProblems + brokenPlugins + blockedMembers }} />
+                      <FormattedMessage
+                        id="editor.session.stat.attention"
+                        defaultMessage="{count} need attention"
+                        values={{ count: mcpProblems + brokenPlugins + blockedMembers }}
+                      />
                     </Stat>
                   )}
                 </>
               ) : (
                 <>
-                  {claudeRunning > 0 && <Stat tone="info"><FormattedMessage id="editor.session.stat.running" defaultMessage="{count, plural, one {# background task} other {# background tasks}} running" values={{ count: claudeRunning }} /></Stat>}
+                  {claudeRunning > 0 && (
+                    <Stat tone="info">
+                      <FormattedMessage
+                        id="editor.session.stat.running"
+                        defaultMessage="{count, plural, one {# background task} other {# background tasks}} running"
+                        values={{ count: claudeRunning }}
+                      />
+                    </Stat>
+                  )}
                   {mcpProblems > 0 && (
                     <Stat tone="danger">
-                      <FormattedMessage id="editor.session.stat.attention" defaultMessage="{count} need attention" values={{ count: mcpProblems }} />
+                      <FormattedMessage
+                        id="editor.session.stat.attention"
+                        defaultMessage="{count} need attention"
+                        values={{ count: mcpProblems }}
+                      />
                     </Stat>
                   )}
                 </>
@@ -328,9 +430,10 @@ export const AgentPanel = memo(function AgentPanel({ open, live = open, chatId, 
 
   // Preserve the list's open sections and scroll position beneath the skill.
   const showList = sheet || !skillDetail
-  const agentsSection = showList && childAgents.length > 0 ? (
-    <ChildrenSection key={`agents:${sessionKey}`} chatId={id} agents={childAgents} />
-  ) : null
+  const agentsSection =
+    showList && childAgents.length > 0 ? (
+      <ChildrenSection key={`agents:${sessionKey}`} chatId={id} agents={childAgents} />
+    ) : null
 
   // Not behind `noSession`: the quota is the account's, and is worth reading before
   // the first message too. Context stays second (right below overview), background
@@ -347,14 +450,16 @@ export const AgentPanel = memo(function AgentPanel({ open, live = open, chatId, 
   )
   const contextCards = showList ? usageCards.filter((c) => c.key === 'context') : EMPTY_USAGE_CARDS
   const quotaCards = showList ? usageCards.filter((c) => c.key !== 'context') : EMPTY_USAGE_CARDS
-  const detail = skillDetail && <SkillDetail
-    skill={skillDetail}
-    onBack={sheet ? undefined : () => setSkillDetail(null)}
-    onUse={() => {
-      onUseSkill?.(skillDetail)
-      setSkillDetail(null)
-    }}
-  />
+  const detail = skillDetail && (
+    <SkillDetail
+      skill={skillDetail}
+      onBack={sheet ? undefined : () => setSkillDetail(null)}
+      onUse={() => {
+        onUseSkill?.(skillDetail)
+        setSkillDetail(null)
+      }}
+    />
+  )
 
   const cards = (
     <>
@@ -373,9 +478,7 @@ export const AgentPanel = memo(function AgentPanel({ open, live = open, chatId, 
       {quotaCards.map(renderUsageCard)}
       {!showList ? (
         // The skill's file gets the rest of the column as one card of its own.
-        <section className={cn(CARD, 'flex min-h-0 flex-1 flex-col overflow-hidden')}>
-          {detail}
-        </section>
+        <section className={cn(CARD, 'flex min-h-0 flex-1 flex-col overflow-hidden')}>{detail}</section>
       ) : noSession ? (
         // A chat with no session right now can still have agents out: each runs in a
         // conversation of its own.
@@ -393,9 +496,16 @@ export const AgentPanel = memo(function AgentPanel({ open, live = open, chatId, 
             key={sessionKey}
             chatId={id}
             res={mcp}
-            emptyText={providerId === 'codex'
-              ? <FormattedMessage id="editor.session.mcpUnreported" defaultMessage="No MCP status reported for this session yet." />
-              : <FormattedMessage id="editor.session.mcpEmpty" defaultMessage="No MCP servers configured." />}
+            emptyText={
+              providerId === 'codex' ? (
+                <FormattedMessage
+                  id="editor.session.mcpUnreported"
+                  defaultMessage="No MCP status reported for this session yet."
+                />
+              ) : (
+                <FormattedMessage id="editor.session.mcpEmpty" defaultMessage="No MCP servers configured." />
+              )
+            }
             // Only these can reconnect a server; Codex, Qoder and the ACP agents report status only.
             canReconnect={providerId === 'claude-code' || providerId === 'opencode' || providerId === 'custom'}
             canToggle={providerId === 'claude-code' || providerId === 'opencode'}
@@ -429,26 +539,39 @@ export const AgentPanel = memo(function AgentPanel({ open, live = open, chatId, 
         onBack={skillDetail ? () => setSkillDetail(null) : undefined}
         expandable
         title={skillDetail?.name ?? intl.formatMessage({ id: 'editor.session.title', defaultMessage: 'Session' })}
-        titleAction={!noSession && !skillDetail && (
-          <button type="button" onClick={reloadAll} disabled={refreshing} aria-label={refreshLabel}
-            className="grid size-11 place-items-center rounded-full text-foreground active:bg-row-hover disabled:text-muted-foreground">
-            <RefreshIcon className={cn('size-[18px]', refreshing && 'animate-spin')} />
-          </button>
-        )}
+        titleAction={
+          !noSession &&
+          !skillDetail && (
+            <button
+              type="button"
+              onClick={reloadAll}
+              disabled={refreshing}
+              aria-label={refreshLabel}
+              className="grid size-11 place-items-center rounded-full text-foreground active:bg-row-hover disabled:text-muted-foreground"
+            >
+              <RefreshIcon className={cn('size-[18px]', refreshing && 'animate-spin')} />
+            </button>
+          )
+        }
         sheetClassName="bg-[#f2f2f7] dark:bg-[#1c1c1e]"
         bodyClassName="relative flex min-h-0 max-h-none flex-auto flex-col overflow-hidden p-0"
       >
-        <div className={cn(
-          'min-h-0 space-y-3 overflow-y-auto overscroll-contain px-4 pb-[var(--sheet-bottom,1rem)]',
-          '[&>section]:rounded-xl [&>section]:border-0 [&>section]:bg-background [&>section]:shadow-none dark:[&>section]:bg-[#2c2c2e]',
-          '[&>section>[aria-expanded]]:h-11 [&>section>[aria-expanded]>span:first-of-type]:text-sm',
-          detail && 'invisible',
-        )} inert={!!detail}>
+        <div
+          className={cn(
+            'min-h-0 space-y-3 overflow-y-auto overscroll-contain px-4 pb-[var(--sheet-bottom,1rem)]',
+            '[&>section]:rounded-xl [&>section]:border-0 [&>section]:bg-background [&>section]:shadow-none dark:[&>section]:bg-[#2c2c2e]',
+            '[&>section>[aria-expanded]]:h-11 [&>section>[aria-expanded]>span:first-of-type]:text-sm',
+            detail && 'invisible',
+          )}
+          inert={!!detail}
+        >
           {cards}
         </div>
-        {detail && <div className="absolute inset-x-4 bottom-[var(--sheet-bottom,1rem)] top-0 flex flex-col overflow-hidden rounded-xl bg-background dark:bg-[#2c2c2e]">
-          {detail}
-        </div>}
+        {detail && (
+          <div className="absolute inset-x-4 bottom-[var(--sheet-bottom,1rem)] top-0 flex flex-col overflow-hidden rounded-xl bg-background dark:bg-[#2c2c2e]">
+            {detail}
+          </div>
+        )}
       </MobileSheet>
     )
   }
@@ -488,7 +611,14 @@ export const AgentPanel = memo(function AgentPanel({ open, live = open, chatId, 
         active ? 'translate-x-0 opacity-100' : 'translate-x-6 opacity-0',
       )}
     >
-      <div className={cn("code-scrollbar scroll-fade-y flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto py-3 pr-3", floating ? "pl-3" : "pl-1")}>{cards}</div>
+      <div
+        className={cn(
+          'code-scrollbar scroll-fade-y flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto py-3 pr-3',
+          floating ? 'pl-3' : 'pl-1',
+        )}
+      >
+        {cards}
+      </div>
     </div>
   )
 })

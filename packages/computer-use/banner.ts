@@ -1,4 +1,4 @@
-import type { NodeReplSurface } from "./adapters/tool.ts";
+import type { NodeReplSurface } from './adapters/tool.ts'
 
 /**
  * The banner: runtime setup that runs once per context, before the model's first
@@ -41,7 +41,7 @@ try {
   }
 } catch (e) {
   setupErrors.push("Browsers (cua.getTab, agent.browsers): " + (e?.message ?? String(e)));
-}`;
+}`
 
 const cuaChunk = (computer: boolean, browserTypes: readonly string[]) => `
 try {
@@ -53,7 +53,7 @@ try {
   setupCuaRuntime({ globals: globalThis, computer: ${computer}, browserTypes: ${JSON.stringify(browserTypes)} });
 } catch (e) {
   setupErrors.push("cua: " + (e?.message ?? String(e)));
-}`;
+}`
 
 /**
  * Build the banner for the enabled surfaces, or `undefined` when there is
@@ -63,20 +63,20 @@ try {
  * with different backends — so the browser chunk is emitted once for either.
  */
 export function buildNodeReplBanner(surfaces: readonly NodeReplSurface[]): string | undefined {
-  const enabled = new Set(surfaces);
-  if (enabled.size === 0) return undefined;
-  const chunks: string[] = [];
-  if (enabled.has("browser") || enabled.has("chrome")) chunks.push(BROWSER_CHUNK);
+  const enabled = new Set(surfaces)
+  if (enabled.size === 0) return undefined
+  const chunks: string[] = []
+  if (enabled.has('browser') || enabled.has('chrome')) chunks.push(BROWSER_CHUNK)
   // The wire's names: Chrome is reached through its extension.
   const browserTypes = [
-    ...(enabled.has("browser") ? ["iab", "mcpapps"] : []),
-    ...(enabled.has("chrome") ? ["extension"] : []),
-  ];
-  chunks.push(cuaChunk(enabled.has("computer"), browserTypes));
+    ...(enabled.has('browser') ? ['iab', 'mcpapps'] : []),
+    ...(enabled.has('chrome') ? ['extension'] : []),
+  ]
+  chunks.push(cuaChunk(enabled.has('computer'), browserTypes))
   // In a function of its own, so that none of its names become the model's.
   return [
-    "await (async () => {",
-    "const setupErrors = [];",
+    'await (async () => {',
+    'const setupErrors = [];',
     ...chunks,
     `
 if (setupErrors.length > 0) {
@@ -85,5 +85,5 @@ if (setupErrors.length > 0) {
   );
 }
 })();`,
-  ].join("\n");
+  ].join('\n')
 }

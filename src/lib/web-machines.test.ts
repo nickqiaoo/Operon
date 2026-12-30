@@ -2,13 +2,27 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { bootstrapTransport, preferredLanMachine, webDirectory, webMachines } from './web-machines'
 
 const mocks = vi.hoisted(() => ({
-  fetch: vi.fn(), accountless: vi.fn(), list: vi.fn(), paired: vi.fn(), requires: vi.fn(),
-  native: vi.fn(), lan: vi.fn(), mode: vi.fn(), user: vi.fn(),
+  fetch: vi.fn(),
+  accountless: vi.fn(),
+  list: vi.fn(),
+  paired: vi.fn(),
+  requires: vi.fn(),
+  native: vi.fn(),
+  lan: vi.fn(),
+  mode: vi.fn(),
+  user: vi.fn(),
 }))
 vi.mock('./web-auth', () => ({
-  fetchNodes: mocks.fetch, getSelectedNodeId: () => 'air', getSelectedNodeLabel: () => 'Mac', getUserId: mocks.user,
+  fetchNodes: mocks.fetch,
+  getSelectedNodeId: () => 'air',
+  getSelectedNodeLabel: () => 'Mac',
+  getUserId: mocks.user,
 }))
-vi.mock('./remote-route', () => ({ isAccountless: mocks.accountless, listLocalMachines: mocks.list, getRouteMode: mocks.mode }))
+vi.mock('./remote-route', () => ({
+  isAccountless: mocks.accountless,
+  listLocalMachines: mocks.list,
+  getRouteMode: mocks.mode,
+}))
 vi.mock('./lan-route', () => ({ reachableLan: mocks.lan }))
 vi.mock('./lan-transport', () => ({ supportsLan: mocks.native }))
 vi.mock('./e2ee/device-store', () => ({ hasRemotePairing: mocks.paired }))
@@ -63,7 +77,9 @@ it('ignores revoked nodes and skips discovery without an account selection or in
 })
 
 it('starts on an online paired transport without probing, ignoring revoked and offline machines', async () => {
-  expect(await bootstrapTransport([node('offline', false), node('old', true, true), node('new'), node('air')])).toEqual(node('air'))
+  expect(await bootstrapTransport([node('offline', false), node('old', true, true), node('new'), node('air')])).toEqual(
+    node('air'),
+  )
   expect(mocks.requires).not.toHaveBeenCalled()
   expect(mocks.paired.mock.calls.flat()).toEqual(['new', 'air'])
 })
@@ -75,10 +91,16 @@ it('only falls through to an explicitly accessible host, otherwise shows pairing
 })
 
 it('uses browser pairing per host, keeps duplicate labels distinct and drops revoked devices', async () => {
-  mocks.fetch.mockResolvedValue({ ok: true, nodes: [node('air'), node('new'), node('air'), node('headless'), node('offline', false), node('old', true, true)] })
+  mocks.fetch.mockResolvedValue({
+    ok: true,
+    nodes: [node('air'), node('new'), node('air'), node('headless'), node('offline', false), node('old', true, true)],
+  })
   const { machines } = await webDirectory()
-  expect(machines.map(m => [m.nodeId, m.current, m.paired, m.online])).toEqual([
-    ['air', true, true, true], ['new', false, false, true], ['headless', false, true, true], ['offline', false, true, false],
+  expect(machines.map((m) => [m.nodeId, m.current, m.paired, m.online])).toEqual([
+    ['air', true, true, true],
+    ['new', false, false, true],
+    ['headless', false, true, true],
+    ['offline', false, true, false],
   ])
   expect(mocks.requires.mock.calls.flat()).toEqual(['new', 'headless'])
 })

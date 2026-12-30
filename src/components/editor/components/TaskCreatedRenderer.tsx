@@ -37,9 +37,7 @@ const CREATED_RE = /(?:Created task|Promoted to task)\s+#(\d+)/i
  */
 export function toolNameOf(toolPart: ToolPartLike): string {
   const rawName =
-    (toolPart as { toolName?: string }).toolName ??
-    (toolPart as { type?: string }).type?.replace(/^tool-/, '') ??
-    ''
+    (toolPart as { toolName?: string }).toolName ?? (toolPart as { type?: string }).type?.replace(/^tool-/, '') ?? ''
   const rawInput = ((toolPart as { args?: unknown; input?: unknown }).args ??
     (toolPart as { input?: unknown }).input ??
     {}) as Record<string, unknown>
@@ -51,11 +49,8 @@ function toolInputOf(toolPart: ToolPartLike): Record<string, unknown> {
   const rawInput = ((toolPart as { args?: unknown; input?: unknown }).args ??
     (toolPart as { input?: unknown }).input ??
     {}) as Record<string, unknown>
-  const unwrapped = unwrapToolEnvelope(
-    (toolPart as { toolName?: string }).toolName ?? '',
-    rawInput,
-  ).input
-  return ((unwrapped.arguments as Record<string, unknown> | undefined) ?? unwrapped)
+  const unwrapped = unwrapToolEnvelope((toolPart as { toolName?: string }).toolName ?? '', rawInput).input
+  return (unwrapped.arguments as Record<string, unknown> | undefined) ?? unwrapped
 }
 
 export function isTaskCreatedTool(toolPart: ToolPartLike): boolean {
@@ -72,7 +67,10 @@ function extractText(value: unknown, depth = 0): string {
   if (depth > 4) return ''
   if (typeof value === 'string') return value
   if (Array.isArray(value)) {
-    return value.map((v) => extractText(v, depth + 1)).filter(Boolean).join('\n')
+    return value
+      .map((v) => extractText(v, depth + 1))
+      .filter(Boolean)
+      .join('\n')
   }
   if (value && typeof value === 'object') {
     const record = value as Record<string, unknown>
@@ -158,11 +156,7 @@ export function TaskCreatedRenderer({ toolPart }: { toolPart: ToolPartLike }) {
   const number = createdTaskNumber(toolPart)
   const input = toolInputOf(toolPart) as { title?: string }
   // "Created task #7: Fix the thing" / "Promoted to task #7 (branch …)"
-  const title =
-    ref?.title?.trim() ||
-    input.title?.trim() ||
-    text.match(/#\d+:\s*(.+)/)?.[1]?.trim() ||
-    'Project task'
+  const title = ref?.title?.trim() || input.title?.trim() || text.match(/#\d+:\s*(.+)/)?.[1]?.trim() || 'Project task'
   const isSpec = ref?.sddManaged ?? isSpecTaskTool(toolNameOf(toolPart))
 
   // Still streaming, or the call failed — nothing to link to. `isCompactEligible`
@@ -174,8 +168,15 @@ export function TaskCreatedRenderer({ toolPart }: { toolPart: ToolPartLike }) {
     return (
       <Trace>
         <TraceLine>
-          <TraceIcon><ClipboardList /></TraceIcon>
-          <TraceTitle>{isSpec ? intl.formatMessage({ id: 'editor.taskCreated.spec', defaultMessage: 'Created spec-driven task' }) : intl.formatMessage({ id: 'editor.taskCreated.task', defaultMessage: 'Created task' })} {title}</TraceTitle>
+          <TraceIcon>
+            <ClipboardList />
+          </TraceIcon>
+          <TraceTitle>
+            {isSpec
+              ? intl.formatMessage({ id: 'editor.taskCreated.spec', defaultMessage: 'Created spec-driven task' })
+              : intl.formatMessage({ id: 'editor.taskCreated.task', defaultMessage: 'Created task' })}{' '}
+            {title}
+          </TraceTitle>
           <TraceDescription className="font-mono">#{number}</TraceDescription>
         </TraceLine>
       </Trace>
@@ -220,10 +221,22 @@ export function TaskCreatedRenderer({ toolPart }: { toolPart: ToolPartLike }) {
 
   return (
     <Trace>
-      <button type="button" onClick={() => void open()} disabled={projectId == null || busy} className="disabled:cursor-not-allowed">
+      <button
+        type="button"
+        onClick={() => void open()}
+        disabled={projectId == null || busy}
+        className="disabled:cursor-not-allowed"
+      >
         <TraceLine status={busy ? 'running' : undefined}>
-          <TraceIcon><ClipboardList /></TraceIcon>
-          <TraceTitle>{isSpec ? intl.formatMessage({ id: 'editor.taskCreated.spec', defaultMessage: 'Created spec-driven task' }) : intl.formatMessage({ id: 'editor.taskCreated.task', defaultMessage: 'Created task' })} {title}</TraceTitle>
+          <TraceIcon>
+            <ClipboardList />
+          </TraceIcon>
+          <TraceTitle>
+            {isSpec
+              ? intl.formatMessage({ id: 'editor.taskCreated.spec', defaultMessage: 'Created spec-driven task' })
+              : intl.formatMessage({ id: 'editor.taskCreated.task', defaultMessage: 'Created task' })}{' '}
+            {title}
+          </TraceTitle>
           <TraceDescription className="font-mono">#{number}</TraceDescription>
           <TraceIcon>{busy ? <Loader2 className="animate-spin" /> : <ChevronRightIcon />}</TraceIcon>
         </TraceLine>

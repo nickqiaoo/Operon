@@ -3,22 +3,22 @@
  * Phase 2b/2c/3/4 will fill in the actual content; for Phase 1 the controller
  * just shuffles these around and the renderer shows a placeholder.
  */
-export type CoordinatorTab = "overview" | "pulls" | "context" | "bot" | "activity" | "bot-schedule" | "bot-files" | "assistant"
+export type CoordinatorTab =
+  'overview' | 'pulls' | 'context' | 'bot' | 'activity' | 'bot-schedule' | 'bot-files' | 'assistant'
 
 export type SnapshotSource = { nodeId?: string; chatId: number; linkId: string } & (
-  | { messageUid: string }
-  | { url: string; head: string; base: string }
+  { messageUid: string } | { url: string; head: string; base: string }
 )
 
 export type TabPayload =
-  | { type: "coordinator"; section: CoordinatorTab }
+  | { type: 'coordinator'; section: CoordinatorTab }
   /**
    * The "file browser" tab — Codex's design is one tab with preview on the
    * left and tree on the right. `selectedPath` (absolute) drives the preview
    * area and the tab title.
    */
   | {
-      type: "workspace-browser"
+      type: 'workspace-browser'
       rootPath: string
       selectedPath: string | null
       /**
@@ -34,11 +34,11 @@ export type TabPayload =
       /** Bumped so repeated clicks on the same location still scroll. */
       gotoNonce?: number
     }
-  | { type: "diff"; filePath: string; before: string; after: string }
-  | { type: "review"; rootPath: string; source?: never }
-  | { type: "review"; source: SnapshotSource }
+  | { type: 'diff'; filePath: string; before: string; after: string }
+  | { type: 'review'; rootPath: string; source?: never }
+  | { type: 'review'; source: SnapshotSource }
   | {
-      type: "browser"
+      type: 'browser'
       instanceId: string
       url: string
       /**
@@ -50,14 +50,14 @@ export type TabPayload =
        */
       chatId?: number
     }
-  | { type: "terminal"; terminalId: string; cwd: string }
+  | { type: 'terminal'; terminalId: string; cwd: string }
   /**
    * A side chat — a temporary branch of `parentChatId`'s conversation, opened to
    * ask something without disturbing the main thread. `chatId` is a real chat
    * row; closing the tab deletes it. See `@/lib/side-chat`.
    */
   /** `nodeId`: the machine both chats live on (the parent's); absent for this one. */
-  | { type: "side-chat"; chatId: number; parentChatId: number; nodeId?: string }
+  | { type: 'side-chat'; chatId: number; parentChatId: number; nodeId?: string }
   /**
    * Live workflow runs — every run the app knows about, in one tab.
    *
@@ -76,7 +76,7 @@ export type TabPayload =
   | { type: 'new-tab' }
   | { type: 'placeholder'; label: string }
 
-export type TabType = TabPayload["type"]
+export type TabType = TabPayload['type']
 
 export interface Tab {
   tabId: string
@@ -90,7 +90,7 @@ export interface Tab {
   payload: TabPayload
 }
 
-export type PanelId = "right" | "bottom"
+export type PanelId = 'right' | 'bottom'
 
 /** Drag state shared across the AppShell's DndContext. */
 export interface TabDragState {
