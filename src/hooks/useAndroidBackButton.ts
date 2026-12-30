@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react'
 import { App as CapacitorApp } from '@capacitor/app'
 import { NativeShell, nativePlatform } from '@/lib/native'
 
@@ -40,13 +40,15 @@ export function useBackHandler(
   const id = preview?.id
   const hasPreview = !!preview
 
+  const currentShow = useEffectEvent(() => preview?.show)
+
   useEffect(() => {
     if (!active) return
     const entry: BackEntry = {
       id: id ?? `page:${++sequence}`,
       back: () => ref.current(),
       // Cleanup must restore the page that began this drag even if its ID changes.
-      preview: preview?.show,
+      preview: currentShow(),
     }
     // Child effects run first. A shell fallback must stay below a detail
     // opened in the same render (e.g. a project board deep link).

@@ -120,7 +120,7 @@ export function usePrCreation(rootPath: string) {
         await queryClient.invalidateQueries({ queryKey: gitKeys.all(rootPath) })
       }
     },
-    [intl, queryClient, rootPath],
+    [api, intl, queryClient, rootPath],
   )
 
   return { phase, running: phase != null, start, cancel }

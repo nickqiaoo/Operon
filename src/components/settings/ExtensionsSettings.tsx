@@ -116,7 +116,7 @@ export function ExtensionsSettings() {
     if (marketResult.error) setMarketError(marketResult.error)
     else setMarketplace(marketResult.extensions ?? [])
     setLoading(false)
-  }, [])
+  }, [api])
 
   useEffect(() => {
     void reload()
@@ -172,7 +172,7 @@ export function ExtensionsSettings() {
         setMarketBusy(null)
       }
     },
-    [intl, reload],
+    [api, intl, reload],
   )
 
   const installManual = useCallback(
@@ -197,7 +197,7 @@ export function ExtensionsSettings() {
         setInstalling(false)
       }
     },
-    [intl, reload],
+    [api, intl, reload],
   )
 
   const onPickFile = useCallback(

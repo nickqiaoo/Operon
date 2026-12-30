@@ -40,6 +40,7 @@ import { PageVisibleContext, usePageVisible } from '@/lib/page-visibility'
 import { getChatDraft } from '@/lib/chat-drafts'
 
 const OPERON_PROVIDER_ID = 'custom'
+const NO_PROVIDERS: never[] = []
 
 function canStartChat(provider: ProviderSummary, operonModels?: ProviderModelsResponse) {
   // Operon itself is bundled even on a node with no model providers configured.
@@ -198,7 +199,7 @@ function WorkspaceChats({
     ...providerModelsQuery(OPERON_PROVIDER_ID, nodeId),
     enabled: needsModels,
   })
-  const providers = providersQuery.isSuccess ? providersQuery.data : []
+  const providers = providersQuery.isSuccess ? providersQuery.data : NO_PROVIDERS
   const operonModels = operonModelsQuery.isSuccess ? operonModelsQuery.data : undefined
   const ios = nativePlatform() === 'ios'
   const [previewId, setPreviewId] = useState<string | null>(null)

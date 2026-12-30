@@ -47,7 +47,7 @@ function GithubAppCard() {
     } finally {
       setLoading(false)
     }
-  }, [intl])
+  }, [api, intl])
 
   useEffect(() => {
     void refresh()
@@ -284,7 +284,7 @@ function GithubCliCard() {
     } finally {
       setLoading(false)
     }
-  }, [intl])
+  }, [api, intl])
 
   useEffect(() => {
     void load()

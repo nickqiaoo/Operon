@@ -12,7 +12,8 @@ import reactHooks from 'eslint-plugin-react-hooks'
 export default [
   {
     files: ['src/**/*.{ts,tsx}'],
-    ignores: ['**/*.test.{ts,tsx}', '**/*.d.ts'],
+    // The fork keeps shadcn's own code: there the rules mostly miss that a value is a ref.
+    ignores: ['**/*.test.{ts,tsx}', '**/*.d.ts', 'src/lib/shadcn-react/**'],
     languageOptions: { parser, parserOptions: { ecmaFeatures: { jsx: true } } },
     linterOptions: { reportUnusedDisableDirectives: 'error' },
     plugins: { 'react-hooks': reactHooks },

@@ -215,7 +215,7 @@ export function usePreviewComments(preview: CreatorPreview, chatId: number, acti
     return () => {
       view.removeEventListener('ipc-message', listener)
     }
-  }, [view, items, scope, instanceId, chatId, preview, owner, mode, intl])
+  }, [view, items, mine, scope, instanceId, chatId, preview, owner, mode, intl])
   return {
     setView,
     enabled: owner && !!view,

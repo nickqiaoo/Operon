@@ -207,5 +207,5 @@ export function useAutoMarkRead(channelId: number | null, rootMessageId: number 
       window.removeEventListener('focus', mark)
       document.removeEventListener('visibilitychange', mark)
     }
-  }, [enabled, channelId, rootMessageId, count, queryClient])
+  }, [api, enabled, channelId, rootMessageId, count, queryClient])
 }

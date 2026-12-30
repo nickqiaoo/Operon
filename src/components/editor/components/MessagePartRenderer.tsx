@@ -1,7 +1,7 @@
 import type { UIMessage } from 'ai'
 import { readUiPrograms } from '@shared/ui-program'
 import type { PermissionDecide } from './permission-utils'
-import { useCallback, type ReactElement } from 'react'
+import type { ReactElement } from 'react'
 import { useIntl } from 'react-intl'
 import { CheckIcon, CopyIcon, HistoryIcon } from 'lucide-react'
 import { Reasoning, ReasoningContent, ReasoningTrigger } from '@/components/ai-elements/reasoning'
@@ -72,10 +72,10 @@ import { isSupersededPart } from '@shared/superseded-part'
 function CopyButton({ text, onCopy }: { text: string; onCopy: (text: string) => void }) {
   const intl = useIntl()
   const [copied, flashCopied] = useTransientFlag(1500)
-  const handleClick = useCallback(() => {
+  const handleClick = () => {
     onCopy(text)
     flashCopied()
-  }, [text, onCopy])
+  }
 
   return (
     <MessageAction onClick={handleClick} label={intl.formatMessage({ id: 'common.copy', defaultMessage: 'Copy' })}>

@@ -124,11 +124,13 @@ export function SaasSettings() {
     }
   }, [connecting, status?.connected])
 
+  // By its text: each poll brings the same error in a new object, and that must not end a new attempt.
+  const { code: loginErrorCode, message: loginErrorMessage } = status?.loginError ?? {}
   useEffect(() => {
-    if (!status?.loginError) return
-    setErr(status.loginError)
+    if (loginErrorMessage == null) return
+    setErr({ code: loginErrorCode, message: loginErrorMessage })
     setConnecting(false)
-  }, [status?.loginError?.code, status?.loginError?.message])
+  }, [loginErrorCode, loginErrorMessage])
 
   async function connect(provider: SaasAuthProvider) {
     setErr(null)

@@ -409,16 +409,21 @@ export function FilePreviewPane({
     if (isMarkdown && gotoHeading) setViewMode('preview')
   }, [gotoHeading, gotoNonce, isMarkdown])
 
+  // A new object for each request, also for the same place again.
+  const jump = useMemo(
+    () => ({ heading: gotoHeading, line: gotoLine, nonce: gotoNonce }),
+    [gotoHeading, gotoLine, gotoNonce],
+  )
   const revealInMarkdown = useCallback<NonNullable<MarkdownRendererProps['onContentReady']>>(
     (locateLine) => {
       const container = markdownRef.current
       const viewport = container?.parentElement
       if (!container || !viewport) return
-      if (gotoHeading) {
-        if (!scrollToMarkdownHeading(container, viewport, gotoHeading)) toast.error('Section not found')
+      if (jump.heading) {
+        if (!scrollToMarkdownHeading(container, viewport, jump.heading)) toast.error('Section not found')
         return
       }
-      const target = gotoLine != null ? locateLine(gotoLine) : null
+      const target = jump.line != null ? locateLine(jump.line) : null
       if (!target) return
       const { element, ratio } = target
       const rect = element.getBoundingClientRect()
@@ -426,14 +431,14 @@ export function FilePreviewPane({
       viewport.scrollTo({ top: Math.max(0, top - viewport.clientHeight * MARKDOWN_JUMP_ALIGN), behavior: 'instant' })
       flashJumpTarget(element)
     },
-    [gotoHeading, gotoLine, gotoNonce],
+    [jump],
   )
 
   // A slow stat on a remote node must not override a later navigation.
   const linkRequest = useRef(0)
   useEffect(() => {
     return () => {
-      linkRequest.current++
+      linkRequest.current += 1
     }
   }, [active, selectedPath, api])
 
@@ -548,7 +553,10 @@ export function FilePreviewPane({
   }, [showingMarkdownPreview])
   // Rendered markdown is all in the DOM, so it's searched there; the source
   // views render only what's on screen, so they're searched in the text.
-  const findContentKey = useMemo(() => ({}), [content, viewMode, reloadNonce, showingDiff])
+  const findContentKey = useMemo(
+    () => ({ content, viewMode, reloadNonce, showingDiff }),
+    [content, viewMode, reloadNonce, showingDiff],
+  )
   const domFind = useTextFind({
     getTarget: getFindTarget,
     enabled: active && findOpen && showingMarkdownPreview,
@@ -564,6 +572,7 @@ export function FilePreviewPane({
   const sourceFind = useVirtualFileFind(findRows, findQuery, findOptions, getFindTarget, scrollToRow)
   paintFindRef.current = sourceFind.paint
   const find = showingMarkdownPreview ? domFind : sourceFind
+  const { next: findNext, previous: findPrevious } = find
   const virtualOptions = useMemo(
     () => ({
       ...fileOptions,
@@ -621,13 +630,13 @@ export function FilePreviewPane({
         openFind()
       } else if (findOpen) {
         e.preventDefault()
-        if (e.shiftKey) find.previous()
-        else find.next()
+        if (e.shiftKey) findPrevious()
+        else findNext()
       }
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [active, selectedPath, isText, showsApp, findOpen, find.next, find.previous, openFind])
+  }, [active, selectedPath, isText, showsApp, findOpen, findNext, findPrevious, openFind])
 
   useEffect(() => {
     if (gotoLine == null || !isText || content == null || viewMode !== 'source') return

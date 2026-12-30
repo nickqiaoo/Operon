@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { AudioLines, Mic, MicOff, Volume2, VolumeX, X } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
@@ -84,12 +84,10 @@ export function VoiceChat(
     })
   }
 
-  useEffect(
-    () => () => {
-      if (call.current) release(call.current, 'switched-chat')
-    },
-    [],
-  )
+  const hangUp = useEffectEvent(() => {
+    if (call.current) release(call.current, 'switched-chat')
+  })
+  useEffect(() => () => hangUp(), [])
 
   async function start() {
     if (call.current || voiceRef?.current) return

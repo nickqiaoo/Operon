@@ -168,7 +168,7 @@ export function useChannel({ channelId }: UseChannelOptions) {
     return () => {
       cancelled = true
     }
-  }, [applyThreadActivity, channelId])
+  }, [api, applyThreadActivity, channelId])
 
   // Mirrors of the paging state that `loadMore` reads. Kept in refs so its
   // identity depends on `channelId` alone: it feeds ChannelChat's scroll
@@ -211,7 +211,7 @@ export function useChannel({ channelId }: UseChannelOptions) {
       loadingMoreRef.current = false
       setLoadingMore(false)
     }
-  }, [applyThreadActivity, channelId])
+  }, [api, applyThreadActivity, channelId])
 
   // Sync thread roots to store for sidebar display
   useEffect(() => {
@@ -247,7 +247,7 @@ export function useChannel({ channelId }: UseChannelOptions) {
     return () => {
       cancelled = true
     }
-  }, [channelId, threadRootId])
+  }, [api, channelId, threadRootId])
 
   const clearTyping = useCallback((agentId: number) => {
     setTypingAgentIds((prev) => {
@@ -316,7 +316,7 @@ export function useChannel({ channelId }: UseChannelOptions) {
         clearTyping(event.agentId)
       }
     },
-    [applyThreadActivity, channelId, clearTyping, queryClient, updateReplyCount],
+    [applyThreadActivity, channelId, clearTyping, queryClient, updateReplyCount, useChannelStore],
   )
 
   // SSE subscription
@@ -337,7 +337,7 @@ export function useChannel({ channelId }: UseChannelOptions) {
       },
     })
     return () => subscription.close()
-  }, [channelId, handleEvent, queryClient])
+  }, [api, channelId, handleEvent, queryClient])
 
   // Drop pending typing timers on unmount / channel switch — they'd otherwise
   // keep a reference to this hook's setState for up to TYPING_TTL_MS.
@@ -378,7 +378,7 @@ export function useChannel({ channelId }: UseChannelOptions) {
         if (currentChannelRef.current === channel) setList((prev) => setLocalState(prev, local.id, 'failed'))
       }
     },
-    [updateReplyCount],
+    [api, updateReplyCount],
   )
 
   const sendMessage = useCallback(

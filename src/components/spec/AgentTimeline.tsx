@@ -2,6 +2,8 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { Check, CircleAlert, CirclePause, CornerDownRight, LoaderCircle } from 'lucide-react'
 import { ProviderLabel } from '@/components/icons/ProviderLabel'
+import { useNow } from '@/hooks/useNow'
+import { elapsedAt } from './agent-timeline-data'
 import './agent-timeline.css'
 
 export interface TimelineAgent {
@@ -25,7 +27,8 @@ export interface AgentTimelineProps {
   orchestrator: OrchestratorSegment[]
   statusLabel?: string
   agents: TimelineAgent[]
-  elapsed: number
+  /** When second 0 was, in epoch milliseconds. */
+  origin: number
   running: boolean
   onSelectAgent?: (agent: TimelineAgent) => void
 }
@@ -42,24 +45,13 @@ function time(seconds: number) {
 export function AgentTimeline({
   statusLabel = 'Agent activity',
   agents,
-  elapsed: elapsedSnapshot,
+  origin,
   running,
   orchestrator,
   onSelectAgent,
 }: AgentTimelineProps) {
   const intl = useIntl()
-  // Advance locally between server snapshots; new snapshots re-anchor the clock.
-  const [clock, setClock] = useState({ snapshot: elapsedSnapshot, delta: 0 })
-  useEffect(() => {
-    setClock({ snapshot: elapsedSnapshot, delta: 0 })
-    if (!running) return
-    const started = performance.now()
-    const timer = window.setInterval(() => {
-      setClock({ snapshot: elapsedSnapshot, delta: (performance.now() - started) / 1000 })
-    }, 50)
-    return () => window.clearInterval(timer)
-  }, [elapsedSnapshot, running])
-  const elapsed = elapsedSnapshot + (running && clock.snapshot === elapsedSnapshot ? clock.delta : 0)
+  const elapsed = elapsedAt(agents, origin, useNow(running, 50))
   const hatchId = useId()
   const liveHatchId = `${hatchId}-live`
   const scrollRef = useRef<HTMLDivElement>(null)

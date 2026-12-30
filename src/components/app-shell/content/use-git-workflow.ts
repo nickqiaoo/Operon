@@ -72,7 +72,7 @@ export function useGitWorkflow(rootPath: string) {
         setRunning(false)
       }
     },
-    [queryClient, rootPath],
+    [api, queryClient, rootPath],
   )
 
   return { run, running }

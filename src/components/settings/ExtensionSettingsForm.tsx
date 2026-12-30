@@ -54,7 +54,7 @@ export function ExtensionSettingsForm({ extensionId, onSaved }: { extensionId: s
     } finally {
       setLoading(false)
     }
-  }, [extensionId])
+  }, [api, extensionId])
 
   useEffect(() => {
     void load()
@@ -83,7 +83,7 @@ export function ExtensionSettingsForm({ extensionId, onSaved }: { extensionId: s
     } finally {
       setSaving(false)
     }
-  }, [draft, extensionId, onSaved])
+  }, [api, draft, extensionId, onSaved])
 
   if (loading && !view) {
     return (

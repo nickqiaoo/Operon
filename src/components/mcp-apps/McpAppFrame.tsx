@@ -233,6 +233,8 @@ export default function McpAppFrame({
     let live = true
     let started = false
     let registeredDocId: string | undefined
+    // Only a new document restarts the app; the file it opened with is read once.
+    const { file } = current.current
     const hasUserActivation = (requireFocus: boolean): boolean => {
       const view = overlay ? surfaceRef.current?.view : frame.current
       const focused = !requireFocus || document.activeElement === view
@@ -242,7 +244,7 @@ export default function McpAppFrame({
       null,
       { name: 'Operon', version },
       {
-        ...(content.file && { serverResources: {} }),
+        ...(file && { serverResources: {} }),
         serverTools: {},
         openLinks: {},
         message: { text: {} },
@@ -251,13 +253,12 @@ export default function McpAppFrame({
       },
       { hostContext: contextRef.current },
     )
-    const releaseFile = content.file && bindFile(host, content.file)
+    const releaseFile = file && bindFile(host, file)
     host.setRequestHandler(
       z.object({ method: z.literal('openai/files/open'), params: z.object({ path: z.string() }) }),
       async ({ params }) => {
         const scope = useTabsStore.getState().coordinator
-        const root =
-          content.file?.root ?? (scope ? scope.cwd : useProjectStore.getState().getActiveWorkspace()?.worktreePath)
+        const root = file?.root ?? (scope ? scope.cwd : useProjectStore.getState().getActiveWorkspace()?.worktreePath)
         if (
           !root ||
           !params.path.startsWith(root.replace(/\/$/, '') + '/') ||
@@ -450,7 +451,7 @@ export default function McpAppFrame({
         }
         void host.close()
       }
-      if (!content.file || !managed || !started) return close()
+      if (!file || !managed || !started) return close()
       // An app saves a moment after each edit. Let it write the last one before its view goes away.
       managed.retire()
       void host

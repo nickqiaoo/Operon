@@ -370,16 +370,19 @@ export function McpSettings() {
   const plugins = useMcpPluginServers()
   const pluginServers = plugins.data ?? NO_PLUGIN_SERVERS
 
-  const persist = useCallback(async (next: Record<string, McpServerEntry>) => {
-    setSaving(true)
-    try {
-      const res = await api.mcpSaveServers(next)
-      queryClient.setQueryData(settingsKeys.mcpServers(), res.servers)
-      flashSaved()
-    } finally {
-      setSaving(false)
-    }
-  }, [])
+  const persist = useCallback(
+    async (next: Record<string, McpServerEntry>) => {
+      setSaving(true)
+      try {
+        const res = await api.mcpSaveServers(next)
+        queryClient.setQueryData(settingsKeys.mcpServers(), res.servers)
+        flashSaved()
+      } finally {
+        setSaving(false)
+      }
+    },
+    [api, queryClient, flashSaved],
+  )
 
   const handleSaveForm = useCallback(
     (form: McpServerForm, originalName?: string) => {

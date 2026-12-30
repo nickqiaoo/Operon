@@ -115,7 +115,7 @@ function CanvasEditorInner({
   const { fitView, screenToFlowPosition } = useReactFlow()
 
   // Node right-click
-  const handleNodeContextMenu = useCallback((event: React.MouseEvent, node: CanvasNode) => {
+  const handleNodeContextMenu = (event: React.MouseEvent, node: CanvasNode) => {
     event.preventDefault()
     const bounds = containerRef.current?.getBoundingClientRect()
     setContextMenu({
@@ -125,26 +125,23 @@ function CanvasEditorInner({
       x: event.clientX - (bounds?.left ?? 0),
       y: event.clientY - (bounds?.top ?? 0),
     })
-  }, [])
+  }
 
   // Pane right-click
-  const handlePaneContextMenu = useCallback(
-    (event: MouseEvent | React.MouseEvent) => {
-      event.preventDefault()
-      const bounds = containerRef.current?.getBoundingClientRect()
-      const flowPos = screenToFlowPosition({
-        x: event.clientX,
-        y: event.clientY,
-      })
-      setContextMenu({
-        target: 'pane',
-        x: event.clientX - (bounds?.left ?? 0),
-        y: event.clientY - (bounds?.top ?? 0),
-        flowPosition: flowPos,
-      })
-    },
-    [screenToFlowPosition],
-  )
+  const handlePaneContextMenu = (event: MouseEvent | React.MouseEvent) => {
+    event.preventDefault()
+    const bounds = containerRef.current?.getBoundingClientRect()
+    const flowPos = screenToFlowPosition({
+      x: event.clientX,
+      y: event.clientY,
+    })
+    setContextMenu({
+      target: 'pane',
+      x: event.clientX - (bounds?.left ?? 0),
+      y: event.clientY - (bounds?.top ?? 0),
+      flowPosition: flowPos,
+    })
+  }
 
   const dismissContextMenu = useCallback(() => {
     setContextMenu(null)

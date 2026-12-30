@@ -187,8 +187,9 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
   }, [id, nodeId])
 
   useEffect(() => {
-    if (visible && jobs?.isSuccess && !jobs.isFetching && id !== null && !job) nav.selectSchedule(null)
-  }, [visible, jobs?.isSuccess, jobs?.isFetching, id, job, nav.selectSchedule])
+    if (visible && jobs?.isSuccess && !jobs.isFetching && id !== null && !job)
+      useNavigationStore.getState().selectSchedule(null)
+  }, [visible, jobs?.isSuccess, jobs?.isFetching, id, job])
 
   const running = id !== null && (actions.runningIds.has(id) || !!machine?.running.includes(id))
 

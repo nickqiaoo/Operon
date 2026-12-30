@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { AlertCircle, FolderOpen, Loader2 } from 'lucide-react'
 import { FormattedMessage, useIntl, type IntlShape } from 'react-intl'
 import { FileAppIcon } from '@/components/mcp-apps/FileAppIcon'
@@ -70,6 +70,7 @@ export function FilesTab({ selectedPath, onOpen, refreshKey, large, onDir, loadF
   const [listing, setListing] = useState<{ dir: string; files: AssistantWorkspaceFile[] } | null>(null)
   const [error, setError] = useState<string | null>(null)
 
+  const reportDir = useEffectEvent((dir: string) => onDir?.(dir))
   useEffect(() => {
     let cancelled = false
     const request = loadFiles()
@@ -78,7 +79,7 @@ export function FilesTab({ selectedPath, onOpen, refreshKey, large, onDir, loadF
         if (cancelled) return
         setListing(result)
         setError(null)
-        onDir?.(result.dir)
+        reportDir(result.dir)
       })
       .catch((err: unknown) => {
         if (!cancelled) setError(err instanceof Error ? err.message : String(err))

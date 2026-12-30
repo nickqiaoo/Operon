@@ -90,7 +90,7 @@ export function ChatWaitingIndicator({
   const reportedStart = useChatRunningStore((s) => (active && key != null ? s.turns.get(key)?.startedAt : undefined))
   const startedAt = Number.isFinite(reportedStart) ? reportedStart : replyStartedAt
   const startRef = useRef<number | null>(null)
-  const [elapsedMs, setElapsedMs] = useState(0)
+  const [clock, setClock] = useState({ now: 0, elapsedMs: 0 })
 
   useLayoutEffect(() => {
     if (!active) {
@@ -102,7 +102,10 @@ export function ChatWaitingIndicator({
     const start = startedAt ?? startRef.current ?? Date.now()
     startRef.current = start
     if (needsInput) return
-    const tick = () => setElapsedMs(Date.now() - start)
+    const tick = () => {
+      const now = Date.now()
+      setClock({ now, elapsedMs: now - start })
+    }
     tick()
     const interval = window.setInterval(tick, 1000)
     return () => window.clearInterval(interval)
@@ -121,7 +124,7 @@ export function ChatWaitingIndicator({
       </Marker>
     )
   }
-  const retrySeconds = retry ? Math.max(0, Math.ceil((retry.retryAt - Date.now()) / 1000)) : 0
+  const retrySeconds = retry ? Math.max(0, Math.ceil((retry.retryAt - clock.now) / 1000)) : 0
 
   // shadcn's live-status Marker: a spinner and shimmering text while the agent works.
   return (
@@ -138,7 +141,7 @@ export function ChatWaitingIndicator({
           <FormattedMessage id="editor.waiting.working" defaultMessage="Working" />
         )}
       </MarkerContent>
-      <span className="tabular-nums text-muted-foreground">{formatElapsed(elapsedMs)}</span>
+      <span className="tabular-nums text-muted-foreground">{formatElapsed(clock.elapsedMs)}</span>
     </Marker>
   )
 }

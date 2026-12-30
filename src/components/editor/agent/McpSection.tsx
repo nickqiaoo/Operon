@@ -21,6 +21,7 @@ export function isMcpProblem(server: McpServerDTO): boolean {
 // ── MCP ──────────────────────────────────────────────────────────────────────
 // Broken servers sort to the top — with a dozen connected ones you shouldn't
 // have to hunt for the one that isn't.
+const NO_SERVERS: McpServerDTO[] = []
 const MCP_RANK: Record<McpServerDTO['status'], number> = {
   failed: 0,
   'needs-auth': 1,
@@ -50,7 +51,7 @@ export function McpSection({
   const [expanded, setExpanded] = useState(true)
   const [busyServer, setBusyServer] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
-  const servers = res.data?.servers ?? []
+  const servers = res.data?.servers ?? NO_SERVERS
   const sorted = useMemo(
     () => [...servers].sort((a, b) => MCP_RANK[a.status] - MCP_RANK[b.status] || a.name.localeCompare(b.name)),
     [servers],
@@ -129,12 +130,12 @@ const MCP_STATUS_LABEL: Record<McpServerDTO['status'], { id: string; defaultMess
  */
 function useMcpTools(chatId: number, name: string, enabled: boolean) {
   // The session runs on the machine this tab's chat lives on.
-  const chat = useChatRef(chatId) ?? { chatId }
+  const chat = useChatRef(chatId)
   const [tools, setTools] = useState<McpToolDTO[] | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!enabled || tools != null) return
+    if (!chat || !enabled || tools != null) return
     setError(null)
     let cancelled = false
     agent
@@ -144,7 +145,7 @@ function useMcpTools(chatId: number, name: string, enabled: boolean) {
     return () => {
       cancelled = true
     }
-  }, [chatId, name, enabled, tools])
+  }, [chat, name, enabled, tools])
 
   return { tools, error }
 }

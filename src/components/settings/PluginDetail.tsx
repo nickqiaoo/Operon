@@ -73,7 +73,7 @@ export function PluginDetail({
 
   const loadInfo = useCallback(async () => {
     if (isInstalled) await invalidatePluginInfo(id, queryClient)
-  }, [id, isInstalled])
+  }, [id, isInstalled, queryClient])
 
   const run = async (
     key: string,

@@ -35,9 +35,6 @@
     }
   },
   "src/components/app-shell/content/CommitDialog.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 2
     }
@@ -53,9 +50,6 @@
     }
   },
   "src/components/app-shell/content/ReviewTab.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 3
-    },
     "react-hooks/refs": {
       "count": 1
     },
@@ -68,28 +62,8 @@
       "count": 1
     }
   },
-  "src/components/app-shell/content/review/ReviewPickers.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "src/components/app-shell/content/use-git-workflow.ts": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "src/components/app-shell/content/use-pr-creation.ts": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
   "src/components/assistant/Drawer.tsx": {
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/components/assistant/FilesTab.tsx": {
-    "react-hooks/exhaustive-deps": {
       "count": 1
     }
   },
@@ -122,9 +96,6 @@
     }
   },
   "src/components/canvas-workflow/CanvasEditor.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 2
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -158,9 +129,6 @@
     }
   },
   "src/components/channel/ChannelChat.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 2
-    },
     "react-hooks/set-state-in-effect": {
       "count": 2
     }
@@ -196,36 +164,22 @@
     }
   },
   "src/components/cronjob/CronjobEditorDialog.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 2
     }
   },
   "src/components/cronjob/CronjobPage.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
   "src/components/editor/agent/McpSection.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 2
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
   "src/components/editor/agent/SkillDetail.tsx": {
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/components/editor/agent/TasksSection.tsx": {
-    "react-hooks/exhaustive-deps": {
       "count": 1
     }
   },
@@ -272,11 +226,6 @@
       "count": 2
     }
   },
-  "src/components/editor/components/ChatWaitingIndicator.tsx": {
-    "react-hooks/purity": {
-      "count": 1
-    }
-  },
   "src/components/editor/components/ConversationImages.tsx": {
     "react-hooks/refs": {
       "count": 1
@@ -297,11 +246,6 @@
       "count": 3
     }
   },
-  "src/components/editor/components/MessagePartRenderer.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
   "src/components/editor/components/MessagesList.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1
@@ -312,11 +256,6 @@
   },
   "src/components/editor/components/ModelSelectorPanel.tsx": {
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/components/editor/components/SchedulePicker.tsx": {
-    "react-hooks/purity": {
       "count": 1
     }
   },
@@ -331,16 +270,8 @@
     }
   },
   "src/components/editor/components/VoiceChat.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
     "react-hooks/refs": {
       "count": 1
-    }
-  },
-  "src/components/editor/components/WorkflowRunDetail.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 4
     }
   },
   "src/components/editor/components/useSlashCommand.ts": {
@@ -455,9 +386,6 @@
     }
   },
   "src/components/mcp-apps/McpAppFrame.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
     "react-hooks/immutability": {
       "count": 2
     },
@@ -471,9 +399,6 @@
     }
   },
   "src/components/mcp-apps/usePreviewComments.ts": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -503,9 +428,6 @@
     }
   },
   "src/components/mobile/MobileChatsScreen.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
     "react-hooks/refs": {
       "count": 3
     }
@@ -529,11 +451,6 @@
     },
     "react-hooks/refs": {
       "count": 3
-    }
-  },
-  "src/components/mobile/MobileSpecScreen.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 2
     }
   },
   "src/components/mobile/MobileTurnDiffReview.tsx": {
@@ -592,46 +509,26 @@
     }
   },
   "src/components/settings/ExtensionSettingsForm.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 2
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
   "src/components/settings/ExtensionsSettings.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 3
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
   "src/components/settings/GithubSettings.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 2
-    },
     "react-hooks/set-state-in-effect": {
       "count": 2
     }
   },
   "src/components/settings/LinearSettings.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 2
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
-  "src/components/settings/McpSettings.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
   "src/components/settings/PluginDetail.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
     "react-hooks/immutability": {
       "count": 2
     }
@@ -657,9 +554,6 @@
     }
   },
   "src/components/settings/SaasSettings.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 3
     }
@@ -670,9 +564,6 @@
     }
   },
   "src/components/settings/TeamsRosterPanel.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 2
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -690,21 +581,6 @@
   "src/components/skill/SkillsSettings.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
-    }
-  },
-  "src/components/spec/AgentTimeline.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/components/spec/SpecAgentTimeline.tsx": {
-    "react-hooks/purity": {
-      "count": 1
-    }
-  },
-  "src/components/spec/SpecPage.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 2
     }
   },
   "src/components/task/TasksPage.tsx": {
@@ -738,9 +614,6 @@
     }
   },
   "src/components/workspace-browser/FilePreviewPane.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 4
-    },
     "react-hooks/refs": {
       "count": 4
     },
@@ -772,9 +645,6 @@
     }
   },
   "src/hooks/useAndroidBackButton.ts": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
     "react-hooks/refs": {
       "count": 2
     }
@@ -785,9 +655,6 @@
     }
   },
   "src/hooks/useChannel.ts": {
-    "react-hooks/exhaustive-deps": {
-      "count": 6
-    },
     "react-hooks/refs": {
       "count": 3
     },
@@ -840,48 +707,12 @@
       "count": 2
     }
   },
-  "src/lib/channel-queries.ts": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
   "src/lib/chat-queries.ts": {
     "react-hooks/refs": {
       "count": 4
     }
   },
-  "src/lib/shadcn-react/message-scroller/components.tsx": {
-    "react-hooks/refs": {
-      "count": 2
-    }
-  },
-  "src/lib/shadcn-react/message-scroller/use-message-scroller-commands.ts": {
-    "react-hooks/exhaustive-deps": {
-      "count": 10
-    }
-  },
-  "src/lib/shadcn-react/message-scroller/use-message-scroller-controller.ts": {
-    "react-hooks/exhaustive-deps": {
-      "count": 28
-    },
-    "react-hooks/refs": {
-      "count": 4
-    }
-  },
-  "src/lib/shadcn-react/message-scroller/use-message-scroller-refs.ts": {
-    "react-hooks/refs": {
-      "count": 8
-    }
-  },
-  "src/lib/shadcn-react/message-scroller/utils.ts": {
-    "react-hooks/refs": {
-      "count": 1
-    }
-  },
   "src/mcp-apps/canvas-workflow/main.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 4
-    },
     "react-hooks/refs": {
       "count": 11
     },

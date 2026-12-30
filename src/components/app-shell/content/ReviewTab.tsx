@@ -56,10 +56,10 @@ export function ReviewTab({ tabId, rootPath, initialScope = 'unstaged', workspac
   const turnChatId = turnTarget?.chatId ?? null
   const latestTurnUid = useLatestChangedTurnUid(turnChatId ?? undefined, rootPath)
   const turnMessageUid = resolveReviewTurnUid(turnTarget, latestTurnUid)
-  // Switch to the Last-turn scope each time the Review button is pressed.
+  // Switch to the Last-turn scope each time the Review button is pressed: a press makes a new target.
   useEffect(() => {
     if (turnTarget) setScope('lastTurn')
-  }, [turnTarget?.nonce])
+  }, [turnTarget])
   // Range-scope selections: base branch for `branch`, commit sha for `commit`.
   const [baseBranch, setBaseBranch] = useState<string | null>(null)
   const [commitSha, setCommitSha] = useState<string | null>(null)
@@ -92,7 +92,7 @@ export function ReviewTab({ tabId, rootPath, initialScope = 'unstaged', workspac
     return () => {
       cancelled = true
     }
-  }, [scope, commitSha, rootPath])
+  }, [scope, commitSha, rootPath, api])
 
   // Range scopes need their selection resolved before the query can run.
   const variant =
@@ -682,6 +682,7 @@ export function ReviewSurface({
     })
   }, [files])
 
+  const scrollToPending = useEffectEvent(scrollToReviewPath)
   useEffect(() => {
     if (files == null) return
     const pendingPath = pendingScrollPathRef.current
@@ -693,7 +694,7 @@ export function ReviewSurface({
         const scrollContainer = diffScrollRef.current?.querySelector<HTMLElement>('.code-scrollbar')
         if (scrollContainer != null) scrollContainer.scrollTop = 0
       } else {
-        scrollToReviewPath(pendingPath)
+        scrollToPending(pendingPath)
       }
       pendingScrollPathRef.current = null
     })

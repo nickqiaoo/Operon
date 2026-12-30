@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider, useMutation, useQuery } from '@tanstack/react-query'
 import { IntlProvider } from 'react-intl'
@@ -348,7 +348,7 @@ function Workspace() {
     setNodes(toReactFlowNodes(workflow.nodes))
     setEdges(toReactFlowEdges(workflow.edges, workflow.nodes))
     setVersion(workflow.updatedAt)
-  }, [workflow, dirty])
+  }, [workflow, dirty, setNodes, setEdges])
 
   const nodeStatusMap = useMemo(() => {
     if (!activeRun) return {}
@@ -362,9 +362,10 @@ function Workspace() {
         .map((r) => [r.nodeId, r.output as string]),
     )
   }, [activeRun])
+  const { updateNodeStatuses } = ops
   useEffect(() => {
-    ops.updateNodeStatuses(nodeStatusMap, { runId: activeRun?.id }, nodeProgressMap)
-  }, [nodeStatusMap, nodeProgressMap, activeRun?.id, ops.updateNodeStatuses, workflow])
+    updateNodeStatuses(nodeStatusMap, { runId: activeRun?.id }, nodeProgressMap)
+  }, [nodeStatusMap, nodeProgressMap, activeRun?.id, updateNodeStatuses, workflow])
 
   const runViewRef = useRef({ statuses: nodeStatusMap, progress: nodeProgressMap, run: activeRun })
   runViewRef.current = { statuses: nodeStatusMap, progress: nodeProgressMap, run: activeRun }
@@ -515,14 +516,17 @@ function Workspace() {
     }
   }
 
+  // Read, not waited for: a save that failed is tried again with the next edit, not by itself.
+  const isSaving = useEffectEvent(() => save.isPending)
   useEffect(() => {
-    if (!dirty || save.isPending || version === undefined || !id) return
+    if (!dirty || isSaving() || version === undefined || !id) return
     const timer = setTimeout(() => saveRef.current.mutate({}), 1500)
     return () => clearTimeout(timer)
   }, [dirty, nodes, edges, version, save.data, id])
 
   const selected = nodes.find((n) => n.id === nodeId)
   const outcome = activeRun?.nodeResults.find((n) => n.nodeId === nodeId)
+  const selectedName = selected?.data.name
   const context = JSON.stringify(
     selected
       ? {
@@ -542,10 +546,10 @@ function Workspace() {
           content:
             context === 'null'
               ? []
-              : [{ type: 'text', text: context, _meta: { 'openai/group': { title: String(selected?.data.name) } } }],
+              : [{ type: 'text', text: context, _meta: { 'openai/group': { title: String(selectedName) } } }],
         })
         .catch((e) => setError(e.message))
-  }, [context, booted])
+  }, [context, selectedName, booted])
   useEffect(() => {
     if (!stream) return
     // A call that stopped mid-way (the user pressed Stop, the turn failed) never sends a result.

@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { Loader2 } from 'lucide-react'
 import type { SpecChatRef } from '@shared/spec'
@@ -73,19 +73,16 @@ export function MobileSpecScreen({
   const visibleSection = previewList && section === 'Discussion' ? 'Overview' : section
   // Its worktree gone, the conversation is history and can't be continued.
   const removed = project != null && conversation != null && specSessionWorkspace(project, conversation) == null
-  const readOnly = useMemo(
-    () =>
-      removed && conversation
-        ? {
-            chatId: conversation.chatId,
-            reason:
-              section === 'Discussion'
-                ? 'The workspace this discussion ran in has been removed.'
-                : "This session's worktree has been removed. Follow up in Discussion.",
-          }
-        : null,
-    [removed, conversation?.chatId, section],
-  )
+  const readOnly =
+    removed && conversation
+      ? {
+          chatId: conversation.chatId,
+          reason:
+            section === 'Discussion'
+              ? 'The workspace this discussion ran in has been removed.'
+              : "This session's worktree has been removed. Follow up in Discussion.",
+        }
+      : null
   const focusedId = useRef<number | null>(null)
 
   const openChat = (chat: SpecChatRef | MobileSpecChatTarget) => {
@@ -274,10 +271,10 @@ function MobileSpecChanges({
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const workspace = workspaces.find((item) => item.id === selectedId) ?? workspaces[0]
   const [result, setResult] = useState<{ path: string; files: FileChange[]; error?: string } | null>(null)
+  const path = workspace?.worktreePath
   useEffect(() => {
-    if (!workspace) return
+    if (path == null) return
     let cancelled = false
-    const path = workspace.worktreePath
     void resolveDefaultBase(path)
       .then((baseBranch) => loadReview(path, 'branch', { baseBranch }))
       .then(
@@ -291,7 +288,7 @@ function MobileSpecChanges({
     return () => {
       cancelled = true
     }
-  }, [workspace?.worktreePath])
+  }, [path])
   if (!workspace)
     return (
       <p className="p-6 text-sm text-muted-foreground">

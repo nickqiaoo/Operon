@@ -32,7 +32,7 @@ export function TeamsRosterPanel() {
     } finally {
       setRosterLoading(false)
     }
-  }, [])
+  }, [api])
 
   useEffect(() => {
     void loadRoster()
@@ -56,7 +56,7 @@ export function TeamsRosterPanel() {
         setDisbanding(null)
       }
     },
-    [loadRoster],
+    [api, loadRoster],
   )
 
   return (

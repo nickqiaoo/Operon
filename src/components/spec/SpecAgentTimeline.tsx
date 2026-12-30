@@ -23,7 +23,7 @@ export function SpecAgentTimeline({ spec, onOpenChat }: { spec: SpecView; onOpen
       runId === latestRun
         ? spec.run.updatedAt
         : Math.max(0, ...records.map((agent) => agent.endedAt ?? agent.startedAt ?? 0))
-    return buildAgentTimeline(records, live, Date.now(), stoppedAt)
+    return buildAgentTimeline(records, live, stoppedAt)
   }, [spec, runId, latestRun])
   if (!timeline) return <SpecAgentList spec={spec} onOpenChat={onOpenChat} />
 

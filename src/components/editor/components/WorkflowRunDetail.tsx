@@ -500,6 +500,36 @@ function AgentSteerBox({
 }
 
 /**
+ * Group agents under the phase they declared. Anything unphased lands in a
+ * trailing group rather than being dropped, so the list always totals up.
+ */
+function groupByPhase(phases: WorkflowRunView['phases'], agents: WorkflowAgentView[]) {
+  const byPhase = new Map<string, WorkflowAgentView[]>()
+  for (const phase of phases) byPhase.set(phase.title, [])
+  const loose: WorkflowAgentView[] = []
+  for (const agent of agents) {
+    if (agent.phase && byPhase.has(agent.phase)) byPhase.get(agent.phase)!.push(agent)
+    else if (agent.phase) byPhase.set(agent.phase, [agent])
+    else loose.push(agent)
+  }
+  // In the order they ran: by each phase's first agent. Declaration order is
+  // not enough — a spec continues its run in segments, and a phase first
+  // reached by an undeclared step (a review) would otherwise sort after the
+  // declared ones whenever it happened. Phases with nothing run yet go last,
+  // as the steps still to come.
+  const firstIndex = (list: WorkflowAgentView[]) =>
+    list.length > 0 ? Math.min(...list.map((a) => a.index)) : Number.POSITIVE_INFINITY
+  const rows = [...byPhase.entries()]
+    .map(([title, list]) => ({ title, agents: list }))
+    .sort((a, b) => {
+      const [x, y] = [firstIndex(a.agents), firstIndex(b.agents)]
+      return x === y ? 0 : x < y ? -1 : 1
+    })
+  if (loose.length > 0) rows.push({ title: '', agents: loose })
+  return rows
+}
+
+/**
  * There is deliberately no per-row close button.
  *
  * The panel is a list of RECENT runs, not an inbox: it is bounded by the node's
@@ -526,45 +556,16 @@ export function WorkflowRunDetail({
   const agents = run?.agents ?? []
   const waiting = run?.pendingApprovals?.length ?? 0
 
-  const counts = useMemo(
-    () => ({
-      done: agents.filter((a) => a.state === 'done').length,
-      running: agents.filter((a) => a.state === 'running' || a.state === 'queued').length,
-      failed: agents.filter((a) => a.state === 'error').length,
-    }),
-    [agents],
-  )
+  const counts = {
+    done: agents.filter((a) => a.state === 'done').length,
+    running: agents.filter((a) => a.state === 'running' || a.state === 'queued').length,
+    failed: agents.filter((a) => a.state === 'error').length,
+  }
 
   /** Distinct agents this run actually used — the headline fact about a workflow. */
-  const agentTypes = useMemo(() => [...new Set(agents.map((a) => a.agentType).filter(Boolean))] as string[], [agents])
+  const agentTypes = [...new Set(agents.map((a) => a.agentType).filter(Boolean))] as string[]
 
-  // Group agents under the phase they declared. Anything unphased lands in a
-  // trailing group rather than being dropped, so the list always totals up.
-  const groups = useMemo(() => {
-    const byPhase = new Map<string, WorkflowAgentView[]>()
-    for (const phase of run?.phases ?? []) byPhase.set(phase.title, [])
-    const loose: WorkflowAgentView[] = []
-    for (const agent of agents) {
-      if (agent.phase && byPhase.has(agent.phase)) byPhase.get(agent.phase)!.push(agent)
-      else if (agent.phase) byPhase.set(agent.phase, [agent])
-      else loose.push(agent)
-    }
-    // In the order they ran: by each phase's first agent. Declaration order is
-    // not enough — a spec continues its run in segments, and a phase first
-    // reached by an undeclared step (a review) would otherwise sort after the
-    // declared ones whenever it happened. Phases with nothing run yet go last,
-    // as the steps still to come.
-    const firstIndex = (list: WorkflowAgentView[]) =>
-      list.length > 0 ? Math.min(...list.map((a) => a.index)) : Number.POSITIVE_INFINITY
-    const rows = [...byPhase.entries()]
-      .map(([title, list]) => ({ title, agents: list }))
-      .sort((a, b) => {
-        const [x, y] = [firstIndex(a.agents), firstIndex(b.agents)]
-        return x === y ? 0 : x < y ? -1 : 1
-      })
-    if (loose.length > 0) rows.push({ title: '', agents: loose })
-    return rows
-  }, [run?.phases, agents])
+  const groups = groupByPhase(run?.phases ?? [], agents)
 
   // The result lives in the durable row; the stream never carries it (it can be
   // large). Fetch once the run is finished and says it has one.
@@ -583,7 +584,7 @@ export function WorkflowRunDetail({
     return () => {
       cancelled = true
     }
-  }, [run?.runId, run?.hasResult, status])
+  }, [api, run?.runId, run?.hasResult, status])
 
   const now = useNow(!!run && run.endedAt == null)
   const totalDuration = run ? formatDuration(Math.max(0, (run.endedAt ?? now) - run.startedAt)) : null

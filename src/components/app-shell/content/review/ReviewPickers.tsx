@@ -134,16 +134,13 @@ export function CommitPicker({
   const commits = commitsQuery.data ?? []
   const selected = commits.find((c) => c.sha === selectedSha)
   const normalizedQuery = query.trim().toLowerCase()
-  const visible = useMemo(
-    () =>
-      normalizedQuery.length === 0
-        ? commits
-        : commits.filter(
-            (c) =>
-              c.subject.toLowerCase().includes(normalizedQuery) || c.shortSha.toLowerCase().includes(normalizedQuery),
-          ),
-    [commits, normalizedQuery],
-  )
+  const visible =
+    normalizedQuery.length === 0
+      ? commits
+      : commits.filter(
+          (c) =>
+            c.subject.toLowerCase().includes(normalizedQuery) || c.shortSha.toLowerCase().includes(normalizedQuery),
+        )
 
   return (
     <Popover open={open} onOpenChange={setOpen}>

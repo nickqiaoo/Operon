@@ -53,7 +53,7 @@ export function LinearSettings() {
     } finally {
       setLoading(false)
     }
-  }, [intl])
+  }, [api, intl])
 
   useEffect(() => {
     void refresh()
@@ -348,7 +348,7 @@ function DelegationCard({
     return () => {
       cancelled = true
     }
-  }, [enabled])
+  }, [api, enabled])
 
   const save = async (defaultAgentId: number | null) => {
     setSaving(true)

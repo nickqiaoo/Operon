@@ -1,5 +1,5 @@
 import { TitlebarRow } from '@/components/app-shell/TitlebarRow'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useState, type ReactNode } from 'react'
 import { ArrowUpRight, GitBranch, Loader2, MessageSquareText } from 'lucide-react'
 import { SpecIcon } from '@/components/icons/SpecIcon'
 import type { SpecChatRef } from '@shared/spec'
@@ -80,35 +80,37 @@ export function SpecPage({
   // conversation is history: it opens in no workspace and can't be continued.
   const conversationWorkspace = project && conversation ? specSessionWorkspace(project, conversation) : null
   const conversationRemoved = project != null && conversation != null && conversationWorkspace == null
-  const readOnly = useMemo(
-    () =>
-      conversationRemoved && conversation
-        ? {
-            chatId: conversation.chatId,
-            reason:
-              section === 'discussion'
-                ? 'The workspace this discussion ran in has been removed.'
-                : "This session's worktree has been removed. Follow up in Discussion.",
-          }
-        : null,
-    [conversationRemoved, conversation?.chatId, section],
-  )
-  useEffect(() => {
+  const readOnly =
+    conversationRemoved && conversation
+      ? {
+          chatId: conversation.chatId,
+          reason:
+            section === 'discussion'
+              ? 'The workspace this discussion ran in has been removed.'
+              : "This session's worktree has been removed. Follow up in Discussion.",
+        }
+      : null
+  const focus = useEffectEvent(() => {
     if (!visible || !project || !spec || target == null) return
     if (conversation)
       onFocusChat({ ...conversation, workspaceId: specSessionWorkspace(project, conversation)?.id ?? null }, project.id)
     else onFocusWorkspace(specSessionWorkspace(project, spec.sourceChat)?.id ?? null, project.id)
-  }, [
-    visible,
-    target?.taskId,
-    project?.id,
-    spec?.taskId,
-    conversation?.chatId,
-    conversation?.workspaceId,
-    workspace?.id,
-    onFocusChat,
-    onFocusWorkspace,
-  ])
+  })
+  // Not on every refresh of the Spec: only when another conversation or worktree is shown.
+  useEffect(
+    () => focus(),
+    [
+      visible,
+      target?.taskId,
+      project?.id,
+      spec?.taskId,
+      conversation?.chatId,
+      conversation?.workspaceId,
+      workspace?.id,
+      onFocusChat,
+      onFocusWorkspace,
+    ],
+  )
 
   return (
     // A container only on Spec pages, the one place that queries it. Ordinary chats

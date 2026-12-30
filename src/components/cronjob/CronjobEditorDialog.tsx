@@ -129,10 +129,11 @@ function EditorForm({
 
   useEffect(() => {
     if (!selectedProject) return
+    const { workspaces } = selectedProject
     if (workspaceId == null || !workspaces.some((workspace) => workspace.id === workspaceId)) {
       setWorkspaceId(workspaces[0]?.id)
     }
-  }, [selectedProject, workspaces, workspaceId])
+  }, [selectedProject, workspaceId])
 
   useEffect(() => {
     // A model without levels clears it, so the task isn't saved with one it can't use.

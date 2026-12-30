@@ -77,7 +77,7 @@ export function CommitDialog({
         if (s.branch) setStatusBranch(s.branch)
       })
       .catch(() => {})
-  }, [open, rootPath, branch])
+  }, [open, rootPath, branch, api])
 
   // The working tree decides what is possible, not the review's current scope:
   // the diff can be showing a past commit while the tree is clean.

@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { useNow } from '@/hooks/useNow'
 import { cn } from '@/lib/utils'
 import { isMacPlatform } from '@/lib/shortcuts/accelerator'
 
@@ -113,7 +114,7 @@ function TimeOptions({ value, quotaAt, select }: TimeOptions) {
   const intl = useIntl()
   const [mode, setMode] = useState(value && 'at' in value ? 'date' : 'delay')
   const [minutes, setMinutes] = useState(String(value && 'minutes' in value ? value.minutes : 10))
-  const now = Date.now()
+  const now = useNow(true)
   const minute = Math.floor(now / minuteMs)
   const [exact, setExact] = useState(() =>
     value && 'at' in value && canScheduleAt(value.at, now)

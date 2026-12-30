@@ -6,7 +6,7 @@ import { AgentAvatar } from '@/components/icons/AgentAvatar'
 import { BotAvatar } from '@/components/icons/BotAvatar'
 import { botAvatarId } from '@shared/bot-avatars'
 import { MentionPicker, detectMentionToken, useMentionMatches, useMentionState } from './MentionPicker'
-import type { Agent } from '@/types/channel'
+import type { Agent, ChannelMember } from '@/types/channel'
 import { useScopedChannelStore } from '@/stores/channel-store'
 import { taskNumbersIn } from '@/lib/task-mentions'
 import { useScopedTaskStore } from '@/stores/task-store'
@@ -70,6 +70,7 @@ const FOCUS_FLASH_MS = 2000
 const THREAD_PANEL_MIN_WIDTH = 320
 const THREAD_PANEL_MAX_WIDTH = 760
 const THREAD_PANEL_DEFAULT_WIDTH = 440
+const NO_MEMBERS: ChannelMember[] = []
 const THREAD_PANEL_WIDTH_KEY = 'operon.channelThreadWidth'
 const clampThreadWidth = (v: number) => Math.max(THREAD_PANEL_MIN_WIDTH, Math.min(THREAD_PANEL_MAX_WIDTH, v))
 
@@ -129,7 +130,7 @@ export function ChannelChat({
   const setThreadRootId = useScopedChannelStore((s) => s.setThreadRootId)
   const loadMembers = useScopedChannelStore((s) => s.loadMembers)
   const channel = channels.find((c) => c.id === channelId) ?? null
-  const channelMembers = members[channelId] ?? []
+  const channelMembers = members[channelId] ?? NO_MEMBERS
   const memberAgents = useMemo(
     () =>
       channelMembers.map((m) => agents.find((a) => a.id === m.agentId)).filter((a): a is NonNullable<typeof a> => !!a),
@@ -409,7 +410,7 @@ export function ChannelChat({
       // Defer to next tick so selectionStart reflects post-change caret position.
       requestAnimationFrame(updateMentionFromCaret)
     },
-    [updateMentionFromCaret],
+    [setInput, updateMentionFromCaret],
   )
 
   // Fallback for WebViews without field-sizing.

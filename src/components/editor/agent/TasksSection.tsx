@@ -28,12 +28,8 @@ export function TasksSection({
   const running = tasks.filter((t) => t.status === 'running').length
   const failed = tasks.filter((t) => t.status === 'failed' || t.status === 'timed_out').length
   // Running work first, then most recently started.
-  const sorted = useMemo(
-    () =>
-      [...tasks].sort(
-        (a, b) => Number(b.status === 'running') - Number(a.status === 'running') || b.startedAt - a.startedAt,
-      ),
-    [tasks],
+  const sorted = [...tasks].sort(
+    (a, b) => Number(b.status === 'running') - Number(a.status === 'running') || b.startedAt - a.startedAt,
   )
 
   return (
