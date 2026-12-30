@@ -1,5 +1,4 @@
 import { useChatApi } from '@/lib/chat-api-context'
-import { useState } from 'react'
 import { FormattedMessage } from 'react-intl'
 import { Loader2, CheckCircle2, Trash2, Link2, ExternalLink, XCircle, Download } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -9,6 +8,7 @@ import { openExternalUrl } from '@/lib/open-external'
 import { useGithubCli, useGithubCoverage, useIntegrationStatus } from '@/lib/settings-queries'
 import { FIELD_LABEL } from '@/components/ui/form-styles'
 import { cn } from '@/lib/utils'
+import { useKeyedAction } from '@/hooks/useKeyedAction'
 
 export function GithubSettings() {
   return (
@@ -27,40 +27,25 @@ function GithubAppCard() {
   const api = useChatApi()
   const { data: status, isPending, error: loadError, refetch: refetchStatus } = useIntegrationStatus()
   const { data: coverage = [], error: coverageError, refetch: refetchCoverage } = useGithubCoverage()
-  const [busy, setBusy] = useState<string | null>(null)
-  const [actionError, setError] = useState<string | null>(null)
-  const error = actionError ?? (loadError ?? coverageError)?.message ?? status?.brokerError
+  const { busy, error: actionError, run } = useKeyedAction()
+  const error = (actionError ?? loadError ?? coverageError)?.message ?? status?.brokerError
   const refresh = () => Promise.all([refetchStatus(), refetchCoverage()])
 
-  const runFlow = async (kind: 'github/install' | 'github/link') => {
-    setBusy(kind)
-    setError(null)
-    try {
+  const runFlow = (kind: 'github/install' | 'github/link') =>
+    run(kind, async () => {
       await runIntegrationFlow(
         kind,
         () => (kind === 'github/install' ? api.integrationGithubAppInstall() : api.integrationGithubAppLink()),
         api,
       )
       await refresh()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Authorization failed')
-    } finally {
-      setBusy(null)
-    }
-  }
+    })
 
-  const forget = async (installationId: number) => {
-    setBusy(`forget:${installationId}`)
-    setError(null)
-    try {
+  const forget = (installationId: number) =>
+    run(`forget:${installationId}`, async () => {
       await api.integrationGithubForgetInstallation(installationId)
       await refresh()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to forget installation')
-    } finally {
-      setBusy(null)
-    }
-  }
+    })
 
   const saasConnected = status?.saasConnected ?? false
   const installs = status?.github.installs ?? []
@@ -126,7 +111,7 @@ function GithubAppCard() {
                     variant="ghost"
                     className="h-7 gap-1.5 text-xs text-muted-foreground hover:text-destructive"
                     disabled={busy !== null}
-                    onClick={() => void forget(i.installationId)}
+                    onClick={() => forget(i.installationId)}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                     <FormattedMessage id="settings.github.app.forget" defaultMessage="Forget" />
@@ -154,7 +139,7 @@ function GithubAppCard() {
               variant={installs.length > 0 ? 'ghost' : 'secondary'}
               className={installs.length > 0 ? 'h-7 gap-1.5 text-xs' : 'h-8 gap-1.5'}
               disabled={!saasConnected || busy !== null}
-              onClick={() => void runFlow('github/install')}
+              onClick={() => runFlow('github/install')}
             >
               {busy === 'github/install' ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -173,7 +158,7 @@ function GithubAppCard() {
                 variant="ghost"
                 className="h-7 gap-1.5 text-xs"
                 disabled={busy !== null}
-                onClick={() => void runFlow('github/link')}
+                onClick={() => runFlow('github/link')}
               >
                 {busy === 'github/link' ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />

@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query'
 import { useChatApi, useChatNodeId } from '@/lib/chat-api-context'
 import { providerKeys } from '@/lib/provider-queries'
 import { aiUsageKeys } from '@/lib/chat-queries'
@@ -40,13 +40,15 @@ export function CliPathSetting({ adapterId, label, description, placeholder }: C
     queryFn: () => api.cliInstallations(adapterId),
     enabled: config?.windows === true,
   })
-  const [checking, setChecking] = useState('')
   const [scanMessage, setScanMessage] = useState('')
-  async function scan(distro: string) {
-    setChecking(distro)
-    setScanMessage('')
-    try {
-      const { path: found } = await api.cliDiscoverWsl(adapterId, distro)
+  const {
+    mutate: scan,
+    isPending: scanning,
+    variables: scannedDistro,
+  } = useMutation({
+    mutationFn: (distro: string) => api.cliDiscoverWsl(adapterId, distro),
+    onMutate: () => setScanMessage(''),
+    onSuccess: ({ path: found }, distro) => {
       if (found) setPath(found)
       else
         setScanMessage(
@@ -58,7 +60,8 @@ export function CliPathSetting({ adapterId, label, description, placeholder }: C
             { command: config?.command, distro },
           ),
         )
-    } catch {
+    },
+    onError: (_error, distro) =>
       setScanMessage(
         intl.formatMessage(
           {
@@ -67,15 +70,12 @@ export function CliPathSetting({ adapterId, label, description, placeholder }: C
           },
           { distro },
         ),
-      )
-    } finally {
-      setChecking('')
-    }
-  }
+      ),
+  })
+  const checking = scanning ? scannedDistro : undefined
   const available = config?.available ?? false
   const source: CliPathSource = config?.source ?? 'missing'
   const command = config?.command ?? ''
-  const [saving, setSaving] = useState(false)
   const [savedOk, flashSavedOk, clearSavedOk] = useTransientFlag(2000)
   const [error, setError] = useState('')
   // Actually run the CLI once we believe we have one. Resolving a path only
@@ -86,17 +86,18 @@ export function CliPathSetting({ adapterId, label, description, placeholder }: C
 
   const isDirty = path !== originalPath
 
-  async function handleSave() {
-    setSaving(true)
-    setError('')
-    clearSavedOk()
-    try {
-      const res = await api.cliPathSet(adapterId, path.trim() || undefined)
-      queryClient.setQueryData(settingsKeys.cliPaths(), { ...configs, [adapterId]: res.info })
+  const { mutate: save, isPending: saving } = useMutation({
+    mutationFn: () => api.cliPathSet(adapterId, path.trim() || undefined),
+    onMutate: () => {
+      setError('')
+      clearSavedOk()
+    },
+    onSuccess: ({ info }) => {
+      queryClient.setQueryData(settingsKeys.cliPaths(), { ...configs, [adapterId]: info })
       void queryClient.invalidateQueries({ queryKey: settingsKeys.cliPaths(), exact: true })
-      if (res.info.wslDistro && res.info.resolvedPath) {
+      if (info.wslDistro && info.resolvedPath) {
         void queryClient.prefetchQuery({
-          queryKey: settingsKeys.cliVersion(adapterId, res.info.resolvedPath),
+          queryKey: settingsKeys.cliVersion(adapterId, info.resolvedPath),
           queryFn: () => api.cliPathVersionProbe(adapterId),
         })
       }
@@ -107,17 +108,12 @@ export function CliPathSetting({ adapterId, label, description, placeholder }: C
         void queryClient.resetQueries({ queryKey, exact: true })
       }
       flashSavedOk()
-    } catch (error) {
-      setError(
-        error instanceof Error
-          ? error.message
-          : intl.formatMessage({ id: 'common.saveFailed', defaultMessage: 'Failed to save' }),
-      )
+    },
+    onError: (failure) => {
+      setError(failure.message || intl.formatMessage({ id: 'common.saveFailed', defaultMessage: 'Failed to save' }))
       setTimeout(() => setError(''), 3000)
-    } finally {
-      setSaving(false)
-    }
-  }
+    },
+  })
 
   if (loading) {
     return (
@@ -175,7 +171,7 @@ export function CliPathSetting({ adapterId, label, description, placeholder }: C
                     size="sm"
                     variant={path.includes(`\\${distro}\\`) ? 'secondary' : 'ghost'}
                     disabled={!!checking || saving}
-                    onClick={() => void scan(distro)}
+                    onClick={() => scan(distro)}
                   >
                     {checking === distro && <Loader2 className="size-3 animate-spin" />}
                     <FormattedMessage
@@ -295,7 +291,7 @@ export function CliPathSetting({ adapterId, label, description, placeholder }: C
               <Button
                 size="sm"
                 variant="secondary"
-                onClick={handleSave}
+                onClick={() => save()}
                 disabled={saving || !!checking || !isDirty}
                 className="h-8 gap-1.5"
               >

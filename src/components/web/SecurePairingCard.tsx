@@ -16,6 +16,21 @@ interface SecurePairingCardProps {
   backLabel?: string
 }
 
+/** Pairs with the machine whose QR code this is. `onPending`: it now waits to be approved there. */
+async function pairWithCode(raw: string, nodeId: string | undefined, signal: AbortSignal, onPending: () => void) {
+  const qr = parsePairingQr(raw.trim())
+  await pairRemoteNode({
+    qr,
+    ...(nodeId ? { expectedNodeId: nodeId } : {}),
+    deviceName: deviceLabel(),
+    signal,
+    onStatus: (next) => {
+      if (next === 'pending') onPending()
+    },
+  })
+  return qr
+}
+
 export function SecurePairingCard({
   nodeId,
   nodeLabel,
@@ -34,6 +49,20 @@ export function SecurePairingCard({
   const scannerRunRef = useRef(0)
   const pairingAbortRef = useRef<AbortController | null>(null)
 
+  function stopScanner() {
+    scannerRunRef.current += 1
+    if (frameRef.current !== null) cancelAnimationFrame(frameRef.current)
+    frameRef.current = null
+    const video = videoRef.current
+    if (video) {
+      video.pause()
+      video.srcObject = null
+    }
+    streamRef.current?.getTracks().forEach((track) => track.stop())
+    streamRef.current = null
+    setScanning(false)
+  }
+
   useEffect(
     () => () => {
       pairingAbortRef.current?.abort()
@@ -42,62 +71,22 @@ export function SecurePairingCard({
     [],
   )
 
-  const submit = async (raw: string) => {
+  const submit = (raw: string) => {
     if (status !== 'idle') return
     setError(null)
     setStatus('submitting')
     stopScanner()
     const controller = new AbortController()
     pairingAbortRef.current = controller
-    try {
-      const qr = parsePairingQr(raw.trim())
-      await pairRemoteNode({
-        qr,
-        ...(nodeId ? { expectedNodeId: nodeId } : {}),
-        deviceName: deviceLabel(),
-        signal: controller.signal,
-        onStatus: (next) => {
-          if (next === 'pending') setStatus('pending')
-        },
+    pairWithCode(raw, nodeId, controller.signal, () => setStatus('pending'))
+      .then((qr) => onPaired({ nodeId: qr.nodeId, label: qr.desktopName }))
+      .catch((cause: unknown) => {
+        setError(cause instanceof Error ? cause.message : 'Could not pair this device')
+        setStatus('idle')
       })
-      onPaired({ nodeId: qr.nodeId, label: qr.desktopName })
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not pair this device')
-      setStatus('idle')
-    } finally {
-      if (pairingAbortRef.current === controller) pairingAbortRef.current = null
-    }
-  }
-
-  const startScanner = async () => {
-    setError(null)
-    const runId = ++scannerRunRef.current
-    // Mount the video before requesting permission. On the first iOS prompt,
-    // getUserMedia resumes outside the click event and can otherwise race the
-    // React commit, leaving the live stream attached to no element.
-    setScanning(true)
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
-      if (scannerRunRef.current !== runId) {
-        stream.getTracks().forEach((track) => track.stop())
-        return
-      }
-      streamRef.current = stream
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
-      const video = videoRef.current
-      if (!video || scannerRunRef.current !== runId) {
-        stream.getTracks().forEach((track) => track.stop())
-        streamRef.current = null
-        return
-      }
-      video.srcObject = stream
-      await video.play()
-      scanFrame()
-    } catch {
-      if (scannerRunRef.current !== runId) return
-      stopScanner()
-      setError('Camera access is unavailable. Paste the pairing code instead.')
-    }
+      .finally(() => {
+        if (pairingAbortRef.current === controller) pairingAbortRef.current = null
+      })
   }
 
   const scanFrame = () => {
@@ -114,7 +103,7 @@ export function SecurePairingCard({
         const result = jsQR(image.data, image.width, image.height, { inversionAttempts: 'dontInvert' })
         if (result?.data) {
           setCode(result.data)
-          void submit(result.data)
+          submit(result.data)
           return
         }
       }
@@ -122,18 +111,37 @@ export function SecurePairingCard({
     frameRef.current = requestAnimationFrame(scanFrame)
   }
 
-  function stopScanner() {
-    scannerRunRef.current += 1
-    if (frameRef.current !== null) cancelAnimationFrame(frameRef.current)
-    frameRef.current = null
-    const video = videoRef.current
-    if (video) {
-      video.pause()
-      video.srcObject = null
+  const openCamera = async (runId: number) => {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
+    if (scannerRunRef.current !== runId) {
+      stream.getTracks().forEach((track) => track.stop())
+      return
     }
-    streamRef.current?.getTracks().forEach((track) => track.stop())
-    streamRef.current = null
-    setScanning(false)
+    streamRef.current = stream
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+    const video = videoRef.current
+    if (!video || scannerRunRef.current !== runId) {
+      stream.getTracks().forEach((track) => track.stop())
+      streamRef.current = null
+      return
+    }
+    video.srcObject = stream
+    await video.play()
+    scanFrame()
+  }
+
+  const startScanner = () => {
+    setError(null)
+    const runId = ++scannerRunRef.current
+    // Mount the video before requesting permission. On the first iOS prompt,
+    // getUserMedia resumes outside the click event and can otherwise race the
+    // React commit, leaving the live stream attached to no element.
+    setScanning(true)
+    openCamera(runId).catch(() => {
+      if (scannerRunRef.current !== runId) return
+      stopScanner()
+      setError('Camera access is unavailable. Paste the pairing code instead.')
+    })
   }
 
   return (
@@ -179,7 +187,7 @@ export function SecurePairingCard({
         ) : (
           <div className="space-y-3">
             {!scanning && (
-              <Button className="w-full gap-2" onClick={() => void startScanner()} disabled={status !== 'idle'}>
+              <Button className="w-full gap-2" onClick={startScanner} disabled={status !== 'idle'}>
                 <Camera className="h-4 w-4" />{' '}
                 <FormattedMessage id="web.pairing.scan" defaultMessage="Scan pairing QR code" />
               </Button>
@@ -200,7 +208,7 @@ export function SecurePairingCard({
               variant="secondary"
               className="w-full"
               disabled={!code.trim() || status !== 'idle'}
-              onClick={() => void submit(code)}
+              onClick={() => submit(code)}
             >
               {status === 'submitting' && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               <FormattedMessage id="web.pairing.pair" defaultMessage="Pair device" />

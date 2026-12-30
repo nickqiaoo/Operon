@@ -17,6 +17,7 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { ScopeProjectNameContext, SkillCard, type SkillListItem } from './SkillCard'
 import { FilterInput, ProjectScopeHint, ScopeSwitcher, SourceInput } from './SkillToolbar'
 import { SkillDetailView } from './SkillDetailView'
+import { unwrap } from '@/lib/unwrap'
 
 const DEFAULT_SOURCE = 'vercel-labs/agent-skills'
 
@@ -89,7 +90,9 @@ export function SkillsSettings({
     setSource(trimmed)
   }
 
-  const withPending = async (
+  /** Runs one skill's action; several can run at once, each with its own spinner. */
+  const withPending = (
+    verb: 'install' | 'update' | 'uninstall',
     name: string,
     setPending: React.Dispatch<React.SetStateAction<Set<string>>>,
     run: () => Promise<void>,
@@ -97,78 +100,64 @@ export function SkillsSettings({
     setPending((prev) => new Set(prev).add(name))
     setError(null)
     setNotice(null)
-    try {
-      await run()
-    } finally {
-      setPending((prev) => {
-        const next = new Set(prev)
-        next.delete(name)
-        return next
-      })
-    }
+    return run()
+      .catch((err: unknown) => setError(`Failed to ${verb} ${name}: ${errorText(err)}`))
+      .finally(() => setPending((prev) => new Set([...prev].filter((other) => other !== name))))
   }
 
   /** `targetScope` lets the split button install into the scope that isn't selected. */
   const handleInstall = async (skillName: string, targetScope: SkillScope = scope) => {
-    await withPending(skillName, setInstallingNames, async () => {
-      try {
-        const res = await api.skillInstall({
-          source,
-          skillName,
-          scope: targetScope,
-          workspacePath: targetScope === 'project' ? projectPath : undefined,
-        })
-        if (res.error) throw new Error(res.error)
-        if (res.output) setNotice(res.output)
-        // Installing into the other scope leaves this list unchanged, but the shadow
-        // flags depend on both scopes, so reload either way.
-        await loadInstalled()
-      } catch (err) {
-        setError(`Failed to install ${skillName}: ${err instanceof Error ? err.message : String(err)}`)
-      }
+    await withPending('install', skillName, setInstallingNames, async () => {
+      const res = await api.skillInstall({
+        source,
+        skillName,
+        scope: targetScope,
+        workspacePath: targetScope === 'project' ? projectPath : undefined,
+      })
+      unwrap(res)
+      if (res.output) setNotice(res.output)
+      // Installing into the other scope leaves this list unchanged, but the shadow
+      // flags depend on both scopes, so reload either way.
+      await loadInstalled()
     })
   }
 
   const handleUpdate = async (skillName: string) => {
-    await withPending(skillName, setUpdatingNames, async () => {
-      try {
-        const res = await api.skillUpdate({
+    await withPending('update', skillName, setUpdatingNames, async () => {
+      const res = await api.skillUpdate({
+        skillName,
+        scope,
+        workspacePath: scope === 'project' ? projectPath : undefined,
+      })
+      unwrap(res)
+
+      // The server refuses to clobber local edits until the user says so.
+      if (res.needsForce) {
+        const confirmed = await confirmDialog({
+          title: intl.formatMessage(
+            { id: 'skill.updateOverwriteTitle', defaultMessage: 'Overwrite your edits to “{name}”?' },
+            { name: skillName },
+          ),
+          description: intl.formatMessage({
+            id: 'skill.updateOverwriteHint',
+            defaultMessage: 'This skill has local edits. Updating replaces them.',
+          }),
+          confirmLabel: intl.formatMessage({ id: 'skill.updateOverwrite', defaultMessage: 'Overwrite and update' }),
+          destructive: true,
+        })
+        if (!confirmed) return
+        const forced = await api.skillUpdate({
           skillName,
           scope,
           workspacePath: scope === 'project' ? projectPath : undefined,
+          force: true,
         })
-        if (res.error) throw new Error(res.error)
-
-        // The server refuses to clobber local edits until the user says so.
-        if (res.needsForce) {
-          const confirmed = await confirmDialog({
-            title: intl.formatMessage(
-              { id: 'skill.updateOverwriteTitle', defaultMessage: 'Overwrite your edits to “{name}”?' },
-              { name: skillName },
-            ),
-            description: intl.formatMessage({
-              id: 'skill.updateOverwriteHint',
-              defaultMessage: 'This skill has local edits. Updating replaces them.',
-            }),
-            confirmLabel: intl.formatMessage({ id: 'skill.updateOverwrite', defaultMessage: 'Overwrite and update' }),
-            destructive: true,
-          })
-          if (!confirmed) return
-          const forced = await api.skillUpdate({
-            skillName,
-            scope,
-            workspacePath: scope === 'project' ? projectPath : undefined,
-            force: true,
-          })
-          if (forced.error) throw new Error(forced.error)
-          if (forced.output) setNotice(forced.output)
-        } else if (res.output) {
-          setNotice(res.output)
-        }
-        await loadInstalled()
-      } catch (err) {
-        setError(`Failed to update ${skillName}: ${err instanceof Error ? err.message : String(err)}`)
+        unwrap(forced)
+        if (forced.output) setNotice(forced.output)
+      } else if (res.output) {
+        setNotice(res.output)
       }
+      await loadInstalled()
     })
   }
 
@@ -182,19 +171,15 @@ export function SkillsSettings({
       destructive: true,
     })
     if (!confirmed) return
-    await withPending(skillName, setRemovingNames, async () => {
-      try {
-        const res = await api.skillRemove({
-          skillName,
-          scope,
-          workspacePath: scope === 'project' ? projectPath : undefined,
-        })
-        if (res.error) throw new Error(res.error)
-        if (res.output) setNotice(res.output)
-        await loadInstalled()
-      } catch (err) {
-        setError(`Failed to uninstall ${skillName}: ${err instanceof Error ? err.message : String(err)}`)
-      }
+    await withPending('uninstall', skillName, setRemovingNames, async () => {
+      const res = await api.skillRemove({
+        skillName,
+        scope,
+        workspacePath: scope === 'project' ? projectPath : undefined,
+      })
+      unwrap(res)
+      if (res.output) setNotice(res.output)
+      await loadInstalled()
     })
   }
 

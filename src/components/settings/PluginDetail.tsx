@@ -1,6 +1,6 @@
 import { useChatApi } from '@/lib/chat-api-context'
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useCallback, useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
+import { useQueryClient, useMutation } from '@tanstack/react-query'
 import { FormattedMessage, useIntl } from 'react-intl'
 import {
   AlertTriangle,
@@ -23,6 +23,29 @@ import type { OperonPluginDTO } from '@/types/plugin'
 import { APP_EXTENSION_SOURCE_PREFIX, type MarketEntryView } from './plugin-market'
 import { PluginLogo } from './PluginLogo'
 import { MarketMcpRow, McpServerRow, SkillRow } from './PluginContents'
+import { unwrap } from '@/lib/unwrap'
+import { useKeyedAction } from '@/hooks/useKeyedAction'
+
+/** The framework's local callback server catches the redirect; ask until the tokens land. */
+async function waitForSignIn(
+  api: ReturnType<typeof useChatApi>,
+  pluginId: string,
+  server: string,
+  signal: AbortSignal,
+): Promise<'connected' | 'incomplete' | 'timeout' | 'cancelled'> {
+  const deadline = Date.now() + 3 * 60 * 1000
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 2000))
+    if (signal.aborted) return 'cancelled'
+    const status = await api.pluginsMcpAuthStatus(pluginId)
+    if (signal.aborted) return 'cancelled'
+    const found = status.servers?.find((entry) => entry.server === server)
+    if (found?.authenticated) return 'connected'
+    // Flow ended without success (browser closed / denied / errored).
+    if (found && !found.pending) return 'incomplete'
+  }
+  return 'timeout'
+}
 
 // ── Plugin detail (unified: installed + marketplace) ─────────────────────────
 export function PluginDetail({
@@ -60,8 +83,6 @@ export function PluginDetail({
   const infoQuery = usePluginInfo(id, visible && isInstalled)
   const info = isInstalled ? (infoQuery.data ?? null) : null
   const infoLoading = isInstalled && infoQuery.isFetching
-  const [busy, setBusy] = useState<string | null>(null)
-  const [actionError, setActionError] = useState<string | null>(null)
 
   // Not-installed: the full detail (example prompts / MCP servers / skills / developer) read straight
   // from the cached marketplace repo, so a plugin can be inspected before installing.
@@ -75,90 +96,62 @@ export function PluginDetail({
     if (isInstalled) await invalidatePluginInfo(id, queryClient)
   }, [id, isInstalled, queryClient])
 
-  const connectCancelled = useRef(false)
-
-  const run = async (
+  const { busy, error: actionError, run: start } = useKeyedAction()
+  const run = (
     key: string,
-    fn: () => Promise<{ error?: string }>,
+    change: () => Promise<{ error?: string }>,
     opts?: { reloadInfo?: boolean; back?: boolean },
-  ) => {
-    setBusy(key)
-    setActionError(null)
-    try {
-      const res = await fn()
-      if (res.error) throw new Error(res.error)
-      await onChanged()
-      if (opts?.reloadInfo) await loadInfo()
-      if (opts?.back && !connectCancelled.current) onBack()
-    } catch (e) {
-      setActionError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setBusy(null)
-    }
-  }
+  ) =>
+    start(
+      key,
+      async () => {
+        unwrap(await change())
+        await onChanged()
+        if (opts?.reloadInfo) await loadInfo()
+      },
+      opts?.back ? onBack : undefined,
+    )
 
   // ── MCP OAuth: open the provider login in the browser, then poll until authorized ──
-  const [connecting, setConnecting] = useState<string | null>(null)
-  const [connectError, setConnectError] = useState<string | null>(null)
-  useEffect(() => {
-    connectCancelled.current = false
-    return () => {
-      connectCancelled.current = true
-    }
-  }, [])
+  const signIn = useRef<AbortController>(null)
+  useEffect(() => () => signIn.current?.abort(), [])
 
-  const connectServer = async (server: string) => {
-    setConnectError(null)
-    setConnecting(server)
-    connectCancelled.current = false
-    try {
-      const res = await api.pluginsMcpAuthBegin(id, server)
-      if (res.error) throw new Error(res.error)
-      if (res.alreadyAuthorized) {
-        await loadInfo()
-        return
-      }
-      if (res.authorizationUrl) openExternalUrl(res.authorizationUrl)
-      // The framework's local callback server catches the redirect; poll status until tokens land.
-      const deadline = Date.now() + 3 * 60 * 1000
-      while (!connectCancelled.current && Date.now() < deadline) {
-        await new Promise((r) => setTimeout(r, 2000))
-        if (connectCancelled.current) return
-        const st = await api.pluginsMcpAuthStatus(id)
-        const s = st.servers?.find((x) => x.server === server)
-        if (s?.authenticated) {
-          await loadInfo()
-          return
-        }
-        if (s && !s.pending) {
-          // Flow ended without success (browser closed / denied / errored).
-          setConnectError(
+  const connection = useMutation({
+    mutationFn: async (server: string) => {
+      const attempt = new AbortController()
+      signIn.current = attempt
+      const res = unwrap(await api.pluginsMcpAuthBegin(id, server))
+      if (attempt.signal.aborted) return
+      if (!res.alreadyAuthorized) {
+        if (res.authorizationUrl) openExternalUrl(res.authorizationUrl)
+        const result = await waitForSignIn(api, id, server, attempt.signal)
+        if (result === 'cancelled') return
+        if (result === 'incomplete')
+          throw new Error(
             intl.formatMessage({
               id: 'settings.plugins.auth.incomplete',
               defaultMessage: "Sign-in didn't complete. Try Connect again.",
             }),
           )
-          return
-        }
+        if (result === 'timeout')
+          throw new Error(
+            intl.formatMessage({
+              id: 'settings.plugins.auth.timeout',
+              defaultMessage: 'Sign-in timed out. Try Connect again.',
+            }),
+          )
       }
-      if (!connectCancelled.current) {
-        setConnectError(
-          intl.formatMessage({
-            id: 'settings.plugins.auth.timeout',
-            defaultMessage: 'Sign-in timed out. Try Connect again.',
-          }),
-        )
-      }
-    } catch (e) {
-      setConnectError(e instanceof Error ? e.message : String(e))
-    } finally {
-      if (!connectCancelled.current) setConnecting(null)
-    }
-  }
+      await loadInfo()
+    },
+  })
+  const connecting = connection.isPending ? connection.variables : null
+  const connectError = connection.error?.message
+  const connectServer = (server: string) => connection.mutate(server)
 
   const cancelConnect = (server: string) => {
-    connectCancelled.current = true
-    setConnecting(null)
+    signIn.current?.abort()
+    // Back to the Connect button now; the attempt itself ends at its next check.
+    connection.reset()
     void api.pluginsMcpAuthCancel(id, server)
   }
 
@@ -531,7 +524,7 @@ export function PluginDetail({
 
       {(actionError || installError) && (
         <div className="flex items-start gap-2 text-xs text-destructive">
-          <AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" /> {actionError ?? installError}
+          <AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" /> {actionError?.message ?? installError}
         </div>
       )}
     </div>

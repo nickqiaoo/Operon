@@ -600,7 +600,11 @@ test('voice settings reveal a saved key only on demand and mask it again after s
     )
     const input = host.querySelector<HTMLInputElement>('#voice-key-qwen')!
     const toggle = () =>
-      act(async () => host.querySelector<HTMLButtonElement>('[aria-controls="voice-key-qwen"]')!.click())
+      act(async () => {
+        host.querySelector<HTMLButtonElement>('[aria-controls="voice-key-qwen"]')!.click()
+        // Save stays off until the key has arrived.
+        await new Promise((resolve) => setTimeout(resolve, 10))
+      })
     expect(input.value).toBe('')
     expect(fetchKey).not.toHaveBeenCalled()
     await toggle()
@@ -612,6 +616,7 @@ test('voice settings reveal a saved key only on demand and mask it again after s
     await toggle()
     await act(async () => [...host.querySelectorAll('button')].find((item) => item.textContent === 'Save')!.click())
     expect(fetchKey).toHaveBeenCalledTimes(3)
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 10)))
     expect(input.type).toBe('password')
     expect(input.value).toBe('')
     expect(client.getQueryData(voiceSettingsQuery.queryKey)).toEqual(config)

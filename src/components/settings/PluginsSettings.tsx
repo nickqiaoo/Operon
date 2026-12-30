@@ -1,6 +1,6 @@
 import { useChatApi, useChatNodeId } from '@/lib/chat-api-context'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { AlertTriangle, Check, KeyRound, Loader2, RefreshCw, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -38,6 +38,7 @@ import {
 import { PluginDetail } from './PluginDetail'
 import { InstallFromSource } from './InstallFromSource'
 import { PluginLogo } from './PluginLogo'
+import { unwrap } from '@/lib/unwrap'
 
 /**
  * Session-independent plugin management, styled as an app marketplace (à la the ChatGPT apps
@@ -77,19 +78,16 @@ export function PluginsSettings({
   const installed = installedQuery.data ?? NO_PLUGINS
   const browseErrors = marketplaceQuery.data?.errors ?? NO_BROWSE_ERRORS
   const browsing = marketplaceQuery.isFetching || appExtMarketQuery.isFetching
-  const browseError =
-    [
-      errorMessage(marketplaceQuery.error),
-      appExtMarketQuery.error ? `App marketplace: ${errorMessage(appExtMarketQuery.error)}` : null,
-      installedExtQuery.error ? `Installed apps: ${errorMessage(installedExtQuery.error)}` : null,
-    ]
-      .filter(Boolean)
-      .join(' · ') || null
+  const failures = [
+    errorMessage(marketplaceQuery.error),
+    appExtMarketQuery.error ? `App marketplace: ${errorMessage(appExtMarketQuery.error)}` : null,
+    installedExtQuery.error ? `Installed apps: ${errorMessage(installedExtQuery.error)}` : null,
+  ].filter(Boolean)
+  const browseError = failures.join(' · ') || null
   const [adding, setAdding] = useState(false)
   const [query, setQuery] = useState('')
 
   // Install / navigation state.
-  const [installing, setInstalling] = useState<string | null>(null)
   const [installError, setInstallError] = useState<string | null>(null)
   const sourceSession = useRef(0)
   function changeAdding(open: boolean) {
@@ -114,30 +112,29 @@ export function PluginsSettings({
     ])
   }, [queryClient])
 
-  const install = useCallback(
-    async (src: string, key: string, onDone?: () => void) => {
-      if (!src) return
-      const session = sourceSession.current
-      const current = () => key !== '__source__' || session === sourceSession.current
-      setInstalling(key)
-      setInstallError(null)
-      try {
-        if (src.startsWith(APP_EXTENSION_SOURCE_PREFIX)) {
-          await changeAppExtension(src.slice(APP_EXTENSION_SOURCE_PREFIX.length), 'install', nodeId)
-        } else {
-          const res = await api.pluginsInstall(src)
-          if (res.error) throw new Error(res.error)
-        }
-        if (current()) onDone?.()
-        await reloadInstalled()
-      } catch (e) {
-        if (current()) setInstallError(e instanceof Error ? e.message : String(e))
-      } finally {
-        setInstalling(null)
-      }
+  const installation = useMutation({
+    mutationFn: async ({ source }: { source: string; key: string; onDone?: () => void }) => {
+      if (source.startsWith(APP_EXTENSION_SOURCE_PREFIX)) {
+        await changeAppExtension(source.slice(APP_EXTENSION_SOURCE_PREFIX.length), 'install', nodeId)
+      } else unwrap(await api.pluginsInstall(source))
     },
-    [reloadInstalled, api, nodeId],
-  )
+    onMutate: () => {
+      setInstallError(null)
+      return { session: sourceSession.current }
+    },
+    // The dialog may have been closed, or opened again, while its install ran.
+    onSuccess: (_result, { key, onDone }, { session }) => {
+      if (key !== '__source__' || session === sourceSession.current) onDone?.()
+      return reloadInstalled()
+    },
+    onError: (error, { key }, started) => {
+      if (key !== '__source__' || started?.session === sourceSession.current) setInstallError(error.message)
+    },
+  })
+  const installing = installation.isPending ? installation.variables.key : null
+  const install = (source: string, key: string, onDone?: () => void) => {
+    if (source) installation.mutate({ source, key, onDone })
+  }
 
   // A marketplace entry is installed when an installed plugin shares its id (install rewrites the
   // source path into the local store, so ids — not sources — are the reliable join key).

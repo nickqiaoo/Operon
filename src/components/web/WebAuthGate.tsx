@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query'
 import { useIntl, FormattedMessage } from 'react-intl'
 import { toast, Toaster } from 'sonner'
 import { KeyRound, Loader2, Monitor, LogOut, RefreshCw, Github } from 'lucide-react'
@@ -44,6 +44,7 @@ import { nodeRequiresPairing } from '@/lib/e2ee/node-mode'
 import { SecurePairingCard } from './SecurePairingCard'
 import { E2EE_PAIRING_REQUIRED_EVENT } from '@/lib/e2ee/secure-fetch'
 import { useDirectInfoSync } from '@/lib/remote-route-queries'
+import { useReadEachRender } from '@/hooks/useReadEachRender'
 import { isAccountless, listLocalMachines, setAccountless } from '@/lib/remote-route'
 
 type Phase = 'loading' | 'login' | 'picker' | 'pairing' | 'ready'
@@ -84,10 +85,10 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deletingAccount, setDeletingAccount] = useState(false)
   const theme = useThemeStore((s) => s.theme)
-  // Read once per render rather than held in state: it is written before the
-  // browser leaves for the provider, so by the time this component can render a
-  // picker it can no longer change.
-  const signedInWith = getAuthProvider()
+  // Not held in state: each changes only together with `phase`.
+  const signedInWith = useReadEachRender(getAuthProvider)
+  const accountless = useReadEachRender(isAccountless)
+  const machineLabel = useReadEachRender(getSelectedNodeLabel)
 
   // Reloading to switch machines replaces the web document, but the native
   // bars survive it. Leave them in place across the phone startup handoff.
@@ -170,19 +171,19 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
   }
 
   const enterApp = async () => {
-    try {
-      const available = await webMachines()
-      setNodes(available)
-      const transport = await bootstrapTransport(available, getSelectedNodeId())
-      if (transport) {
-        attachTransport(transport)
-        return setPhase('ready')
-      }
-    } catch (error) {
-      setNodesError(String(error))
-    }
+    const connected = await webMachines()
+      .then(async (available) => {
+        setNodes(available)
+        const transport = await bootstrapTransport(available, getSelectedNodeId())
+        if (transport) attachTransport(transport)
+        return !!transport
+      })
+      .catch((error: unknown) => {
+        setNodesError(String(error))
+        return false
+      })
     // First pairing or recovery when no authorized machine is reachable.
-    setPhase('picker')
+    setPhase(connected ? 'ready' : 'picker')
   }
 
   // Shared by every sign-in that completes without a page navigation: the
@@ -255,7 +256,7 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
     )
   }, [])
 
-  const loadNodes = async () => {
+  const loadNodes = () => {
     setLoadingNodes(true)
     setNodesError(null)
     if (isAccountless()) {
@@ -264,18 +265,15 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
       setLoadingNodes(false)
       return
     }
-    try {
-      // Revoked nodes are dropped rather than listed as unpickable: signing a
-      // machine out is meant to remove it, and a row that can only be looked at
-      // reads as an error. They stay in the broker's response for
-      // MobileMoreScreen, which has to tell a user their *selected* machine was
-      // revoked.
-      setNodes(await webMachines())
-    } catch (error) {
-      setNodesError(error instanceof Error ? error.message : String(error))
-    } finally {
-      setLoadingNodes(false)
-    }
+    // Revoked nodes are dropped rather than listed as unpickable: signing a
+    // machine out is meant to remove it, and a row that can only be looked at
+    // reads as an error. They stay in the broker's response for
+    // MobileMoreScreen, which has to tell a user their *selected* machine was
+    // revoked.
+    webMachines()
+      .then(setNodes)
+      .catch((error: unknown) => setNodesError(error instanceof Error ? error.message : String(error)))
+      .finally(() => setLoadingNodes(false))
   }
 
   const pick = async (n: WebNode) => {
@@ -322,15 +320,14 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
     resetNodeScopedCaches()
     setNodes([])
     setPhase('picker')
-    void loadNodes()
+    loadNodes()
   }
 
   if (phase === 'ready') {
     return (
       <MachineActionsContext.Provider
         value={{
-          label:
-            getSelectedNodeLabel() ?? intl.formatMessage({ id: 'web.auth.machineFallback', defaultMessage: 'machine' }),
+          label: machineLabel ?? intl.formatMessage({ id: 'web.auth.machineFallback', defaultMessage: 'machine' }),
           onSignOut: logout,
           onPairMachine: setPairingOther,
         }}
@@ -463,7 +460,7 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
                   </p>
                   <p>{nodesError}</p>
                 </div>
-              ) : nodes.length === 0 && isAccountless() ? (
+              ) : nodes.length === 0 && accountless ? (
                 <div className="space-y-2 rounded-lg border border-dashed border-border/50 p-4 text-xs text-muted-foreground">
                   <p>
                     {isNativeApp()
@@ -523,7 +520,7 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
                       <Monitor className="h-4 w-4 shrink-0 text-muted-foreground" />
                       <span className="flex-1 truncate text-sm">{n.label || n.nodeId.slice(0, 8)}</span>
                       <span className={`text-xs ${n.online ? 'text-status-ok' : 'text-muted-foreground'}`}>
-                        {isAccountless()
+                        {accountless
                           ? intl.formatMessage({ id: 'web.auth.accountless.direct', defaultMessage: 'Direct' })
                           : n.online
                             ? intl.formatMessage({ id: 'web.auth.status.online', defaultMessage: 'online' })
@@ -533,7 +530,7 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
                   ))}
                 </div>
               )}
-              {isAccountless() && (
+              {accountless && (
                 <Button size="sm" variant="secondary" className="h-8 w-full gap-1.5" onClick={pairNewMachine}>
                   <KeyRound className="h-3.5 w-3.5" />
                   {intl.formatMessage({ id: 'web.auth.accountless.pair', defaultMessage: 'Pair a machine' })}
@@ -545,7 +542,7 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
                   variant="ghost"
                   className="h-7 gap-1.5 text-xs"
                   disabled={loadingNodes}
-                  onClick={() => void loadNodes()}
+                  onClick={() => loadNodes()}
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
                   {nodesError
@@ -554,7 +551,7 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
                 </Button>
                 <Button size="sm" variant="ghost" className="h-7 gap-1.5 text-xs" onClick={() => logout()}>
                   <LogOut className="h-3.5 w-3.5" />
-                  {isAccountless()
+                  {accountless
                     ? intl.formatMessage({ id: 'web.auth.accountless.leave', defaultMessage: 'Use an account instead' })
                     : intl.formatMessage({ id: 'web.auth.signOut', defaultMessage: 'Sign out' })}
                 </Button>
@@ -569,7 +566,7 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
                 wording, one confirmation step, kept visually quiet so it doesn't
                 compete with picking a machine.
               */}
-              {isAccountless() ? null : confirmDelete ? (
+              {accountless ? null : confirmDelete ? (
                 <div className="space-y-2 rounded-lg border border-border/40 bg-muted/10 p-3">
                   <p className="text-xs leading-relaxed text-muted-foreground">
                     {intl.formatMessage({
@@ -905,17 +902,13 @@ function ReviewerSignIn({
   const [open, setOpen] = useState(false)
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
-  const [busy, setBusy] = useState(false)
 
-  const submit = async (e: React.FormEvent) => {
+  const { mutate: signIn, isPending: busy } = useMutation({
+    mutationFn: async () => onSignedIn(await reviewerLogin(username, password)),
+  })
+  const submit = (e: React.FormEvent) => {
     e.preventDefault()
-    if (busy || !username || !password) return
-    setBusy(true)
-    try {
-      await onSignedIn(await reviewerLogin(username, password))
-    } finally {
-      setBusy(false)
-    }
+    if (!busy && username && password) signIn()
   }
 
   if (!open) {
@@ -935,7 +928,7 @@ function ReviewerSignIn({
   }
 
   return (
-    <form onSubmit={(e) => void submit(e)} className="space-y-2 rounded-lg border border-border/40 bg-muted/10 p-3">
+    <form onSubmit={submit} className="space-y-2 rounded-lg border border-border/40 bg-muted/10 p-3">
       <p className="text-xs text-muted-foreground">
         {intl.formatMessage({
           id: 'web.auth.login.reviewerHint',

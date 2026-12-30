@@ -1,20 +1,16 @@
 import { useChatApi } from '@/lib/chat-api-context'
-import { useEffect, useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { CheckCircle2, Copy, Link2, Loader2, RefreshCw, Trash2, Unlink } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { useQueryClient } from '@tanstack/react-query'
-import { isMissingFeature, settingsKeys, useIntegrationStatus } from '@/lib/settings-queries'
+import { useQueryClient, useQuery, useMutation } from '@tanstack/react-query'
+import { isMissingFeature, settingsKeys, useIntegrationStatus, useGithubCoverage } from '@/lib/settings-queries'
 import { runIntegrationFlow } from '@/lib/integration-flow'
-import type { Agent } from '@/types/channel'
-import type {
-  GithubCoverageProject,
-  IntegrationAppStatus,
-  LinearDelegationConfig,
-  LinearInstallView,
-} from '@/types/integrations'
+import type { IntegrationAppStatus, LinearDelegationConfig, LinearInstallView } from '@/types/integrations'
+import { useKeyedAction } from '@/hooks/useKeyedAction'
+import { unwrap } from '@/lib/unwrap'
+import { botsQuery } from '@/lib/bot-queries'
 
 // Settings → Linear (docs/linear-github/design.md §13). The workspace agent is
 // installed once per workspace by an admin; every member then links their own
@@ -31,51 +27,33 @@ export function LinearSettings() {
   const client = useQueryClient()
   const { data: status, isPending, error: loadError, refetch } = useIntegrationStatus()
   const setStatus = (next: IntegrationAppStatus) => client.setQueryData(settingsKeys.integrationStatus(), next)
-  const [actionError, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState<string | null>(null)
   const unavailable = isMissingFeature(loadError)
-  const error = actionError ?? (unavailable ? undefined : loadError?.message) ?? status?.brokerError
+  const { busy, error: actionError, run } = useKeyedAction()
+  const error = actionError?.message ?? (unavailable ? undefined : loadError?.message) ?? status?.brokerError
 
-  const runFlow = async (kind: 'linear/install' | 'linear/link') => {
-    setBusy(kind)
-    setError(null)
-    try {
+  const runFlow = (kind: 'linear/install' | 'linear/link') =>
+    run(kind, async () => {
       const next = await runIntegrationFlow(
         kind,
         () => (kind === 'linear/install' ? api.integrationLinearInstall() : api.integrationLinearLink()),
         api,
       )
       setStatus(next)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Authorization failed')
-    } finally {
-      setBusy(null)
-    }
-  }
+    })
 
-  const unlink = async (orgId: string) => {
-    setBusy('unlink')
-    setError(null)
-    try {
+  const unlink = (orgId: string) =>
+    run('unlink', async () => {
       const res = await api.integrationLinearUnlink(orgId)
-      if (res.error) setError(res.error)
       await refetch()
-    } finally {
-      setBusy(null)
-    }
-  }
+      unwrap(res)
+    })
 
-  const uninstall = async (orgId: string) => {
-    setBusy('uninstall')
-    setError(null)
-    try {
+  const uninstall = (orgId: string) =>
+    run('uninstall', async () => {
       const res = await api.integrationLinearUninstall(orgId)
-      if (res.error) setError(res.error)
       await refetch()
-    } finally {
-      setBusy(null)
-    }
-  }
+      unwrap(res)
+    })
 
   if (isPending) {
     return (
@@ -175,7 +153,7 @@ export function LinearSettings() {
               variant="secondary"
               className="h-8 gap-1.5"
               disabled={!saasConnected || busy !== null}
-              onClick={() => void runFlow('linear/install')}
+              onClick={() => runFlow('linear/install')}
             >
               {busy === 'linear/install' ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -195,7 +173,7 @@ export function LinearSettings() {
               variant="ghost"
               className="h-7 gap-1.5 text-xs text-muted-foreground hover:text-destructive"
               disabled={busy !== null}
-              onClick={() => void uninstall(install.orgId)}
+              onClick={() => uninstall(install.orgId)}
             >
               <Trash2 className="h-3.5 w-3.5" />
               <FormattedMessage id="settings.linear.agent.uninstall" defaultMessage="Uninstall" />
@@ -254,7 +232,7 @@ export function LinearSettings() {
             variant="secondary"
             className="h-8 gap-1.5"
             disabled={!saasConnected || busy !== null}
-            onClick={() => void runFlow('linear/link')}
+            onClick={() => runFlow('linear/link')}
           >
             {busy === 'linear/link' ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -273,7 +251,7 @@ export function LinearSettings() {
               variant="ghost"
               className="h-7 gap-1.5 text-xs text-muted-foreground hover:text-destructive"
               disabled={busy !== null}
-              onClick={() => void unlink(local.orgId)}
+              onClick={() => unlink(local.orgId)}
             >
               <Unlink className="h-3.5 w-3.5" />
               <FormattedMessage id="settings.linear.account.unlink" defaultMessage="Unlink" />
@@ -303,41 +281,20 @@ function DelegationCard({
 }) {
   const api = useChatApi()
   const intl = useIntl()
-  const [agents, setAgents] = useState<Agent[]>([])
-  const [projects, setProjects] = useState<GithubCoverageProject[]>([])
-  const [error, setError] = useState<string | null>(null)
-  const [saving, setSaving] = useState(false)
+  const agentsQuery = useQuery({ ...botsQuery, enabled })
+  const coverageQuery = useGithubCoverage(enabled)
+  const agents = agentsQuery.data ?? []
+  const projects = coverageQuery.data ?? []
 
-  useEffect(() => {
-    if (!enabled) return
-    let cancelled = false
-    ;(async () => {
-      try {
-        const [a, c] = await Promise.all([api.agentList(), api.integrationGithubCoverage()])
-        if (cancelled) return
-        setAgents(a.agents)
-        setProjects(c.projects)
-      } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : 'Failed to load')
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [api, enabled])
-
-  const save = async (defaultAgentId: number | null) => {
-    setSaving(true)
-    setError(null)
-    try {
-      const res = await api.integrationLinearDelegationSave({ defaultAgentId })
-      onChanged(res.delegation)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Save failed')
-    } finally {
-      setSaving(false)
-    }
-  }
+  const {
+    mutate: save,
+    isPending: saving,
+    error: saveError,
+  } = useMutation({
+    mutationFn: (defaultAgentId: number | null) => api.integrationLinearDelegationSave({ defaultAgentId }),
+    onSuccess: (res) => onChanged(res.delegation),
+  })
+  const error = saveError ?? agentsQuery.error ?? coverageQuery.error
 
   const copyLabel = async (label: string) => {
     try {
@@ -377,7 +334,7 @@ function DelegationCard({
         </p>
       ) : (
         <>
-          {error && <div className="flex items-center gap-2 text-xs text-destructive">{error}</div>}
+          {error && <div className="flex items-center gap-2 text-xs text-destructive">{error.message}</div>}
 
           <div className="flex items-center gap-3">
             <span className="text-xs text-muted-foreground w-24 shrink-0">
@@ -385,7 +342,7 @@ function DelegationCard({
             </span>
             <Select
               value={config.defaultAgentId != null ? String(config.defaultAgentId) : NONE}
-              onValueChange={(v) => void save(v === NONE ? null : Number(v))}
+              onValueChange={(v) => save(v === NONE ? null : Number(v))}
               disabled={saving}
             >
               <SelectTrigger size="sm" className="w-56">

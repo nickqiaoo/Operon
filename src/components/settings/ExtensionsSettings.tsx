@@ -40,6 +40,8 @@ import { isMissingFeature, useExtensionMarketplace, useExtensions } from '@/lib/
 import { TeamsRosterPanel } from './TeamsRosterPanel'
 import { EmptyState } from '@/components/ui/empty-state'
 import { StatusBadge, type StatusTone } from '@/components/ui/status-badge'
+import { useMutation } from '@tanstack/react-query'
+import { unwrap } from '@/lib/unwrap'
 
 /**
  * Runtime views a known extension adds under its settings — state, not settings (the settings of
@@ -72,13 +74,10 @@ export function ExtensionsSettings() {
   const marketplace = market.data ?? []
   const loading = installed.isFetching || market.isFetching
   const unavailable = isMissingFeature(installed.error)
-  const [busy, setBusy] = useState<string | null>(null)
-  const [marketBusy, setMarketBusy] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
 
   const [installUrl, setInstallUrl] = useState('')
-  const [installing, setInstalling] = useState(false)
   const [installError, setInstallError] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
@@ -89,83 +88,68 @@ export function ExtensionsSettings() {
   const { refetch: reloadMarket } = market
   const reload = useCallback(() => Promise.all([reloadInstalled(), reloadMarket()]), [reloadInstalled, reloadMarket])
 
-  const run = useCallback(
-    async (id: string, fn: () => Promise<{ ok?: true; error?: string }>) => {
-      setBusy(id)
-      setActionError(null)
-      setNotice(null)
-      try {
-        const result = await fn()
-        if (result.error) throw new Error(result.error)
-        await reload()
-      } catch (reason) {
-        setActionError(reason instanceof Error ? reason.message : String(reason))
-      } finally {
-        setBusy(null)
-      }
-    },
-    [reload],
-  )
+  const clearMessages = () => {
+    setActionError(null)
+    setNotice(null)
+  }
+  const showActionError = (error: Error) => setActionError(error.message)
 
-  const installFromMarketplace = useCallback(
-    async (entry: ExtensionMarketplaceEntryDTO) => {
-      setMarketBusy(entry.id)
-      setActionError(null)
-      setNotice(null)
-      try {
-        const result = await api.extensionsMarketplaceInstall(entry.id)
-        if (result.error) throw new Error(result.error)
-        setNotice(
-          entry.status === 'update'
-            ? intl.formatMessage(
-                {
-                  id: 'settings.extensions.notice.updated',
-                  defaultMessage: '{name} {version} was downloaded. Reload it below to apply the update.',
-                },
-                { name: entry.name, version: entry.version },
-              )
-            : intl.formatMessage(
-                {
-                  id: 'settings.extensions.notice.installed',
-                  defaultMessage: '{name} was installed. Load it below when you are ready to enable it.',
-                },
-                { name: entry.name },
-              ),
-        )
-        await reload()
-      } catch (reason) {
-        setActionError(reason instanceof Error ? reason.message : String(reason))
-      } finally {
-        setMarketBusy(null)
-      }
+  const action = useMutation({
+    mutationFn: async ({ change }: { id: string; change: () => Promise<{ error?: string }> }) => {
+      unwrap(await change())
+      await reload()
     },
-    [api, intl, reload],
-  )
+    onMutate: clearMessages,
+    onError: showActionError,
+  })
+  const busy = action.isPending ? action.variables.id : null
+  const run = (id: string, change: () => Promise<{ error?: string }>) => action.mutate({ id, change })
 
-  const installManual = useCallback(
-    async (input: { url?: string; zipBase64?: string }) => {
-      setInstalling(true)
+  const marketInstall = useMutation({
+    mutationFn: async (entry: ExtensionMarketplaceEntryDTO) => unwrap(await api.extensionsMarketplaceInstall(entry.id)),
+    onMutate: clearMessages,
+    onSuccess: (_result, entry) => {
+      setNotice(
+        entry.status === 'update'
+          ? intl.formatMessage(
+              {
+                id: 'settings.extensions.notice.updated',
+                defaultMessage: '{name} {version} was downloaded. Reload it below to apply the update.',
+              },
+              { name: entry.name, version: entry.version },
+            )
+          : intl.formatMessage(
+              {
+                id: 'settings.extensions.notice.installed',
+                defaultMessage: '{name} was installed. Load it below when you are ready to enable it.',
+              },
+              { name: entry.name },
+            ),
+      )
+      return reload()
+    },
+    onError: showActionError,
+  })
+  const marketBusy = marketInstall.isPending ? marketInstall.variables.id : null
+
+  const { mutate: installManual, isPending: installing } = useMutation({
+    mutationFn: async (input: { url?: string; zipBase64?: string }) => unwrap(await api.extensionsInstall(input)),
+    onMutate: () => {
       setInstallError(null)
       setNotice(null)
-      try {
-        const result = await api.extensionsInstall(input)
-        if (result.error) throw new Error(result.error)
-        setInstallUrl('')
-        setNotice(
-          intl.formatMessage({
-            id: 'settings.extensions.notice.manualInstalled',
-            defaultMessage: 'Extension installed. Load it below when you are ready to enable it.',
-          }),
-        )
-        await reload()
-      } catch (reason) {
-        setInstallError(reason instanceof Error ? reason.message : String(reason))
-      } finally {
-        setInstalling(false)
-      }
     },
-    [api, intl, reload],
-  )
+    onSuccess: () => {
+      setInstallUrl('')
+      setNotice(
+        intl.formatMessage({
+          id: 'settings.extensions.notice.manualInstalled',
+          defaultMessage: 'Extension installed. Load it below when you are ready to enable it.',
+        }),
+      )
+      return reload()
+    },
+    onError: (error) => setInstallError(error.message),
+  })
 
   const onPickFile = useCallback(
     (file: File | undefined) => {
@@ -174,7 +158,7 @@ export function ExtensionsSettings() {
       reader.onload = () => {
         const result = typeof reader.result === 'string' ? reader.result : ''
         const base64 = result.includes(',') ? result.slice(result.indexOf(',') + 1) : result
-        void installManual({ zipBase64: base64 })
+        installManual({ zipBase64: base64 })
       }
       reader.onerror = () =>
         setInstallError(
@@ -187,7 +171,7 @@ export function ExtensionsSettings() {
 
   const requestLoad = (extension: OperonExtensionDTO) => {
     if (extension.state === 'new') setConfirmLoad(extension)
-    else void run(extension.id, () => api.extensionsLoad(extension.id))
+    else run(extension.id, () => api.extensionsLoad(extension.id))
   }
 
   if (unavailable) {
@@ -289,7 +273,7 @@ export function ExtensionsSettings() {
                 key={entry.id}
                 entry={entry}
                 busy={marketBusy === entry.id}
-                onInstall={() => void installFromMarketplace(entry)}
+                onInstall={() => marketInstall.mutate(entry)}
               />
             ))}
           </div>
@@ -335,9 +319,9 @@ export function ExtensionsSettings() {
                 ext={extension}
                 busy={busy === extension.id}
                 onLoad={() => requestLoad(extension)}
-                onReload={() => void run(extension.id, () => api.extensionsReload(extension.id))}
-                onUnload={() => void run(extension.id, () => api.extensionsUnload(extension.id))}
-                onRemove={() => void run(extension.id, () => api.extensionsRemove(extension.id))}
+                onReload={() => run(extension.id, () => api.extensionsReload(extension.id))}
+                onUnload={() => run(extension.id, () => api.extensionsUnload(extension.id))}
+                onRemove={() => run(extension.id, () => api.extensionsRemove(extension.id))}
                 onConfigure={configurable(extension) ? () => setConfiguring(extension.id) : undefined}
               />
             ))}
@@ -366,7 +350,7 @@ export function ExtensionsSettings() {
             placeholder="https://example.com/releases/my-extension-1.0.0.zip"
             className="h-8"
             onKeyDown={(event) => {
-              if (event.key === 'Enter' && installUrl.trim()) void installManual({ url: installUrl.trim() })
+              if (event.key === 'Enter' && installUrl.trim()) installManual({ url: installUrl.trim() })
             }}
           />
           <Button
@@ -374,7 +358,7 @@ export function ExtensionsSettings() {
             variant="secondary"
             className="h-8 shrink-0 gap-1.5"
             disabled={installing || !installUrl.trim()}
-            onClick={() => void installManual({ url: installUrl.trim() })}
+            onClick={() => installManual({ url: installUrl.trim() })}
           >
             {installing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
             <FormattedMessage id="settings.extensions.installUrl" defaultMessage="Install from URL" />
@@ -435,7 +419,7 @@ export function ExtensionsSettings() {
               onClick={() => {
                 const extension = confirmLoad
                 setConfirmLoad(null)
-                if (extension) void run(extension.id, () => api.extensionsLoad(extension.id))
+                if (extension) run(extension.id, () => api.extensionsLoad(extension.id))
               }}
             >
               <Play className="h-3.5 w-3.5" />

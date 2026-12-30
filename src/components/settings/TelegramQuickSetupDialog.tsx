@@ -10,6 +10,7 @@ import { FormattedMessage, useIntl } from 'react-intl'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { FIELD_LABEL } from '@/components/ui/form-styles'
+import { useMutation } from '@tanstack/react-query'
 
 type Step = 'token' | 'configure' | 'done'
 
@@ -49,7 +50,6 @@ export function TelegramQuickSetupDialog({
   } | null>(null)
   const [applyWarning, setApplyWarning] = useState<string | null>(null)
 
-  const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   // Opening it starts over.
@@ -66,58 +66,45 @@ export function TelegramQuickSetupDialog({
       setCreatedInfo(null)
       setApplyWarning(null)
       setError(null)
-      setBusy(false)
     }
   }
 
-  async function handleValidate() {
+  const validation = useMutation({
+    mutationFn: async (candidate: string) => {
+      const res = await api.imTelegramQuickSetupValidate({ token: candidate })
+      if ('error' in res) throw new Error(res.error)
+      return res.bot
+    },
+    onMutate: () => setError(null),
+    onSuccess: (bot) => {
+      setValidated(bot)
+      setDisplayName(bot.firstName)
+      setStep('configure')
+    },
+    onError: (err) => setError(err.message),
+  })
+  function handleValidate() {
     const t = token.trim()
-    if (!t) {
+    if (t) validation.mutate(t)
+    else
       setError(
         intl.formatMessage({ id: 'settings.telegram.error.tokenRequired', defaultMessage: 'Paste a bot token first' }),
       )
-      return
-    }
-    setBusy(true)
-    setError(null)
-    try {
-      const res = await api.imTelegramQuickSetupValidate({ token: t })
-      if ('error' in res) {
-        setError(res.error)
-        return
-      }
-      setValidated(res.bot)
-      setDisplayName(res.bot.firstName)
-      setStep('configure')
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setBusy(false)
-    }
   }
 
-  async function handleCreate() {
-    const t = token.trim()
-    const name = displayName.trim()
-    if (!name) {
-      setError(
-        intl.formatMessage({ id: 'settings.telegram.error.nameRequired', defaultMessage: 'Display name is required' }),
-      )
-      return
-    }
-    setBusy(true)
-    setError(null)
-    try {
+  const creation = useMutation({
+    mutationFn: async (name: string) => {
       const res = await api.imTelegramQuickSetupCreate({
-        token: t,
+        token: token.trim(),
         displayName: name,
         description: description.trim() || undefined,
         agentId: agent.id,
       })
-      if ('error' in res) {
-        setError(res.error)
-        return
-      }
+      if ('error' in res) throw new Error(res.error)
+      return res
+    },
+    onMutate: () => setError(null),
+    onSuccess: (res) => {
       setCreatedInfo({
         providerId: res.provider.id,
         username: res.bot.username,
@@ -126,12 +113,18 @@ export function TelegramQuickSetupDialog({
       setApplyWarning(res.applyWarning)
       setStep('done')
       onCreated()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setBusy(false)
-    }
+    },
+    onError: (err) => setError(err.message),
+  })
+  function handleCreate() {
+    const name = displayName.trim()
+    if (name) creation.mutate(name)
+    else
+      setError(
+        intl.formatMessage({ id: 'settings.telegram.error.nameRequired', defaultMessage: 'Display name is required' }),
+      )
   }
+  const busy = validation.isPending || creation.isPending
 
   return (
     <Dialog
@@ -209,13 +202,7 @@ export function TelegramQuickSetupDialog({
               <Button size="sm" variant="ghost" onClick={onClose} className="h-8">
                 <FormattedMessage id="settings.telegram.cancel" defaultMessage="Cancel" />
               </Button>
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => void handleValidate()}
-                disabled={busy}
-                className="h-8 gap-1.5"
-              >
+              <Button size="sm" variant="secondary" onClick={handleValidate} disabled={busy} className="h-8 gap-1.5">
                 {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 <FormattedMessage id="settings.telegram.validate" defaultMessage="Validate token" />
               </Button>
@@ -226,13 +213,7 @@ export function TelegramQuickSetupDialog({
               <Button size="sm" variant="ghost" onClick={() => setStep('token')} className="h-8">
                 <FormattedMessage id="settings.telegram.back" defaultMessage="Back" />
               </Button>
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => void handleCreate()}
-                disabled={busy}
-                className="h-8 gap-1.5"
-              >
+              <Button size="sm" variant="secondary" onClick={handleCreate} disabled={busy} className="h-8 gap-1.5">
                 {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 <FormattedMessage id="settings.telegram.createProvider" defaultMessage="Create provider" />
               </Button>

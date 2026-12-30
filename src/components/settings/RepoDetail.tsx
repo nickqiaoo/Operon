@@ -2,14 +2,20 @@ import { useChatApi, useChatNodeId } from '@/lib/chat-api-context'
 import { Trash2, RefreshCcw } from 'lucide-react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { Button } from '@/components/ui/button'
-import { projectsOn, useProjectStore } from '@/stores/project-store'
-import { useState } from 'react'
+import { projectsOn, useProjectStore, type Project } from '@/stores/project-store'
 import { toast } from 'sonner'
 import { confirmDialog } from '@/lib/confirm-dialog'
+import { useMutation } from '@tanstack/react-query'
 
 interface RepoDetailProps {
   projectId: number
   onBack: () => void
+}
+
+interface DeletedWorkspace {
+  project: Project
+  workspaceId: number
+  worktreePath: string
 }
 
 export function RepoDetail({ projectId, onBack }: RepoDetailProps) {
@@ -20,7 +26,30 @@ export function RepoDetail({ projectId, onBack }: RepoDetailProps) {
   const removeProject = useProjectStore((s) => s.removeProject)
   const removeWorkspace = useProjectStore((s) => s.removeWorkspace)
   const project = projects.find((p) => p.id === projectId)
-  const [deletingWorkspaceId, setDeletingWorkspaceId] = useState<number | null>(null)
+
+  const deletion = useMutation({
+    mutationFn: async ({ project, workspaceId, worktreePath }: DeletedWorkspace) => {
+      await api.gitWorktreeRemove(project.rootPath, worktreePath, { force: true })
+      if (nodeId) {
+        await api.workspaceDelete(workspaceId)
+        await useProjectStore.getState().loadRemoteProjects(nodeId)
+      } else await removeWorkspace(project.id, workspaceId)
+    },
+    onError: (error) => {
+      console.error('Failed to remove worktree:', error)
+      toast.error(
+        intl.formatMessage({
+          id: 'settings.repo.deleteWorkspaceError',
+          defaultMessage: 'Could not delete the workspace',
+        }),
+        {
+          description:
+            error.message || intl.formatMessage({ id: 'common.unknownError', defaultMessage: 'Unknown error' }),
+        },
+      )
+    },
+  })
+  const deletingWorkspaceId = deletion.isPending ? deletion.variables.workspaceId : null
 
   if (!project)
     return (
@@ -73,29 +102,7 @@ export function RepoDetail({ projectId, onBack }: RepoDetailProps) {
     )
       return
 
-    setDeletingWorkspaceId(workspaceId)
-    try {
-      await api.gitWorktreeRemove(project.rootPath, worktreePath, { force: true })
-      if (nodeId) {
-        await api.workspaceDelete(workspaceId)
-        await useProjectStore.getState().loadRemoteProjects(nodeId)
-      } else await removeWorkspace(project.id, workspaceId)
-    } catch (error) {
-      console.error('Failed to remove worktree:', error)
-      const message =
-        error instanceof Error
-          ? error.message
-          : intl.formatMessage({ id: 'common.unknownError', defaultMessage: 'Unknown error' })
-      toast.error(
-        intl.formatMessage({
-          id: 'settings.repo.deleteWorkspaceError',
-          defaultMessage: 'Could not delete the workspace',
-        }),
-        { description: message },
-      )
-    } finally {
-      setDeletingWorkspaceId(null)
-    }
+    deletion.mutate({ project, workspaceId, worktreePath })
   }
 
   const getParentPath = (filePath: string) => {

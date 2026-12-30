@@ -101,7 +101,12 @@ export function SaasSettings() {
         intl.formatMessage({ id: 'settings.saas.error.loadStatus', defaultMessage: 'Failed to load status' }),
       ))
 
-  async function connect(provider: SaasAuthProvider) {
+  function signInFailed(error: SaasLoginError) {
+    setErr(error)
+    setConnecting(false)
+  }
+
+  function connect(provider: SaasAuthProvider) {
     setErr(null)
     setChoosing(false)
     setConnecting(true)
@@ -109,19 +114,15 @@ export function SaasSettings() {
       id: 'settings.saas.error.startSignIn',
       defaultMessage: 'Failed to start sign-in',
     })
-    try {
-      // Empty label → server defaults it to this machine's hostname.
-      const res = await api.saasLogin(provider, '')
-      if (res.error || !res.authorizeUrl) {
-        setErr({ code: res.code, message: res.message ?? res.error ?? startFailed })
-        setConnecting(false)
-        return
-      }
-      window.electronAPI?.openExternal(res.authorizeUrl)
-    } catch (e) {
-      setErr(normalizeLoginError(e, startFailed))
-      setConnecting(false)
-    }
+    // Empty label → server defaults it to this machine's hostname.
+    api
+      .saasLogin(provider, '')
+      .then((res) => {
+        if (res.error || !res.authorizeUrl)
+          signInFailed({ code: res.code, message: res.message ?? res.error ?? startFailed })
+        else window.electronAPI?.openExternal(res.authorizeUrl)
+      })
+      .catch((error: unknown) => signInFailed(normalizeLoginError(error, startFailed)))
   }
 
   async function disconnect() {
@@ -218,7 +219,7 @@ export function SaasSettings() {
           {choosing && (
             <div className="space-y-2 py-3">
               <div className="flex flex-wrap items-center gap-2">
-                <Button size="sm" variant="secondary" className="h-8 gap-1.5" onClick={() => void connect('github')}>
+                <Button size="sm" variant="secondary" className="h-8 gap-1.5" onClick={() => connect('github')}>
                   <Github className="h-3.5 w-3.5" />
                   <FormattedMessage id="settings.saas.continueGithub" defaultMessage="Continue with GitHub" />
                 </Button>
@@ -230,7 +231,7 @@ export function SaasSettings() {
                 */}
                 <button
                   type="button"
-                  onClick={() => void connect('apple')}
+                  onClick={() => connect('apple')}
                   // design-ok C1: Apple's button
                   className="flex h-8 items-center justify-center gap-1.5 rounded-lg bg-black px-3 text-sm font-medium text-white transition-colors hover:bg-black/80 dark:bg-white dark:text-black dark:hover:bg-white/80"
                 >

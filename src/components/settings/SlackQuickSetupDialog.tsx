@@ -22,6 +22,7 @@ import { FormattedMessage, useIntl } from 'react-intl'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { FIELD_LABEL } from '@/components/ui/form-styles'
+import { useMutation } from '@tanstack/react-query'
 
 type Step = 'name' | 'manifest' | 'install'
 
@@ -51,7 +52,6 @@ export function SlackQuickSetupDialog({
   const [showBot, setShowBot] = useState(false)
   const [showApp, setShowApp] = useState(false)
 
-  const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   // Opening it starts over.
@@ -60,7 +60,6 @@ export function SlackQuickSetupDialog({
     setWasOpen(open)
     if (open) {
       setError(null)
-      setBusy(false)
       setStep('name')
       setDisplayName('')
       setManifest('')
@@ -71,59 +70,55 @@ export function SlackQuickSetupDialog({
     }
   }
 
-  async function handleBuildManifest() {
+  const manifestRequest = useMutation({
+    mutationFn: async (name: string) => {
+      const res = await api.imSlackQuickSetupManifest({ displayName: name })
+      if ('error' in res) throw new Error(res.error)
+      return res.manifest
+    },
+    onMutate: () => setError(null),
+    onSuccess: (built) => {
+      setManifest(built)
+      setStep('manifest')
+    },
+    onError: (err) => setError(err.message),
+  })
+  function handleBuildManifest() {
     const name = displayName.trim()
-    if (!name) {
+    if (name) manifestRequest.mutate(name)
+    else
       setError(
         intl.formatMessage({ id: 'settings.slack.error.nameRequired', defaultMessage: 'Display name is required' }),
       )
-      return
-    }
-    setBusy(true)
-    setError(null)
-    try {
-      const res = await api.imSlackQuickSetupManifest({ displayName: name })
-      if ('error' in res) {
-        setError(res.error)
-        return
-      }
-      setManifest(res.manifest)
-      setStep('manifest')
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setBusy(false)
-    }
   }
 
-  async function handleFinish() {
-    const bt = botToken.trim()
-    const at = appToken.trim()
-    if (!bt || !at) {
-      setError(
-        intl.formatMessage({ id: 'settings.slack.error.tokensRequired', defaultMessage: 'Both tokens are required' }),
-      )
-      return
-    }
-    setBusy(true)
-    setError(null)
-    try {
+  const creation = useMutation({
+    mutationFn: (tokens: { botToken: string; appToken: string }) => {
       const payload: Omit<IMProviderCreateInput, 'instanceId' | 'selfUserId'> = {
         source: 'slack',
         agentId: agent.id,
         displayName: displayName.trim(),
-        credentialsJson: JSON.stringify({ botToken: bt, appToken: at }),
+        credentialsJson: JSON.stringify(tokens),
         enabled: true,
       }
-      await api.imProviderCreate(payload as IMProviderCreateInput)
+      return api.imProviderCreate(payload as IMProviderCreateInput)
+    },
+    onMutate: () => setError(null),
+    onSuccess: () => {
       onCreated()
       onClose()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setBusy(false)
-    }
+    },
+    onError: (err) => setError(err.message),
+  })
+  function handleFinish() {
+    const tokens = { botToken: botToken.trim(), appToken: appToken.trim() }
+    if (tokens.botToken && tokens.appToken) creation.mutate(tokens)
+    else
+      setError(
+        intl.formatMessage({ id: 'settings.slack.error.tokensRequired', defaultMessage: 'Both tokens are required' }),
+      )
   }
+  const busy = manifestRequest.isPending || creation.isPending
 
   return (
     <Dialog
@@ -204,13 +199,7 @@ export function SlackQuickSetupDialog({
             </Button>
           )}
           {step === 'name' && (
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={busy}
-              onClick={() => void handleBuildManifest()}
-              className="h-8 gap-1.5"
-            >
+            <Button size="sm" variant="secondary" disabled={busy} onClick={handleBuildManifest} className="h-8 gap-1.5">
               {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               <FormattedMessage id="settings.slack.generateManifest" defaultMessage="Generate manifest" />
               <ArrowRight className="h-3.5 w-3.5" />
@@ -223,13 +212,7 @@ export function SlackQuickSetupDialog({
             </Button>
           )}
           {step === 'install' && (
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={busy}
-              onClick={() => void handleFinish()}
-              className="h-8 gap-1.5"
-            >
+            <Button size="sm" variant="secondary" disabled={busy} onClick={handleFinish} className="h-8 gap-1.5">
               {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               <FormattedMessage id="settings.slack.finish" defaultMessage="Finish" />
             </Button>

@@ -1,5 +1,5 @@
 import { LoadFailed, Loading } from '@/components/ui/load-state'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQueryClient, useMutation } from '@tanstack/react-query'
 import { useChatApi } from '@/lib/chat-api-context'
 import { Fragment, useMemo, useState } from 'react'
 import { ChevronDown, ChevronRight, Loader2, Play, RefreshCcw } from 'lucide-react'
@@ -23,11 +23,17 @@ import { useModelManagement } from '@/components/editor/hooks/useModelManagement
 import { FormattedMessage, useIntl } from 'react-intl'
 import { type MemoryMaintenanceConfig, type MemoryMaintenanceRun } from '@/lib/api'
 import { useProviders } from '@/lib/provider-queries'
-import { settingsKeys, useMemoryMaintenanceConfig, useMemoryMaintenanceRuns } from '@/lib/settings-queries'
+import {
+  settingsKeys,
+  useMemoryMaintenanceConfig,
+  useMemoryMaintenanceRuns,
+  useMemoryMaintenanceRunLog,
+} from '@/lib/settings-queries'
 import { SettingsRow, SettingsSection } from './SettingsSection'
 import { formatDateTime, formatDuration } from '@/lib/format'
 import { EmptyState } from '@/components/ui/empty-state'
 import { IconButton } from '@/components/ui/icon-button'
+import { groupByName } from '@/lib/group-by-name'
 
 const NO_PROVIDERS: { id: string; label: string; available: boolean }[] = []
 const NO_RUNS: MemoryMaintenanceRun[] = []
@@ -64,63 +70,13 @@ export function MemoryMaintenanceSettings() {
   // Unsaved edits to the text inputs (saved on blur); null shows the saved config.
   const [draft, setConfig] = useState<MemoryMaintenanceConfig | null>(null)
   const config = draft ?? configQuery.data ?? null
-  const [saving, setSaving] = useState(false)
-  const [running, setRunning] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [expandedRunId, setExpandedRunId] = useState<number | null>(null)
-  const [logs, setLogs] = useState<Record<number, { loading: boolean; content: string; error?: string }>>({})
+  const logQuery = useMemoryMaintenanceRunLog(expandedRunId)
+  const logContent = logQuery.data?.content
+  const logError = logQuery.data?.error ?? logQuery.error?.message
 
-  const toggleRunLog = async (id: number) => {
-    if (expandedRunId === id) {
-      setExpandedRunId(null)
-      return
-    }
-    setExpandedRunId(id)
-    if (logs[id]?.content !== undefined) return
-    setLogs((prev) => ({ ...prev, [id]: { loading: true, content: '' } }))
-    try {
-      const res = await api.memoryMaintenanceGetRunLog(id)
-      setLogs((prev) => ({
-        ...prev,
-        [id]: { loading: false, content: res.content ?? '', error: res.error },
-      }))
-    } catch (err) {
-      setLogs((prev) => ({
-        ...prev,
-        [id]: {
-          loading: false,
-          content: '',
-          error:
-            err instanceof Error
-              ? err.message
-              : intl.formatMessage({ id: 'settings.maintenance.failedLoad', defaultMessage: 'Failed to load' }),
-        },
-      }))
-    }
-  }
-
-  const reloadLog = async (id: number) => {
-    setLogs((prev) => ({ ...prev, [id]: { loading: true, content: prev[id]?.content ?? '' } }))
-    try {
-      const res = await api.memoryMaintenanceGetRunLog(id)
-      setLogs((prev) => ({
-        ...prev,
-        [id]: { loading: false, content: res.content ?? '', error: res.error },
-      }))
-    } catch (err) {
-      setLogs((prev) => ({
-        ...prev,
-        [id]: {
-          loading: false,
-          content: prev[id]?.content ?? '',
-          error:
-            err instanceof Error
-              ? err.message
-              : intl.formatMessage({ id: 'settings.maintenance.failedLoad', defaultMessage: 'Failed to load' }),
-        },
-      }))
-    }
-  }
+  const toggleRunLog = (id: number) => setExpandedRunId((open) => (open === id ? null : id))
 
   const availableProviders = useMemo(() => providers.filter((p) => p.available), [providers])
 
@@ -138,40 +94,30 @@ export function MemoryMaintenanceSettings() {
         : intl.formatMessage({ id: 'settings.maintenance.failedLoad', defaultMessage: 'Failed to load' })
       : null)
 
-  const updateConfig = async (updates: Partial<Omit<MemoryMaintenanceConfig, 'updatedAt'>>) => {
-    setSaving(true)
-    setError(null)
-    try {
-      const next = await api.memoryMaintenanceUpdateConfig(updates)
+  const { mutate: updateConfig, isPending: saving } = useMutation({
+    mutationFn: (updates: Partial<Omit<MemoryMaintenanceConfig, 'updatedAt'>>) =>
+      api.memoryMaintenanceUpdateConfig(updates),
+    onMutate: () => setError(null),
+    onSuccess: (next) => {
       queryClient.setQueryData(settingsKeys.memoryMaintenance(), next)
       setConfig(null)
-    } catch (err) {
+    },
+    onError: (failure) =>
       setError(
-        err instanceof Error
-          ? err.message
-          : intl.formatMessage({ id: 'settings.maintenance.failedSave', defaultMessage: 'Failed to save' }),
-      )
-    } finally {
-      setSaving(false)
-    }
-  }
+        failure.message ||
+          intl.formatMessage({ id: 'settings.maintenance.failedSave', defaultMessage: 'Failed to save' }),
+      ),
+  })
 
-  const runNow = async () => {
-    setRunning(true)
-    setError(null)
-    try {
-      await api.memoryMaintenanceRunNow()
-      await reloadRuns()
-    } catch (err) {
+  const { mutate: runNow, isPending: running } = useMutation({
+    mutationFn: () => api.memoryMaintenanceRunNow(),
+    onMutate: () => setError(null),
+    onSuccess: () => reloadRuns(),
+    onError: (failure) =>
       setError(
-        err instanceof Error
-          ? err.message
-          : intl.formatMessage({ id: 'settings.maintenance.runFailed', defaultMessage: 'Run failed' }),
-      )
-    } finally {
-      setRunning(false)
-    }
-  }
+        failure.message || intl.formatMessage({ id: 'settings.maintenance.runFailed', defaultMessage: 'Run failed' }),
+      ),
+  })
 
   if (configQuery.isLoadingError) return <LoadFailed retry={configQuery.refetch} />
   if (providersQuery.isLoadingError) return <LoadFailed retry={providersQuery.refetch} />
@@ -209,11 +155,7 @@ export function MemoryMaintenanceSettings() {
               defaultMessage: 'Tidy up memory once a day.',
             })}
           >
-            <Switch
-              checked={config.enabled}
-              onCheckedChange={(v) => void updateConfig({ enabled: v })}
-              disabled={saving}
-            />
+            <Switch checked={config.enabled} onCheckedChange={(v) => updateConfig({ enabled: v })} disabled={saving} />
           </Row>
 
           <Row
@@ -229,7 +171,7 @@ export function MemoryMaintenanceSettings() {
             <Input
               value={config.scheduleTime}
               onChange={(e) => setConfig({ ...config, scheduleTime: e.target.value })}
-              onBlur={() => void updateConfig({ scheduleTime: config.scheduleTime })}
+              onBlur={() => updateConfig({ scheduleTime: config.scheduleTime })}
               disabled={saving}
               placeholder="04:00"
               className="h-8 w-32 px-2.5 tabular-nums"
@@ -245,7 +187,7 @@ export function MemoryMaintenanceSettings() {
           >
             <Select
               value={config.providerId ?? ''}
-              onValueChange={(v) => void updateConfig({ providerId: v || (null as unknown as string) })}
+              onValueChange={(v) => updateConfig({ providerId: v || (null as unknown as string) })}
               disabled={saving}
             >
               <SelectTrigger size="sm" className="w-56">
@@ -323,7 +265,7 @@ export function MemoryMaintenanceSettings() {
                       value="provider-default"
                       onSelect={() => {
                         setModel('')
-                        void updateConfig({ modelId: null as unknown as string })
+                        updateConfig({ modelId: null as unknown as string })
                       }}
                     >
                       <ModelSelectorName>
@@ -339,12 +281,7 @@ export function MemoryMaintenanceSettings() {
                       )}
                     </ModelSelectorItem>
                   </ModelSelectorGroup>
-                  {Object.entries(
-                    availableModels.reduce<Record<string, typeof availableModels>>((groups, item) => {
-                      ;(groups[item.group] ??= []).push(item)
-                      return groups
-                    }, {}),
-                  ).map(([group, items]) => (
+                  {groupByName(availableModels).map(([group, items]) => (
                     <ModelSelectorGroup key={group} heading={group}>
                       {items.map((item) => (
                         <ModelSelectorItem
@@ -352,7 +289,7 @@ export function MemoryMaintenanceSettings() {
                           value={`${item.label} ${item.id}`}
                           onSelect={() => {
                             setModel(item.id)
-                            void updateConfig({ modelId: item.id })
+                            updateConfig({ modelId: item.id })
                           }}
                         >
                           <ModelSelectorLogo provider={item.provider} />
@@ -380,7 +317,7 @@ export function MemoryMaintenanceSettings() {
           >
             <Switch
               checked={config.layer1Enabled}
-              onCheckedChange={(v) => void updateConfig({ layer1Enabled: v })}
+              onCheckedChange={(v) => updateConfig({ layer1Enabled: v })}
               disabled={saving}
             />
           </Row>
@@ -401,7 +338,7 @@ export function MemoryMaintenanceSettings() {
               max={500}
               value={config.maxSessionsPerRun}
               onChange={(e) => setConfig({ ...config, maxSessionsPerRun: Number(e.target.value) })}
-              onBlur={() => void updateConfig({ maxSessionsPerRun: config.maxSessionsPerRun })}
+              onBlur={() => updateConfig({ maxSessionsPerRun: config.maxSessionsPerRun })}
               disabled={saving}
               className="h-8 w-24 text-center tabular-nums"
             />
@@ -412,7 +349,7 @@ export function MemoryMaintenanceSettings() {
           <Button
             size="sm"
             variant="secondary"
-            onClick={() => void runNow()}
+            onClick={() => runNow()}
             disabled={running || !config.enabled || !config.providerId}
             className="h-8 gap-1.5"
           >
@@ -469,12 +406,11 @@ export function MemoryMaintenanceSettings() {
               <tbody>
                 {runs.map((r) => {
                   const expanded = expandedRunId === r.id
-                  const log = logs[r.id]
                   return (
                     <Fragment key={r.id}>
                       {/* design-ok X1: the button inside takes the keyboard */}
                       <tr
-                        onClick={() => void toggleRunLog(r.id)}
+                        onClick={() => toggleRunLog(r.id)}
                         className="border-t border-border/40 hover:bg-row-hover transition-colors cursor-pointer"
                       >
                         <td className="pl-3 pr-0 py-2">
@@ -488,7 +424,7 @@ export function MemoryMaintenanceSettings() {
                             aria-expanded={expanded}
                             onClick={(event) => {
                               event.stopPropagation()
-                              void toggleRunLog(r.id)
+                              toggleRunLog(r.id)
                             }}
                           >
                             {expanded ? <ChevronDown /> : <ChevronRight />}
@@ -529,7 +465,7 @@ export function MemoryMaintenanceSettings() {
                                 variant="ghost"
                                 onClick={(e) => {
                                   e.stopPropagation()
-                                  void reloadLog(r.id)
+                                  void logQuery.refetch()
                                 }}
                                 className="h-6 gap-1 text-[11px]"
                               >
@@ -537,25 +473,25 @@ export function MemoryMaintenanceSettings() {
                                 <FormattedMessage id="settings.maintenance.reload" defaultMessage="Reload" />
                               </Button>
                             </div>
-                            {log?.loading && !log.content ? (
+                            {logQuery.isFetching && !logContent ? (
                               <div className="flex items-center gap-2 text-xs text-muted-foreground px-2 py-3">
                                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
                                 <FormattedMessage id="settings.maintenance.loadingLog" defaultMessage="Loading log…" />
                               </div>
-                            ) : log?.error && !log.content ? (
+                            ) : logError && !logContent ? (
                               <div className="text-xs text-muted-foreground px-2 py-3">
-                                {log.error === 'log not found' ? (
+                                {logError === 'log not found' ? (
                                   <FormattedMessage
                                     id="settings.maintenance.logNotFound"
                                     defaultMessage="No log file for this run. (Runs from before logging was enabled have no file.)"
                                   />
                                 ) : (
-                                  log.error
+                                  logError
                                 )}
                               </div>
                             ) : (
                               <pre className="max-h-80 overflow-auto rounded-lg bg-muted/40 p-3 text-[11px] leading-relaxed font-mono whitespace-pre-wrap break-all">
-                                {log?.content || (
+                                {logContent || (
                                   <FormattedMessage id="settings.maintenance.logEmpty" defaultMessage="(empty)" />
                                 )}
                               </pre>

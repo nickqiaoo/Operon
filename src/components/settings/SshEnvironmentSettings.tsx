@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query'
 import { Plus, Server } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -35,13 +35,14 @@ const fields = [
   { key: 'hostFingerprint', label: 'Host key fingerprint (optional)', placeholder: 'SHA256:…' },
 ] as const
 
+type SshAction = { action: 'test' | 'save' | 'delete'; id: string; profile: SshEnvironmentInput }
+
 export function SshEnvironmentSettings() {
   const intl = useIntl()
   const transport = useChatTransport()
   const queryClient = useQueryClient()
   const { data: profiles = [], isLoading, isError, refetch } = useQuery(sshEnvironmentsQuery(transport))
   const [editing, setEditing] = useState<{ id: string; profile: SshEnvironmentInput; saved: boolean }>()
-  const [pending, setPending] = useState(false)
   const [feedback, setFeedback] = useState<{ text: string; error?: boolean }>()
   const [hostKey, setHostKey] = useState<{ fingerprint: string; action: 'test' | 'save' }>()
   const savedProfile = profiles.find(({ id }) => id === editing?.id)
@@ -66,39 +67,36 @@ export function SshEnvironmentSettings() {
     setHostKey(undefined)
   }
 
-  const run = async (action: 'test' | 'save' | 'delete', profile: SshEnvironmentInput) => {
-    if (!editing || pending) return
-    setPending(true)
-    setFeedback(undefined)
-    setHostKey(undefined)
-    try {
-      if (action === 'delete') {
-        await deleteSshEnvironment(editing.id, transport)
-      } else {
-        const result =
-          action === 'test'
-            ? await testSshEnvironment(editing.id, profile, transport)
-            : await saveSshEnvironment(editing.id, profile, transport)
-        if ('status' in result) {
-          setHostKey({ fingerprint: result.fingerprint, action })
-          return
-        }
-        if ('success' in result) {
-          setEditing({
-            ...editing,
-            profile: { ...profile, hostFingerprint: result.fingerprint || profile.hostFingerprint },
-          })
-          setFeedback({ text: 'Connection successful.' })
-          return
-        }
+  const { mutate, isPending: pending } = useMutation({
+    mutationFn: async ({ action, id, profile }: SshAction) => {
+      if (action === 'test') return testSshEnvironment(id, profile, transport)
+      if (action === 'save') return saveSshEnvironment(id, profile, transport)
+      await deleteSshEnvironment(id, transport)
+    },
+    onMutate: () => {
+      setFeedback(undefined)
+      setHostKey(undefined)
+    },
+    onSuccess: async (result, { action, id, profile }) => {
+      if (result && 'status' in result) {
+        if (action !== 'delete') setHostKey({ fingerprint: result.fingerprint, action })
+        return
+      }
+      if (result && 'success' in result) {
+        const hostFingerprint = result.fingerprint || profile.hostFingerprint
+        setEditing((current) =>
+          current?.id === id ? { ...current, profile: { ...profile, hostFingerprint } } : current,
+        )
+        setFeedback({ text: 'Connection successful.' })
+        return
       }
       await queryClient.invalidateQueries({ queryKey: sshEnvironmentsQuery(transport).queryKey })
       setEditing(undefined)
-    } catch (error) {
-      setFeedback({ text: error instanceof Error ? error.message : 'SSH environment request failed.', error: true })
-    } finally {
-      setPending(false)
-    }
+    },
+    onError: (error) => setFeedback({ text: error.message || 'SSH environment request failed.', error: true }),
+  })
+  const run = (action: SshAction['action'], profile: SshEnvironmentInput) => {
+    if (editing && !pending) mutate({ action, id: editing.id, profile })
   }
 
   const remove = async () => {
@@ -112,14 +110,14 @@ export function SshEnvironmentSettings() {
       }))
     )
       return
-    void run('delete', editing.profile)
+    run('delete', editing.profile)
   }
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (!editing) return
     const submitter = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value')
-    void run(submitter === 'test' ? 'test' : 'save', editing.profile)
+    run(submitter === 'test' ? 'test' : 'save', editing.profile)
   }
 
   return (
@@ -299,7 +297,7 @@ export function SshEnvironmentSettings() {
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => void run(hostKey.action, { ...editing.profile, hostFingerprint: hostKey.fingerprint })}
+                onClick={() => run(hostKey.action, { ...editing.profile, hostFingerprint: hostKey.fingerprint })}
               >
                 {hostKey.action === 'test'
                   ? intl.formatMessage({ id: 'settings.ssh.trustTest', defaultMessage: 'Trust and test' })

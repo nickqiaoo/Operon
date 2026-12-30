@@ -4,7 +4,7 @@ import { FormattedMessage, useIntl } from 'react-intl'
 import { Loader2, Save, Check, AlertCircle, Eye, EyeOff } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useChatApi } from '@/lib/chat-api-context'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQueryClient, useMutation } from '@tanstack/react-query'
 import { useDraft } from '@/hooks/useDraft'
 import { settingsKeys, useDiffPreviewConfig } from '@/lib/settings-queries'
 import { openExternalUrl } from '@/lib/open-external'
@@ -23,29 +23,23 @@ export function DiffPreviewSettings() {
   const [showKey, setShowKey] = useState(false)
 
   const loading = configQuery.isPending && !configQuery.isError
-  const [saving, setSaving] = useState(false)
   const [savedOk, flashSavedOk, clearSavedOk] = useTransientFlag(2000)
   const [saveErr, flashSaveErr, clearSaveErr] = useTransientFlag(2000)
 
-  async function handleSave() {
-    setSaving(true)
-    clearSavedOk()
-    clearSaveErr()
-    try {
-      const saved = await api.diffPreviewSaveConfig({
-        workerUrl: workerUrl.trim(),
-        workerApiKey: workerApiKey.trim(),
-      })
+  const { mutate: save, isPending: saving } = useMutation({
+    mutationFn: () => api.diffPreviewSaveConfig({ workerUrl: workerUrl.trim(), workerApiKey: workerApiKey.trim() }),
+    onMutate: () => {
+      clearSavedOk()
+      clearSaveErr()
+    },
+    onSuccess: (saved) => {
       client.setQueryData(settingsKeys.diffPreview(), { workerUrl: saved.workerUrl, workerApiKey: saved.workerApiKey })
       resetWorkerUrl()
       resetWorkerApiKey()
       flashSavedOk()
-    } catch {
-      flashSaveErr()
-    } finally {
-      setSaving(false)
-    }
-  }
+    },
+    onError: flashSaveErr,
+  })
 
   if (configQuery.isLoadingError) return <LoadFailed retry={configQuery.refetch} />
 
@@ -118,7 +112,7 @@ export function DiffPreviewSettings() {
           </div>
 
           <div className="flex flex-row-reverse items-center gap-3">
-            <Button size="sm" variant="secondary" onClick={handleSave} disabled={saving} className="h-8 gap-1.5">
+            <Button size="sm" variant="secondary" onClick={() => save()} disabled={saving} className="h-8 gap-1.5">
               {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
               <FormattedMessage id="common.save" defaultMessage="Save" />
             </Button>

@@ -38,7 +38,7 @@ const labels = defineMessages({
     id: 'settings.codexAccounts.cardCount',
     defaultMessage: '{count, plural, one {# reset available} other {# resets available}}',
   },
-  useReset: { id: 'settings.codexAccounts.useReset', defaultMessage: 'Use reset' },
+  spendReset: { id: 'settings.codexAccounts.useReset', defaultMessage: 'Use reset' },
   confirmReset: { id: 'settings.codexAccounts.confirmReset', defaultMessage: 'Use one reset for {account}?' },
   card: { id: 'settings.codexAccounts.card', defaultMessage: 'Reset credit' },
   expires: { id: 'settings.codexAccounts.expires', defaultMessage: 'Expires {time}' },
@@ -404,7 +404,7 @@ export function CodexAccountsSettings() {
                               })
                             }}
                           >
-                            {t(labels.useReset)}
+                            {t(labels.spendReset)}
                           </Button>
                         </div>
                       )}
@@ -586,7 +586,7 @@ export function CodexAccountsSettings() {
           >
             <DialogHeader>
               <DialogTitle ref={resetTitleRef} tabIndex={-1} className="outline-none">
-                {t(labels.useReset)}
+                {t(labels.spendReset)}
               </DialogTitle>
               <DialogDescription className="break-words">
                 {t(labels.confirmReset, {
@@ -635,7 +635,7 @@ export function CodexAccountsSettings() {
                 onClick={redeem}
               >
                 {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                {t(labels.useReset)}
+                {t(labels.spendReset)}
               </Button>
             </DialogFooter>
           </DialogContent>

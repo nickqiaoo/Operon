@@ -1,5 +1,5 @@
 import { LoadFailed, SettingsSkeleton } from '@/components/ui/load-state'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQueryClient, useMutation } from '@tanstack/react-query'
 import { useMemo, useState, type ReactNode } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { ArrowLeft, ChevronRight, Loader2, RefreshCw } from 'lucide-react'
@@ -209,18 +209,14 @@ function AgentHeader({
   const Icon = agent.icon
   const adapterId = agent.cliAdapterId
   const { data: version, refetch: probeVersion } = useCliVersion(adapterId ?? '', adapterId ? info : undefined)
-  const [refreshing, setRefreshing] = useState(false)
 
-  const redetect = async () => {
-    setRefreshing(true)
-    try {
+  const { mutate: redetect, isPending: refreshing } = useMutation({
+    mutationFn: async () => {
       // Native version probes re-run on invalidation. WSL probes are manual.
       await queryClient.invalidateQueries({ queryKey: settingsKeys.cliPaths() })
       if (info?.wslDistro) await probeVersion()
-    } finally {
-      setRefreshing(false)
-    }
-  }
+    },
+  })
 
   const statusLabel = {
     ready: intl.formatMessage({ id: 'settings.agents.legendReady', defaultMessage: 'Ready' }),
@@ -280,7 +276,7 @@ function AgentHeader({
               size="sm"
               variant="ghost"
               className="h-7 shrink-0 gap-1.5 text-xs"
-              onClick={() => void redetect()}
+              onClick={() => redetect()}
               disabled={refreshing}
             >
               {refreshing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}

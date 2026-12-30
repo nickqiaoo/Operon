@@ -1,13 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import QRCode from 'qrcode'
 import { Check, Copy, KeyRound, Loader2, RefreshCw, ShieldCheck, Trash2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { api } from '@/lib/api'
-import { useRemoteDevices } from '@/lib/settings-queries'
+import { useRemoteDevices, settingsKeys } from '@/lib/settings-queries'
 import type { MobilePairingSummary } from '@/types/mobile'
 import type { RemotePairingQrPayload } from '@shared/e2ee/protocol'
 import { useTransientFlag } from '@/hooks/useTransientFlag'
+import { useMutation, useQuery } from '@tanstack/react-query'
 
 interface PairingSession {
   payload: RemotePairingQrPayload
@@ -18,78 +19,64 @@ export function RemoteEncryptionSettings() {
   const intl = useIntl()
   const { data: devices = [], refetch: loadDevices } = useRemoteDevices()
   const [session, setSession] = useState<PairingSession | null>(null)
-  const [pairStatus, setPairStatus] = useState<'waiting' | 'pending' | 'expired'>('waiting')
-  const [pendingDevice, setPendingDevice] = useState<MobilePairingSummary | null>(null)
-  const [busy, setBusy] = useState(false)
   const [copied, flashCopied, clearCopied] = useTransientFlag(2000)
   const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    if (!session) return
-    const poll = async () => {
-      try {
-        const status = await api.remoteE2eePairSession(session.payload.pairingId)
-        setPendingDevice(status.pairing ?? null)
-        if (status.status === 'waiting' || status.status === 'pending' || status.status === 'expired') {
-          setPairStatus(status.status)
-        } else if (status.status === 'rejected') {
-          setPairStatus('expired')
-        }
-        if (status.status === 'confirmed') {
-          setSession(null)
-          await loadDevices()
-        }
-      } catch {
-        // A transient local poll failure should not discard the QR secret.
-      }
-    }
-    void poll()
-    const timer = window.setInterval(() => void poll(), 1_000)
-    return () => window.clearInterval(timer)
-  }, [session, loadDevices])
+  const pairingId = session?.payload.pairingId
+  const { data: pairing } = useQuery({
+    queryKey: settingsKeys.remotePairing(pairingId),
+    queryFn: async () => {
+      const status = await api.remoteE2eePairSession(pairingId!)
+      if (status.status === 'confirmed') void loadDevices()
+      return status
+    },
+    enabled: pairingId !== undefined,
+    // Someone is looking at the QR code with a phone in hand; a failed ask just tries again.
+    refetchInterval: 1_000,
+    refetchIntervalInBackground: true,
+    retry: false,
+  })
+  if (session && pairing?.status === 'confirmed') setSession(null)
+  const pendingDevice = pairing?.pairing ?? null
+  const pairStatus =
+    pairing?.status === 'pending'
+      ? 'pending'
+      : pairing?.status === 'expired' || pairing?.status === 'rejected'
+        ? 'expired'
+        : 'waiting'
 
-  const startPairing = async () => {
-    setBusy(true)
-    setError(null)
-    try {
+  const { mutate: startPairing, isPending: starting } = useMutation({
+    mutationFn: async (): Promise<PairingSession> => {
       const payload = await api.remoteE2eePairStart()
-      const imageUrl = await QRCode.toDataURL(JSON.stringify(payload), { margin: 4, scale: 6 })
-      setPairStatus('waiting')
-      setPendingDevice(null)
+      return { payload, imageUrl: await QRCode.toDataURL(JSON.stringify(payload), { margin: 4, scale: 6 }) }
+    },
+    onMutate: () => setError(null),
+    onSuccess: (started) => {
       clearCopied()
-      setSession({ payload, imageUrl })
-    } catch (cause) {
+      setSession(started)
+    },
+    onError: (failure) =>
       setError(
-        cause instanceof Error
-          ? cause.message
-          : intl.formatMessage({
-              id: 'settings.remote.devices.error.createCode',
-              defaultMessage: 'Could not create a pairing code',
-            }),
-      )
-    } finally {
-      setBusy(false)
-    }
-  }
+        failure.message ||
+          intl.formatMessage({
+            id: 'settings.remote.devices.error.createCode',
+            defaultMessage: 'Could not create a pairing code',
+          }),
+      ),
+  })
 
-  const approve = async () => {
-    if (!session) return
-    setBusy(true)
-    try {
-      await api.remoteE2eePairApprove(session.payload.pairingId)
-    } catch (cause) {
+  const { mutate: approve, isPending: approving } = useMutation({
+    mutationFn: (id: string) => api.remoteE2eePairApprove(id),
+    onError: (failure) =>
       setError(
-        cause instanceof Error
-          ? cause.message
-          : intl.formatMessage({
-              id: 'settings.remote.devices.error.approve',
-              defaultMessage: 'Could not approve this device',
-            }),
-      )
-    } finally {
-      setBusy(false)
-    }
-  }
+        failure.message ||
+          intl.formatMessage({
+            id: 'settings.remote.devices.error.approve',
+            defaultMessage: 'Could not approve this device',
+          }),
+      ),
+  })
+  const busy = starting || approving
 
   const reject = async () => {
     if (!session) return
@@ -137,7 +124,7 @@ export function RemoteEncryptionSettings() {
           variant="secondary"
           className="h-8 gap-1.5"
           disabled={busy || session !== null}
-          onClick={() => void startPairing()}
+          onClick={() => startPairing()}
         >
           {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <KeyRound className="h-3.5 w-3.5" />}
           <FormattedMessage id="settings.remote.devices.pair" defaultMessage="Pair device" />
@@ -210,13 +197,13 @@ export function RemoteEncryptionSettings() {
                   variant="secondary"
                   className="h-8 gap-1.5"
                   disabled={busy || pendingDevice === null}
-                  onClick={() => void approve()}
+                  onClick={() => approve(session.payload.pairingId)}
                 >
                   <Check className="h-3.5 w-3.5" />
                   <FormattedMessage id="settings.remote.devices.approve" defaultMessage="Approve" />
                 </Button>
               ) : pairStatus === 'expired' ? (
-                <Button size="sm" variant="secondary" className="h-8 gap-1.5" onClick={() => void startPairing()}>
+                <Button size="sm" variant="secondary" className="h-8 gap-1.5" onClick={() => startPairing()}>
                   <RefreshCw className="h-3.5 w-3.5" />
                   <FormattedMessage id="settings.remote.devices.newCode" defaultMessage="New code" />
                 </Button>

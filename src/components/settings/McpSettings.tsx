@@ -1,5 +1,5 @@
 import { LoadFailed, Loading } from '@/components/ui/load-state'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQueryClient, useMutation } from '@tanstack/react-query'
 import { useChatApi } from '@/lib/chat-api-context'
 import { useState, useCallback } from 'react'
 import { settingsKeys, useMcpPluginServers, useMcpServers } from '@/lib/settings-queries'
@@ -22,6 +22,7 @@ import { useTransientFlag } from '@/hooks/useTransientFlag'
 import { Textarea } from '@/components/ui/textarea'
 import { FIELD_LABEL } from '@/components/ui/form-styles'
 import { EmptyState } from '@/components/ui/empty-state'
+import { toast } from 'sonner'
 
 type McpType = 'stdio' | 'http' | 'sse'
 
@@ -363,26 +364,20 @@ export function McpSettings() {
   const serversQuery = useMcpServers()
   const servers = serversQuery.data ?? NO_SERVERS
   const loading = serversQuery.isPending
-  const [saving, setSaving] = useState(false)
   const [saved, flashSaved] = useTransientFlag(2000)
   const [editing, setEditing] = useState<null | 'new' | string>(null)
   // Best-effort: the plugin group is informational, the page works without it.
   const plugins = useMcpPluginServers()
   const pluginServers = plugins.data ?? NO_PLUGIN_SERVERS
 
-  const persist = useCallback(
-    async (next: Record<string, McpServerEntry>) => {
-      setSaving(true)
-      try {
-        const res = await api.mcpSaveServers(next)
-        queryClient.setQueryData(settingsKeys.mcpServers(), res.servers)
-        flashSaved()
-      } finally {
-        setSaving(false)
-      }
+  const { mutate: persist, isPending: saving } = useMutation({
+    mutationFn: (next: Record<string, McpServerEntry>) => api.mcpSaveServers(next),
+    onSuccess: (res) => {
+      queryClient.setQueryData(settingsKeys.mcpServers(), res.servers)
+      flashSaved()
     },
-    [api, queryClient, flashSaved],
-  )
+    onError: (error) => toast.error(error.message),
+  })
 
   const handleSaveForm = useCallback(
     (form: McpServerForm, originalName?: string) => {

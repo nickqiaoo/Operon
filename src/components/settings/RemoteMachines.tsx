@@ -85,8 +85,9 @@ export function RemoteMachines() {
   const serverCommand = shown?.kind === 'server' ? `operon node join ${shown.code}` : undefined
   const copyCode = async () => {
     if (!shown) return
+    const text = serverCommand ?? shown.code
     try {
-      await navigator.clipboard.writeText(serverCommand ?? shown.code)
+      await navigator.clipboard.writeText(text)
       flashCopied()
     } catch {
       /* the code stays on screen to type */

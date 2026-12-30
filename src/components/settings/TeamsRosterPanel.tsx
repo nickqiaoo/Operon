@@ -1,5 +1,5 @@
 import { useChatApi } from '@/lib/chat-api-context'
-import { useCallback, useState } from 'react'
+import { useState } from 'react'
 import { FormattedMessage } from 'react-intl'
 import { AlertTriangle, Loader2, RefreshCw, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -9,6 +9,8 @@ import { useTeamsRoster } from '@/lib/settings-queries'
 import { useEditorStore } from '@/stores/editor-store'
 import type { PeerMemberStatus, PeersStatsDTO, PeerTeamDTO } from '@/types/peers'
 import { EmptyState } from '@/components/ui/empty-state'
+import { useKeyedAction } from '@/hooks/useKeyedAction'
+import { unwrap } from '@/lib/unwrap'
 
 /**
  * Teams: the runtime view of the Operon Teams extension, shown under its settings form in
@@ -18,31 +20,19 @@ import { EmptyState } from '@/components/ui/empty-state'
  */
 export function TeamsRosterPanel() {
   const api = useChatApi()
-  const [error, setError] = useState<string | null>(null)
   const { data, isError, isFetching: rosterLoading, refetch: loadRoster } = useTeamsRoster()
   const roster = isError ? undefined : data
 
+  const { busy: disbanding, error, run } = useKeyedAction()
   // Disband = take the members off the roster (freeing their names) and close their sessions.
-  const [disbanding, setDisbanding] = useState<string | null>(null)
+  const disband = (label: string) =>
+    run(label, async () => {
+      unwrap(await api.peersDisband(label))
+      await loadRoster()
+    })
   /** Team awaiting confirmation. Same gate as the session panel's — this list reaches
    *  every team on the machine, so an accidental click here is the more expensive one. */
   const [confirming, setConfirming] = useState<PeerTeamDTO | null>(null)
-  const disband = useCallback(
-    async (label: string) => {
-      setDisbanding(label)
-      try {
-        const res = await api.peersDisband(label)
-        if (res.error) throw new Error(res.error)
-        await loadRoster()
-      } catch (e) {
-        setError(e instanceof Error ? e.message : String(e))
-      } finally {
-        setDisbanding(null)
-      }
-    },
-    [api, loadRoster],
-  )
-
   return (
     <div className="space-y-6">
       <DisbandConfirmDialog
@@ -51,7 +41,7 @@ export function TeamsRosterPanel() {
         onConfirm={() => {
           const label = confirming?.label
           setConfirming(null)
-          if (label) void disband(label)
+          if (label) disband(label)
         }}
       />
       {roster && !roster.available && (
@@ -65,7 +55,7 @@ export function TeamsRosterPanel() {
       )}
       {error && (
         <div className="flex items-center gap-2 text-xs text-destructive">
-          <AlertTriangle className="h-3.5 w-3.5" /> {error}
+          <AlertTriangle className="h-3.5 w-3.5" /> {error.message}
         </div>
       )}
       <div className="space-y-4 settings-section">

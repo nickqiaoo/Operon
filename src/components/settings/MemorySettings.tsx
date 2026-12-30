@@ -1,7 +1,7 @@
 import { Loading, LoadFailed } from '@/components/ui/load-state'
 import { useChatApi } from '@/lib/chat-api-context'
 import { useState, useMemo } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query'
 import { Loader2, Brain, Database, Trash2, Search, Wand2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -62,6 +62,9 @@ function TimelineList({ entries }: { entries: TimelineListEntry[] }) {
   )
 }
 
+const without = <T,>(record: Record<string, T>, key: string) =>
+  Object.fromEntries(Object.entries(record).filter(([other]) => other !== key))
+
 export function MemorySettings() {
   const api = useChatApi()
   const intl = useIntl()
@@ -70,8 +73,6 @@ export function MemorySettings() {
   const [filterType, setFilterType] = useState<MemoryType | ''>('')
   const [searchQuery, setSearchQuery] = useState('')
   const [searchResults, setSearchResults] = useState<MemorySearchResult[] | null>(null)
-  const [searching, setSearching] = useState(false)
-  const [deleting, setDeleting] = useState<string | null>(null)
   const [timelines, setTimelines] = useState<Record<string, MemoryTimelineEntry[]>>({})
   const [timelineLoading, setTimelineLoading] = useState<Record<string, boolean>>({})
 
@@ -92,61 +93,38 @@ export function MemorySettings() {
   })
   const pages = pageQuery.data ?? []
 
-  const handleSearch = async () => {
-    if (!searchQuery.trim()) {
-      setSearchResults(null)
-      return
-    }
-    setSearching(true)
-    try {
-      const results = await api.memorySearch(searchQuery, filterType ? [filterType] : undefined, 20)
-      setSearchResults(results)
-    } catch (err) {
-      console.error('Failed to search memory:', err)
-    } finally {
-      setSearching(false)
-    }
+  const { mutate: search, isPending: searching } = useMutation({
+    mutationFn: () => api.memorySearch(searchQuery, filterType ? [filterType] : undefined, 20),
+    onSuccess: setSearchResults,
+    onError: (err) => console.error('Failed to search memory:', err),
+  })
+  const handleSearch = () => {
+    if (searchQuery.trim()) search()
+    else setSearchResults(null)
   }
 
-  const handleDelete = async (type: MemoryType, slug: string) => {
-    const key = `${type}/${slug}`
-    setDeleting(key)
-    try {
-      await api.memoryDelete(type, slug)
+  const deletion = useMutation({
+    mutationFn: ({ type, slug }: { type: MemoryType; slug: string }) => api.memoryDelete(type, slug),
+    onSuccess: (_result, { type, slug }) => {
       client.setQueriesData<MemoryPage[]>({ queryKey: ['settings', 'memory-pages'] }, (prev) =>
         prev?.filter((p) => !(p.type === type && p.slug === slug)),
       )
-      if (searchResults) {
-        setSearchResults((prev) => prev?.filter((r) => !(r.type === type && r.slug === slug)) ?? null)
-      }
-      setTimelines((prev) => {
-        const next = { ...prev }
-        delete next[key]
-        return next
-      })
-    } catch (err) {
-      console.error('Failed to delete page:', err)
-    } finally {
-      setDeleting(null)
-    }
-  }
+      setSearchResults((prev) => prev?.filter((r) => !(r.type === type && r.slug === slug)) ?? null)
+      setTimelines((prev) => without(prev, `${type}/${slug}`))
+    },
+    onError: (err) => console.error('Failed to delete page:', err),
+  })
+  const deleting = deletion.isPending ? `${deletion.variables.type}/${deletion.variables.slug}` : null
 
-  const loadTimeline = async (type: MemoryType, slug: string) => {
+  const loadTimeline = (type: MemoryType, slug: string) => {
     const key = `${type}/${slug}`
     if (timelines[key] || timelineLoading[key]) return
     setTimelineLoading((prev) => ({ ...prev, [key]: true }))
-    try {
-      const detail = await api.memoryGet(type, slug)
-      setTimelines((prev) => ({ ...prev, [key]: detail.timeline }))
-    } catch (err) {
-      console.error('Failed to load timeline:', err)
-    } finally {
-      setTimelineLoading((prev) => {
-        const next = { ...prev }
-        delete next[key]
-        return next
-      })
-    }
+    api
+      .memoryGet(type, slug)
+      .then((detail) => setTimelines((prev) => ({ ...prev, [key]: detail.timeline })))
+      .catch((err: unknown) => console.error('Failed to load timeline:', err))
+      .finally(() => setTimelineLoading((prev) => without(prev, key)))
   }
 
   const memoryTabs = [
@@ -353,7 +331,7 @@ export function MemorySettings() {
                         onClick={(e) => {
                           e.preventDefault()
                           e.stopPropagation()
-                          handleDelete(page.type, page.slug)
+                          deletion.mutate({ type: page.type, slug: page.slug })
                         }}
                         disabled={deleting === key}
                         className="p-1.5 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100"

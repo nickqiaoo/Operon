@@ -1,5 +1,5 @@
 import { LoadFailed, SettingsSkeleton } from '@/components/ui/load-state'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQueryClient, useMutation } from '@tanstack/react-query'
 import { useChatApi } from '@/lib/chat-api-context'
 import { useMemo, useState } from 'react'
 import { Switch } from '@/components/ui/switch'
@@ -43,6 +43,7 @@ import { usePageBack } from '@/hooks/useAndroidBackButton'
 import { Input } from '@/components/ui/input'
 import { FIELD_LABEL } from '@/components/ui/form-styles'
 import { confirmDialog } from '@/lib/confirm-dialog'
+import { toast } from 'sonner'
 
 interface ProviderModel {
   id: string
@@ -113,11 +114,8 @@ function ProviderPanel({
   const [manualModels, setManualModels] = useState<string[]>(saved?.manualModels ?? [])
   const [newModelId, setNewModelId] = useState('')
   const [showKey, setShowKey] = useState(false)
-  const [saving, setSaving] = useState(false)
   const [savedOk, flashSavedOk, clearSavedOk] = useTransientFlag(2000)
   const [saveErr, flashSaveErr, clearSaveErr] = useTransientFlag(2000)
-  const [toggling, setToggling] = useState(false)
-  const [fetchingModels, setFetchingModels] = useState(false)
   const [models, setModels] = useState<ProviderModel[]>([])
   const [modelError, setModelError] = useState('')
   const intl = useIntl()
@@ -195,11 +193,8 @@ function ProviderPanel({
     setManualModels((prev) => prev.filter((m) => m !== id))
   }
 
-  async function handleSave() {
-    setSaving(true)
-    clearSavedOk()
-    clearSaveErr()
-    try {
+  const { mutate: save, isPending: saving } = useMutation({
+    mutationFn: async () => {
       const id = isNew ? customProviderId(name.trim(), takenIds) : provider.id
       await api.providerConfigSave(id, {
         apiKey: apiKey.trim() || undefined,
@@ -210,37 +205,29 @@ function ProviderPanel({
         // Adding one is asking to use it.
         ...(isNew ? { enabled: true } : {}),
       })
+      return id
+    },
+    onMutate: () => {
+      clearSavedOk()
+      clearSaveErr()
+    },
+    onSuccess: async (id) => {
       flashSavedOk()
       // Reload first: a new id must be in the list before it can be selected.
       await invalidateProviderQueries(queryClient)
       onSaved(isNew ? id : undefined)
-    } catch {
-      flashSaveErr()
-    } finally {
-      setSaving(false)
-    }
-  }
+    },
+    onError: flashSaveErr,
+  })
 
-  async function handleToggle(next: boolean) {
-    if (toggling) return
-    setToggling(true)
-    try {
-      await api.providerConfigSave(provider.id, { enabled: next })
-      await invalidateProviderQueries(queryClient)
-    } finally {
-      setToggling(false)
-    }
-  }
+  const { mutate: setEnabled, isPending: toggling } = useMutation({
+    mutationFn: (enabled: boolean) => api.providerConfigSave(provider.id, { enabled }),
+    onSuccess: () => invalidateProviderQueries(queryClient),
+    onError: (error) => toast.error(error.message),
+  })
 
-  async function handleFetchModels() {
-    setFetchingModels(true)
-    setModelError('')
-    setModels([])
-    const fallbackMsg = intl.formatMessage({
-      id: 'settings.providers.fetchFailed',
-      defaultMessage: 'Failed to fetch models',
-    })
-    try {
+  const { mutate: fetchModels, isPending: fetchingModels } = useMutation({
+    mutationFn: async () => {
       // An unsaved custom provider has no id yet; any `custom-*` one is fine, nothing is stored.
       const id = isNew ? customProviderId(name.trim() || 'draft', takenIds) : provider.id
       const res = await api.providerConfigFetchModels(id, {
@@ -251,17 +238,20 @@ function ProviderPanel({
       })
       // The HTTP helper resolves on non-2xx too, returning { error } with no
       // models — so guard instead of trusting res.models to be an array.
-      if (!res.models) {
-        setModelError(res.error || fallbackMsg)
-        return
-      }
-      setModels(res.models)
-    } catch (e) {
-      setModelError(e instanceof Error ? e.message : fallbackMsg)
-    } finally {
-      setFetchingModels(false)
-    }
-  }
+      if (!res.models) throw new Error(res.error)
+      return res.models
+    },
+    onMutate: () => {
+      setModelError('')
+      setModels([])
+    },
+    onSuccess: setModels,
+    onError: (error) =>
+      setModelError(
+        error.message ||
+          intl.formatMessage({ id: 'settings.providers.fetchFailed', defaultMessage: 'Failed to fetch models' }),
+      ),
+  })
 
   async function handleDelete() {
     if (
@@ -320,7 +310,7 @@ function ProviderPanel({
             )}
             <Switch
               checked={isEnabled}
-              onCheckedChange={handleToggle}
+              onCheckedChange={(enabled) => setEnabled(enabled)}
               disabled={toggling}
               aria-label={intl.formatMessage(
                 { id: 'settings.providers.enable', defaultMessage: 'Enable {name}' },
@@ -539,7 +529,7 @@ function ProviderPanel({
           <Button
             size="sm"
             variant="secondary"
-            onClick={handleFetchModels}
+            onClick={() => fetchModels()}
             disabled={fetchingModels || !hasCredential}
             className="h-8 gap-1.5"
           >
@@ -576,7 +566,7 @@ function ProviderPanel({
           <Button
             size="sm"
             variant="secondary"
-            onClick={handleSave}
+            onClick={() => save()}
             disabled={saving || !canSave}
             className="h-8 gap-1.5"
           >

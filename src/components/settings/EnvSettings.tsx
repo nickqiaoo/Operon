@@ -1,7 +1,7 @@
 import { LoadFailed } from '@/components/ui/load-state'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQueryClient, useMutation } from '@tanstack/react-query'
 import { useChatApi } from '@/lib/chat-api-context'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { Loader2, Save, Check, AlertCircle, Plus, X } from 'lucide-react'
 import { SettingsSection } from './SettingsSection'
@@ -28,7 +28,6 @@ export function EnvSettings({ onDirtyChange }: { onDirtyChange?: (dirty: boolean
     onDirtyChange?.(edited)
   }, [edited, onDirtyChange])
   const rowKeys = useRowKeys(vars.length)
-  const [saving, setSaving] = useState(false)
   const [savedOk, flashSavedOk, clearSavedOk] = useTransientFlag(2000)
   const [saveErr, flashSaveErr, clearSaveErr] = useTransientFlag(2000)
 
@@ -45,25 +44,21 @@ export function EnvSettings({ onDirtyChange }: { onDirtyChange?: (dirty: boolean
     setVars((prev) => (prev.length === 1 ? [{ key: '', value: '' }] : prev.filter((_, i) => i !== index)))
   }
 
-  async function handleSave() {
-    setSaving(true)
-    clearSavedOk()
-    clearSaveErr()
-    try {
-      const record: Record<string, string> = {}
-      for (const { key, value } of vars) {
-        if (key.trim()) record[key.trim()] = value
-      }
-      await api.envSave(record)
+  const { mutate: save, isPending: saving } = useMutation({
+    mutationFn: (record: Record<string, string>) => api.envSave(record),
+    onMutate: () => {
+      clearSavedOk()
+      clearSaveErr()
+    },
+    onSuccess: (_result, record) => {
       queryClient.setQueryData(settingsKeys.env(), record)
       resetVars()
       flashSavedOk()
-    } catch {
-      flashSaveErr()
-    } finally {
-      setSaving(false)
-    }
-  }
+    },
+    onError: flashSaveErr,
+  })
+  const handleSave = () =>
+    save(Object.fromEntries(vars.filter(({ key }) => key.trim()).map(({ key, value }) => [key.trim(), value])))
 
   if (envQuery.isLoadingError) return <LoadFailed retry={envQuery.refetch} />
 

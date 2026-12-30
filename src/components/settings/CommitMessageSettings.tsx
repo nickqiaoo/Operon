@@ -1,5 +1,5 @@
 import { LoadFailed } from '@/components/ui/load-state'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQueryClient, useMutation } from '@tanstack/react-query'
 import { useChatApi } from '@/lib/chat-api-context'
 import { useMemo, useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useTransientFlag } from '@/hooks/useTransientFlag'
 import { ModelCombobox } from './ModelCombobox'
+import { toast } from 'sonner'
 
 interface ModelOption {
   modelId: string
@@ -25,7 +26,6 @@ export function CommitMessageSettings() {
   const api = useChatApi()
   const queryClient = useQueryClient()
   const intl = useIntl()
-  const [saving, setSaving] = useState(false)
   const [savedOk, flashSavedOk, clearSavedOk] = useTransientFlag(2000)
 
   const providersQuery = useProviders()
@@ -58,17 +58,15 @@ export function CommitMessageSettings() {
     setPickedModel(null)
   }
 
-  const handleSave = async () => {
-    setSaving(true)
-    clearSavedOk()
-    try {
-      const saved = await api.commitMessageSaveConfig({ providerId, modelId })
+  const { mutate: save, isPending: saving } = useMutation({
+    mutationFn: () => api.commitMessageSaveConfig({ providerId, modelId }),
+    onMutate: () => clearSavedOk(),
+    onSuccess: (saved) => {
       queryClient.setQueryData(settingsKeys.commitMessage(), { providerId: saved.providerId, modelId: saved.modelId })
       flashSavedOk()
-    } finally {
-      setSaving(false)
-    }
-  }
+    },
+    onError: (error) => toast.error(error.message),
+  })
 
   return (
     <section className="space-y-4 settings-section">
@@ -147,7 +145,7 @@ export function CommitMessageSettings() {
               size="sm"
               variant="secondary"
               className="h-8 gap-1.5"
-              onClick={handleSave}
+              onClick={() => save()}
               disabled={saving || !providerId || !modelId}
             >
               {saving ? (
