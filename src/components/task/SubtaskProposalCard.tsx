@@ -10,6 +10,7 @@ import type { Agent } from '@/types/channel'
 import type { SubtaskProposalItem, SubtaskProposalMeta, TaskActivity, TaskWorkspaceMode } from '@/types/task'
 import { TaskWorkspaceSelect } from './TaskWorkspaceSelect'
 import { toastTaskError } from './task-error-toast'
+import { useMutation } from '@tanstack/react-query'
 
 /**
  * A task's agent proposed handing parts of its work to other agents. The person
@@ -63,7 +64,6 @@ export function SubtaskProposalCard({
       workspaceMode: item.workspaceMode,
     })),
   )
-  const [busy, setBusy] = useState<'confirm' | 'dismiss' | null>(null)
   const pending = proposal.state === 'pending'
   const complete =
     rows.length > 0 && rows.every((r) => r.title.trim() && r.assignedAgentId != null && r.workspaceMode != null)
@@ -72,9 +72,8 @@ export function SubtaskProposalCard({
   const patch = (key: string, next: Partial<Row>) =>
     setRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...next } : r)))
 
-  const resolve = async (action: 'confirm' | 'dismiss') => {
-    setBusy(action)
-    try {
+  const resolution = useMutation({
+    mutationFn: async (action: 'confirm' | 'dismiss') => {
       await api.taskResolveProposal(
         taskId,
         activity.id,
@@ -91,12 +90,11 @@ export function SubtaskProposalCard({
             },
       )
       await openDetail(taskId)
-    } catch (error) {
-      toastTaskError(error, action === 'confirm' ? 'Could not start the sub-tasks' : 'Could not dismiss the proposal')
-    } finally {
-      setBusy(null)
-    }
-  }
+    },
+    onError: (error, action) =>
+      toastTaskError(error, action === 'confirm' ? 'Could not start the sub-tasks' : 'Could not dismiss the proposal'),
+  })
+  const busy = resolution.isPending ? resolution.variables : null
 
   return (
     <div className="flex items-start gap-3 py-2">
@@ -201,7 +199,7 @@ export function SubtaskProposalCard({
                 variant="ghost"
                 className="ml-auto h-8 gap-1.5"
                 disabled={busy != null}
-                onClick={() => void resolve('dismiss')}
+                onClick={() => resolution.mutate('dismiss')}
               >
                 {busy === 'dismiss' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 <FormattedMessage id="task.proposal.dismiss" defaultMessage="Dismiss" />
@@ -211,7 +209,7 @@ export function SubtaskProposalCard({
                 variant="secondary"
                 className="h-8 gap-1.5"
                 disabled={!complete || busy != null}
-                onClick={() => void resolve('confirm')}
+                onClick={() => resolution.mutate('confirm')}
               >
                 {busy === 'confirm' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 <FormattedMessage id="task.proposal.confirm" defaultMessage="Confirm & dispatch" />

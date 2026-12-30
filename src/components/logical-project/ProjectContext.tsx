@@ -23,6 +23,7 @@ import {
   useCoordinatorWork,
 } from '@/lib/coordinator-queries'
 import { fileCitationsToText } from '@/lib/file-citation'
+import { useMutation } from '@tanstack/react-query'
 
 /**
  * Context: what the Project knows and what it is linked to. Instructions are
@@ -52,7 +53,6 @@ export function ProjectContext({ project, remoteHost }: { project: LogicalProjec
     return [where, status, text].filter(Boolean).join(' · ')
   }
   const { data: work } = useCoordinatorWork(project.coordinatorRef.chatId, { nodeId: remoteHost, host: nodeId })
-  const [busy, setBusy] = useState<string | null>(null)
 
   const linksOf = (kind: ResourceRef['kind']) => project.links.filter((l) => l.target.kind === kind)
   const repoLinks = linksOf('repository')
@@ -62,21 +62,15 @@ export function ProjectContext({ project, remoteHost }: { project: LogicalProjec
     storeLogicalProject(await api.logicalProjectGet(project.logicalProjectId), remoteHost)
     void invalidateCoordinatorWork(project.coordinatorRef.chatId, remoteHost)
   }
-  const link = async (target: ResourceRef) => {
-    setBusy(target.nodeId + ':' + target.id)
-    try {
-      await api.logicalProjectLink(project.logicalProjectId, { linkId: crypto.randomUUID(), target })
-      await refresh()
-    } catch (error) {
-      toast.error(coordinatorErrorMessage(intl, error))
-    } finally {
-      setBusy(null)
-    }
-  }
-  const unlink = async (item: ProjectLink) => {
-    setBusy(item.linkId)
-    try {
-      const result = await api.logicalProjectUnlink(project.logicalProjectId, item.linkId)
+  const { mutate: link } = useMutation({
+    mutationFn: (target: ResourceRef) =>
+      api.logicalProjectLink(project.logicalProjectId, { linkId: crypto.randomUUID(), target }),
+    onSuccess: refresh,
+    onError: (error) => toast.error(coordinatorErrorMessage(intl, error)),
+  })
+  const unlink = useMutation({
+    mutationFn: (item: ProjectLink) => api.logicalProjectUnlink(project.logicalProjectId, item.linkId),
+    onSuccess: (result) => {
       if (result?.pending)
         toast.message(
           intl.formatMessage({
@@ -84,13 +78,11 @@ export function ProjectContext({ project, remoteHost }: { project: LogicalProjec
             defaultMessage: 'Removal pending. The chat can join another project once its machine reconnects.',
           }),
         )
-      await refresh()
-    } catch (error) {
-      toast.error(coordinatorErrorMessage(intl, error))
-    } finally {
-      setBusy(null)
-    }
-  }
+      return refresh()
+    },
+    onError: (error) => toast.error(coordinatorErrorMessage(intl, error)),
+  })
+  const busy = unlink.isPending ? unlink.variables.linkId : null
   const removeLabel = (name: string) =>
     intl.formatMessage({ id: 'project.context.remove', defaultMessage: 'Remove {name} from project' }, { name })
 
@@ -139,7 +131,7 @@ export function ProjectContext({ project, remoteHost }: { project: LogicalProjec
               detail={detail(l.target, repo?.rootPath)}
               busy={busy === l.linkId}
               removeLabel={removeLabel(name)}
-              onRemove={!project.archived && l.origin === 'manual' ? () => void unlink(l) : undefined}
+              onRemove={!project.archived && l.origin === 'manual' ? () => unlink.mutate(l) : undefined}
             />
           )
         })}
@@ -161,7 +153,7 @@ export function ProjectContext({ project, remoteHost }: { project: LogicalProjec
                 detail={detail(l.target)}
                 busy={busy === l.linkId}
                 removeLabel={removeLabel(title)}
-                onRemove={project.archived || l.origin !== 'manual' ? undefined : () => void unlink(l)}
+                onRemove={project.archived || l.origin !== 'manual' ? undefined : () => unlink.mutate(l)}
               />
             )
           })}
@@ -196,32 +188,28 @@ function InstructionsSection({ project, remoteHost }: { project: LogicalProject;
   const [name, setName] = useState(project.name)
   const [description, setDescription] = useState(project.description)
   const [instructions, setInstructions] = useState(project.instructions)
-  const [saving, setSaving] = useState(false)
   const startEdit = () => {
     setName(project.name)
     setDescription(project.description)
     setInstructions(project.instructions)
     setEditVersion(project.version)
   }
-  const save = async () => {
-    if (!name.trim() || editVersion === null || saving) return
-    setSaving(true)
-    try {
-      storeLogicalProject(
-        await api.logicalProjectUpdate(project.logicalProjectId, {
-          version: editVersion,
-          name: name.trim(),
-          description: description.trim(),
-          instructions,
-        }),
-        remoteHost,
-      )
+  const { mutate: update, isPending: saving } = useMutation({
+    mutationFn: (version: number) =>
+      api.logicalProjectUpdate(project.logicalProjectId, {
+        version,
+        name: name.trim(),
+        description: description.trim(),
+        instructions,
+      }),
+    onSuccess: (updated) => {
+      storeLogicalProject(updated, remoteHost)
       setEditVersion(null)
-    } catch (error) {
-      toast.error(coordinatorErrorMessage(intl, error))
-    } finally {
-      setSaving(false)
-    }
+    },
+    onError: (error) => toast.error(coordinatorErrorMessage(intl, error)),
+  })
+  const save = () => {
+    if (name.trim() && editVersion !== null && !saving) update(editVersion)
   }
   if (editVersion !== null && !project.archived) {
     return (
@@ -269,7 +257,7 @@ function InstructionsSection({ project, remoteHost }: { project: LogicalProject;
             variant="secondary"
             className="h-7 gap-1.5 text-xs"
             disabled={saving || !name.trim()}
-            onClick={() => void save()}
+            onClick={save}
           >
             {saving && <Loader2 className="size-3.5 animate-spin" />}
             {intl.formatMessage({ id: 'common.save', defaultMessage: 'Save' })}

@@ -14,6 +14,7 @@ import { UNREAD_CAP, type Channel, type ChannelUnread } from '@/types/channel'
 import { useMobileContentBottom, useMobileContentOffset } from './MobileHeader'
 import { conversationPreview } from './MobileConversationRow'
 import { MobileSheet } from './MobileSheet'
+import { useMutation } from '@tanstack/react-query'
 
 interface MobileChannelListProps {
   repositories: { id: number | null; name: string }[]
@@ -46,7 +47,6 @@ export function MobileChannelList({
   const key = (id: number) => host + ':' + id
   const [target, setTarget] = useState<Channel | null>(null)
   const [confirm, setConfirm] = useState(false)
-  const [saving, setSaving] = useState(false)
   const query = search.trim().replace(/^#/, '').toLowerCase()
   const matches = (c: Channel) =>
     (projectFilter == null || c.projectId === projectFilter) && c.name.toLowerCase().includes(query)
@@ -61,17 +61,11 @@ export function MobileChannelList({
     setTarget(null)
     setConfirm(false)
   }
-  const changeArchive = async (id: number, archive: boolean) => {
-    setSaving(true)
-    try {
-      await setArchived(id, archive)
-      close()
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Failed to update channel')
-    } finally {
-      setSaving(false)
-    }
-  }
+  const { mutate: changeArchive, isPending: saving } = useMutation({
+    mutationFn: ({ id, archive }: { id: number; archive: boolean }) => setArchived(id, archive),
+    onSuccess: close,
+    onError: (error) => toast.error(error.message || 'Failed to update channel'),
+  })
 
   const group = (title: string, list: Channel[], isPinned = false) =>
     list.length > 0 && (
@@ -161,7 +155,7 @@ export function MobileChannelList({
                     { id: 'mobile.channel.restore', defaultMessage: 'Restore #{name}' },
                     { name: c.name },
                   )}
-                  onClick={() => void changeArchive(c.id, false)}
+                  onClick={() => changeArchive({ id: c.id, archive: false })}
                 >
                   <ArchiveRestore className="size-5" />
                 </button>
@@ -200,7 +194,7 @@ export function MobileChannelList({
                 <button
                   className="h-11 px-3 font-medium text-tint"
                   disabled={saving}
-                  onClick={() => void changeArchive(target.id, true)}
+                  onClick={() => changeArchive({ id: target.id, archive: true })}
                 >
                   <FormattedMessage id="channel.archive" defaultMessage="Archive" />
                 </button>

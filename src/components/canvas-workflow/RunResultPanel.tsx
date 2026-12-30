@@ -21,6 +21,7 @@ import type { CanvasWorkflowRun } from '@/types/canvas-workflow'
 import { cn } from '@/lib/utils'
 import { formatDuration } from '@/lib/format'
 import { useRelativeTime } from '@/hooks/useRelativeTime'
+import { useMutation } from '@tanstack/react-query'
 
 interface RunResultPanelProps {
   run: CanvasWorkflowRun | null
@@ -162,19 +163,10 @@ export function RunResultPanel({ run, runs, selectedRunId, onSelectRun }: RunRes
 }
 
 function ApprovalActions({ runId, nodeId }: { runId: number; nodeId: string }) {
-  const [busy, setBusy] = useState(false)
-  const decide = async (approved: boolean) => {
-    setBusy(true)
-    try {
-      await api.canvasWorkflowDecide(runId, nodeId, approved)
-    } catch (error) {
-      toast.error('Could not record the decision', {
-        description: error instanceof Error ? error.message : String(error),
-      })
-    } finally {
-      setBusy(false)
-    }
-  }
+  const { mutate: decide, isPending: busy } = useMutation({
+    mutationFn: (approved: boolean) => api.canvasWorkflowDecide(runId, nodeId, approved),
+    onError: (error) => toast.error('Could not record the decision', { description: error.message }),
+  })
   return (
     <div className="flex items-center gap-1.5 border-t border-border/40 px-3 py-2">
       <Button
@@ -182,18 +174,12 @@ function ApprovalActions({ runId, nodeId }: { runId: number; nodeId: string }) {
         variant="secondary"
         className="h-7 gap-1.5 text-xs"
         disabled={busy}
-        onClick={() => void decide(true)}
+        onClick={() => decide(true)}
       >
         <CheckCircle2 className="h-3.5 w-3.5" />
         <FormattedMessage id="codeReview.verdict.approve" defaultMessage="Approve" />
       </Button>
-      <Button
-        size="sm"
-        variant="ghost"
-        className="h-7 gap-1.5 text-xs"
-        disabled={busy}
-        onClick={() => void decide(false)}
-      >
+      <Button size="sm" variant="ghost" className="h-7 gap-1.5 text-xs" disabled={busy} onClick={() => decide(false)}>
         <XCircle className="h-3.5 w-3.5" />
         <FormattedMessage id="canvas.run.reject" defaultMessage="Reject" />
       </Button>

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQueryClient, useMutation } from '@tanstack/react-query'
 import { Check, Loader2, MessageCircleQuestion, X } from 'lucide-react'
 import { useChatApi } from '@/lib/chat-api-context'
 import { inboxKeys, useInboxChatApprovals, type InboxPendingApproval } from '@/lib/inbox-queries'
@@ -21,6 +21,13 @@ type Decide = (
   updatedInput?: Record<string, unknown>,
   optionId?: string,
 ) => void | Promise<boolean>
+
+type Decision = {
+  approvalId: string
+  outcome: 'allow' | 'deny'
+  updatedInput?: Record<string, unknown>
+  optionId?: string
+}
 
 /** Tool inputs cross the wire as `unknown`; the renderer needs a plain object. */
 function asToolInput(value: unknown): Record<string, unknown> | undefined {
@@ -44,11 +51,9 @@ export function InboxApprovals({ chatId, version }: { chatId: number; version: n
   const queryClient = useQueryClient()
   // On failure the list stays empty: the row click still opens the conversation.
   const { data: approvals = [] } = useInboxChatApprovals(chatId, version)
-  const [busyId, setBusyId] = useState<string | null>(null)
 
-  const decide: Decide = async (approvalId, outcome, updatedInput, optionId) => {
-    setBusyId(approvalId)
-    try {
+  const decision = useMutation({
+    mutationFn: async ({ approvalId, outcome, updatedInput, optionId }: Decision) => {
       const result = await api.aiPermissionResponse({
         id: approvalId,
         outcome:
@@ -60,10 +65,11 @@ export function InboxApprovals({ chatId, version }: { chatId: number; version: n
       // Also when refused: a stale entry (e.g. timed out) drops out of the list.
       await queryClient.invalidateQueries({ queryKey: inboxKeys.chatApprovals(chatId) })
       return result.success
-    } finally {
-      setBusyId(null)
-    }
-  }
+    },
+  })
+  const busyId = decision.isPending ? decision.variables.approvalId : null
+  const decide: Decide = (approvalId, outcome, updatedInput, optionId) =>
+    decision.mutateAsync({ approvalId, outcome, updatedInput, optionId })
 
   const answerable = approvals.filter(
     (a) => (a.toolName === 'AskUserQuestion' && a.toolInput != null) || !needsConversationToAnswer(a),

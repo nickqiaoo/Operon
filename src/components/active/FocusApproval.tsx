@@ -1,6 +1,6 @@
 import { MobileSheet } from '@/components/mobile/MobileSheet'
 import { useRef, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query'
 import { MessageCircleQuestion } from 'lucide-react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { needsConversationToAnswer } from '@shared/pending-input'
@@ -107,11 +107,22 @@ export function FocusApproval({
 function Requests({ nodeId, chatId }: { nodeId?: string; chatId: number }) {
   const api = apiOn(nodeId)
   const client = useQueryClient()
-  const [busy, setBusy] = useState(false)
-  const [failed, setFailed] = useState(false)
   const sending = useRef(false)
+  const queryKey = onNode(['focus', 'approvals', chatId], nodeId)
+  const answer = useMutation({
+    mutationFn: (input: Parameters<typeof api.aiPermissionResponse>[0]) => api.aiPermissionResponse(input),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: onNode(inboxKeys.unread(), nodeId), exact: true })
+      return client.invalidateQueries({ queryKey })
+    },
+    onSettled: () => {
+      sending.current = false
+    },
+  })
+  const busy = answer.isPending
+  const failed = answer.isError || answer.data?.success === false
   const query = useQuery({
-    queryKey: onNode(['focus', 'approvals', chatId], nodeId),
+    queryKey,
     queryFn: async () => (await api.aiPendingApprovals(chatId)).approvals,
     retry: false,
     gcTime: 0,
@@ -126,25 +137,15 @@ function Requests({ nodeId, chatId }: { nodeId?: string; chatId: number }) {
   ) {
     if (sending.current || !query.data?.some((a) => a.approvalId === id)) return false
     sending.current = true
-    setBusy(true)
-    setFailed(false)
-    try {
-      const result = await api.aiPermissionResponse({
-        id,
-        chatId,
-        outcome: updatedInput || optionId ? { outcome, updatedInput, optionId } : outcome,
-      })
-      setFailed(!result.success)
-      void client.invalidateQueries({ queryKey: onNode(inboxKeys.unread(), nodeId), exact: true })
-      await query.refetch()
-      return result.success
-    } catch {
-      setFailed(true)
-      return false
-    } finally {
-      sending.current = false
-      setBusy(false)
-    }
+    const sent = answer.mutateAsync({
+      id,
+      chatId,
+      outcome: updatedInput || optionId ? { outcome, updatedInput, optionId } : outcome,
+    })
+    return sent.then(
+      (result) => result.success,
+      () => false,
+    )
   }
 
   return (

@@ -39,6 +39,8 @@ import {
   resolveCronjobEditorLocation,
   type ProviderInfo,
 } from './cronjobUtils'
+import { useMutation } from '@tanstack/react-query'
+import { groupByName } from '@/lib/group-by-name'
 
 interface CronjobEditorDialogProps {
   open: boolean
@@ -74,7 +76,6 @@ function EditorForm({
   const formId = useId()
   const nameInput = useRef<HTMLInputElement>(null)
   const submitting = useRef(false)
-  const [saving, setSaving] = useState(false)
   const [initial] = useState(task)
   const initialLocation = resolveCronjobEditorLocation({
     projects,
@@ -130,8 +131,9 @@ function EditorForm({
 
   const [thinkingChoice, setThinkingLevel] = useState<string>(initial?.thinkingLevel ?? '')
   // A model without levels clears it, so the task isn't saved with one it can't use.
+  const defaultEffort = selectedModel?.defaultEffort
   const thinkingLevel = thinkingEffortValues
-    ? (pickEffort(thinkingEffortValues, thinkingChoice || 'high', selectedModel?.defaultEffort) ?? '')
+    ? (pickEffort(thinkingEffortValues, thinkingChoice || 'high', defaultEffort) ?? '')
     : thinkingChoice
 
   const selectedWorkspace = workspaces.find((workspace) => workspace.id === workspaceId)
@@ -146,10 +148,19 @@ function EditorForm({
     setDailyDays((prev) => (prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]))
   }
 
-  const handleSubmit = async () => {
+  const { mutate: save, isPending: saving } = useMutation({
+    mutationFn: (input: CronjobUpsertInput) => onSave(input),
+    onError: (error) =>
+      toast.error(intl.formatMessage({ id: 'schedule.saveFailed', defaultMessage: 'Could not save schedule' }), {
+        description: error.message,
+      }),
+    onSettled: () => {
+      submitting.current = false
+    },
+  })
+  const handleSubmit = () => {
     if (submitting.current || isSubmitDisabled) return
     submitting.current = true
-    setSaving(true)
     const schedule: CronjobSchedule = {
       type: 'daily',
       time: dailyTime,
@@ -163,27 +174,18 @@ function EditorForm({
         ? model
         : selectedModel?.id || undefined
 
-    try {
-      await onSave({
-        name: name.trim() || intl.formatMessage({ id: 'cronjob.editor.defaultName', defaultMessage: 'Schedule' }),
-        taskType,
-        canvasWorkflowId: taskType === 'canvas-workflow' ? canvasWorkflowId : undefined,
-        workspaceId: taskType === 'chat' ? workspaceId : undefined,
-        providerId: taskType === 'chat' ? providerId || selectedModel?.providerId || '' : undefined,
-        modelId: taskType === 'chat' ? resolvedModelId : undefined,
-        modeId: taskType === 'chat' ? currentMode || undefined : undefined,
-        thinkingLevel: taskType === 'chat' ? thinkingLevel || undefined : undefined,
-        prompt: taskType === 'chat' ? prompt.trim() : undefined,
-        schedule,
-      })
-    } catch (error) {
-      toast.error(intl.formatMessage({ id: 'schedule.saveFailed', defaultMessage: 'Could not save schedule' }), {
-        description: error instanceof Error ? error.message : String(error),
-      })
-    } finally {
-      submitting.current = false
-      setSaving(false)
-    }
+    save({
+      name: name.trim() || intl.formatMessage({ id: 'cronjob.editor.defaultName', defaultMessage: 'Schedule' }),
+      taskType,
+      canvasWorkflowId: taskType === 'canvas-workflow' ? canvasWorkflowId : undefined,
+      workspaceId: taskType === 'chat' ? workspaceId : undefined,
+      providerId: taskType === 'chat' ? providerId || selectedModel?.providerId || '' : undefined,
+      modelId: taskType === 'chat' ? resolvedModelId : undefined,
+      modeId: taskType === 'chat' ? currentMode || undefined : undefined,
+      thinkingLevel: taskType === 'chat' ? thinkingLevel || undefined : undefined,
+      prompt: taskType === 'chat' ? prompt.trim() : undefined,
+      schedule,
+    })
   }
 
   return (
@@ -458,12 +460,7 @@ function EditorForm({
                       })}
                     />
                     <ModelSelectorList>
-                      {Object.entries(
-                        availableModels.reduce<Record<string, typeof availableModels>>((groups, item) => {
-                          ;(groups[item.group] ??= []).push(item)
-                          return groups
-                        }, {}),
-                      ).map(([group, items]) => (
+                      {groupByName(availableModels).map(([group, items]) => (
                         <ModelSelectorGroup key={group} heading={group}>
                           {items.map((item) => (
                             <ModelSelectorItem

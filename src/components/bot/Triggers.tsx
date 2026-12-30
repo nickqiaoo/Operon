@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { ContextAction } from '@/components/coordinator/ContextAction'
 import { ResponsiveDialog } from '@/components/mobile/ResponsiveDialog'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useMutation } from '@tanstack/react-query'
 import { Pause, Play, Webhook } from 'lucide-react'
 import type { LogicalProject } from '@shared/coordinators'
 import type { TriggerChange, TriggerConfig } from '@shared/triggers'
@@ -52,7 +52,6 @@ function Editor({ chatId, nodeId, project }: Props) {
   const [id, select] = useState('')
   const [sample, setSample] = useState('{"type":"alert","message":"Build failed"}')
   const [offset, page] = useState(0)
-  const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [confirm, setConfirm] = useState('')
@@ -64,13 +63,14 @@ function Editor({ chatId, nodeId, project }: Props) {
     refetchInterval: 5000,
   })
   const ref = { id, revision: item?.revision ?? 0 }
-  async function send(change: TriggerChange) {
-    setError('')
-    setNotice('')
-    setBusy(true)
-    setConfirm('')
-    try {
-      const result = await api.changeTrigger(chatId, change)
+  const { mutate: send, isPending: busy } = useMutation({
+    mutationFn: (change: TriggerChange) => api.changeTrigger(chatId, change),
+    onMutate: () => {
+      setError('')
+      setNotice('')
+      setConfirm('')
+    },
+    onSuccess: async (result, change) => {
       if (result.secret) setNotice('Save this signing key now. It will only appear once.\n' + result.secret)
       if (result.preview) setNotice(result.preview)
       if (result.runId) setNotice('Queued. Check recent runs for updates.')
@@ -82,15 +82,12 @@ function Editor({ chatId, nodeId, project }: Props) {
       if (change.action === 'delete') select('')
       await rules.refetch()
       if (item && change.action !== 'delete') await runs.refetch()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Request failed')
-    } finally {
-      setBusy(false)
-    }
-  }
+    },
+    onError: (e) => setError(e.message),
+  })
   function test(action: 'test' | 'run') {
     try {
-      void send({ action, ...ref, input: JSON.parse(sample) })
+      send({ action, ...ref, input: JSON.parse(sample) })
     } catch {
       setError('Enter a JSON object.')
     }
@@ -267,7 +264,7 @@ function Editor({ chatId, nodeId, project }: Props) {
                 ? { workspaceId: Number(val('workspace')), providerId: val('provider'), model: val('model') }
                 : {}),
             }
-            void send(item ? { action: 'update', ...ref, config } : { action: 'create', config })
+            send(item ? { action: 'update', ...ref, config } : { action: 'create', config })
           }}
         >
           <label>

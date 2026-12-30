@@ -267,7 +267,8 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
           if (!live || sent !== key) return
           sent = ''
           attached.current = false
-          if (retries++ < MAX_LAYOUT_RETRIES) measure()
+          retries += 1
+          if (retries <= MAX_LAYOUT_RETRIES) measure()
         }
         if (attached.current) {
           void NativeComposer.layout(anchor).then(settle).catch(console.error)

@@ -38,6 +38,7 @@ import {
 } from './MobileHeader'
 import type { SpecChatRef } from '@shared/spec'
 import { Input } from '@/components/ui/input'
+import { useMutation } from '@tanstack/react-query'
 
 const DEFAULT_CONTROLS: TaskViewControls = {
   groupBy: 'status',
@@ -249,7 +250,8 @@ function BoardContent({
     onDeepLinkConsumed?.()
   }, [openTaskId, openTaskNode, onDeepLinkConsumed, setActiveChannel])
 
-  const openWorkspace = (workspaceId: number, nodeId = channel?.nodeId) => {
+  const openWorkspace = (workspaceId: number, onNode?: string) => {
+    const nodeId = onNode ?? channel?.nodeId
     const project = projectsOn(useProjectStore.getState(), nodeId).find((p) =>
       p.workspaces.some((w) => w.id === workspaceId),
     )
@@ -319,21 +321,22 @@ function BoardContent({
       <PageVisibleContext value={pageVisible && !previewList}>{detail}</PageVisibleContext>
     </div>
   )
-  if (detailOpen && !previewList) return page
-
-  const createNew = async (projectId: number | null, nameArg?: string) => {
-    const name = (nameArg ?? newName).trim()
-    if (!name) return
-    try {
-      const created = await createChannel(projectId, name)
+  const { mutate: create } = useMutation({
+    mutationFn: ({ projectId, name }: { projectId: number | null; name: string }) => createChannel(projectId, name),
+    onSuccess: (created, { projectId }) => {
       if (projectFilter != null && projectId !== projectFilter) onProjectFilterChange(null)
       setNewName('')
       setSearch('')
       setCreating(false)
       selectChannel({ nodeId: channel?.nodeId, channelId: created.id })
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Failed to create channel')
-    }
+    },
+    onError: (error) => toast.error(error.message || 'Failed to create channel'),
+  })
+  if (detailOpen && !previewList) return page
+
+  const createNew = (projectId: number | null, nameArg?: string) => {
+    const name = (nameArg ?? newName).trim()
+    if (name) create({ projectId, name })
   }
 
   // Packaged apps: the system alert with a text field is the native shape of
@@ -346,21 +349,19 @@ function BoardContent({
       setCreating(true)
       return
     }
-    try {
-      const { value } = await NativeShell.promptText({
-        title: intl.formatMessage(
-          { id: 'mobile.channel.newChannelIn', defaultMessage: 'New channel in {project}' },
-          { project: filtered.name },
-        ),
-        placeholder: intl.formatMessage({ id: 'mobile.channel.namePlaceholder', defaultMessage: 'channel-name' }),
-        confirmLabel: intl.formatMessage({ id: 'common.create', defaultMessage: 'Create' }),
-        cancelLabel: intl.formatMessage({ id: 'common.cancel', defaultMessage: 'Cancel' }),
-      })
-      if (value) await createNew(filtered.id, value)
-    } catch {
+    const answer = await NativeShell.promptText({
+      title: intl.formatMessage(
+        { id: 'mobile.channel.newChannelIn', defaultMessage: 'New channel in {project}' },
+        { project: filtered.name },
+      ),
+      placeholder: intl.formatMessage({ id: 'mobile.channel.namePlaceholder', defaultMessage: 'channel-name' }),
+      confirmLabel: intl.formatMessage({ id: 'common.create', defaultMessage: 'Create' }),
+      cancelLabel: intl.formatMessage({ id: 'common.cancel', defaultMessage: 'Cancel' }),
+    }).catch(() => null)
+    if (!answer) {
       setNewProjectId(filtered.id)
       setCreating(true)
-    }
+    } else if (answer.value) createNew(filtered.id, answer.value)
   }
 
   const repositories = [
@@ -396,14 +397,14 @@ function BoardContent({
           value={newName}
           onChange={(e) => setNewName(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') void createNew(newProjectId)
+            if (e.key === 'Enter') createNew(newProjectId)
           }}
           placeholder={intl.formatMessage({ id: 'mobile.channel.namePlaceholder', defaultMessage: 'channel-name' })}
           className="h-11 text-base md:text-base"
         />
         <button
           type="button"
-          onClick={() => void createNew(newProjectId)}
+          onClick={() => createNew(newProjectId)}
           disabled={!newName.trim()}
           className="w-full min-w-0 rounded-lg border border-border/50 bg-muted/30 px-4 py-2 text-base font-medium text-foreground/85 hover:bg-row-hover disabled:opacity-40"
         >

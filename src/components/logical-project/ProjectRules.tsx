@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query'
 import { ScrollText } from 'lucide-react'
 import { useIntl } from 'react-intl'
 import type { CoordinatorMemory } from '@shared/coordinators'
@@ -30,25 +30,24 @@ export function ProjectRules({
   const query = useQuery({ queryKey, queryFn: () => api.projectRules(chatId), retry: false, gcTime: 0 })
   // Freeze the revision at open: an edit by the project chat must not replace the draft.
   const [editing, setEditing] = useState<CoordinatorMemory | null>(null)
-  const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string>()
+  const { mutate: update, isPending: saving } = useMutation({
+    mutationFn: (rules: { text: string; revision: CoordinatorMemory['revision'] }) =>
+      api.saveProjectRules(chatId, rules),
+    onSuccess: (rules) => {
+      client.setQueryData(queryKey, rules)
+      setEditing(null)
+    },
+    onError: (e) => setError(coordinatorErrorMessage(intl, e)),
+  })
   const close = () => {
     if (!saving) setEditing(null)
   }
   const { shown, active } = useDrawer(editing, close)
   const title = intl.formatMessage({ id: 'project.rules.title', defaultMessage: 'Rules' })
 
-  async function save(text: string) {
-    if (!editing || saving || readOnly) return
-    setSaving(true)
-    try {
-      client.setQueryData(queryKey, await api.saveProjectRules(chatId, { text, revision: editing.revision }))
-      setEditing(null)
-    } catch (e) {
-      setError(coordinatorErrorMessage(intl, e))
-    } finally {
-      setSaving(false)
-    }
+  function save(text: string) {
+    if (editing && !saving && !readOnly) update({ text, revision: editing.revision })
   }
 
   async function reload() {
@@ -103,7 +102,7 @@ export function ProjectRules({
                 defaultMessage: 'Every worker on this project follows these. The project chat adds rules you tell it.',
               })}
               onClose={close}
-              onSave={(_, text) => void save(text)}
+              onSave={(_, text) => save(text)}
             />
           </div>
         </DrawerShell>

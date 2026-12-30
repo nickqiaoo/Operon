@@ -18,6 +18,7 @@ import { priorityMessage } from './task-i18n'
 import { TASK_PRIORITIES } from '@/types/task'
 import type { TaskDetail, TaskPriority, TaskWorkspaceMode } from '@/types/task'
 import type { Agent } from '@/types/channel'
+import { useMutation } from '@tanstack/react-query'
 
 interface NewTaskDialogProps {
   machine?: string
@@ -50,7 +51,6 @@ export function NewTaskDialog({
   const [priority, setPriority] = useState<TaskPriority>(0)
   const [assignee, setAssignee] = useState<string>('unassigned')
   const [workspaceMode, setWorkspaceMode] = useState<TaskWorkspaceMode>('new')
-  const [saving, setSaving] = useState(false)
   const images = useImageUploads()
   const repositoryLabel = intl.formatMessage({ id: 'task.new.repository', defaultMessage: 'Repository' })
   const priorityLabel = intl.formatMessage({ id: 'task.detail.priorityLabel', defaultMessage: 'Priority' })
@@ -61,14 +61,10 @@ export function NewTaskDialog({
   const assignedAgentId = assignee === 'unassigned' || providerId ? null : Number(assignee)
   // A blank title is generated from the description by the server.
   const hasContent = title.trim().length > 0 || description.trim().length > 0
-  const canSubmit = online && hasContent && !!projectId && !saving && !images.uploading
 
-  const submit = async (andDispatch = !!providerId) => {
-    if (!canSubmit || savingRef.current) return
-    savingRef.current = true
-    setSaving(true)
-    try {
-      const task = await create({
+  const { mutate: save, isPending: saving } = useMutation({
+    mutationFn: (_choice: { andDispatch: boolean }) =>
+      create({
         projectId: Number(projectId),
         title: title.trim(),
         description: description.trim() || undefined,
@@ -76,14 +72,18 @@ export function NewTaskDialog({
         priority,
         assignedAgentId,
         workspaceMode,
-      })
-      onCreated(task, andDispatch, providerId)
-    } catch (error) {
-      toastTaskError(error, 'Could not create task')
-    } finally {
+      }),
+    onSuccess: (task, { andDispatch }) => onCreated(task, andDispatch, providerId),
+    onError: (error) => toastTaskError(error, 'Could not create task'),
+    onSettled: () => {
       savingRef.current = false
-      setSaving(false)
-    }
+    },
+  })
+  const canSubmit = online && hasContent && !!projectId && !saving && !images.uploading
+  const submit = (andDispatch = !!providerId) => {
+    if (!canSubmit || savingRef.current) return
+    savingRef.current = true
+    save({ andDispatch })
   }
 
   // Escape and a click outside are easy to hit by accident. Cancel is not: it closes at once.
@@ -127,7 +127,7 @@ export function NewTaskDialog({
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void submit()
+                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit()
               }}
               placeholder={intl.formatMessage({
                 id: 'task.new.titlePlaceholder',
@@ -140,7 +140,7 @@ export function NewTaskDialog({
               onChange={(e) => setDescription(e.target.value)}
               onKeyDown={(e) => {
                 // The title is optional, so the description is where a quick task ends.
-                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void submit()
+                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit()
               }}
               {...images.inputProps}
               placeholder={intl.formatMessage({
@@ -210,7 +210,7 @@ export function NewTaskDialog({
             <FormattedMessage id="common.cancel" defaultMessage="Cancel" />
           </Button>
           {!providerId && (
-            <Button size="sm" variant="ghost" className="h-8" disabled={!canSubmit} onClick={() => void submit(false)}>
+            <Button size="sm" variant="ghost" className="h-8" disabled={!canSubmit} onClick={() => submit(false)}>
               {saving
                 ? intl.formatMessage({ id: 'task.new.creating', defaultMessage: 'Creating…' })
                 : intl.formatMessage({ id: 'task.new.create', defaultMessage: 'Create task' })}
@@ -221,7 +221,7 @@ export function NewTaskDialog({
             variant="secondary"
             className="h-8 gap-1.5"
             disabled={!canSubmit}
-            onClick={() => void submit(true)}
+            onClick={() => submit(true)}
           >
             <Zap className="h-3.5 w-3.5" />
             {intl.formatMessage({ id: 'task.new.createAndDispatch', defaultMessage: 'Create & dispatch' })}

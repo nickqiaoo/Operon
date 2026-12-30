@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Check, PencilLine, Plus, RotateCcw, SquareDashedMousePointer } from 'lucide-react'
 import { useIntl } from 'react-intl'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { previewFiles, type CreatedApp, type CreatorPreview } from '@shared/app-creator'
 import type { PanelId } from '@/components/app-shell/tabs/types'
@@ -38,7 +38,6 @@ export function CreatorPanel({
   const client = useQueryClient()
   const catalog = useQuery(appCatalog())
   const installed = catalog.data?.find((app) => app.created?.id === preview.id)?.created
-  const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const { runtimeName, id, workspaceId, path } = preview
   // An error belongs to the revision it was about.
@@ -69,20 +68,15 @@ export function CreatorPanel({
       if (stopped) return
       if (loading) return changed()
       loading = true
-      try {
-        const next = await post<CreatorPreview>('refresh', fields)
-        if (stopped) return
-        setError('')
-        if (next.runtimeName === runtimeName) return
-        const tabs = useTabsStore.getState()
-        const payload = tabs[panelId].tabs.find((t) => t.tabId === tabId)?.payload
-        if (payload?.type === 'mcp-app' && payload.preview?.runtimeName === runtimeName) {
-          tabs.updateTab(panelId, tabId, { title: next.name, payload: { ...payload, title: next.name, preview: next } })
-        }
-      } catch (cause) {
-        if (!stopped) setError((cause as Error).message)
-      } finally {
-        loading = false
+      const next = await post<CreatorPreview>('refresh', fields).catch((cause: Error) => cause)
+      loading = false
+      if (stopped) return
+      setError(next instanceof Error ? next.message : '')
+      if (next instanceof Error || next.runtimeName === runtimeName) return
+      const tabs = useTabsStore.getState()
+      const payload = tabs[panelId].tabs.find((t) => t.tabId === tabId)?.payload
+      if (payload?.type === 'mcp-app' && payload.preview?.runtimeName === runtimeName) {
+        tabs.updateTab(panelId, tabId, { title: next.name, payload: { ...payload, title: next.name, preview: next } })
       }
     }
     function changed() {
@@ -106,6 +100,19 @@ export function CreatorPanel({
     }
   }, [tabId, panelId, id, chatId, runtimeName, workspaceId, path])
 
+  const add = useMutation({
+    mutationFn: () => post('install', { id, chatId, runtimeName }),
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: appCatalog().queryKey })
+      toast.success(
+        intl.formatMessage(
+          { id: 'creator.installed', defaultMessage: '{name} is available in Apps.' },
+          { name: preview.name },
+        ),
+      )
+    },
+    onError: (cause) => toast.error(cause.message),
+  })
   async function install() {
     const details = [
       preview.tools.length > 0 &&
@@ -132,21 +139,7 @@ export function CreatorPanel({
       }))
     )
       return
-    setSaving(true)
-    try {
-      await post('install', { id, chatId, runtimeName })
-      await client.invalidateQueries({ queryKey: appCatalog().queryKey })
-      toast.success(
-        intl.formatMessage(
-          { id: 'creator.installed', defaultMessage: '{name} is available in Apps.' },
-          { name: preview.name },
-        ),
-      )
-    } catch (cause) {
-      toast.error((cause as Error).message)
-    } finally {
-      setSaving(false)
-    }
+    add.mutate()
   }
 
   return (
@@ -177,7 +170,7 @@ export function CreatorPanel({
         <Button
           size="xs"
           variant={saved || comments.mode ? 'ghost' : 'brand'}
-          disabled={saving || saved || !!error}
+          disabled={add.isPending || saved || !!error}
           onClick={install}
         >
           {saved ? <Check /> : <Plus />} {label}
@@ -205,12 +198,16 @@ export function CreatorPanel({
 export function CreatedAppActions({ app }: { app: CreatedApp }) {
   const intl = useIntl()
   const client = useQueryClient()
-  const [busy, setBusy] = useState(false)
   const edit = () =>
     queueAppMessage('Use App Creator to edit the installed app with ID "' + app.id + '" and preview the changes. ', {
       target: 'new',
       send: false,
     }).catch((error: Error) => toast.error(error.message))
+  const { mutate: restoreVersion, isPending: busy } = useMutation({
+    mutationFn: () => post('restore', { id: app.id, revision: app.revision }),
+    onSuccess: () => client.invalidateQueries({ queryKey: appCatalog().queryKey }),
+    onError: (cause) => toast.error(cause.message),
+  })
   const restore = async () => {
     if (
       !(await confirmDialog({
@@ -223,15 +220,7 @@ export function CreatedAppActions({ app }: { app: CreatedApp }) {
       }))
     )
       return
-    setBusy(true)
-    try {
-      await post('restore', { id: app.id, revision: app.revision })
-      await client.invalidateQueries({ queryKey: appCatalog().queryKey })
-    } catch (cause) {
-      toast.error((cause as Error).message)
-    } finally {
-      setBusy(false)
-    }
+    restoreVersion()
   }
   return (
     <div className="no-drag ml-auto flex items-center gap-1">

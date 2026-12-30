@@ -14,8 +14,12 @@ import { TASK_PRIORITIES, type TaskPriority, type TaskWorkspaceMode } from '@/ty
 import type { Agent } from '@/types/channel'
 import { MobileSheet } from './MobileSheet'
 import { useMobileTopInset } from './MobileHeader'
+import { useMutation } from '@tanstack/react-query'
 
 type Picker = 'repository' | 'priority' | 'assignee' | 'workspace' | null
+
+/** This machine's board. By another name inside the page, where a hook may only be called. */
+const LOCAL_STORE = useTaskStore
 
 /**
  * New task on a phone: a full-screen compose page rather than the desktop dialog.
@@ -28,7 +32,7 @@ type Picker = 'repository' | 'priority' | 'assignee' | 'workspace' | null
 export function MobileNewTaskPage({
   agents,
   nodeId,
-  taskStore = useTaskStore,
+  taskStore = LOCAL_STORE,
   defaultProjectId,
   keyboardOpen,
   onCancel,
@@ -36,7 +40,7 @@ export function MobileNewTaskPage({
 }: {
   agents: Agent[]
   nodeId?: string
-  taskStore?: typeof useTaskStore
+  taskStore?: typeof LOCAL_STORE
   /** The tab's project filter; null (every project) leaves the choice to the user. */
   defaultProjectId: number | null
   keyboardOpen: boolean
@@ -53,7 +57,6 @@ export function MobileNewTaskPage({
   const [assigneeId, setAssigneeId] = useState<number | null>(null)
   const [workspaceMode, setWorkspaceMode] = useState<TaskWorkspaceMode>('new')
   const [picker, setPicker] = useState<Picker>(null)
-  const [saving, setSaving] = useState(false)
   const descriptionRef = useRef<HTMLTextAreaElement>(null)
   const topInset = useMobileTopInset()
 
@@ -81,28 +84,21 @@ export function MobileNewTaskPage({
     },
   ] as const
   const workspace = workspaces.find((w) => w.mode === workspaceMode) ?? workspaces[0]
-  // A blank title is generated from the description by the server.
-  const canCreate = (title.trim().length > 0 || description.trim().length > 0) && projectId != null && !saving
-
-  const submit = async () => {
-    if (!canCreate || projectId == null) return
-    setSaving(true)
-    try {
-      const task = await create({
+  const { mutate: save, isPending: saving } = useMutation({
+    mutationFn: (projectId: number) =>
+      create({
         projectId,
         title: title.trim(),
         description: description.trim() || undefined,
         priority,
         assignedAgentId: assigneeId,
         workspaceMode,
-      })
-      onCreated(task.id)
-    } catch (error) {
-      toastTaskError(error, 'Task create failed')
-    } finally {
-      setSaving(false)
-    }
-  }
+      }),
+    onSuccess: (task) => onCreated(task.id),
+    onError: (error) => toastTaskError(error, 'Task create failed'),
+  })
+  // A blank title is generated from the description by the server.
+  const canCreate = (title.trim().length > 0 || description.trim().length > 0) && projectId != null && !saving
 
   return (
     <div
@@ -126,7 +122,7 @@ export function MobileNewTaskPage({
         </span>
         <button
           type="button"
-          onClick={() => void submit()}
+          onClick={() => projectId != null && save(projectId)}
           disabled={!canCreate}
           className="flex items-center gap-1.5 justify-self-end rounded-lg px-2 py-1.5 text-base font-semibold text-brand disabled:text-muted-foreground/70"
         >

@@ -17,6 +17,7 @@ import type { LogicalProject } from '@shared/coordinators'
 import type { Agent } from '@/types/channel'
 import type { Task } from '@/types/task'
 import { toastTaskError } from './task-error-toast'
+import { useMutation } from '@tanstack/react-query'
 
 const AGENT = 'agent'
 const NEW_WORKTREE = 'new'
@@ -95,30 +96,25 @@ export function DispatchTaskDialog({
       ? String((workspaces.find((w) => w.id === task.workspaceId) ?? main)?.id ?? NEW_WORKTREE)
       : NEW_WORKTREE
   const place = selectedPlace ?? current
-  const [saving, setSaving] = useState(false)
-  const canSubmit = !saving && (runner !== AGENT || (!!agent.providerId && !!agent.model))
   // Its worktree is kept from one dispatch to the next: Done merges the card's one branch.
   const ownWorktree = task.executionChatId != null && task.workspaceMode === 'new'
 
-  const submit = async () => {
-    if (!canSubmit) return
-    setSaving(true)
-    try {
-      await dispatch(task.id, {
+  const { mutate: send, isPending: saving } = useMutation({
+    mutationFn: () =>
+      dispatch(task.id, {
         ...(runner === AGENT ? agent : { assignedAgentId: Number(runner) }),
         ...(place === NEW_WORKTREE
           ? { workspaceMode: 'new' as const }
           : { workspaceMode: 'shared' as const, workspaceId: Number(place) }),
         ...(!task.project && joined && { logicalProjectId: joined.logicalProjectId }),
-      })
+      }),
+    onSuccess: () => {
       onDispatched?.()
       onClose()
-    } catch (error) {
-      toastTaskError(error, 'Dispatch failed')
-    } finally {
-      setSaving(false)
-    }
-  }
+    },
+    onError: (error) => toastTaskError(error, 'Dispatch failed'),
+  })
+  const canSubmit = !saving && (runner !== AGENT || (!!agent.providerId && !!agent.model))
 
   return (
     <ResponsiveDialog open onClose={onClose} closeButton className="sm:max-w-[440px]" testId="dispatch-task-dialog">
@@ -232,7 +228,7 @@ export function DispatchTaskDialog({
           variant="secondary"
           className="h-8 gap-1.5"
           disabled={!canSubmit}
-          onClick={() => void submit()}
+          onClick={() => send()}
           data-testid="dispatch-task-submit"
         >
           {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Zap className="h-3.5 w-3.5" />}

@@ -13,6 +13,7 @@ import { useNavigationStore } from '@/stores/navigation-store'
 import { ChannelChat } from './ChannelChat'
 import { ChannelList } from './ChannelList'
 import { Input } from '@/components/ui/input'
+import { useMutation } from '@tanstack/react-query'
 
 interface ChannelsViewProps {
   /** One project's channels, or null for every project's. */
@@ -110,20 +111,15 @@ export function NewChannelDialog({
   }, [nodeId])
   const [projectId, setProjectId] = useState(defaultProjectId != null ? String(defaultProjectId) : 'none')
   const [name, setName] = useState('')
-  const [saving, setSaving] = useState(false)
 
-  const submit = async () => {
+  const { mutate: create, isPending: saving } = useMutation({
+    mutationFn: (channelName: string) => createChannel(projectId === 'none' ? null : Number(projectId), channelName),
+    onSuccess: (channel) => onCreated(channel.id),
+    onError: (e) => toast.error(e.message),
+  })
+  const submit = () => {
     const trimmed = name.trim()
-    if (!trimmed || saving) return
-    setSaving(true)
-    try {
-      const channel = await createChannel(projectId === 'none' ? null : Number(projectId), trimmed)
-      onCreated(channel.id)
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Failed to create channel')
-    } finally {
-      setSaving(false)
-    }
+    if (trimmed && !saving) create(trimmed)
   }
 
   return (
@@ -166,7 +162,7 @@ export function NewChannelDialog({
             value={name}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.nativeEvent.isComposing) void submit()
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) submit()
             }}
             placeholder={intl.formatMessage({ id: 'channel.newChannelPlaceholder', defaultMessage: 'channel-name' })}
           />
@@ -187,7 +183,7 @@ export function NewChannelDialog({
             variant="secondary"
             className="h-8"
             disabled={!name.trim() || saving}
-            onClick={() => void submit()}
+            onClick={() => submit()}
           >
             <FormattedMessage id="common.create" defaultMessage="Create" />
           </Button>

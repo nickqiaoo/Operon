@@ -10,6 +10,7 @@ import type { TaskDetail } from '@/types/task'
 import type { Agent } from '@/types/channel'
 import { toastTaskError } from './task-error-toast'
 import { WaitingOn } from './TaskProperties'
+import { useMutation } from '@tanstack/react-query'
 
 export function SubtasksSection({ detail, agents }: { detail: TaskDetail; agents: Agent[] }) {
   const intl = useIntl()
@@ -17,22 +18,16 @@ export function SubtasksSection({ detail, agents }: { detail: TaskDetail; agents
   const openDetail = useTaskStore((s) => s.openDetail)
   const [adding, setAdding] = useState(false)
   const [title, setTitle] = useState('')
-  const [saving, setSaving] = useState(false)
   const children = detail.children
   const done = children.filter((c) => c.status === 'done').length
 
-  const add = async () => {
-    const t = title.trim()
-    if (!t || saving) return
-    setSaving(true)
-    try {
-      await createSubtask(detail.id, t)
-      setTitle('')
-    } catch (error) {
-      toastTaskError(error, 'Sub-task failed')
-    } finally {
-      setSaving(false)
-    }
+  const { mutate: create, isPending: saving } = useMutation({
+    mutationFn: (name: string) => createSubtask(detail.id, name),
+    onSuccess: () => setTitle(''),
+    onError: (error) => toastTaskError(error, 'Sub-task failed'),
+  })
+  const add = () => {
+    if (title.trim() && !saving) create(title.trim())
   }
 
   // Nothing to list yet: one quiet button, not a heading over an empty box.
@@ -92,7 +87,7 @@ export function SubtasksSection({ detail, agents }: { detail: TaskDetail; agents
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') void add()
+              if (e.key === 'Enter') add()
               if (e.key === 'Escape') {
                 setAdding(false)
                 setTitle('')

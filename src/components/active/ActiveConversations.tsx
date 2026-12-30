@@ -568,17 +568,15 @@ export function FocusConversations({ onOpenNotification, onOpenChat, onNavigate 
   }
   const failed = () =>
     toast.error(intl.formatMessage({ id: 'focus.failed', defaultMessage: 'Could not reach this machine. Try again.' }))
-  const handleOpen = async (entry: ActiveEntry) => {
-    if (entry.offline) return
-    try {
-      if ((await openFocusChat(entry, openEntry)) === false) return
-      onNavigate?.()
-      if (entry.nodeId || (entry.chatId != null && !entry.notification?.taskId)) {
-        await readFocusNotifications(client, entry.nodeId, entryNotificationIds(entry))
-      }
-    } catch {
-      failed()
+  const openAndRead = async (entry: ActiveEntry) => {
+    if ((await openFocusChat(entry, openEntry)) === false) return
+    onNavigate?.()
+    if (entry.nodeId || (entry.chatId != null && !entry.notification?.taskId)) {
+      await readFocusNotifications(client, entry.nodeId, entryNotificationIds(entry))
     }
+  }
+  const handleOpen = (entry: ActiveEntry) => {
+    if (!entry.offline) openAndRead(entry).catch(failed)
   }
   const row = (entry: ActiveEntry) => {
     const kind = entry.notification?.kind
@@ -602,7 +600,7 @@ export function FocusConversations({ onOpenNotification, onOpenChat, onNavigate 
             entry={entry}
             chatId={entry.chatId}
             title={activeEntryTitle(entry, intl)}
-            onOpen={() => void handleOpen(entry)}
+            onOpen={() => handleOpen(entry)}
           />
         )}
       </div>

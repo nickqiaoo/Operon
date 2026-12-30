@@ -35,6 +35,7 @@ import { apiOn } from '@/lib/chat-api-context'
 import { useChannelStore } from '@/stores/channel-store'
 import { useNavigationStore } from '@/stores/navigation-store'
 import { confirmDialog } from '@/lib/confirm-dialog'
+import { useMutation } from '@tanstack/react-query'
 
 export type BotForm = ({ kind: 'create' } | { kind: 'edit'; agent: Agent }) & { nodeId?: string }
 
@@ -75,11 +76,12 @@ export function BotsPage({ mobile = false }: { mobile?: boolean } = {}) {
   )
   // Reordering is desktop only. An order dragged on a phone before that could no longer be changed there, so ignore it.
   const rank = new Map(mobile ? [] : botOrder.map((key, i) => [key, i]))
+  const place = (key: string) => rank.get(key) ?? rank.size
   const all = bots
     .map(({ bot, source }) => ({ bot, source, key: machineStorageKey(source.nodeId) + ':' + bot.id }))
     .sort(
       (a, b) =>
-        (rank.get(a.key) ?? rank.size) - (rank.get(b.key) ?? rank.size) ||
+        place(a.key) - place(b.key) ||
         botPriority(a.source) - botPriority(b.source) ||
         a.bot.name.localeCompare(b.bot.name) ||
         a.source.label.localeCompare(b.source.label),
@@ -244,28 +246,27 @@ function BotRow({
       : machine?.chatUnsupported
         ? intl.formatMessage({ id: 'bots.noChat', defaultMessage: 'Chat unavailable' })
         : null
-  const remove = async () => {
-    if (
-      !(await confirmDialog({
-        title: intl.formatMessage({ id: 'bots.deleteTitle', defaultMessage: 'Delete “{name}”?' }, { name: bot.name }),
-        description: intl.formatMessage({
-          id: 'bots.deleteHint',
-          defaultMessage: 'Its chats stay, but it can no longer be messaged or given work.',
-        }),
-        confirmLabel: intl.formatMessage({ id: 'bots.deleteBot', defaultMessage: 'Delete bot' }),
-        destructive: true,
-      }))
-    )
-      return
-    try {
+  const { mutate: deleteBot } = useMutation({
+    mutationFn: async () => {
       if (machine?.nodeId) {
         await apiOn(machine.nodeId).agentDelete(bot.id)
         void invalidateBots()
       } else await useChannelStore.getState().deleteAgent(bot.id)
-      setPinned(bot.id, false)
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error))
-    }
+    },
+    onSuccess: () => setPinned(bot.id, false),
+    onError: (error) => toast.error(error.message),
+  })
+  const remove = async () => {
+    const confirmed = await confirmDialog({
+      title: intl.formatMessage({ id: 'bots.deleteTitle', defaultMessage: 'Delete “{name}”?' }, { name: bot.name }),
+      description: intl.formatMessage({
+        id: 'bots.deleteHint',
+        defaultMessage: 'Its chats stay, but it can no longer be messaged or given work.',
+      }),
+      confirmLabel: intl.formatMessage({ id: 'bots.deleteBot', defaultMessage: 'Delete bot' }),
+      destructive: true,
+    })
+    if (confirmed) deleteBot()
   }
   return (
     <DirectoryRow

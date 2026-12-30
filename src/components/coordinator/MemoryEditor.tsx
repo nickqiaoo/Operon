@@ -1,6 +1,6 @@
 import { useBackHandler } from '@/hooks/useAndroidBackButton'
 import { useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query'
 import { ChevronRight, FileText, NotebookText, Plus, X } from 'lucide-react'
 import { useIntl } from 'react-intl'
 import { MEMORY_FILE_NAME, type CoordinatorMemory } from '@shared/coordinators'
@@ -46,8 +46,38 @@ export function MemoryEditor({
   const [topic, setTopic] = useState<string>()
   const [open, setOpen] = useState(false)
   const [newFile, setNewFile] = useState<string>()
-  const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string>()
+  function showFiles() {
+    setSnapshot(null)
+    setTopic(undefined)
+    setNewFile(undefined)
+    setError(undefined)
+  }
+  const saved = useMutation({
+    mutationFn: (input: { text: string; revision: CoordinatorMemory['revision'] }) =>
+      api.saveCoordinatorMemory(chatId, input, topic),
+    onSuccess: (memory) => {
+      if (!topic) client.setQueryData(queryKey, { ...memory, topics: query.data?.topics })
+      void client.invalidateQueries({ queryKey })
+      showFiles()
+    },
+    onError: (e) => setError(coordinatorErrorMessage(intl, e)),
+  })
+  const { mutate: openTopic, isPending: opening } = useMutation({
+    mutationFn: (slug: string) => api.coordinatorMemory(chatId, slug),
+    onSuccess: (data, slug) => {
+      setNewFile(undefined)
+      setTopic(slug)
+      if (data.updatedAt === undefined && newFile === slug) {
+        const split = slug.indexOf('_')
+        const name = slug.slice(split + 1).replaceAll('_', '-')
+        setSnapshot({ ...data, text: `---\nname: ${name}\ndescription: \ntype: ${slug.slice(0, split)}\n---\n\n` })
+      } else setSnapshot(data)
+      setError(undefined)
+    },
+    onError: (e) => setError(coordinatorErrorMessage(intl, e)),
+  })
+  const saving = saved.isPending || opening
   const close = () => {
     if (!saving) setOpen(false)
   }
@@ -59,52 +89,19 @@ export function MemoryEditor({
   const duplicate = newFile !== undefined && files.includes(newFile)
   const canCreate = !!newFile && MEMORY_FILE_NAME.test(newFile) && !duplicate
   const fileName = (slug?: string) => (slug ?? 'memory') + '.md'
-  function showFiles() {
-    setSnapshot(null)
-    setTopic(undefined)
-    setNewFile(undefined)
-    setError(undefined)
-  }
   const title = bot
     ? intl.formatMessage(PROFILE_FILE_META.memory.title)
     : intl.formatMessage({ id: 'coordinator.notes', defaultMessage: 'Project notes' })
 
-  async function save(text: string) {
-    if (!snapshot || saving || readOnly) return
-    setSaving(true)
-    try {
-      const saved = await api.saveCoordinatorMemory(chatId, { text, revision: snapshot.revision }, topic)
-      if (!topic) client.setQueryData(queryKey, { ...saved, topics: query.data?.topics })
-      void client.invalidateQueries({ queryKey })
-      showFiles()
-    } catch (e) {
-      setError(coordinatorErrorMessage(intl, e))
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  async function openTopic(slug: string) {
-    setSaving(true)
-    try {
-      const data = await api.coordinatorMemory(chatId, slug)
-      setNewFile(undefined)
-      setTopic(slug)
-      if (data.updatedAt === undefined && newFile === slug) {
-        const split = slug.indexOf('_')
-        const name = slug.slice(split + 1).replaceAll('_', '-')
-        setSnapshot({ ...data, text: `---\nname: ${name}\ndescription: \ntype: ${slug.slice(0, split)}\n---\n\n` })
-      } else setSnapshot(data)
-      setError(undefined)
-    } catch (e) {
-      setError(coordinatorErrorMessage(intl, e))
-    } finally {
-      setSaving(false)
-    }
+  function save(text: string) {
+    if (snapshot && !saving && !readOnly) saved.mutate({ text, revision: snapshot.revision })
   }
 
   async function reload() {
-    if (topic) return openTopic(topic)
+    if (topic) {
+      openTopic(topic)
+      return
+    }
     const result = await query.refetch()
     if (result.error) setError(coordinatorErrorMessage(intl, result.error))
     else if (result.data) {
@@ -181,7 +178,7 @@ export function MemoryEditor({
                       className="mb-2 space-y-1 px-2"
                       onSubmit={(event) => {
                         event.preventDefault()
-                        if (!saving && canCreate) void openTopic(newFile)
+                        if (!saving && canCreate) openTopic(newFile)
                       }}
                     >
                       <div className="flex items-center gap-1">
@@ -238,7 +235,7 @@ export function MemoryEditor({
                       className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm hover:bg-muted"
                       onClick={() => {
                         setError(undefined)
-                        if (slug) void openTopic(slug)
+                        if (slug) openTopic(slug)
                         else setSnapshot(query.data ?? null)
                       }}
                     >
@@ -288,7 +285,7 @@ export function MemoryEditor({
                         })
                   }
                   onClose={close}
-                  onSave={(_, text) => void save(text)}
+                  onSave={(_, text) => save(text)}
                 />
               </>
             )}

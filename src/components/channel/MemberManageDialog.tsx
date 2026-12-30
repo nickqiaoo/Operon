@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useScopedChannelStore } from '@/stores/channel-store'
 import type { Channel, ChannelMember } from '@/types/channel'
+import { useMutation } from '@tanstack/react-query'
 
 const EMPTY_MEMBERS: ChannelMember[] = []
 
@@ -28,7 +29,6 @@ export function MemberManageDialog({ channel, onClose }: MemberManageDialogProps
   const loadMembers = useScopedChannelStore((s) => s.loadMembers)
   const addMember = useScopedChannelStore((s) => s.addMember)
   const removeMember = useScopedChannelStore((s) => s.removeMember)
-  const [saving, setSaving] = useState(false)
 
   useEffect(() => {
     void loadMembers(channel.id).catch(() => toast.error('Failed to load channel members'))
@@ -57,31 +57,23 @@ export function MemberManageDialog({ channel, onClose }: MemberManageDialogProps
     return false
   })()
 
-  const handleDone = async () => {
-    if (!hasChanges) {
-      onClose()
-      return
-    }
-    setSaving(true)
-    try {
+  const { mutate: save, isPending: saving } = useMutation({
+    mutationFn: async () => {
       // Add new members
       for (const agentId of selectedIds) {
-        if (!serverAgentIds.has(agentId)) {
-          await addMember(channel.id, agentId)
-        }
+        if (!serverAgentIds.has(agentId)) await addMember(channel.id, agentId)
       }
       // Remove deselected members
       for (const agentId of serverAgentIds) {
-        if (!selectedIds.has(agentId)) {
-          await removeMember(channel.id, agentId)
-        }
+        if (!selectedIds.has(agentId)) await removeMember(channel.id, agentId)
       }
-      onClose()
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Failed to update channel members')
-    } finally {
-      setSaving(false)
-    }
+    },
+    onSuccess: () => onClose(),
+    onError: (error) => toast.error(error.message),
+  })
+  const handleDone = () => {
+    if (hasChanges) save()
+    else onClose()
   }
 
   return (
@@ -184,7 +176,7 @@ export function MemberManageDialog({ channel, onClose }: MemberManageDialogProps
         <Button
           size="sm"
           variant="secondary"
-          onClick={() => void handleDone()}
+          onClick={handleDone}
           disabled={saving}
           className="h-8 gap-1.5 phone:min-h-11 phone:rounded-full phone:text-base"
         >

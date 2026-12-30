@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useIntl, type IntlShape, FormattedMessage } from 'react-intl'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query'
 import { CalendarClock, ChevronRight, Plus, Play, Trash2 } from 'lucide-react'
 import type { BotSchedule, BotScheduleAction, BotScheduleInput, WorkItem } from '@shared/coordinators'
 import { cn } from '@/lib/utils'
@@ -59,14 +59,22 @@ export function BotSchedules({
   const [draft, setDraft] = useState<BotScheduleInput>()
   const [editing, setEditing] = useState(false)
   const [deleting, setDeleting] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string>()
+  const update = useMutation({
+    mutationFn: (action: BotScheduleAction) => api.changeBotSchedule(chatId, action),
+    onSuccess: (schedules) => {
+      client.setQueryData(key, schedules)
+      setEditing(false)
+    },
+    onSettled: () => void query.refetch(),
+  })
+  const busy = update.isPending
+  const error = update.error && coordinatorErrorMessage(intl, update.error)
   const items = query.data?.items ?? []
   const current = items.find((item) => item.id === draft?.id)
   const title = intl.formatMessage({ id: 'bots.schedules', defaultMessage: 'Scheduled tasks' })
   const create = intl.formatMessage({ id: 'bots.newSchedule', defaultMessage: 'New scheduled task' })
   function open(item?: BotSchedule) {
-    setError(undefined)
+    update.reset()
     setDeleting(false)
     setDraft(
       item
@@ -78,21 +86,10 @@ export function BotSchedules({
   function close() {
     if (busy) return
     setEditing(false)
-    setError(undefined)
+    update.reset()
   }
-  async function change(action: BotScheduleAction) {
-    if (busy) return
-    setBusy(true)
-    setError(undefined)
-    try {
-      client.setQueryData(key, await api.changeBotSchedule(chatId, action))
-      setEditing(false)
-    } catch (e) {
-      setError(coordinatorErrorMessage(intl, e))
-    } finally {
-      setBusy(false)
-      void query.refetch()
-    }
+  function change(action: BotScheduleAction) {
+    if (!busy) update.mutate(action)
   }
   return (
     <div
@@ -127,7 +124,7 @@ export function BotSchedules({
               variant="ghost"
               size="sm"
               onClick={() => {
-                setError(undefined)
+                update.reset()
                 void query.refetch()
               }}
             >
@@ -186,7 +183,7 @@ export function BotSchedules({
               aria-label={item.name}
               checked={item.enabled}
               disabled={busy}
-              onCheckedChange={(enabled) => void change({ action: 'save', input: { ...editable(item), enabled } })}
+              onCheckedChange={(enabled) => change({ action: 'save', input: { ...editable(item), enabled } })}
             />
           </div>
         ))}
@@ -215,7 +212,7 @@ export function BotSchedules({
               className="space-y-4 text-sm"
               onSubmit={(e) => {
                 e.preventDefault()
-                if (!deleting && draft.days.length) void change({ action: 'save', input: draft })
+                if (!deleting && draft.days.length) change({ action: 'save', input: draft })
               }}
             >
               <fieldset disabled={busy || deleting} className="space-y-3">
@@ -391,7 +388,7 @@ export function BotSchedules({
                         current?.running ||
                         JSON.stringify(draft) !== JSON.stringify(current && editable(current))
                       }
-                      onClick={() => void change({ action: 'run', id: draft.id!, revision: draft.revision })}
+                      onClick={() => change({ action: 'run', id: draft.id!, revision: draft.revision })}
                     >
                       <Play className="size-3.5" />
                       {intl.formatMessage({ id: 'assistant.schedule.runNow', defaultMessage: 'Run now' })}
@@ -418,7 +415,7 @@ export function BotSchedules({
                     variant="destructive"
                     className="h-8"
                     disabled={busy}
-                    onClick={() => void change({ action: 'delete', id: draft.id!, revision: draft.revision })}
+                    onClick={() => change({ action: 'delete', id: draft.id!, revision: draft.revision })}
                   >
                     {intl.formatMessage({ id: 'assistant.schedule.delete', defaultMessage: 'Delete' })}
                   </Button>

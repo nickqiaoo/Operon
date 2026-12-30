@@ -72,6 +72,7 @@ import {
 } from './TaskProperties'
 import { SubtasksSection } from './SubtasksSection'
 import { ActivityItem } from './TaskActivity'
+import { useMutation } from '@tanstack/react-query'
 
 interface TaskDetailViewProps {
   detail: TaskDetail
@@ -244,7 +245,6 @@ export function TaskDetailView({
   useScrollActivity(pageScrollRef)
   useScrollActivity(contentScrollRef)
   useScrollActivity(propertiesScrollRef)
-  const [dispatching, setDispatching] = useState(false)
   /** Open when set; `providerId` is the agent picked in the assignee menu. */
   const [dispatchForm, setDispatchForm] = useState<{ providerId?: string }>()
   const conversation = detail.conversation
@@ -273,7 +273,6 @@ export function TaskDetailView({
   const [editingDesc, setEditingDesc] = useState(false)
   const [descDraft, setDescDraft] = useState(detail.description)
   const [commentDraft, setCommentDraft] = useState('')
-  const [sending, setSending] = useState(false)
   const commentImages = useImageUploads()
   const nativeComposer = mobile && hasNativeComposer()
   const commentPlaceholder =
@@ -323,21 +322,22 @@ export function TaskDetailView({
     }
   }
 
-  const sendComment = async () => {
-    const body = commentDraft.trim()
-    const attachments = commentImages.attachments
-    if (sending || (!body && attachments.length === 0) || commentImages.uploading) return
-    setSending(true)
-    try {
-      await comment(detail.id, body, attachments)
+  const { mutate: postComment, isPending: sending } = useMutation({
+    mutationFn: () => comment(detail.id, commentDraft.trim(), commentImages.attachments),
+    onSuccess: () => {
       setCommentDraft('')
       commentImages.clear()
-    } catch (error) {
-      toastTaskError(error, 'Comment failed')
-    } finally {
-      setSending(false)
-    }
+    },
+    onError: (error) => toastTaskError(error, 'Comment failed'),
+  })
+  const sendComment = () => {
+    const empty = !commentDraft.trim() && commentImages.attachments.length === 0
+    if (!sending && !empty && !commentImages.uploading) postComment()
   }
+  const { mutate: dispatchTo, isPending: dispatching } = useMutation({
+    mutationFn: (assignedAgentId: number) => dispatch(detail.id, { assignedAgentId }),
+    onError: (error) => toastTaskError(error, 'Dispatch failed'),
+  })
 
   const githubLinks = useMemo(() => githubLinkInfo(detail.surfaces, intl), [detail.surfaces, intl])
 
@@ -585,16 +585,8 @@ export function TaskDetailView({
               variant="secondary"
               className="h-8 w-full gap-1.5"
               disabled={dispatching || openBlockers.length > 0}
-              onClick={async () => {
-                if (detail.assignedAgentId == null) return
-                setDispatching(true)
-                try {
-                  await dispatch(detail.id, { assignedAgentId: detail.assignedAgentId })
-                } catch (error) {
-                  toastTaskError(error, 'Dispatch failed')
-                } finally {
-                  setDispatching(false)
-                }
+              onClick={() => {
+                if (detail.assignedAgentId != null) dispatchTo(detail.assignedAgentId)
               }}
             >
               {dispatching ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Zap className="h-3.5 w-3.5" />}
@@ -971,7 +963,7 @@ export function TaskDetailView({
                     value={commentDraft}
                     onChange={(e) => setCommentDraft(e.target.value)}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void sendComment()
+                      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) sendComment()
                     }}
                     {...commentImages.inputProps}
                     placeholder={
@@ -1005,7 +997,7 @@ export function TaskDetailView({
                         commentImages.uploading ||
                         (!commentDraft.trim() && commentImages.attachments.length === 0)
                       }
-                      onClick={() => void sendComment()}
+                      onClick={sendComment}
                     >
                       <FormattedMessage id="task.detail.comment" defaultMessage="Comment" />
                     </Button>
@@ -1029,7 +1021,7 @@ export function TaskDetailView({
                 <NativeChatComposer
                   value={commentDraft}
                   onChange={setCommentDraft}
-                  onSubmit={() => void sendComment()}
+                  onSubmit={sendComment}
                   placeholder={commentPlaceholder}
                   onFiles={commentImages.addFiles}
                   hasContext={commentImages.attachments.length > 0}
@@ -1042,7 +1034,7 @@ export function TaskDetailView({
                 className="liquid-glass pointer-events-auto rounded-xl px-2"
                 onSubmit={(event) => {
                   event.preventDefault()
-                  void sendComment()
+                  sendComment()
                 }}
               >
                 <PendingImageStrip uploads={commentImages} className="pt-2" />

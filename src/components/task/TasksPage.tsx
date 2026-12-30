@@ -93,6 +93,9 @@ export interface TaskViewControls {
   showArchived: boolean
 }
 
+/** This machine's board. By another name inside the page, where a hook may only be called. */
+const LOCAL_STORE = useTaskStore
+
 export function TasksPage({
   onDetailChange,
   pendingScope,
@@ -128,7 +131,7 @@ export function TasksPage({
   const local = useMemo<BoardSource>(
     () => ({
       label: boards.length || localFailed ? localLabel : '',
-      store: useTaskStore,
+      store: LOCAL_STORE,
       agents,
       online: !localFailed,
       syncedAt: localSynced,
@@ -164,6 +167,7 @@ export function TasksPage({
   const active = localDetailId == null ? (boards.find((b) => b.nodeId === detailNode) ?? local) : local
   const detail = useStore(active.store, (s) => s.detail)
   const detailPending = useStore(active.store, (s) => s.detailPending)
+  const pendingTask = useStore(active.store, (s) => s.tasks.find((t) => t.id === s.detailPending?.id))
   const detailOpen = detail != null || detailPending != null
   const closeDetail = useStore(active.store, (s) => s.closeDetail)
   const previewList = usePageBack(!!onDetailChange && detailOpen, closeDetail)
@@ -407,7 +411,7 @@ export function TasksPage({
                   {pending ? (
                     <TaskDetailPlaceholder
                       offline={!active.online}
-                      task={active.store.getState().tasks.find((t) => t.id === detailPending.id)}
+                      task={pendingTask}
                       error={detailPending.error}
                       onClose={closeDetail}
                     />

@@ -11,7 +11,7 @@ import { ResponsiveDialog } from '@/components/mobile/ResponsiveDialog'
 import { toast } from 'sonner'
 import { useIsMobileShell } from '@/hooks/useIsMobile'
 import { useId, useMemo, useState } from 'react'
-import { useQueries } from '@tanstack/react-query'
+import { useQueries, useMutation } from '@tanstack/react-query'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { Plus, Pencil, Trash2, Bot, XIcon, X, Info, ChevronRight, ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -42,6 +42,7 @@ import { countLive, BindingCountBadge, BindingRow } from './binding-ui'
 import type { Agent, ScopedChat, AgentEnvVar } from '@/types/channel'
 import { useRowKeys } from '@/hooks/useRowKeys'
 import { confirmDialog } from '@/lib/confirm-dialog'
+import { groupByName } from '@/lib/group-by-name'
 
 interface AgentManageDialogProps {
   open: boolean
@@ -136,7 +137,6 @@ export function AgentManageDialog({
   const [form, setForm] = useState<AgentFormState>(EMPTY_FORM)
   const delegationId = useId()
   const envKeys = useRowKeys(form.env.length)
-  const [saving, setSaving] = useState(false)
   const [expandedAgentId, setExpandedAgentId] = useState<number | null>(null)
   const sessions = useQueries({ queries: agents.map((a) => ({ ...botSessionsOn(a.id, nodeId), enabled: open })) })
   const { mutate: resetSession, isPending: resetting, variables: resetTarget } = useResetBotSession(nodeId)
@@ -227,68 +227,40 @@ export function AgentManageDialog({
     if (directForm) onClose()
   }
 
-  const handleSave = async () => {
-    const modelId = model || form.model
-    if (!form.name.trim() || !form.provider.trim() || !modelId.trim()) return
-    setSaving(true)
-    try {
+  const { mutate: save, isPending: saving } = useMutation({
+    mutationFn: async (modelId: string): Promise<Agent> => {
       const models = { workerModel: form.workerModel.trim(), backgroundModel: form.backgroundModel.trim() }
-      const permissionMode = permissionValue || undefined
-      // A loaded model with no effort levels (e.g. Haiku) leaves it to the provider.
-      const thinkingLevel = availableModels.length > 0 && thinkingEffortOptions.length === 0 ? '' : effortValue
-      const env = form.env
-        .map((e) => ({ key: e.key.trim(), value: e.value, enabled: e.enabled }))
-        .filter((e) => e.key.length > 0)
-      if (editing) {
-        // A changed provider is handed over chat by chat on the server.
-        await updateAgent(editing.id, {
-          avatarId: form.avatarId,
-          name: form.name,
-          provider: form.provider,
-          model: modelId,
-          ...models,
-          instructions: form.instructions,
-          canDelegate: form.canDelegate,
-          permissionMode,
-          thinkingLevel,
-          env,
-        })
-        onSaved?.({
-          ...editing,
-          avatarId: form.avatarId,
-          name: form.name,
-          provider: form.provider,
-          model: modelId,
-          ...models,
-          instructions: form.instructions,
-          canDelegate: form.canDelegate,
-          permissionMode: permissionMode ?? '',
-          thinkingLevel,
-          env,
-        })
-      } else {
-        const created = await createAgent({
-          avatarId: form.avatarId,
-          name: form.name,
-          provider: form.provider,
-          model: modelId,
-          ...models,
-          instructions: form.instructions,
-          canDelegate: form.canDelegate,
-          permissionMode,
-          thinkingLevel,
-          env,
-        })
-        onSaved?.(created)
+      const fields = {
+        avatarId: form.avatarId,
+        name: form.name,
+        provider: form.provider,
+        model: modelId,
+        ...models,
+        instructions: form.instructions,
+        canDelegate: form.canDelegate,
+        permissionMode: permissionValue || undefined,
+        // A loaded model with no effort levels (e.g. Haiku) leaves it to the provider.
+        thinkingLevel: availableModels.length > 0 && thinkingEffortOptions.length === 0 ? '' : effortValue,
+        env: form.env
+          .map((e) => ({ key: e.key.trim(), value: e.value, enabled: e.enabled }))
+          .filter((e) => e.key.length > 0),
       }
+      if (!editing) return createAgent(fields)
+      // A changed provider is handed over chat by chat on the server.
+      await updateAgent(editing.id, fields)
+      return { ...editing, ...fields, permissionMode: fields.permissionMode ?? '' }
+    },
+    onSuccess: (agent) => {
+      onSaved?.(agent)
       setFormOpen(false)
       setEditing(null)
       if (directForm) onClose()
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Failed to save agent')
-    } finally {
-      setSaving(false)
-    }
+    },
+    onError: (error) => toast.error(error.message),
+  })
+  const handleSave = () => {
+    const modelId = model || form.model
+    if (form.name.trim() && form.provider.trim() && modelId.trim()) save(modelId)
   }
 
   const handleDelete = async (agent: Agent) => {
@@ -615,12 +587,7 @@ export function AgentManageDialog({
                         })}
                       />
                       <ModelSelectorList>
-                        {Object.entries(
-                          availableModels.reduce<Record<string, typeof availableModels>>((groups, item) => {
-                            ;(groups[item.group] ??= []).push(item)
-                            return groups
-                          }, {}),
-                        ).map(([group, items]) => (
+                        {groupByName(availableModels).map(([group, items]) => (
                           <ModelSelectorGroup key={group} heading={group}>
                             {items.map((item) => (
                               <ModelSelectorItem
@@ -940,13 +907,7 @@ export function AgentManageDialog({
           <Button size="sm" variant="ghost" onClick={handleFormClose} className="h-8">
             <FormattedMessage id="common.cancel" defaultMessage="Cancel" />
           </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => void handleSave()}
-            disabled={isSubmitDisabled}
-            className="h-8"
-          >
+          <Button size="sm" variant="secondary" onClick={handleSave} disabled={isSubmitDisabled} className="h-8">
             {saving ? (
               <FormattedMessage id="channel.form.saving" defaultMessage="Saving…" />
             ) : editing ? (

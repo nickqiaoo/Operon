@@ -13,7 +13,7 @@ import {
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { ChevronLeft, X } from 'lucide-react'
 import { useIntl, FormattedMessage } from 'react-intl'
-import { AnimatePresence, animate, motion, useMotionTemplate, useMotionValue, type MotionValue } from 'motion/react'
+import { AnimatePresence, animate, motion, useMotionValue, type MotionValue, useTransform } from 'motion/react'
 import { cn } from '@/lib/utils'
 import { useNativeShellOverlay } from '@/hooks/useNativeShellOverlay'
 import { NativeFeaturesContext } from './useMobileTabs'
@@ -172,7 +172,7 @@ function SheetPanel({
   const height = useMotionValue(collapsed)
   // A short inspector should hug its contents. At the large detent keep
   // clear of the native navigation buttons, which sit above the web view.
-  const floatingLimit = useMotionTemplate`min(${height}px, 100dvh - env(safe-area-inset-top) - 4.5rem)`
+  const floatingLimit = useTransform(height, (px) => `min(${px}px, 100dvh - env(safe-area-inset-top) - 4.5rem)`)
   useEffect(() => {
     if (reduceMotion) return y.jump(0)
     if (floating && sheetRef.current) {

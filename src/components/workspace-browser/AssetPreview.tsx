@@ -9,6 +9,17 @@ const WordPreview = lazy(() => import('./WordPreview'))
 const PdfPreview = lazy(() => import('./PdfPreview'))
 type AssetKind = Exclude<ReturnType<typeof filePreviewKind>, 'text' | 'image'>
 
+async function downloadFile(url: string, name: string, signal: AbortSignal) {
+  const response = await fetch(url, { signal })
+  if (!response.ok) throw new Error()
+  const objectUrl = URL.createObjectURL(await response.blob())
+  const link = document.createElement('a')
+  link.href = objectUrl
+  link.download = name
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60000)
+}
+
 export default function AssetPreview({ path, kind, active }: { path: string; kind: AssetKind; active: boolean }) {
   const intl = useIntl()
   const api = useChatApi()
@@ -38,25 +49,18 @@ export default function AssetPreview({ path, kind, active }: { path: string; kin
     }
   }, [api, path])
 
-  async function download() {
+  function download() {
     const controller = new AbortController()
     downloadRequest.current = controller
     setDownloading(true)
     setDownloadError(false)
-    try {
-      const response = await fetch(url, { signal: controller.signal })
-      if (!response.ok) throw new Error()
-      const objectUrl = URL.createObjectURL(await response.blob())
-      const link = document.createElement('a')
-      link.href = objectUrl
-      link.download = basename(path)
-      link.click()
-      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60000)
-    } catch {
-      if (!controller.signal.aborted) setDownloadError(true)
-    } finally {
-      if (!controller.signal.aborted) setDownloading(false)
-    }
+    downloadFile(url, basename(path), controller.signal)
+      .catch(() => {
+        if (!controller.signal.aborted) setDownloadError(true)
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setDownloading(false)
+      })
   }
 
   // Broker requests require authenticated fetch and relay the entire response.

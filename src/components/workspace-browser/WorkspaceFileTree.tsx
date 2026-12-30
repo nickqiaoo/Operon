@@ -672,13 +672,11 @@ function TreeInner({
       const segments = treePath.split('/')
       for (let depth = 1; depth < segments.length; depth++) {
         const dir = `${segments.slice(0, depth).join('/')}/`
+        const parent = depth === 1 ? null : `${segments.slice(0, depth - 1).join('/')}/`
         const exists = await waitForTree(
           model,
           () => model.getItem(dir) != null,
-          () => {
-            const parent = depth === 1 ? null : `${segments.slice(0, depth - 1).join('/')}/`
-            return parent != null && loadStateOf(model, parent) === 'error'
-          },
+          () => parent != null && loadStateOf(model, parent) === 'error',
           abort.signal,
         )
         if (!exists) return

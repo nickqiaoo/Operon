@@ -375,6 +375,7 @@ export function SidebarBotsGroup({ onNavigate }: { onNavigate: () => void }) {
   const { current, rows } = useSidebarBots()
   const botOrder = useCoordinatorUiStore((s) => s.botOrder)
   const rank = new Map(botOrder.map((key, i) => [key, i]))
+  const place = (key: string) => rank.get(key) ?? rank.size
   const unpinned = rows.filter((b) => !b.pinned)
   const turns = useChatRunningStore((s) => s.turns)
   const running = new Set<string>()
@@ -385,7 +386,7 @@ export function SidebarBotsGroup({ onNavigate }: { onNavigate: () => void }) {
     .filter(({ source }) => source.online && !source.chatUnsupported && !source.checkingChat)
     .sort(
       (a, b) =>
-        (rank.get(a.pin) ?? rank.size) - (rank.get(b.pin) ?? rank.size) ||
+        place(a.pin) - place(b.pin) ||
         Number(b.count > 0) - Number(a.count > 0) ||
         Number(running.has(b.key)) - Number(running.has(a.key)) ||
         Number(!!a.source.nodeId) - Number(!!b.source.nodeId) ||

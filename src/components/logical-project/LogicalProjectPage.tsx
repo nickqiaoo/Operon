@@ -95,12 +95,14 @@ function ProjectView({
   const phone = usePhonePanels()
   const selectCoordinatorTab = phone?.select ?? selectDesktopTab
   const selection = useThreadSelection(project.coordinatorRef.nodeId, chatId)
-  const showOverview = (thread?: number, nodeId = project.coordinatorRef.nodeId) => {
+  const showOverview = (thread?: number, threadNode?: string) => {
     const main = useNavigationStore.getState().main
     if (main.kind !== 'project' || main.logicalProjectId !== project.logicalProjectId || main.nodeId !== remoteHost)
       return
     setPullTarget(undefined)
-    selection.setState({ chat: thread == null ? undefined : { nodeId, chatId: thread } })
+    selection.setState({
+      chat: thread == null ? undefined : { nodeId: threadNode ?? project.coordinatorRef.nodeId, chatId: thread },
+    })
     selectCoordinatorTab('overview')
   }
   const [newThreadOpen, setNewThreadOpen] = useState(false)

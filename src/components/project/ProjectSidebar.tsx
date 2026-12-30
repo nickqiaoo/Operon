@@ -431,7 +431,9 @@ export function ProjectSidebar({
 
   const handleAddProject = async () => {
     const createdProject = await addRepositoryFromDisk()
-    if (createdProject) setProjectErrors((prev) => ({ ...prev, [String(createdProject.id)]: null }))
+    if (!createdProject) return
+    const key = String(createdProject.id)
+    setProjectErrors((prev) => ({ ...prev, [key]: null }))
   }
 
   const isWeb = __APP_TARGET__ === 'web'

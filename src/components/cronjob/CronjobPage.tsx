@@ -142,7 +142,9 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
   const id = useNavigationStore((s) => s.scheduleJobId)
   const selectedNode = useNavigationStore((s) => s.scheduleNodeId)
   const editor = useNavigationStore((s) => s.scheduleEditor)
-  const nav = useNavigationStore.getState()
+  const setScheduleEditor = useNavigationStore((s) => s.setScheduleEditor)
+  const selectSchedule = useNavigationStore((s) => s.selectSchedule)
+  const showWorkbench = useNavigationStore((s) => s.showWorkbench)
   const nodeId = editor?.kind === 'new' ? editor.nodeId : selectedNode
   const machine = machines.find((m) => m.nodeId === nodeKeyOf(nodeId))
   const offline = !machine?.online
@@ -164,7 +166,10 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
   const needResources = visible && !offline && (!!job || !!editor)
   const providers = useQuery({ ...providersQueryFor(nodeId), enabled: needResources }).data ?? []
   const projects = useProjectStore((s) => projectsOn(s, nodeId))
-  const active = useProjectStore.getState()
+  const activeNodeId = useProjectStore((s) => s.activeNodeId)
+  const activeProjectId = useProjectStore((s) => s.activeProjectId)
+  const activeWorkspaceId = useProjectStore((s) => s.activeWorkspaceId)
+  const onActiveMachine = sameNode(activeNodeId, nodeId)
   useEffect(() => {
     if (needResources && nodeId) void useProjectStore.getState().loadRemoteProjects(nodeId)
   }, [needResources, nodeId])
@@ -198,31 +203,34 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
 
   function newSchedule(template?: ScheduleTemplate) {
     if (filtered.length > 1) setChoose({ template })
-    else if (filtered[0]?.online) nav.setScheduleEditor({ kind: 'new', nodeId: filtered[0].remoteId, template })
+    else if (filtered[0]?.online) setScheduleEditor({ kind: 'new', nodeId: filtered[0].remoteId, template })
   }
 
-  async function openRun(run: CronjobExecutionHistoryItem) {
-    if (!run.chatId || offline) return
-    const ref = { nodeId, chatId: run.chatId }
+  async function showRun(run: CronjobExecutionHistoryItem, chatId: number) {
+    const ref = { nodeId, chatId }
+    const { main } = useNavigationStore.getState()
     const existing = useEditorStore.getState().findChatTab(ref)
-    try {
-      // The schedule's workspace may have changed since the run.
-      const workspaceId = existing
-        ? existing.workspaceId
-        : (await apiFor(nodeId).chatHistoryGet(run.chatId, { limit: 1 })).workspaceId
-      if (workspaceId != null && nodeId && !findWorkspace(workspaceId, nodeId)) {
-        await useProjectStore.getState().loadRemoteProjects(nodeId)
-      }
-      const location = workspaceId == null ? undefined : findWorkspace(workspaceId, nodeId)
-      const current = useNavigationStore.getState()
-      if (current.main !== nav.main || current.scheduleJobId !== id || current.scheduleNodeId !== nodeId) return
-      useProjectStore.getState().setActiveWorkspace(location?.workspace.id ?? null, location?.projectId, nodeId)
-      if (!nodeId && !existing) return onOpenChat(run.chatId, run.title, run.providerId)
-      useEditorStore.getState().openChatTab(existing?.tabId ?? chatTabId(ref), run.title, undefined, run.providerId)
-      nav.showWorkbench()
-    } catch (error) {
-      reportError(intl.formatMessage({ id: 'schedule.openFailed', defaultMessage: 'Could not open run' }), error)
+    // The schedule's workspace may have changed since the run.
+    const workspaceId = existing
+      ? existing.workspaceId
+      : (await apiFor(nodeId).chatHistoryGet(chatId, { limit: 1 })).workspaceId
+    if (workspaceId != null && nodeId && !findWorkspace(workspaceId, nodeId)) {
+      await useProjectStore.getState().loadRemoteProjects(nodeId)
     }
+    const location = workspaceId == null ? undefined : findWorkspace(workspaceId, nodeId)
+    const current = useNavigationStore.getState()
+    if (current.main !== main || current.scheduleJobId !== id || current.scheduleNodeId !== nodeId) return
+    useProjectStore.getState().setActiveWorkspace(location?.workspace.id ?? null, location?.projectId, nodeId)
+    if (!nodeId && !existing) return onOpenChat(chatId, run.title, run.providerId)
+    useEditorStore.getState().openChatTab(existing?.tabId ?? chatTabId(ref), run.title, undefined, run.providerId)
+    showWorkbench()
+  }
+
+  function openRun(run: CronjobExecutionHistoryItem) {
+    if (!run.chatId || offline) return
+    showRun(run, run.chatId).catch((error: unknown) =>
+      reportError(intl.formatMessage({ id: 'schedule.openFailed', defaultMessage: 'Could not open run' }), error),
+    )
   }
   const loading = (
     <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -237,14 +245,14 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
     })
   }
 
-  async function runJob(target: CronjobTask) {
+  function runJob(target: CronjobTask) {
     const message = intl.formatMessage({ id: 'schedule.runFailed', defaultMessage: 'Could not run schedule' })
-    try {
-      const result = await actions.run(target)
-      if (!result.success) reportError(message, result.error)
-    } catch (error) {
-      reportError(message, error)
-    }
+    actions
+      .run(target)
+      .then((result) => {
+        if (!result.success) reportError(message, result.error)
+      })
+      .catch((error: unknown) => reportError(message, error))
   }
 
   async function removeJob(target: CronjobTask) {
@@ -314,7 +322,7 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
         {/* The way back to the list, now that the sidebar keeps none. */}
         {id !== null ? (
           <>
-            <TitlebarCrumb data-testid="schedule-back" onClick={() => nav.selectSchedule(null)}>
+            <TitlebarCrumb data-testid="schedule-back" onClick={() => selectSchedule(null)}>
               {pageTitle}
             </TitlebarCrumb>
             <TitlebarCurrent>{job?.name}</TitlebarCurrent>
@@ -404,7 +412,7 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
                   size="sm"
                   className="h-8 gap-1.5"
                   disabled={running || offline}
-                  onClick={() => void runJob(job)}
+                  onClick={() => runJob(job)}
                 >
                   {running ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}
                   {intl.formatMessage({ id: 'schedule.run', defaultMessage: 'Run now' })}
@@ -415,7 +423,7 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
                   size="sm"
                   className="h-8 gap-1.5 text-muted-foreground hover:text-foreground"
                   disabled={offline}
-                  onClick={() => nav.setScheduleEditor({ kind: 'edit', id: job.id })}
+                  onClick={() => setScheduleEditor({ kind: 'edit', id: job.id })}
                 >
                   <Pencil className="size-3.5" />
                   {intl.formatMessage({ id: 'common.edit', defaultMessage: 'Edit' })}
@@ -762,7 +770,7 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
                         key={run.chatId ?? `${run.timestamp}-${index}`}
                         disabled={!run.chatId || offline}
                         className="group -mx-3 flex w-[calc(100%+1.5rem)] items-center gap-3.5 rounded-xl px-3 py-2.5 text-left transition-colors enabled:cursor-pointer enabled:hover:bg-row-hover disabled:cursor-default"
-                        onClick={() => void openRun(run)}
+                        onClick={() => openRun(run)}
                       >
                         <RunStatusTile status={displayStatus} />
                         <div className="min-w-0 flex-1">
@@ -902,7 +910,7 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
                 className="w-full justify-start gap-2"
                 disabled={!m.online || !m.query.isSuccess}
                 onClick={() => {
-                  nav.setScheduleEditor({ kind: 'new', nodeId: m.remoteId, template: choose?.template })
+                  setScheduleEditor({ kind: 'new', nodeId: m.remoteId, template: choose?.template })
                   setChoose(undefined)
                 }}
               >
@@ -925,19 +933,17 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
           template={editor?.kind === 'new' ? editor.template : undefined}
           projects={projects}
           providers={providers}
-          activeProjectId={sameNode(active.activeNodeId, nodeId) ? (active.activeProjectId ?? undefined) : undefined}
-          activeWorkspaceId={
-            sameNode(active.activeNodeId, nodeId) ? (active.activeWorkspaceId ?? undefined) : undefined
-          }
+          activeProjectId={onActiveMachine ? (activeProjectId ?? undefined) : undefined}
+          activeWorkspaceId={onActiveMachine ? (activeWorkspaceId ?? undefined) : undefined}
           onOpenChange={(open) => {
-            if (!open) nav.setScheduleEditor(null)
+            if (!open) setScheduleEditor(null)
           }}
           onSave={async (input) => {
             if (offline) throw new Error(offlineText)
             const saved = editing ? await actions.update(editing.id, input) : await actions.create(input)
             if (useNavigationStore.getState().scheduleEditor !== editor) return
-            if (editing) nav.setScheduleEditor(null)
-            else nav.selectSchedule(saved.id, nodeId)
+            if (editing) setScheduleEditor(null)
+            else selectSchedule(saved.id, nodeId)
           }}
         />
       </ChatApiProvider>

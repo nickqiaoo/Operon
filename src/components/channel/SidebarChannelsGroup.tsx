@@ -59,6 +59,8 @@ export function SidebarChannelsGroup({ onNavigate }: { onNavigate: () => void })
       retry: false,
     })),
   })
+  // Unpinned ones come after every pinned one.
+  const place = (pin: number) => (pin < 0 ? pins.length : pin)
   const rows = machines
     .flatMap(({ nodeId, label, online }) => {
       if (!online) return []
@@ -76,10 +78,7 @@ export function SidebarChannelsGroup({ onNavigate }: { onNavigate: () => void })
       })
     })
     .sort(
-      (a, b) =>
-        (a.pin < 0 ? pins.length : a.pin) - (b.pin < 0 ? pins.length : b.pin) ||
-        b.channel.createdAt - a.channel.createdAt ||
-        b.channel.id - a.channel.id,
+      (a, b) => place(a.pin) - place(b.pin) || b.channel.createdAt - a.channel.createdAt || b.channel.id - a.channel.id,
     )
   const limit = SHOWN + rows.filter((r) => r.pin >= 0).length
   const visible = rows.filter((r, i) => i < limit || r.active || r.pending || r.fresh)

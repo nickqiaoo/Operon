@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useIntl } from 'react-intl'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query'
 import type { BotHeartbeat, WorkItem } from '@shared/coordinators'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Button } from '@/components/ui/button'
@@ -108,14 +108,32 @@ export function BotHeartbeatEditor({
   const nodeId = useChatNodeId()
   const client = useQueryClient()
   const [draft, setDraft] = useState<BotHeartbeat>()
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string>()
   const [editing, setEditing] = useState<BotHeartbeat | null>(null)
+  const key = onNode([...coordinatorKeys.all, 'heartbeat', chatId], nodeId)
+  const saved = useMutation({
+    mutationFn: (next: BotHeartbeat) => {
+      const { enabled, intervalMinutes, prompt, revision, quietHours, checklistRevision } = next
+      return api.saveBotHeartbeat(chatId, {
+        enabled,
+        intervalMinutes,
+        prompt,
+        revision,
+        ...(quietHours && { quietHours }),
+        ...(checklistRevision && { checklistRevision }),
+      })
+    },
+    onSuccess: (heartbeat) => {
+      client.setQueryData(key, heartbeat)
+      setEditing(null)
+      setDraft(undefined)
+    },
+  })
+  const saving = saved.isPending
+  const error = saved.error && coordinatorErrorMessage(intl, saved.error)
   const close = () => {
     if (!saving) setEditing(null)
   }
   const { shown, active } = useDrawer(editing, close)
-  const key = onNode([...coordinatorKeys.all, 'heartbeat', chatId], nodeId)
   const query = useQuery({
     queryKey: key,
     queryFn: () => api.botHeartbeat(chatId),
@@ -128,32 +146,11 @@ export function BotHeartbeatEditor({
   const title = intl.formatMessage({ id: 'bots.heartbeat', defaultMessage: 'Heartbeat' })
   const reset = () => {
     setDraft(undefined)
-    setError(undefined)
+    saved.reset()
   }
 
-  async function save(next = draft) {
-    if (saving || !next) return
-    const { enabled, intervalMinutes, prompt, revision, quietHours, checklistRevision } = next
-    setSaving(true)
-    try {
-      client.setQueryData(
-        key,
-        await api.saveBotHeartbeat(chatId, {
-          enabled,
-          intervalMinutes,
-          prompt,
-          revision,
-          ...(quietHours && { quietHours }),
-          ...(checklistRevision && { checklistRevision }),
-        }),
-      )
-      setEditing(null)
-      reset()
-    } catch (err) {
-      setError(coordinatorErrorMessage(intl, err))
-    } finally {
-      setSaving(false)
-    }
+  function save(next = draft) {
+    if (!saving && next) saved.mutate(next)
   }
 
   const edit = intl.formatMessage({ id: 'assistant.schedule.editChecklist', defaultMessage: 'Edit checklist' })
@@ -170,7 +167,7 @@ export function BotHeartbeatEditor({
         className="space-y-2"
         onSubmit={(e) => {
           e.preventDefault()
-          void save()
+          save()
         }}
       >
         <div className="flex min-h-7 items-center justify-between gap-2">
@@ -210,7 +207,7 @@ export function BotHeartbeatEditor({
               disabled={saving || (quiet?.enabled && (!quiet.start || !quiet.end))}
               className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs hover:bg-row-hover"
               onClick={() => {
-                setError(undefined)
+                saved.reset()
                 setEditing(value)
               }}
             >
@@ -403,7 +400,7 @@ export function BotHeartbeatEditor({
               defaultMessage:
                 'Use a ## heading for each check. Describe what to check and when to alert you. Saving also applies your pending schedule changes.',
             })}
-            onSave={(_, prompt) => void save({ ...shown, prompt })}
+            onSave={(_, prompt) => save({ ...shown, prompt })}
           />
         </DrawerShell>
       )}

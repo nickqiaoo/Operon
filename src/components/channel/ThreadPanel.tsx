@@ -20,6 +20,7 @@ import { MobilePageHeader } from '@/components/mobile/MobileHeader'
 import { useIsMobileShell } from '@/hooks/useIsMobile'
 import { hasNativeComposer } from '@/lib/native-composer'
 import { NativeChatComposer } from '@/components/mobile/NativeChatComposer'
+import { useMutation } from '@tanstack/react-query'
 
 interface ThreadPanelProps {
   nativeComposerActive: boolean
@@ -269,30 +270,21 @@ function ThreadMembers({ thread, members }: { thread: ChannelThread; members: Ag
   const api = useChatApi()
   const intl = useIntl()
   const [open, setOpen] = useState(false)
-  const [removing, setRemoving] = useState<number | null>(null)
-  const [failed, setFailed] = useState(false)
   const visible = members.slice(0, 3)
   const extra = members.length - visible.length
 
-  const remove = async (agentId: number) => {
-    setRemoving(agentId)
-    setFailed(false)
-    try {
-      // The thread_updated event that follows refreshes the member list.
-      await api.channelThreadMemberRemove(thread.channelId, thread.rootMessageId, agentId)
-    } catch {
-      setFailed(true)
-    } finally {
-      setRemoving(null)
-    }
-  }
+  // The thread_updated event that follows refreshes the member list.
+  const remove = useMutation({
+    mutationFn: (agentId: number) => api.channelThreadMemberRemove(thread.channelId, thread.rootMessageId, agentId),
+  })
+  const removing = remove.isPending ? remove.variables : null
 
   return (
     <Popover
       open={open}
       onOpenChange={(next) => {
         setOpen(next)
-        if (!next) setFailed(false)
+        if (!next && remove.isError) remove.reset()
       }}
     >
       <PopoverTrigger asChild>
@@ -346,7 +338,7 @@ function ThreadMembers({ thread, members }: { thread: ChannelThread; members: Ag
               )}
               <button
                 type="button"
-                onClick={() => void remove(a.id)}
+                onClick={() => remove.mutate(a.id)}
                 disabled={removing != null}
                 title={intl.formatMessage({ id: 'channel.thread.removeMember', defaultMessage: 'Remove from thread' })}
                 aria-label={intl.formatMessage(
@@ -364,7 +356,7 @@ function ThreadMembers({ thread, members }: { thread: ChannelThread; members: Ag
             </div>
           )
         })}
-        {failed && (
+        {remove.isError && (
           <div className="flex items-center gap-2 px-2 py-1.5 text-xs text-destructive">
             <FormattedMessage
               id="channel.thread.removeFailed"

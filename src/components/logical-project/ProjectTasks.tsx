@@ -23,6 +23,7 @@ import { projectsOn, useProjectStore } from '@/stores/project-store'
 import { ContextAction } from '@/components/coordinator/ContextAction'
 import { workTitle } from '@/components/coordinator/WorkList'
 import { cn } from '@/lib/utils'
+import { useMutation } from '@tanstack/react-query'
 
 export function ViewProjectBoard({
   project,
@@ -188,27 +189,26 @@ export function ThreadTaskForm({
     : undefined
   const [title, setTitle] = useState(() => workTitle(intl, item).slice(0, 250))
   const [description, setDescription] = useState(item.summary ?? '')
-  const [saving, setSaving] = useState(false)
   const attempt = useRef<{ key: string; input: CreateProjectTask } | null>(null)
-  const valid = title.trim() && repositories.some((r) => r.id === repositoryId) && !saving && !project.archived
 
-  const submit = async () => {
-    if (!valid || !repositoryId) return
-    setSaving(true)
-    const fields = { repositoryId, title: title.trim(), description: description.trim() || undefined, sourceLinkId }
-    const key = JSON.stringify(fields)
-    if (attempt.current?.key !== key) attempt.current = { key, input: { ...fields, operationId: newOperationId() } }
-    try {
-      const task = await apiOn(remoteHost).createProjectTask(project.logicalProjectId, attempt.current.input)
+  const { mutate: create, isPending: saving } = useMutation({
+    mutationFn: (input: CreateProjectTask) => apiOn(remoteHost).createProjectTask(project.logicalProjectId, input),
+    onSuccess: (task) => {
       void invalidateCoordinatorWork(project.coordinatorRef.chatId, remoteHost)
       void invalidateLogicalProjects(project.logicalProjectId, remoteHost)
       onClose()
       requestProjectBoard(project.logicalProjectId, task.taskId, remoteHost)
-    } catch (error) {
-      toast.error(coordinatorErrorMessage(intl, error))
-    } finally {
-      setSaving(false)
-    }
+    },
+    onError: (error) => toast.error(coordinatorErrorMessage(intl, error)),
+  })
+  const valid = title.trim() && repositories.some((r) => r.id === repositoryId) && !saving && !project.archived
+
+  const submit = () => {
+    if (!valid || !repositoryId) return
+    const fields = { repositoryId, title: title.trim(), description: description.trim() || undefined, sourceLinkId }
+    const key = JSON.stringify(fields)
+    if (attempt.current?.key !== key) attempt.current = { key, input: { ...fields, operationId: newOperationId() } }
+    create(attempt.current.input)
   }
 
   return (
@@ -276,7 +276,7 @@ export function ThreadTaskForm({
           variant="secondary"
           className="h-8 gap-1.5"
           disabled={!valid}
-          onClick={() => void submit()}
+          onClick={submit}
           data-testid="thread-task-submit"
         >
           {saving && <Loader2 className="size-3.5 animate-spin" />}

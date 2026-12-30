@@ -87,6 +87,15 @@ type NotificationTarget = Partial<Pick<Notification, 'chatId' | 'taskId' | 'proj
   subAgent?: boolean
 }
 
+/** Whether the app was last left on Changes, back when that was a tab. */
+function wasOnChanges(): boolean {
+  try {
+    return localStorage.getItem(TAB_STORAGE_KEY) === 'changes'
+  } catch {
+    return false
+  }
+}
+
 /**
  * Phone shell: top context bar + single-column screen + bottom tab bar.
  * Reuses the desktop stores wholesale (project / editor / tabs / theme) and
@@ -140,13 +149,9 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
   // Pending inbox deep-link: switch to the right tab, then the target screen
   // opens the specific chat/task and clears this via onDeepLinkConsumed.
   const [deepLink, setDeepLink] = useState<NotificationTarget | null>(null)
-  const [extra, setExtra] = useState<'more' | 'changes' | 'files' | null>(() => {
-    try {
-      return !resumeWorkbench && localStorage.getItem(TAB_STORAGE_KEY) === 'changes' ? 'changes' : null
-    } catch {
-      return null
-    }
-  })
+  const [extra, setExtra] = useState<'more' | 'changes' | 'files' | null>(() =>
+    !resumeWorkbench && wasOnChanges() ? 'changes' : null,
+  )
   // Pull requests open over whatever is on screen, which stays as it is under them.
   const [pulls, setPulls] = useState<OpenPulls | null>(null)
   useEffect(
@@ -334,40 +339,36 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
           ),
         }
       : {}
-    try {
-      await NativeShell.presentContextSheet({
-        title: intl.formatMessage({ id: 'mobile.context.title', defaultMessage: 'Switch project' }),
-        emptyText: intl.formatMessage({ id: 'mobile.context.empty', defaultMessage: 'No projects yet.' }),
-        projects: [
-          ...store.projects.map((project) => {
-            const groups = contextProjectGroups(project, store.hiddenSpecIds, store.shownSpecIds)
-            return {
-              id: project.id,
-              name: project.name,
-              workspaces: groups.workspaces.map(({ id, name }) => ({ id, name })),
-              specs: groups.specs.map((task) => ({ id: task.id, name: task.title })),
-              ...thisMachine,
-            }
-          }),
-          ...machineTrees.flatMap(({ machine, projects: remote }) =>
-            remote.map((project) => ({
-              id: project.id,
-              name: project.name,
-              workspaces: contextProjectGroups(project, [], []).workspaces.map(({ id, name }) => ({ id, name })),
-              specs: [],
-              nodeId: machine.nodeId,
-              machine: machineDisplayName(machine.label),
-            })),
-          ),
-        ],
-        activeNodeId: store.activeNodeId ?? undefined,
-        activeProjectId: selectedSpec?.projectId ?? store.activeProjectId ?? undefined,
-        activeWorkspaceId: selectedSpec ? undefined : (store.activeWorkspaceId ?? undefined),
-        activeSpecId: selectedSpec?.id,
-      })
-    } catch {
-      setSwitcherOpen(true)
-    }
+    await NativeShell.presentContextSheet({
+      title: intl.formatMessage({ id: 'mobile.context.title', defaultMessage: 'Switch project' }),
+      emptyText: intl.formatMessage({ id: 'mobile.context.empty', defaultMessage: 'No projects yet.' }),
+      projects: [
+        ...store.projects.map((project) => {
+          const groups = contextProjectGroups(project, store.hiddenSpecIds, store.shownSpecIds)
+          return {
+            id: project.id,
+            name: project.name,
+            workspaces: groups.workspaces.map(({ id, name }) => ({ id, name })),
+            specs: groups.specs.map((task) => ({ id: task.id, name: task.title })),
+            ...thisMachine,
+          }
+        }),
+        ...machineTrees.flatMap(({ machine, projects: remote }) =>
+          remote.map((project) => ({
+            id: project.id,
+            name: project.name,
+            workspaces: contextProjectGroups(project, [], []).workspaces.map(({ id, name }) => ({ id, name })),
+            specs: [],
+            nodeId: machine.nodeId,
+            machine: machineDisplayName(machine.label),
+          })),
+        ),
+      ],
+      activeNodeId: store.activeNodeId ?? undefined,
+      activeProjectId: selectedSpec?.projectId ?? store.activeProjectId ?? undefined,
+      activeWorkspaceId: selectedSpec ? undefined : (store.activeWorkspaceId ?? undefined),
+      activeSpecId: selectedSpec?.id,
+    }).catch(() => setSwitcherOpen(true))
   }, [intl, selectedSpec, machineTrees, thisMachineLabel, refreshMachineTrees, openWebContextSheet])
 
   useInboxStream()
@@ -422,21 +423,22 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
         chooseTab('focus')
         return false
       }
-      try {
-        if (!fromHistory && reviewPendingChat(n.chatId, nodeId)) {
+      const { chatId } = n
+      const openChat = async () => {
+        if (!fromHistory && reviewPendingChat(chatId, nodeId)) {
           setExtra(null)
           setPulls(null)
           return true
         }
         const target = fromHistory
           ? undefined
-          : await focusChatTarget(n.chatId, nodeId, n.kind ? n.workspaceId : undefined)
+          : await focusChatTarget(chatId, nodeId, n.kind ? n.workspaceId : undefined)
         const owner = target?.owner
         if (id !== request.current) return false
         if (owner) {
           setExtra(null)
           setPulls(null)
-          nav.requestChatLatest(n.chatId)
+          nav.requestChatLatest(chatId)
           nav.showMain({ ...owner, nodeId })
           return true
         }
@@ -444,7 +446,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
           ? n.workspaceId
           : (target?.workspaceId ??
             n.workspaceId ??
-            (await apiOn(nodeId).chatHistoryGet(n.chatId, { limit: 1 })).workspaceId)
+            (await apiOn(nodeId).chatHistoryGet(chatId, { limit: 1 })).workspaceId)
         if (id !== request.current) return false
         let projectId: number | null = null
         if (workspaceId != null) {
@@ -467,12 +469,15 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
         setTab('chats')
         setDeepLink({ ...n, nodeId })
         return true
-      } catch {
-        if (id === request.current) toast.error('Could not open this conversation on its machine.')
-        return false
-      } finally {
-        if (id === request.current) setOpeningChat(false)
       }
+      return openChat()
+        .catch(() => {
+          if (id === request.current) toast.error('Could not open this conversation on its machine.')
+          return false
+        })
+        .finally(() => {
+          if (id === request.current) setOpeningChat(false)
+        })
     },
     [chooseTab, openBoard, setActiveWorkspace, tab],
   )

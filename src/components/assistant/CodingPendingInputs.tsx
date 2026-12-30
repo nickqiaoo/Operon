@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { Loader2, ShieldQuestion } from 'lucide-react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { toast } from 'sonner'
@@ -16,6 +15,7 @@ import { DispatchConfirmRenderer } from '@/components/editor/components/Dispatch
 import { isDispatchConfirmForm, needsDispatchForm } from '@/components/editor/components/dispatch-confirm'
 import { cn } from '@/lib/utils'
 import type { CodingPendingInput } from '@shared/assistant'
+import { useMutation } from '@tanstack/react-query'
 
 /** Tool inputs cross the wire as `unknown`; the renderers want a plain object. */
 function asRecord(value: unknown): Record<string, unknown> | undefined {
@@ -35,40 +35,40 @@ const isPlan = (p: CodingPendingInput) => p.toolName === 'ExitPlanMode' || p.app
 export function CodingPendingInputs({ chatId, pending }: { chatId: number; pending: CodingPendingInput[] }) {
   const api = useChatApi()
   const intl = useIntl()
-  const [busy, setBusy] = useState<string | null>(null)
 
-  const decide = async (
+  const answer = useMutation({
+    mutationFn: (input: Parameters<typeof api.aiPermissionResponse>[0]) => api.aiPermissionResponse(input),
+    onSuccess: (result) => {
+      if (result.success) return
+      toast.error(
+        intl.formatMessage({
+          id: 'assistant.coding.answerStale',
+          defaultMessage: 'That request is no longer waiting.',
+        }),
+      )
+    },
+    onError: (error) => toast.error(error.message),
+  })
+  const busy = answer.isPending ? answer.variables.id : null
+  const decide = (
     approvalId: string,
     outcome: PermissionOutcome,
     updatedInput?: Record<string, unknown>,
     optionId?: string,
   ) => {
-    setBusy(approvalId)
-    try {
-      const kind = typeof outcome === 'string' ? outcome : outcome.outcome
-      const res = await api.aiPermissionResponse({
-        id: approvalId,
-        outcome:
-          updatedInput || optionId
-            ? { outcome: kind, ...(updatedInput ? { updatedInput } : {}), ...(optionId ? { optionId } : {}) }
-            : outcome,
-        chatId,
-      })
-      if (!res.success) {
-        toast.error(
-          intl.formatMessage({
-            id: 'assistant.coding.answerStale',
-            defaultMessage: 'That request is no longer waiting.',
-          }),
-        )
-      }
-      return res.success
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error))
-      return false
-    } finally {
-      setBusy(null)
-    }
+    const kind = typeof outcome === 'string' ? outcome : outcome.outcome
+    const sent = answer.mutateAsync({
+      id: approvalId,
+      outcome:
+        updatedInput || optionId
+          ? { outcome: kind, ...(updatedInput ? { updatedInput } : {}), ...(optionId ? { optionId } : {}) }
+          : outcome,
+      chatId,
+    })
+    return sent.then(
+      (result) => result.success,
+      () => false,
+    )
   }
 
   return (

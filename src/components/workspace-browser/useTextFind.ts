@@ -316,6 +316,25 @@ export function fileFindRows(source: string): FindRow[] {
   return source.split(/\r?\n/).map((text, i) => ({ text, line: i + 1, deletion: false }))
 }
 
+function searchRows(rows: FindRow[] | null, query: string, options: FindOptions) {
+  const matches: { row: FindRow; ordinal: number }[] = []
+  let pattern: RegExp | undefined
+  let error: string | null = null
+  if (rows && query) {
+    try {
+      pattern = buildFindPattern(query, options)
+      for (const row of rows) {
+        const offsets = findMatchOffsets(row.text, pattern, MAX_MATCHES - matches.length)
+        for (let ordinal = 0; ordinal < offsets.length; ordinal++) matches.push({ row, ordinal })
+        if (matches.length === MAX_MATCHES) break
+      }
+    } catch (err) {
+      error = err instanceof Error ? err.message : 'Invalid pattern'
+    }
+  }
+  return { matches, pattern, error }
+}
+
 /**
  * Search the backing rows once per query, not the DOM: a virtualized view only
  * renders the rows on screen. `paint` draws the highlights on whatever is
@@ -329,24 +348,7 @@ export function useVirtualFileFind(
   scrollToRow: (row: Pick<FindRow, 'line' | 'deletion'>) => void,
 ) {
   const owner = useRef({})
-  const search = useMemo(() => {
-    const matches: { row: FindRow; ordinal: number }[] = []
-    let pattern: RegExp | undefined
-    let error: string | null = null
-    if (rows && query) {
-      try {
-        pattern = buildFindPattern(query, options)
-        for (const row of rows) {
-          const offsets = findMatchOffsets(row.text, pattern, MAX_MATCHES - matches.length)
-          for (let ordinal = 0; ordinal < offsets.length; ordinal++) matches.push({ row, ordinal })
-          if (matches.length === MAX_MATCHES) break
-        }
-      } catch (err) {
-        error = err instanceof Error ? err.message : 'Invalid pattern'
-      }
-    }
-    return { matches, pattern, error }
-  }, [rows, query, options])
+  const search = useMemo(() => searchRows(rows, query, options), [rows, query, options])
   const [position, setPosition] = useState({ search, index: 0 })
   if (position.search !== search) setPosition({ search, index: 0 })
   const { matches, pattern, error } = search

@@ -28,7 +28,7 @@ export function ScheduleTable({
   canCreate: boolean
 }) {
   const intl = useIntl()
-  const nav = useNavigationStore.getState()
+  const selectSchedule = useNavigationStore((s) => s.selectSchedule)
   const [query, setQuery] = useState('')
   const filter = query.trim().toLowerCase()
   const paused = intl.formatMessage({ id: 'schedule.paused', defaultMessage: 'Paused' })
@@ -115,7 +115,7 @@ export function ScheduleTable({
               role="row"
               key={key}
               data-testid={`schedule-row-${key}`}
-              onClick={() => nav.selectSchedule(job.id, job.nodeId)}
+              onClick={() => selectSchedule(job.id, job.nodeId)}
               className={cn(
                 columns,
                 'w-full border-b border-border/40 px-3 py-3.5 text-left text-sm transition-colors hover:bg-row-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50',

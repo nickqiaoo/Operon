@@ -80,6 +80,35 @@ const PdfSheet = memo(function PdfSheet({
   )
 })
 
+/** The page a table-of-contents entry points at. */
+async function pageOf(pdf: PDFDocumentProxy, dest: NonNullable<Destination>): Promise<number | undefined> {
+  const resolved = typeof dest === 'string' ? await pdf.getDestination(dest) : dest
+  if (!resolved) return
+  const ref = resolved[0]
+  const index = typeof ref === 'number' ? ref : await pdf.getPageIndex(ref)
+  return index >= 0 && index < pdf.numPages ? index + 1 : undefined
+}
+
+/** The first page after `from`, wrapping around, that has `query` in its text. */
+async function findTextPage(
+  pdf: PDFDocumentProxy,
+  from: number,
+  query: string,
+  isCurrent: () => boolean,
+): Promise<number | undefined> {
+  const needle = query.toLocaleLowerCase()
+  for (let step = 1; step <= pdf.numPages; step++) {
+    const number = ((from - 1 + step) % pdf.numPages) + 1
+    const { items } = await (await pdf.getPage(number)).getTextContent()
+    if (!isCurrent()) return
+    const text = items
+      .map((item) => ('str' in item ? item.str : ''))
+      .join(' ')
+      .toLocaleLowerCase()
+    if (text.includes(needle)) return number
+  }
+}
+
 export default function PdfPreview({ url, onError }: { url: string; onError: (failed: boolean) => void }) {
   const intl = useIntl()
   const viewport = useRef<HTMLDivElement>(null)
@@ -116,18 +145,11 @@ export default function PdfPreview({ url, onError }: { url: string; onError: (fa
 
   async function openDestination(dest: Destination) {
     if (!pdf || !dest) return
-    try {
-      const resolved = typeof dest === 'string' ? await pdf.getDestination(dest) : dest
-      if (!resolved) throw new Error()
-      const ref = resolved[0]
-      const index = typeof ref === 'number' ? ref : await pdf.getPageIndex(ref)
-      if (index < 0 || index >= count) throw new Error()
-      goToPage(index + 1)
-      setOutlineError('')
-      setContentsOpen(false)
-    } catch {
-      setOutlineError('Section unavailable')
-    }
+    const target = await pageOf(pdf, dest).catch(() => undefined)
+    if (target === undefined) return setOutlineError('Section unavailable')
+    goToPage(target)
+    setOutlineError('')
+    setContentsOpen(false)
   }
 
   const [query, setQuery] = useState('')
@@ -140,31 +162,19 @@ export default function PdfPreview({ url, onError }: { url: string; onError: (fa
     [],
   )
 
-  async function findPage() {
+  function findPage() {
     if (!pdf || !query.trim()) return
     const id = ++searchId.current
-    const needle = query.trim().toLocaleLowerCase()
     setSearchStatus('Searching…')
-    try {
-      for (let step = 1; step <= count; step++) {
-        const number = ((page - 1 + step) % count) + 1
-        const current = await pdf.getPage(number)
-        const { items } = await current.getTextContent()
+    findTextPage(pdf, page, query.trim(), () => id === searchId.current)
+      .then((found) => {
         if (id !== searchId.current) return
-        const text = items
-          .map((item) => ('str' in item ? item.str : ''))
-          .join(' ')
-          .toLocaleLowerCase()
-        if (text.includes(needle)) {
-          goToPage(number)
-          setSearchStatus(`Found on page ${number}`)
-          return
-        }
-      }
-      setSearchStatus('No matching pages')
-    } catch {
-      if (id === searchId.current) setSearchStatus('Search unavailable')
-    }
+        if (found !== undefined) goToPage(found)
+        setSearchStatus(found === undefined ? 'No matching pages' : `Found on page ${found}`)
+      })
+      .catch(() => {
+        if (id === searchId.current) setSearchStatus('Search unavailable')
+      })
   }
   const [scale, setScale] = useState(1)
   const [bytes, setBytes] = useState<ArrayBuffer | null>(null)
@@ -308,7 +318,7 @@ export default function PdfPreview({ url, onError }: { url: string; onError: (fa
               className="flex items-center gap-1"
               onSubmit={(event) => {
                 event.preventDefault()
-                void findPage()
+                findPage()
               }}
             >
               <Input

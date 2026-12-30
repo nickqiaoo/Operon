@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useMutation } from '@tanstack/react-query'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { ArrowRightLeft, ChevronDown, Ellipsis, Plus, RefreshCw, Trash2, UserRoundCog } from 'lucide-react'
 import { onNode, useChatApi, useChatNodeId } from '@/lib/chat-api-context'
@@ -31,8 +31,6 @@ export function BotConnections({ bot }: { bot: Agent }) {
   const { bots } = useBots(node)
   const [dialog, setDialog] = useState<'slack' | 'telegram'>()
   const [code, setCode] = useState<{ id: number; code: string; expiresAt: number }>()
-  const [error, setError] = useState('')
-  const [saving, setSaving] = useState(false)
   const query = useQuery({
     queryKey: onNode(['im', 'connections'], node),
     queryFn: async () => (await api.imProviderList()).providers,
@@ -48,26 +46,16 @@ export function BotConnections({ bot }: { bot: Agent }) {
     return () => clearTimeout(timer)
   }, [code])
 
-  async function change(action: () => Promise<unknown>) {
-    setError('')
-    setSaving(true)
-    setCode(undefined)
-    try {
-      await action()
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : intl.formatMessage({
-              id: 'bots.connectionUpdateError',
-              defaultMessage: 'Could not update the connection.',
-            }),
-      )
-    } finally {
-      await query.refetch()
-      setSaving(false)
-    }
-  }
+  const change = useMutation({
+    mutationFn: (action: () => Promise<unknown>) => action(),
+    onMutate: () => setCode(undefined),
+    onSettled: () => query.refetch(),
+  })
+  const saving = change.isPending
+  const error =
+    change.error &&
+    (change.error.message ||
+      intl.formatMessage({ id: 'bots.connectionUpdateError', defaultMessage: 'Could not update the connection.' }))
 
   const dialogs = { agent: bot, onCreated: () => void query.refetch(), onClose: () => setDialog(undefined) }
   const title = intl.formatMessage({ id: 'bots.connections', defaultMessage: 'Connections' })
@@ -142,7 +130,7 @@ export function BotConnections({ bot }: { bot: Agent }) {
             }))
           )
             return
-          void change(async () => setCode({ id: p.id, ...(await api.imPair(p.id)) }))
+          change.mutate(async () => setCode({ id: p.id, ...(await api.imPair(p.id)) }))
         }
         const enabled = intl.formatMessage({ id: 'bots.enableConnection', defaultMessage: 'Enable connection' })
         const manage = intl.formatMessage({ id: 'bots.manageConnection', defaultMessage: 'Manage connection' })
@@ -238,7 +226,7 @@ export function BotConnections({ bot }: { bot: Agent }) {
                           destructive: true,
                         }))
                       )
-                        void change(() => api.imProviderUpdate(p.id, { enabled: value }))
+                        change.mutate(() => api.imProviderUpdate(p.id, { enabled: value }))
                     }}
                   />
                   {enabled}
@@ -291,7 +279,7 @@ export function BotConnections({ bot }: { bot: Agent }) {
                                     destructive: true,
                                   })
                                 )
-                                  void change(() => api.imProviderUpdate(p.id, { agentId: b.id }))
+                                  change.mutate(() => api.imProviderUpdate(p.id, { agentId: b.id }))
                               }}
                             >
                               {b.name}
@@ -321,7 +309,7 @@ export function BotConnections({ bot }: { bot: Agent }) {
                             destructive: true,
                           })
                         )
-                          void change(() => api.imProviderDelete(p.id))
+                          change.mutate(() => api.imProviderDelete(p.id))
                       }}
                     >
                       <Trash2 />
@@ -359,7 +347,7 @@ export function BotConnections({ bot }: { bot: Agent }) {
                   key={pair.revision}
                   label={label}
                   disabled={saving}
-                  onConfirm={(access) => void change(() => api.imConfirm(p.id, pair.revision, access))}
+                  onConfirm={(access) => change.mutate(() => api.imConfirm(p.id, pair.revision, access))}
                 />
               )}
             </div>

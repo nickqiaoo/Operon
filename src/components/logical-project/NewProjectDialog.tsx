@@ -22,6 +22,7 @@ import type { ProjectSourceChat } from '@/stores/coordinator-ui-store'
 import { useNavigationStore } from '@/stores/navigation-store'
 import type { ResourceRef } from '@shared/coordinators'
 import { RepositoryPicker } from './RepositoryPicker'
+import { useMutation } from '@tanstack/react-query'
 
 /**
  * New project, from the Projects page or the sidebar's +, or (with `fromChat`)
@@ -81,32 +82,26 @@ function NewProjectForm({
   const [agent, setAgent] = useState<AgentModelValue>(() =>
     nodeId ? { providerId: '', model: '' } : defaultAgentModel(),
   )
-  const [saving, setSaving] = useState(false)
   const onAgentChange = useCallback((value: AgentModelValue) => setAgent(value), [])
 
-  const canSubmit =
-    name.trim().length > 0 && (fromChat != null || (agent.providerId !== '' && agent.model !== '')) && !saving
-
-  const submit = async () => {
-    if (!canSubmit) return
-    setSaving(true)
-    try {
-      const project = fromChat
-        ? await api.logicalProjectFromChat({
-            logicalProjectId,
-            chatId: fromChat.chatId,
-            name: name.trim(),
-            ...(instructions.trim() ? { instructions: instructions.trim() } : {}),
-          })
-        : await api.logicalProjectCreate({
-            logicalProjectId,
-            name: name.trim(),
+  const { mutate: create, isPending: saving } = useMutation({
+    mutationFn: () => {
+      const shared = {
+        logicalProjectId,
+        name: name.trim(),
+        ...(instructions.trim() ? { instructions: instructions.trim() } : {}),
+      }
+      return fromChat
+        ? api.logicalProjectFromChat({ ...shared, chatId: fromChat.chatId })
+        : api.logicalProjectCreate({
+            ...shared,
             providerId: agent.providerId,
             model: agent.model,
-            ...(instructions.trim() ? { instructions: instructions.trim() } : {}),
             // 'local': this machine resolves its own repository ids.
             repositories,
           })
+    },
+    onSuccess: (project) => {
       storeLogicalProject(project, nodeId)
       if (fromChat) {
         moveChatOutOfWorkbench(fromChat.chatId, nodeId)
@@ -116,11 +111,13 @@ function NewProjectForm({
       }
       useNavigationStore.getState().showMain({ kind: 'project', nodeId, logicalProjectId: project.logicalProjectId })
       onClose()
-    } catch (error) {
-      toast.error(coordinatorErrorMessage(intl, error))
-    } finally {
-      setSaving(false)
-    }
+    },
+    onError: (error) => toast.error(coordinatorErrorMessage(intl, error)),
+  })
+  const canSubmit =
+    name.trim().length > 0 && (fromChat != null || (agent.providerId !== '' && agent.model !== '')) && !saving
+  const submit = () => {
+    if (canSubmit) create()
   }
 
   return (
@@ -154,7 +151,7 @@ function NewProjectForm({
         className="-mx-6 min-h-0 flex-1 space-y-4 overflow-y-auto px-6 pb-1"
         onSubmit={(e) => {
           e.preventDefault()
-          void submit()
+          submit()
         }}
       >
         <div className="space-y-1.5">
@@ -215,7 +212,7 @@ function NewProjectForm({
           variant="secondary"
           className="h-8 gap-1.5"
           disabled={!canSubmit}
-          onClick={() => void submit()}
+          onClick={submit}
           data-testid="new-project-submit"
         >
           {saving && <Loader2 className="size-3.5 animate-spin" />}

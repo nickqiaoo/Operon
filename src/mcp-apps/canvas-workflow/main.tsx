@@ -31,7 +31,7 @@ import { ChevronLeft, ExternalLink, History, Loader2, Maximize2, Network, PanelR
 import { z } from 'zod'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { canvasEditArgs, canvasReadArgs, type CanvasOpResult } from '@shared/canvas-ops'
-import { CanvasOpError, planCanvasOps, type CanvasGraph } from './graph-ops'
+import { planCanvasOps, type CanvasGraph } from './graph-ops'
 import { previewFromArgs, type StreamPreview } from './stream-preview'
 import { Library, RunChip, type LibraryProject, type LibraryWorkflow } from './Library'
 import { ToolError, app, invoke } from './bridge'
@@ -41,7 +41,10 @@ import './theme.css'
 import '@xyflow/react/dist/style.css'
 import { useLatest } from '@/hooks/useLatest'
 
-const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+// Operon answers these on this machine, with or without a network.
+const queries = new QueryClient({
+  defaultOptions: { queries: { networkMode: 'always', retry: false }, mutations: { networkMode: 'always' } },
+})
 type Payload = {
   view?: string
   workflow?: CanvasWorkflow
@@ -369,7 +372,7 @@ function Workspace() {
       content: [{ type: 'text', text: JSON.stringify(data) }],
       structuredContent: data,
     })
-    try {
+    const run = async (): Promise<CallToolResult> => {
       if (name === 'canvas_snapshot') {
         const args = canvasReadArgs.parse(rawArgs)
         const target = args.workflowId ?? idRef.current
@@ -406,14 +409,13 @@ function Workspace() {
         const open = await ensureOpen(args.workflowId)
         const plan = planCanvasOps(open.graph, args.ops)
         setAgentEditing(true)
-        try {
+        const draw = async () => {
           for (const [i, step] of plan.steps.entries()) {
             if (i > 0) await new Promise((resolve) => setTimeout(resolve, 150))
             showGraph(step)
           }
-        } finally {
-          setAgentEditing(false)
         }
+        await draw().finally(() => setAgentEditing(false))
         requestAnimationFrame(() => void reactFlowInstanceRef.current?.fitView({ padding: 0.2, duration: 300 }))
         const last = plan.steps[plan.steps.length - 1]
         const results: CanvasOpResult[] = plan.results
@@ -470,10 +472,8 @@ function Workspace() {
         return ok({ workflowId: currentId, runId: targetRunId })
       }
       return fail('Unknown canvas tool: ' + name)
-    } catch (error) {
-      if (error instanceof CanvasOpError) return fail(error.message)
-      return fail(error instanceof Error ? error.message : String(error))
     }
+    return run().catch((error: unknown) => fail(error instanceof Error ? error.message : String(error)))
   })
 
   useEffect(() => {

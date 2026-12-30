@@ -1,6 +1,6 @@
 import { Loading, LoadFailed } from '@/components/ui/load-state'
 import { useMemo, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useMutation } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { Archive, ArchiveRestore, ChevronRight, Folder, Hash, Plus } from 'lucide-react'
@@ -54,7 +54,6 @@ export function ChannelList({ shown }: ChannelListProps) {
   const archivedChannels = useScopedChannelStore((s) => s.archivedChannels)
   const setChannelArchived = useScopedChannelStore((s) => s.setChannelArchived)
   const [archiveId, setArchiveId] = useState<number | null>(null)
-  const [saving, setSaving] = useState(false)
   const target = channels.find((c) => c.id === archiveId)
   const archiveLabel = intl.formatMessage({ id: 'channel.archiveChannel', defaultMessage: 'Archive channel' })
   const nodeId = useChatNodeId()
@@ -91,17 +90,11 @@ export function ChannelList({ shown }: ChannelListProps) {
   const archived = archivedChannels.filter(
     (c) => (projectFilter == null || c.projectId === projectFilter) && c.name.toLowerCase().includes(query),
   )
-  const changeArchive = async (id: number, archive: boolean) => {
-    setSaving(true)
-    try {
-      await setChannelArchived(id, archive)
-      setArchiveId(null)
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Failed to update channel')
-    } finally {
-      setSaving(false)
-    }
-  }
+  const { mutate: changeArchive, isPending: saving } = useMutation({
+    mutationFn: ({ id, archive }: { id: number; archive: boolean }) => setChannelArchived(id, archive),
+    onSuccess: () => setArchiveId(null),
+    onError: (e) => toast.error(e.message),
+  })
 
   return (
     <>
@@ -255,7 +248,7 @@ export function ChannelList({ shown }: ChannelListProps) {
                       { name: channel.name },
                     )}
                     title={intl.formatMessage({ id: 'channel.list.restore', defaultMessage: 'Restore channel' })}
-                    onClick={() => void changeArchive(channel.id, false)}
+                    onClick={() => changeArchive({ id: channel.id, archive: false })}
                   >
                     <ArchiveRestore />
                   </Button>
@@ -296,7 +289,7 @@ export function ChannelList({ shown }: ChannelListProps) {
               variant="secondary"
               className="h-8"
               disabled={saving}
-              onClick={() => target && void changeArchive(target.id, true)}
+              onClick={() => target && changeArchive({ id: target.id, archive: true })}
             >
               <FormattedMessage id="channel.archive" defaultMessage="Archive" />
             </Button>

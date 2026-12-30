@@ -20,6 +20,7 @@ import { dispatchThread } from '@/lib/coordinator-dispatch'
 import { projectHas, useProjectMachines, useProjectResources } from '@/lib/coordinator-machines'
 import { coordinatorErrorMessage } from '@/lib/coordinator-queries'
 import { ProjectMachineSelect } from './ProjectMachineSelect'
+import { useMutation } from '@tanstack/react-query'
 
 const ROOT = 'root'
 const SEPARATE = 'separate'
@@ -95,7 +96,6 @@ function NewThreadForm({
   const [agent, setAgent] = useState<AgentModelValue>(() =>
     remoteHost ? { providerId: '', model: '' } : defaultAgentModel(),
   )
-  const [saving, setSaving] = useState(false)
   const inWorkspace = places.some((p) => p.id === place)
   const whereLabel = intl.formatMessage({ id: 'thread.new.where', defaultMessage: 'Works in' })
   // What to pick from is known: the machine answers and has a place to work in.
@@ -111,6 +111,22 @@ function NewThreadForm({
     setNewWorktree(false)
     setAgent(machines.find((m) => m.nodeId === next)?.remoteId ? { providerId: '', model: '' } : defaultAgentModel())
   }
+  const { mutate: start, isPending: saving } = useMutation({
+    mutationFn: ({ body, remoteId }: { body: Omit<DispatchInput, 'operationId'>; remoteId?: string }) =>
+      dispatchThread(project, body, remoteHost, remoteId),
+    onSuccess: (chat) => {
+      onClose()
+      onStarted(chat?.chatId, chat?.nodeId)
+      if (!chat)
+        toast.message(
+          intl.formatMessage({
+            id: 'thread.new.pending',
+            defaultMessage: 'Starting the thread. It shows in Overview once it runs.',
+          }),
+        )
+    },
+    onError: (error) => toast.error(coordinatorErrorMessage(intl, error)),
+  })
   const canSubmit =
     prompt.trim().length > 0 &&
     !saving &&
@@ -121,9 +137,8 @@ function NewThreadForm({
     !!agent.providerId &&
     !!agent.model
 
-  const submit = async () => {
+  const submit = () => {
     if (!canSubmit || !machine) return
-    setSaving(true)
     const body: Omit<DispatchInput, 'operationId'> = {
       prompt: prompt.trim(),
       place: inWorkspace
@@ -133,22 +148,7 @@ function NewThreadForm({
       ...(place === SEPARATE && { directory: 'new' }),
       assignee: { kind: 'provider', ...agent },
     }
-    try {
-      const chat = await dispatchThread(project, body, remoteHost, machine.remoteId)
-      onClose()
-      onStarted(chat?.chatId, chat?.nodeId)
-      if (!chat)
-        toast.message(
-          intl.formatMessage({
-            id: 'thread.new.pending',
-            defaultMessage: 'Starting the thread. It shows in Overview once it runs.',
-          }),
-        )
-    } catch (error) {
-      toast.error(coordinatorErrorMessage(intl, error))
-    } finally {
-      setSaving(false)
-    }
+    start({ body, remoteId: machine.remoteId })
   }
 
   return (
@@ -178,7 +178,7 @@ function NewThreadForm({
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void submit()
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit()
             }}
             className="min-h-24"
             placeholder={intl.formatMessage({
@@ -272,7 +272,7 @@ function NewThreadForm({
           variant="secondary"
           className="h-8 gap-1.5"
           disabled={!canSubmit}
-          onClick={() => void submit()}
+          onClick={submit}
           data-testid="new-thread-submit"
         >
           {saving && <Loader2 className="size-3.5 animate-spin" />}

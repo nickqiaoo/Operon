@@ -13,6 +13,7 @@ import type { SpecChatRef, SpecStage, SpecTicketBuild, SpecTicketState, SpecView
 import type { TaskListItem } from '@/types/task'
 import { isTaskRunning, RunningBars } from '@/components/task/TaskExecutionIndicator'
 import { STATUS_TONE, StatusBadge, type StatusTone } from '@/components/ui/status-badge'
+import { useMutation } from '@tanstack/react-query'
 
 /** Every mounted view of a spec shares one query; an action on one (chat card, task page) refreshes the others. */
 export function notifySpecChanged(taskId: number): void {
@@ -168,21 +169,15 @@ export function SpecAgentList({ spec, onOpenChat }: { spec: SpecView; onOpenChat
  */
 export function SpecStopButton({ spec, className }: { spec: SpecView; className?: string }) {
   const intl = useIntl()
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const label = intl.formatMessage({ id: 'spec.action.stop', defaultMessage: 'Stop' })
-  const stop = async () => {
-    setBusy(true)
-    setError(null)
-    try {
-      await api.specStop(spec.taskId)
-      notifySpecChanged(spec.taskId)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setBusy(false)
-    }
-  }
+  const {
+    mutate: stop,
+    isPending: busy,
+    error,
+  } = useMutation({
+    mutationFn: () => api.specStop(spec.taskId),
+    onSuccess: () => notifySpecChanged(spec.taskId),
+  })
   return (
     <Button
       size="sm"
@@ -193,10 +188,10 @@ export function SpecStopButton({ spec, className }: { spec: SpecView; className?
         className,
       )}
       disabled={busy}
-      onClick={() => void stop()}
+      onClick={() => stop()}
       aria-label={label}
       // The failure has nowhere else to go on a button this small.
-      title={error ?? label}
+      title={error?.message ?? label}
     >
       {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Square className="h-3.5 w-3.5" />}
     </Button>

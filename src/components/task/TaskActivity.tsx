@@ -1,5 +1,4 @@
 import { codingAgentName } from '@/components/assistant/CodingAgentCard'
-import { useState } from 'react'
 import { Bot, ExternalLink, GitBranch, Zap, Send, UserRound, CircleDot, Sparkles } from 'lucide-react'
 import { GithubIcon } from '@/components/icons/GithubIcon'
 import { useChatApi } from '@/lib/chat-api-context'
@@ -17,6 +16,7 @@ import { cn } from '@/lib/utils'
 import { toastTaskError } from './task-error-toast'
 import { formatDateTime } from '@/lib/format'
 import { useRelativeTime } from '@/hooks/useRelativeTime'
+import { useMutation } from '@tanstack/react-query'
 
 /**
  * Compact markdown for comment bodies. A comment is a reply inside a
@@ -99,8 +99,14 @@ export function ActivityItem({
   const intl = useIntl()
   const relativeTime = useRelativeTime()
   const api = useChatApi()
-  const [sent, setSent] = useState(false)
-  const [sending, setSending] = useState(false)
+  const {
+    mutate: sendToAgent,
+    isPending: sending,
+    isSuccess: sent,
+  } = useMutation({
+    mutationFn: () => api.taskSendActivityToAgent(taskId, a.id),
+    onError: (error) => toastTaskError(error, 'Send to agent failed'),
+  })
   const absoluteTime = formatDateTime(a.createdAt)
   const proposal = readProposal(a)
   if (proposal) return <SubtaskProposalCard activity={a} proposal={proposal} taskId={taskId} agents={agents} />
@@ -111,17 +117,6 @@ export function ActivityItem({
     // An agent's comment wears its avatar, as it does on the assignee picker.
     const commentAgent =
       a.actorType === 'agent' && a.actorId != null ? agents.find((x) => x.id === a.actorId) : undefined
-    const sendToAgent = async () => {
-      setSending(true)
-      try {
-        await api.taskSendActivityToAgent(taskId, a.id)
-        setSent(true)
-      } catch (error) {
-        toastTaskError(error, 'Send to agent failed')
-      } finally {
-        setSending(false)
-      }
-    }
     return (
       // No card: the rail and the avatar already set each comment apart, and a
       // border + fill + shadow + header rule around every one turned the feed
@@ -150,7 +145,7 @@ export function ActivityItem({
                 variant="ghost"
                 className="ml-auto h-6 gap-1 px-2 text-[11px]"
                 disabled={sending || sent}
-                onClick={() => void sendToAgent()}
+                onClick={() => sendToAgent()}
               >
                 <Send className="w-3 h-3" />
                 {sent ? (
