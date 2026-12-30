@@ -188,8 +188,14 @@ export function activeWorkspaceRoot(): string | null {
   return findWorkspaceOn(state, state.activeNodeId, state.activeWorkspaceId)?.worktreePath ?? null
 }
 
-/** Entries this context can actually offer, in the panel's own order. */
-function availableEntries(panelId: PanelId): MenuEntry[] {
+/**
+ * Entries this context can actually offer, in the panel's own order.
+ *
+ * `isAvailable` reads the stores itself, which React Compiler cannot see: a
+ * component passes what it subscribes to as `context`, so that a change there
+ * makes this run again.
+ */
+function availableEntries(panelId: PanelId, _context: readonly unknown[]): MenuEntry[] {
   const order = PANEL_ORDER[panelId]
   return newTabEntries
     .slice()
@@ -384,7 +390,7 @@ export function useNewTab(panelId: PanelId) {
   const apps = useLocalAppCatalog(nodeId, panelId === "right")
   const ordered = useMemo(
     () => [
-      ...availableEntries(panelId),
+      ...availableEntries(panelId, [scope, sideChatSource, sideChatSupported]),
       ...(apps
         ? apps.flatMap((app) =>
             app.entrypoints
@@ -407,7 +413,6 @@ export function useNewTab(panelId: PanelId) {
           )
         : []),
     ],
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [panelId, scope, sideChatSource, sideChatSupported, apps],
   )
 

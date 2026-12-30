@@ -1,4 +1,4 @@
-import { useEffect, useMemo, type ReactNode } from "react"
+import { useEffect, useEffectEvent, useMemo, type ReactNode } from "react"
 import { FormattedMessage, useIntl } from "react-intl"
 import { Check, ChevronDown, Loader2, MessageSquare, Minus, PanelRight, PictureInPicture2, SquarePen } from "lucide-react"
 import type { ReviewChat, ReviewFinding } from "@shared/code-review"
@@ -42,7 +42,8 @@ export function ReviewAssistant({ url, title, assistant, state, visible, onOpenL
   const openFinding = useMemo(() => (at: Parameters<typeof onOpenLine>[0]) => void onOpenLine(at), [onOpenLine])
 
   const wanted = open && visible && ready && !chat && !starting && available.length > 0
-  useEffect(() => { if (wanted) void start() }, [wanted]) // eslint-disable-line react-hooks/exhaustive-deps
+  const begin = useEffectEvent(() => void start())
+  useEffect(() => { if (wanted) begin() }, [wanted])
 
   const busy = activity === "running" || activity === "waiting"
   const labels = {

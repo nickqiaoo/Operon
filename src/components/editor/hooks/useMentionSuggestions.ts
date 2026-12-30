@@ -118,6 +118,10 @@ export function parseMentionSearchItems(
   });
 }
 
+/** Closed already: the same object, so nothing renders again. */
+const closeMention = (state: MentionState): MentionState =>
+  state.isOpen ? { isOpen: false, query: '', triggerIndex: -1 } : state;
+
 export interface UseMentionSuggestionsOptions {
   actions?: ComposerAction[];
   localMentions?: boolean;
@@ -173,7 +177,7 @@ export function useMentionSuggestions(
   // Detect @ trigger in input based on cursor position (disabled while in scoped resource search)
   useEffect(() => {
     if (!enabled || activeScope) {
-      if (mentionState.isOpen) setMentionState({ isOpen: false, query: '', triggerIndex: -1 });
+      setMentionState(closeMention);
       return;
     }
     const textBeforeCursor = input.slice(0, cursorPos);
@@ -181,18 +185,14 @@ export function useMentionSuggestions(
 
     if (lastAtIndex === -1) {
       if (dismissedMatchKey !== null) setDismissedMatchKey(null);
-      if (mentionState.isOpen) {
-        setMentionState({ isOpen: false, query: '', triggerIndex: -1 });
-      }
+      setMentionState(closeMention);
       return;
     }
 
     // @ must be at start or preceded by whitespace
     if (lastAtIndex > 0 && !/\s/.test(input[lastAtIndex - 1])) {
       if (dismissedMatchKey !== null) setDismissedMatchKey(null);
-      if (mentionState.isOpen) {
-        setMentionState({ isOpen: false, query: '', triggerIndex: -1 });
-      }
+      setMentionState(closeMention);
       return;
     }
 
@@ -202,24 +202,20 @@ export function useMentionSuggestions(
     // If query contains a space, the mention is done
     if (/\s/.test(query)) {
       if (dismissedMatchKey !== null) setDismissedMatchKey(null);
-      if (mentionState.isOpen) {
-        setMentionState({ isOpen: false, query: '', triggerIndex: -1 });
-      }
+      setMentionState(closeMention);
       return;
     }
 
     const matchKey = `${lastAtIndex}:${cursorPos}:${query}`;
     if (dismissedMatchKey === matchKey) {
-      if (mentionState.isOpen) {
-        setMentionState({ isOpen: false, query: '', triggerIndex: -1 });
-      }
+      setMentionState(closeMention);
       return;
     }
     if (dismissedMatchKey !== null) setDismissedMatchKey(null);
 
     setMentionState({ isOpen: true, query, triggerIndex: lastAtIndex });
     setSelectedIndex(0);
-  }, [input, cursorPos, enabled, activeScope, dismissedMatchKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [input, cursorPos, enabled, activeScope, dismissedMatchKey]);
 
   // Reset highlight index whenever entering/leaving scoped search or changing scoped query
   const scopedRawQuery = activeScope && cursorPos >= activeScope.startPos

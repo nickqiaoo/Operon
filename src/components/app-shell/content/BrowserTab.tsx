@@ -59,9 +59,8 @@ export function BrowserTab({
     // owner (chatId) is baked in at creation, like initialUrl — a page does not
     // change conversations. Browser Use reads it to scope tab visibility.
     () => browserManager.ensure(instanceId, initialUrl, chatId == null ? undefined : String(chatId)),
-    // initialUrl/chatId are only used on FIRST creation for this id; ignore later changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [instanceId]
+    // initialUrl/chatId only count on FIRST creation for this id: later changes get the same instance back.
+    [instanceId, initialUrl, chatId]
   )
 
   // Track the whole webview state (url drives the landing state, loadError the

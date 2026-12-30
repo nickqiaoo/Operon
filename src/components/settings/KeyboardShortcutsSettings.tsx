@@ -14,7 +14,7 @@ import {
   type ShortcutCommand,
   type ShortcutSection,
 } from "@/lib/shortcuts/commands"
-import { commandsBoundTo, useShortcutsStore } from "@/stores/shortcuts-store"
+import { bindingsOf, commandsBoundTo, useShortcutsStore } from "@/stores/shortcuts-store"
 import { SearchInput } from "@/components/ui/search-input"
 import { EmptyState } from "@/components/ui/empty-state"
 
@@ -44,7 +44,6 @@ export function KeyboardShortcutsSettings() {
   const [query, setQuery] = useState("")
   const [recording, setRecording] = useState<Recording | null>(null)
   const overrides = useShortcutsStore((s) => s.overrides)
-  const keysFor = useShortcutsStore((s) => s.keysFor)
   const setKeys = useShortcutsStore((s) => s.setKeys)
   const removeKey = useShortcutsStore((s) => s.removeKey)
   const resetAll = useShortcutsStore((s) => s.resetAll)
@@ -56,7 +55,7 @@ export function KeyboardShortcutsSettings() {
       const haystack = [
         intl.formatMessage(command.title),
         intl.formatMessage(command.description),
-        ...keysFor(command.id).map(formatAccelerator),
+        ...bindingsOf(overrides, command.id).map(formatAccelerator),
       ]
         .join(" ")
         .toLowerCase()
@@ -66,9 +65,7 @@ export function KeyboardShortcutsSettings() {
       section,
       commands: shortcutCommands.filter((c) => c.section === section && matches(c)),
     })).filter((group) => group.commands.length > 0)
-    // `overrides` is what makes a key-text search re-run after a rebind.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, intl, keysFor, overrides])
+  }, [query, intl, overrides])
 
   // While recording, the next keypress becomes the binding. Captured on the
   // window so it works wherever focus sits, and in the capture phase so the
@@ -135,7 +132,7 @@ export function KeyboardShortcutsSettings() {
           <h2 className="text-sm font-semibold">{SECTION_LABEL[section]}</h2>
           <div className="divide-y divide-border/40">
             {commands.map((command) => {
-              const keys = keysFor(command.id)
+              const keys = bindingsOf(overrides, command.id)
               return (
                 <div
                   key={command.id}
@@ -162,7 +159,7 @@ export function KeyboardShortcutsSettings() {
                       <Binding
                         key={key}
                         label={formatAccelerator(key)}
-                        conflicts={commandsBoundTo(key, command.id).length > 0}
+                        conflicts={commandsBoundTo(overrides, key, command.id).length > 0}
                         recording={
                           recording?.commandId === command.id &&
                           recording.replacing != null &&

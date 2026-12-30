@@ -190,10 +190,8 @@ export function useChatRuntime({
   const [nodeTurnActive, setNodeTurnActive] = useState<boolean | null>(null)
 
   useEffect(() => {
-    if (dbChatId === undefined || historyDbChatId !== undefined) {
-      setHistoryDbChatId(dbChatId)
-    }
-  }, [dbChatId]) // eslint-disable-line react-hooks/exhaustive-deps
+    setHistoryDbChatId((current) => (dbChatId === undefined || current !== undefined ? dbChatId : current))
+  }, [dbChatId])
 
   useEffect(() => {
     dbChatIdRef.current = dbChatId

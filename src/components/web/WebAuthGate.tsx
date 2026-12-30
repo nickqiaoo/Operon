@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useIntl, FormattedMessage } from 'react-intl'
 import { toast, Toaster } from 'sonner'
@@ -154,82 +154,6 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
     syncAnalyticsIdentity(phase === 'login' ? null : getUserId())
   }, [phase])
 
-  useEffect(() => {
-    const boot = async () => {
-      if (isCallbackRoute()) {
-        const result = await handleCallback()
-        if (!result.ok) {
-          // Previously this bounced to the login page with no explanation, which
-          // read as "GitHub login just doesn't work" — most often it's a PKCE
-          // verifier lost when an installed PWA handed the sign-in to Safari.
-          toast.error(
-            intl.formatMessage({ id: 'web.auth.signInFailed', defaultMessage: "Couldn't complete sign-in" }),
-            {
-              id: 'operon-signin-failed',
-              description:
-                result.reason ??
-                intl.formatMessage({
-                  id: 'web.auth.signInFailed.desc',
-                  defaultMessage: 'Try signing in again.',
-                }),
-            }
-          )
-          return setPhase('login')
-        }
-      }
-      // Do not hold the last paired desktop behind a token refresh or a cloud directory lookup.
-      if (!isAccountless()) {
-        const local = await preferredLanMachine()
-        if (local) {
-          attachTransport(local)
-          return setPhase('ready')
-        }
-        if (!await ensureAccessToken()) {
-          const offline = await preferredLanMachine(true)
-          if (!offline) return setPhase('login')
-          attachTransport(offline)
-          return setPhase('ready')
-        }
-      }
-      await enterApp()
-    }
-    void boot()
-    // `intl` is stable for the life of the provider; boot must run exactly once
-    // or a re-run would replay an already-consumed OAuth code.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  // Native sign-in doesn't come back as a navigation — iOS hands the app a
-  // `operon://auth/callback` URL while this component stays mounted, so the
-  // gate has to advance from an event instead of from `boot()`. No-op on web.
-  // The code exchange and the machine list can each take a network round trip
-  // after the sheet closes; show the loading card for that instead of leaving
-  // the login page sitting there as if nothing happened.
-  useEffect(() => {
-    return installNativeAuthListener(
-      (result) => {
-        void advanceAfterSignIn(result)
-      },
-      () => setPhase('loading')
-    )
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  // Shared by every sign-in that completes without a page navigation: the
-  // native deep link above, and the review password form. `boot()` handles the
-  // browser's own `/auth/callback` arrival instead, because that one does
-  // navigate.
-  const advanceAfterSignIn = async (result: CallbackResult) => {
-    if (!result.ok) {
-      toast.error(
-        intl.formatMessage({ id: 'web.auth.signInFailed', defaultMessage: "Couldn't complete sign-in" }),
-        { id: 'operon-signin-failed', description: result.reason }
-      )
-      return setPhase('login')
-    }
-    await enterApp()
-  }
-
   const attachTransport = (machine: Pick<WebNode, 'nodeId' | 'label'>) => {
     const previous = getSelectedNodeId()
     setDocumentNode(machine)
@@ -253,6 +177,80 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
     // First pairing or recovery when no authorized machine is reachable.
     setPhase('picker')
   }
+
+  // Shared by every sign-in that completes without a page navigation: the
+  // native deep link below, and the review password form. `boot()` handles the
+  // browser's own `/auth/callback` arrival instead, because that one does
+  // navigate.
+  const advanceAfterSignIn = async (result: CallbackResult) => {
+    if (!result.ok) {
+      toast.error(
+        intl.formatMessage({ id: 'web.auth.signInFailed', defaultMessage: "Couldn't complete sign-in" }),
+        { id: 'operon-signin-failed', description: result.reason }
+      )
+      return setPhase('login')
+    }
+    await enterApp()
+  }
+
+  const boot = useEffectEvent(async () => {
+    if (isCallbackRoute()) {
+      const result = await handleCallback()
+      if (!result.ok) {
+        // Previously this bounced to the login page with no explanation, which
+        // read as "GitHub login just doesn't work" — most often it's a PKCE
+        // verifier lost when an installed PWA handed the sign-in to Safari.
+        toast.error(
+          intl.formatMessage({ id: 'web.auth.signInFailed', defaultMessage: "Couldn't complete sign-in" }),
+          {
+            id: 'operon-signin-failed',
+            description:
+              result.reason ??
+              intl.formatMessage({
+                id: 'web.auth.signInFailed.desc',
+                defaultMessage: 'Try signing in again.',
+              }),
+          }
+        )
+        return setPhase('login')
+      }
+    }
+    // Do not hold the last paired desktop behind a token refresh or a cloud directory lookup.
+    if (!isAccountless()) {
+      const local = await preferredLanMachine()
+      if (local) {
+        attachTransport(local)
+        return setPhase('ready')
+      }
+      if (!await ensureAccessToken()) {
+        const offline = await preferredLanMachine(true)
+        if (!offline) return setPhase('login')
+        attachTransport(offline)
+        return setPhase('ready')
+      }
+    }
+    await enterApp()
+  })
+  // Exactly once: a re-run would replay an already-consumed OAuth code.
+  useEffect(() => {
+    void boot()
+  }, [])
+
+  // Native sign-in doesn't come back as a navigation — iOS hands the app a
+  // `operon://auth/callback` URL while this component stays mounted, so the
+  // gate has to advance from an event instead of from `boot()`. No-op on web.
+  // The code exchange and the machine list can each take a network round trip
+  // after the sheet closes; show the loading card for that instead of leaving
+  // the login page sitting there as if nothing happened.
+  const onNativeSignIn = useEffectEvent((result: CallbackResult) => {
+    void advanceAfterSignIn(result)
+  })
+  useEffect(() => {
+    return installNativeAuthListener(
+      (result) => onNativeSignIn(result),
+      () => setPhase('loading')
+    )
+  }, [])
 
   const loadNodes = async () => {
     setLoadingNodes(true)

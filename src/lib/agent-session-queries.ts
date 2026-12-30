@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import * as agent from '@/components/editor/agent/agentControl'
 import { useInstalledPlugins } from './plugin-queries'
@@ -235,12 +235,13 @@ export function useAgentSessionState({
   // Polling stops while the chat has no session; a turn starting brings one, so look again.
   const queryClient = useQueryClient()
   const chat = chatKey(id)
-  useEffect(() => {
-    if (!running || !live) return
+  const lookAgain = useEffectEvent(() => {
     void queryClient.invalidateQueries({ queryKey: agentSessionKeys.session(providerId, id) })
-    // `chat` stands for `id`, whose object identity may change without the chat changing.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [running, live, queryClient, providerId, chat])
+  })
+  // `chat` stands for `id`, whose object identity may change without the chat changing.
+  useEffect(() => {
+    if (running && live) lookAgain()
+  }, [running, live, providerId, chat])
   const pluginsQuery = useInstalledPlugins({ enabled: open && fullInspector })
   return {
     mcp: useSessionSection(providerId, id, 'mcp', agent.mcpList, {

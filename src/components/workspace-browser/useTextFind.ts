@@ -188,6 +188,8 @@ function revealRange(range: Range) {
  * touched — and re-renders of that DOM just trigger a re-scan.
  */
 export function useTextFind({ getTarget, enabled, query, options, contentKey }: UseTextFindArgs): TextFindState {
+  // Its fields rather than the object, so a fresh-but-equal object doesn't rescan.
+  const { caseSensitive, wholeWord, regex } = options
   const ownerRef = useRef({})
   const rangesRef = useRef<Range[]>([])
   const indexRef = useRef(-1)
@@ -219,7 +221,7 @@ export function useTextFind({ getTarget, enabled, query, options, contentKey }: 
       }
       let pattern: RegExp
       try {
-        pattern = buildFindPattern(query, options)
+        pattern = buildFindPattern(query, { caseSensitive, wholeWord, regex })
       } catch (err) {
         rangesRef.current = []
         indexRef.current = -1
@@ -238,24 +240,21 @@ export function useTextFind({ getTarget, enabled, query, options, contentKey }: 
       paintCurrent(resetIndex)
       setState({ count: ranges.length, index: indexRef.current, truncated, error: null })
     },
-    // `options` fields rather than the object, so a fresh-but-equal object doesn't rescan.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [enabled, query, options.caseSensitive, options.wholeWord, options.regex, paintCurrent]
+    [enabled, query, caseSensitive, wholeWord, regex, paintCurrent]
   )
 
   // New query, options or content: rescan and jump to the first match. Merely
   // becoming the active pane again repaints without moving the scroll position.
   const lastSearchRef = useRef<unknown[] | null>(null)
   useEffect(() => {
-    const search = [query, options.caseSensitive, options.wholeWord, options.regex, contentKey]
+    const search = [query, caseSensitive, wholeWord, regex, contentKey]
     const previous = lastSearchRef.current
     const changed = previous == null || search.some((value, i) => value !== previous[i])
     lastSearchRef.current = search
     // Pierre and Words render a frame after the content arrives.
     const raf = requestAnimationFrame(() => scan(changed))
     return () => cancelAnimationFrame(raf)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scan, contentKey])
+  }, [scan, query, caseSensitive, wholeWord, regex, contentKey])
 
   // Re-renders of the same content (syntax highlighting landing, a diagram
   // finishing) replace text nodes and orphan the ranges; rescan in place.

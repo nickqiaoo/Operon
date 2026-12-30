@@ -4,7 +4,7 @@ import { canScheduleAt } from '@shared/scheduled-messages';
 import { scheduleText } from './schedule-messages';
 import { SchedulePicker, type SendTime } from './SchedulePicker';
 import { isMacPlatform } from '@/lib/shortcuts/accelerator';
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { useIntl } from 'react-intl';
 import type { ChatStatus } from 'ai';
 import { Lightbulb, Loader2, Package, PaperclipIcon, Plus, Shield, SquareTerminal, Target, TextQuote, X } from 'lucide-react';
@@ -435,13 +435,15 @@ export function ChatInputArea({
   });
 
   // Dismiss open popups and transient scope state whenever the tab hides
-  useEffect(() => {
-    if (visible) return;
+  const dismissPopups = useEffectEvent(() => {
     mention.dismiss();
     setActiveScope(null);
     setPendingTabScope(null);
     slashCommand.dismiss();
-  }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
+  });
+  useEffect(() => {
+    if (!visible) dismissPopups();
+  }, [visible]);
 
   const activatePendingScope = useCallback(() => {
     if (!pendingTabScope) return;

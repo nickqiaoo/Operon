@@ -13,6 +13,7 @@ import {
   type HTMLAttributes,
   useCallback,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -314,17 +315,14 @@ export const PromptInput = ({
     };
   }, [add, globalDrop]);
 
-  useEffect(
-    () => () => {
-      if (!usingProvider) {
-        for (const f of filesRef.current) {
-          if (f.url) URL.revokeObjectURL(f.url);
-        }
-      }
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [usingProvider]
-  );
+  const revokeFiles = useEffectEvent(() => {
+    for (const f of filesRef.current) {
+      if (f.url) URL.revokeObjectURL(f.url);
+    }
+  });
+  useEffect(() => {
+    if (!usingProvider) return () => revokeFiles();
+  }, [usingProvider]);
 
   const handleChange: ChangeEventHandler<HTMLInputElement> = (event) => {
     if (event.currentTarget.files) add(event.currentTarget.files);

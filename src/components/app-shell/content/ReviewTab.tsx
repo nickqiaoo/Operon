@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react"
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import { FormattedMessage, useIntl } from "react-intl"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
@@ -693,7 +693,7 @@ export function ReviewSurface({
 
   // The line is only drawn once it is near the screen, so go to about where it
   // is first, then to the card on it as soon as there is one.
-  useEffect(() => {
+  const goToJump = useEffectEvent(() => {
     if (!jump || !loaded) return
     const file = files.find((f) => f.path === jump.path)
     if (!file) return
@@ -721,9 +721,9 @@ export function ReviewSurface({
     }
     frame = requestAnimationFrame(step)
     return () => cancelAnimationFrame(frame)
-    // Once per request: later changes to the files must not take the reader back there.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [jump?.nonce, loaded])
+  })
+  // Once per request: later changes to the files must not take the reader back there.
+  useEffect(() => goToJump(), [jump?.nonce, loaded])
 
   const fileIndex = files?.findIndex((f) => f.path === activePath) ?? -1
 

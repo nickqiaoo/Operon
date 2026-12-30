@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react"
 import { useIntl, FormattedMessage } from "react-intl"
 import { Loader2, Search, X } from "lucide-react"
 import {
@@ -474,7 +474,8 @@ function ResultsTree({
   const renderLineStats = useLineStatRenderer(lineStats)
   const selectedTreePath =
     selectedPath != null && selectedPath.startsWith(`${rootPath}/`) ? toTreePath(rootPath, selectedPath, false) : null
-  const fileTreeOptions = useMemo(
+  // Pierre reads options ONLY at first render; new results remount via `key`.
+  const [fileTreeOptions] = useState(
     () => ({
       paths: files,
       itemHeight: touch ? 44 : undefined,
@@ -485,10 +486,7 @@ function ResultsTree({
       renderRowDecoration: renderLineStats,
       unsafeCSS: TREE_UNSAFE_CSS,
       initialSelectedPaths: selectedTreePath != null && files.includes(selectedTreePath) ? [selectedTreePath] : undefined,
-    }),
-    // Pierre reads options ONLY at first render; new results remount via `key`.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    []
+    })
   )
   const { model } = useFileTree(fileTreeOptions)
 
@@ -620,7 +618,9 @@ function TreeInner({
 
   const setExpanded = useFileTreeExpansionStore((s) => s.setExpanded)
 
-  const fileTreeOptions = useMemo(
+  // Pierre reads options ONLY at first render, so they are made once.
+  // Remounting via the `key={rootPath}` on the parent handles root changes.
+  const [fileTreeOptions] = useState(
     () => ({
       paths: initialPaths,
       itemHeight: touch ? 44 : undefined,
@@ -649,12 +649,7 @@ function TreeInner({
           void refreshDirRef.current(path)
         }
       },
-    }),
-    // Pierre reads options ONLY at first render — these deps are intentionally
-    // frozen. Remounting via the `key={rootPath}` on the parent handles
-    // root changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    []
+    })
   )
 
   const { model } = useFileTree(fileTreeOptions)

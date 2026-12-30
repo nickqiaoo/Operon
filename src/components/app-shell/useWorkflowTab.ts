@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react"
+import { useEffect, useEffectEvent, useRef } from "react"
 import { useIntl } from "react-intl"
 import { useAppShellStore } from "@/stores/app-shell-store"
 import { useTabsStore } from "@/stores/tabs-store"
@@ -68,15 +68,9 @@ export function useWorkflowTab(): void {
         )
       : intl.formatMessage({ id: "workflow.tab.title", defaultMessage: "Workflow" })
 
-  useEffect(() => {
-    let started = false
-    for (const signal of startSignals) {
-      if (announced.current.has(signal)) continue
-      announced.current.add(signal)
-      started = true
-    }
-    if (!started) return
-
+  // An event, so that `title` doesn't rerun the effect: it changes as agents finish, and
+  // reopening the tab on every count change would undo the user closing it.
+  const offerTab = useEffectEvent(() => {
     openTab(
       "right",
       {
@@ -87,10 +81,16 @@ export function useWorkflowTab(): void {
       },
       { activate: false },
     )
-    // `title` is deliberately not a dependency: it changes as agents finish, and
-    // reopening the tab on every count change would undo the user closing it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [startSignals, openTab])
+  })
+  useEffect(() => {
+    let started = false
+    for (const signal of startSignals) {
+      if (announced.current.has(signal)) continue
+      announced.current.add(signal)
+      started = true
+    }
+    if (started) offerTab()
+  }, [startSignals])
 
   // Keep the title in step with the run count, but only while the tab exists —
   // updateTab on a closed tab would be a no-op anyway, this just makes it explicit.

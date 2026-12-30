@@ -28,9 +28,8 @@ export function TerminalTab({ terminalId, cwd, isActive, launch }: TerminalTabPr
   const api = useChatApi()
   const instance = useMemo(
     () => terminalManager.ensure(terminalId, cwd.length > 0 ? cwd : undefined, launch, api),
-    // cwd/launch only matter at create time; ignore later changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [terminalId]
+    // cwd/launch only matter at create time: later changes get the same instance back.
+    [terminalId, cwd, launch, api]
   )
 
   // Track placeholder bounds.

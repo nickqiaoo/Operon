@@ -99,11 +99,11 @@ function McpToolIcon({ toolName, className }: { toolName: string; className?: st
  * their installed plugin logo when available.
  */
 export function ToolIcon({ toolName, className }: { toolName: string; className?: string }) {
+  const queryClient = useContext(QueryClientContext);
   // Operon's own servers have no plugin logo; each has its own icon instead of the plug.
   const builtin = builtinTool(toolName);
   if (builtin) return <builtin.icon className={cn('shrink-0', className)} />;
   const category = categorizeTool(toolName);
-  const queryClient = useContext(QueryClientContext);
   if (category === 'mcp' && queryClient) {
     return <McpToolIcon toolName={toolName} className={className} />;
   }

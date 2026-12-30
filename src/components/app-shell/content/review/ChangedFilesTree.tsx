@@ -128,7 +128,9 @@ export function ChangedFilesTreeInner({
   onSelectPath,
 }: ChangedFilesTreeInnerProps) {
   const renderLineStats = useLineStatRenderer(lineStats)
-  const fileTreeOptions = useMemo(
+  // Pierre reads options ONLY on first render, so they are made once.
+  // The outer remount via `key` handles real changes.
+  const [fileTreeOptions] = useState(
     () => ({
       paths,
       gitStatus,
@@ -153,10 +155,6 @@ export function ChangedFilesTreeInner({
       `,
       initialSelectedPaths: activePath != null ? [activePath] : undefined,
     }),
-    // Pierre reads options ONLY on first render — deps intentionally frozen.
-    // The outer remount via `key` handles real changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
   )
 
   const mode = useResolvedMode()
@@ -164,7 +162,7 @@ export function ChangedFilesTreeInner({
   const selectedPaths = useFileTreeSelection(model)
   const lastSelectedRef = useRef<string | null>(activePath)
 
-  // Options are frozen after mount (see the deps note above), so status
+  // Options are frozen after mount (see the note above), so status
   // changes on an unchanged path set (e.g. untracked → modified) must go
   // through the imperative API.
   useEffect(() => {
