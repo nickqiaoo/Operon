@@ -15,6 +15,9 @@ export type ThreadOrigin =
   | { kind: 'project'; logicalProjectId: string; nodeId?: string; title: string }
   | { kind: 'bot'; botId: number; nodeId?: string; title: string }
 
+/** An ordinary chat that is about to become a Project's main chat. */
+export type ProjectSourceChat = { chatId: number; title: string; nodeId?: string }
+
 interface CoordinatorUiState {
   sidebarGroupShare?: number
   setSidebarGroupShare: (percent: number) => void
@@ -32,9 +35,12 @@ interface CoordinatorUiState {
   embeddedBrowserChatId?: number
   collapsedGroups: Partial<Record<SidebarGroup, boolean>>
   threadOrigins: Record<ChatKey, ThreadOrigin>
+  /** Asked for from a row's menu, which is gone once clicked: the sidebar shows the dialog. */
+  projectSourceChat?: ProjectSourceChat
 
   setGroupCollapsed: (group: SidebarGroup, collapsed: boolean) => void
   setThreadOrigin: (chat: ChatRef, origin: ThreadOrigin) => void
+  setProjectSourceChat: (chat?: ProjectSourceChat) => void
 }
 
 export const useCoordinatorUiStore = create<CoordinatorUiState>()(
@@ -89,6 +95,7 @@ export const useCoordinatorUiStore = create<CoordinatorUiState>()(
         set((s) => ({ collapsedGroups: { ...s.collapsedGroups, [group]: collapsed } })),
       setThreadOrigin: (chat, origin) =>
         set((s) => ({ threadOrigins: { ...s.threadOrigins, [chatKey(chat)]: origin } })),
+      setProjectSourceChat: (projectSourceChat) => set({ projectSourceChat }),
     }),
     {
       name: 'operon.coordinator-ui:v1',

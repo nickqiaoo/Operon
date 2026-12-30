@@ -120,7 +120,7 @@ function Pane({ items, tasks }: { items: WorkItem[]; tasks?: ProjectTaskSummary[
       ]}
       onOpenChat={openChat}
       selection={selection}
-      onCreate={vi.fn()}
+      onNewThread={vi.fn()}
     />
   )
 }
@@ -428,7 +428,7 @@ it('creates and opens tasks on the remote Project host for work executed on this
             ]}
             error={null}
             onOpenChat={openChat}
-            onCreate={vi.fn()}
+            onNewThread={vi.fn()}
           />
         </IntlProvider>
       </QueryClientProvider>,
@@ -540,7 +540,7 @@ it('uses saved PRs for the list and checks the execution machine only when a PR 
   expect(local).not.toHaveBeenCalled()
 })
 
-it("hands its New buttons to the phone's floating glass, and takes them back when it leaves", async () => {
+it("hands its New thread button to the phone's floating glass, and takes them back when it leaves", async () => {
   const setFooter = vi.fn<(footer?: MobileHeaderFooter) => void>()
   const phone = {
     select() {},
@@ -563,9 +563,9 @@ it("hands its New buttons to the phone's floating glass, and takes them back whe
       ),
     )
   await show(true)
-  expect(setFooter.mock.lastCall?.[0]?.actions.map((a) => a.label)).toEqual(['New thread', 'Add existing chat'])
+  expect(setFooter.mock.lastCall?.[0]?.actions.map((a) => a.label)).toEqual(['New thread'])
   expect(get('project-overview')!.style.paddingTop).toContain('98px')
-  expect([...host.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'New')).toBe(false)
+  expect(get('project-new-thread')).toBeNull()
   await show(false)
   expect(setFooter).toHaveBeenLastCalledWith(undefined)
 })

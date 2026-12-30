@@ -3,6 +3,7 @@ import {
   Copy,
   FolderKanban,
   FolderOpen,
+  FolderPlus,
   MessageSquare,
   Pin,
   PinOff,
@@ -12,7 +13,6 @@ import {
 } from 'lucide-react'
 import { useIntl } from 'react-intl'
 import { toast } from 'sonner'
-import { AddToProjectMenu } from '@/components/coordinator/AddToProjectMenu'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { chatTabIndex } from '@/lib/active-conversations'
 import { chatKey } from '@/lib/chat-ref'
@@ -21,6 +21,7 @@ import { useLogicalProjects } from '@/lib/coordinator-queries'
 import { useInboxUnread } from '@/lib/inbox-queries'
 import { openSettingsTab } from '@/lib/open-settings'
 import { isMacPlatform } from '@/lib/shortcuts/accelerator'
+import { useCoordinatorUiStore } from '@/stores/coordinator-ui-store'
 import { useEditorStore } from '@/stores/editor-store'
 import { useInboxStore } from '@/stores/inbox-store'
 import { useNavigationStore } from '@/stores/navigation-store'
@@ -135,11 +136,16 @@ export function WorkspaceMenu({
 export function ChatMenu({
   chatId,
   nodeId,
+  title,
+  canStartProject,
   unread,
   onOpen,
 }: {
   chatId: number
   nodeId?: string
+  title: string
+  /** An ordinary chat of the user's: a Bot's or an agent's own can't become a Project. */
+  canStartProject: boolean
   unread: boolean
   onOpen: () => void
 }) {
@@ -178,7 +184,15 @@ export function ChatMenu({
           {intl.formatMessage({ id: 'project.open', defaultMessage: 'Open project' })}
         </DropdownMenuItem>
       ) : (
-        <AddToProjectMenu chatId={chatId} nodeId={nodeId} />
+        canStartProject && (
+          <DropdownMenuItem
+            data-testid="chat-create-project"
+            onSelect={() => useCoordinatorUiStore.getState().setProjectSourceChat({ chatId, nodeId, title })}
+          >
+            <FolderPlus />
+            {intl.formatMessage({ id: 'project.fromChat.title', defaultMessage: 'Create project from chat' })}
+          </DropdownMenuItem>
+        )
       )}
     </>
   )

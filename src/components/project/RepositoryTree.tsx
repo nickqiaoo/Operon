@@ -641,6 +641,8 @@ const ChatRow = memo(function ChatRow({
         <ChatMenu
           chatId={chat.id}
           nodeId={nodeId}
+          title={title}
+          canStartProject={chat.tp === 'chat' && chat.botId == null}
           unread={attention === 'done'}
           onOpen={() => onOpen(chat, workspaceId)}
         />

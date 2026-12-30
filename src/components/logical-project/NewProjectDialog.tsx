@@ -14,8 +14,11 @@ import { ChatApiProvider, useChatApi, useChatNodeId } from '@/lib/chat-api-conte
 import { CreateOnMachine } from '@/components/coordinator/MachineTarget'
 import { ResponsiveDialog } from '@/components/mobile/ResponsiveDialog'
 import { useIsMobileShell } from '@/hooks/useIsMobile'
+import { chatHistoryKeys } from '@/lib/chat-queries'
 import { coordinatorErrorMessage, storeLogicalProject } from '@/lib/coordinator-queries'
+import { queryClient } from '@/lib/query-client'
 import { moveChatOutOfWorkbench } from '@/lib/coordinator-navigation'
+import type { ProjectSourceChat } from '@/stores/coordinator-ui-store'
 import { useNavigationStore } from '@/stores/navigation-store'
 import type { ResourceRef } from '@shared/coordinators'
 import { RepositoryPicker } from './RepositoryPicker'
@@ -25,8 +28,6 @@ import { RepositoryPicker } from './RepositoryPicker'
  * an ordinary chat that becomes the new Project's main chat: its history
  * carries over and its agent stays, so only the name is asked.
  */
-type FromChat = { chatId: number; title: string; nodeId?: string }
-
 export function NewProjectDialog({
   open,
   onClose,
@@ -36,7 +37,7 @@ export function NewProjectDialog({
   open: boolean
   initial?: string
   onClose: () => void
-  fromChat?: FromChat
+  fromChat?: ProjectSourceChat
 }) {
   if (!open) return null
   const render = (nodeId?: string, machine?: string) => (
@@ -66,7 +67,7 @@ function NewProjectForm({
   machine,
 }: {
   onClose: () => void
-  fromChat?: FromChat
+  fromChat?: ProjectSourceChat
   machine?: string
 }) {
   const nodeId = useChatNodeId()
@@ -107,7 +108,12 @@ function NewProjectForm({
             repositories,
           })
       storeLogicalProject(project, nodeId)
-      if (fromChat) moveChatOutOfWorkbench(fromChat.chatId, nodeId)
+      if (fromChat) {
+        moveChatOutOfWorkbench(fromChat.chatId, nodeId)
+        // It left its workspace: drop its row there and in Recent now, not at their next poll.
+        void queryClient.invalidateQueries({ queryKey: chatHistoryKeys.allLists() })
+        void queryClient.invalidateQueries({ queryKey: chatHistoryKeys.recent() })
+      }
       useNavigationStore.getState().showMain({ kind: 'project', nodeId, logicalProjectId: project.logicalProjectId })
       onClose()
     } catch (error) {

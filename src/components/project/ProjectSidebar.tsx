@@ -48,6 +48,8 @@ import { type OpenChat } from '@/lib/active-conversations'
 import { type ChatHistoryListItem } from '@/lib/chat-queries'
 import { ChatSearchDialog } from './ChatSearchDialog'
 import { DeleteWorktreeDialog } from './DeleteWorktreeDialog'
+import { NewProjectDialog } from '@/components/logical-project/NewProjectDialog'
+import { useCoordinatorUiStore } from '@/stores/coordinator-ui-store'
 import { canOpenApps } from '@/lib/mcp-app-navigation'
 import type { Notification } from '@/types/notification'
 import { addRepositoryFromDisk, CAN_ADD_REPOSITORY } from '@/lib/add-repository'
@@ -266,6 +268,8 @@ export function ProjectSidebar({
   const showMain = useNavigationStore((s) => s.showMain)
   const showWorkbench = useNavigationStore((s) => s.showWorkbench)
   const openPage = useNavigationStore((s) => s.openPage)
+  const projectSourceChat = useCoordinatorUiStore((s) => s.projectSourceChat)
+  const setProjectSourceChat = useCoordinatorUiStore((s) => s.setProjectSourceChat)
   const searchOpen = useAppShellStore((s) => s.chatSearchOpen)
   const setSearchOpen = useAppShellStore((s) => s.setChatSearchOpen)
   const searchLabel = intl.formatMessage({ id: 'chatSearch.title', defaultMessage: 'Search all chats' })
@@ -442,6 +446,9 @@ export function ProjectSidebar({
     >
       {searchOpen && <ChatSearchDialog onClose={() => setSearchOpen(false)} onOpen={handleOpenChat} />}
       <DeleteWorktreeDialog target={deleteWorktreeTarget} onClose={() => setDeleteWorktreeTarget(null)} />
+      {projectSourceChat && (
+        <NewProjectDialog open fromChat={projectSourceChat} onClose={() => setProjectSourceChat()} />
+      )}
       <WorkspaceDiffStatsSync />
 
       {/* Titlebar cell: the traffic lights and the sidebar toggle sit across it. */}

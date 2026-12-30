@@ -277,6 +277,11 @@ export function coordinatorErrorMessage(intl: IntlShape, error: unknown): string
           id: 'coordinator.error.chatInOtherProject',
           defaultMessage: 'This chat already belongs to another project.',
         })
+      case 'incompatible_chat':
+        return intl.formatMessage({
+          id: 'coordinator.error.incompatibleChat',
+          defaultMessage: "This chat can't become a project.",
+        })
       case 'missing_project_coordinator':
         return intl.formatMessage({
           id: 'coordinator.error.missingCoordinator',

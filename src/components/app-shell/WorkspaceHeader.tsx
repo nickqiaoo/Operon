@@ -135,11 +135,7 @@ export const WorkspaceHeader = memo(function WorkspaceHeader() {
             apart (as in the right panel's strip). */}
         <div className="no-drag mr-0.5 flex shrink-0 items-center gap-0.5">
           {activeChatId != null && activeTab?.type === 'chat' && (
-            <ChatProjectControls
-              nodeId={activeTabNodeId}
-              chatId={activeChatId}
-              isAgentChat={activeTab.isSubAgent === true || parentChat != null}
-            />
+            <ChatProjectControls nodeId={activeTabNodeId} chatId={activeChatId} />
           )}
           {parentChat && !inProject && (
             <Button

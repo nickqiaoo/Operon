@@ -102,7 +102,6 @@ test('a thread creates a linked task and opens the board scoped to that project'
   await page.evaluate(() => localStorage.setItem('operon.chat.last-provider:v1', 'fake'))
   await page.reload()
   await page.getByTestId('sidebar-project-' + id).click()
-  await page.getByTestId('project-new').click()
   await page.getByTestId('project-new-thread').click()
   await page.getByTestId('new-thread-dialog').locator('textarea').fill('Review the release')
   await page.getByTestId('new-thread-submit').click()

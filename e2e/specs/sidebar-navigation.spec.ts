@@ -469,6 +469,35 @@ test('a workspace lists its latest chats in the tree, and Recent lists them acro
   await expect(row).toHaveAttribute('aria-current', 'page')
 })
 
+test('a chat becomes a project from its row menu, not from the header', async ({ page }, testInfo) => {
+  const project = await seededProject(page)
+  const main = project.workspaces[0]
+  await chat.openNewChat(page)
+  await chat.sendMessage(page, 'Plan the spring launch')
+  await waitForStreamIdle(page)
+  await expect(page.getByTestId('header-project-menu')).toHaveCount(0)
+  const tree = page.getByTestId('project-tree')
+  await tree.getByRole('button', { name: 'Expand Test Project', exact: true }).click()
+  await tree.getByRole('button', { name: 'main', exact: true }).click()
+  await tree.getByTestId(`workspace-chats-${main.id}`).getByRole('button').first().click({ button: 'right' })
+  await page.getByTestId('chat-create-project').click()
+
+  // The menu is gone by now; the dialog stays, with the cursor in the name.
+  const name = page.getByTestId('new-project-dialog').locator('#new-project-name')
+  await expect(name).toBeFocused()
+  await expect(name).not.toHaveValue('')
+  await name.fill('Spring launch')
+  await page.getByTestId('new-project-submit').click()
+  await expect(page.getByTestId('project-title')).toHaveText('Spring launch')
+  await expect(page.getByTestId('new-project-dialog')).toHaveCount(0)
+  await expect(page.getByTestId('logical-project-page').getByTestId('message-user').first()).toContainText(
+    'Plan the spring launch',
+  )
+  // It is the project's chat now: its workspace no longer lists it.
+  await expect(tree.getByRole('button', { name: /Plan the spring launch/ })).toHaveCount(0)
+  await page.screenshot({ path: testInfo.outputPath('project-from-chat.png') })
+})
+
 test('each machine is an icon over the tree, and picking one slides its tree in', async ({ page }, testInfo) => {
   const project = await seededProject(page)
   const remoteProject: Project = {

@@ -26,7 +26,6 @@ import {
 import { useNavigationStore } from '@/stores/navigation-store'
 import { Button } from '@/components/ui/button'
 import { ProjectMark, ChatWelcome } from '@/components/coordinator/Identity'
-import { AddExistingChatDialog } from './AddExistingChatDialog'
 import { NewThreadDialog } from './NewThreadDialog'
 import { ProjectThreads, useThreadSelection } from './project-thread-context'
 import { ProjectOverview } from './ProjectOverview'
@@ -104,12 +103,13 @@ function ProjectView({
     selection.setState({ chat: thread == null ? undefined : { nodeId, chatId: thread } })
     selectCoordinatorTab('overview')
   }
-  const [dialog, setDialog] = useState<'thread' | 'chat' | null>(null)
+  const [newThreadOpen, setNewThreadOpen] = useState(false)
+  const openNewThread = () => setNewThreadOpen(true)
   const pageKey = `${remoteHost ?? ''}:${chatId}:${active}`
   const [shownPage, setShownPage] = useState(pageKey)
   if (shownPage !== pageKey) {
     setShownPage(pageKey)
-    setDialog(null)
+    setNewThreadOpen(false)
   }
   const [target, setTarget] = useState<DeliveryTarget>()
   const [pullTarget, setPullTarget] = useState<DeliveryTarget>()
@@ -273,7 +273,7 @@ function ProjectView({
                     variant="outline"
                     size="sm"
                     className="rounded-full border-border/60 shadow-none"
-                    onClick={() => setDialog('thread')}
+                    onClick={openNewThread}
                   >
                     <Plus className="size-3.5" />
                     {intl.formatMessage({ id: 'thread.new.title', defaultMessage: 'New thread' })}
@@ -297,15 +297,9 @@ function ProjectView({
             <NewThreadDialog
               remoteHost={remoteHost}
               project={project}
-              open={dialog === 'thread'}
-              onClose={() => setDialog(null)}
+              open={newThreadOpen}
+              onClose={() => setNewThreadOpen(false)}
               onStarted={showOverview}
-            />
-            <AddExistingChatDialog
-              remoteHost={remoteHost}
-              project={project}
-              open={dialog === 'chat'}
-              onClose={() => setDialog(null)}
             />
             <CoordinatorPanel section="overview">
               <ProjectOverview
@@ -322,7 +316,7 @@ function ProjectView({
                 machines={machines}
                 selection={selection}
                 onOpenChat={onOpenChat}
-                onCreate={setDialog}
+                onNewThread={openNewThread}
               />
             </CoordinatorPanel>
             <CoordinatorPanel section="pulls">

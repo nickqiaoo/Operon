@@ -8,7 +8,6 @@ import type { LogicalProject } from '@shared/coordinators'
 import { api, apiFor } from '@/lib/api'
 import { useProjectStore } from '@/stores/project-store'
 import { NewThreadDialog } from './NewThreadDialog'
-import { AddExistingChatDialog } from './AddExistingChatDialog'
 
 vi.mock('@/lib/coordinator-events', () => ({ ensureCoordinatorEvents: () => {}, projectsPollInterval: () => 60_000 }))
 vi.mock('@/components/active/ActiveConversations', () => ({ AgentIcon: () => null }))
@@ -219,46 +218,5 @@ it('offers no Bots, not even one linked to the project before', async () => {
       place: { kind: 'workspace', nodeId: 'air', workspaceId: 7 },
       assignee: expect.objectContaining({ kind: 'provider', providerId: 'codex' }),
     }),
-  )
-})
-
-it('links an ordinary chat on Air even when the host has a coordinator with the same chat id', async () => {
-  const saved = {
-    ...project,
-    links: [
-      ...project.links,
-      {
-        linkId: 'manual',
-        target: { nodeId: 'air', kind: 'chat' as const, id: 1 },
-        origin: 'manual' as const,
-      },
-    ],
-  }
-  vi.spyOn(api, 'chatHistoryList').mockResolvedValue([{ id: 1, title: 'Local main', updatedAt: 1, tp: 'chat' }])
-  vi.spyOn(air, 'chatHistoryList').mockResolvedValue([{ id: 1, title: 'Air notes', updatedAt: 1, tp: 'chat' }])
-  vi.spyOn(air, 'logicalProjectList').mockResolvedValue({ items: [] })
-  vi.spyOn(api, 'logicalProjectList').mockResolvedValue({ items: [project] })
-  vi.spyOn(api, 'logicalProjectGet').mockResolvedValue(saved)
-  const link = vi.spyOn(api, 'logicalProjectLink').mockResolvedValue(saved.links[2])
-  await act(async () =>
-    root.render(
-      <QueryClientProvider client={client}>
-        <IntlProvider locale="en">
-          <AddExistingChatDialog project={project} open onClose={vi.fn()} />
-        </IntlProvider>
-      </QueryClientProvider>,
-    ),
-  )
-  expect(document.body.textContent).not.toContain('Local main')
-  await enter(select('Machine'))
-  await enter(option('Air'))
-  for (let i = 0; i < 20 && !option('Air notes'); i++)
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 5))
-    })
-  await act(async () => (option('Air notes') as HTMLElement).click())
-  expect(link).toHaveBeenCalledWith(
-    'release',
-    expect.objectContaining({ target: { nodeId: 'air', kind: 'chat', id: 1 } }),
   )
 })

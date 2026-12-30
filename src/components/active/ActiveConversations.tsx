@@ -379,6 +379,8 @@ function ActiveRow({
         <ChatMenu
           chatId={entry.chatId}
           nodeId={entry.nodeId}
+          title={title}
+          canStartProject={entry.fromHistory === true && entry.botId == null}
           unread={entry.group === 'done'}
           onOpen={() => onOpen(entry)}
         />
@@ -550,6 +552,7 @@ export function FocusConversations({ onOpenNotification, onOpenChat, onNavigate 
     byDay[dayGroupOf(chat.updatedAt, now)].push({
       key: `chat:${chat.id}`,
       group: 'recent',
+      fromHistory: true,
       chatId: chat.id,
       title: chat.title,
       providerId: chat.providerId,

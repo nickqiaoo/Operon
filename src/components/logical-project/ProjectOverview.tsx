@@ -5,7 +5,7 @@ import { useNavigationStore } from '@/stores/navigation-store'
 import { useStore } from 'zustand'
 import type { ThreadSelection } from './project-thread-context'
 import { useIntl } from 'react-intl'
-import { ChevronDown, Loader2, MessageSquarePlus, Plus, SquarePen } from 'lucide-react'
+import { Loader2, SquarePen } from 'lucide-react'
 import type { CoordinatorWork, LogicalProject, WireChatRef, WorkItem } from '@shared/coordinators'
 import { toast } from 'sonner'
 import { chatKey, sameChat } from '@/lib/chat-ref'
@@ -14,7 +14,6 @@ import { coordinatorErrorMessage } from '@/lib/coordinator-queries'
 import type { ProjectMachine } from '@/lib/coordinator-machines'
 import { ProjectTasks } from './ProjectTasks'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { PullBar, type DeliveryTarget } from './PullRequests'
 import { ProjectThread } from './ProjectThread'
 import { WorkGroups, WorkRow } from '@/components/coordinator/WorkList'
@@ -23,14 +22,14 @@ import { isDispatchedChat, openWorkItem } from '@/lib/coordinator-navigation'
 
 /**
  * Overview: the Project's cards with the threads working on them, then every
- * other thread by what it wants: Needs you, Working, Failed, Completed folded; New thread and Add existing chat at the foot.
+ * other thread by what it wants: Needs you, Working, Failed, Completed folded; New thread at the foot.
  */
 export function ProjectOverview({
   project,
   work,
   error,
   onOpenChat,
-  onCreate,
+  onNewThread,
   machines,
   selection,
   remoteHost,
@@ -42,7 +41,7 @@ export function ProjectOverview({
   remoteHost?: string
   machines: ProjectMachine[]
   selection: ThreadSelection
-  onCreate: (kind: 'thread' | 'chat') => void
+  onNewThread: () => void
   project: LogicalProject
   /** Undefined until the first read answers. */
   work: CoordinatorWork | undefined
@@ -63,7 +62,6 @@ export function ProjectOverview({
       sameChat(a.host, project.coordinatorRef),
   )
   const hostOnline = !!machines.find((m) => m.nodeId === project.coordinatorRef.nodeId)?.online
-  // The two choices of the New menu below, side by side.
   const floating = !!setFooter && !project.archived && hostOnline
   useLayoutEffect(() => {
     if (!setFooter || !floating) return
@@ -72,19 +70,13 @@ export function ProjectOverview({
         {
           id: 'thread',
           symbol: 'square.and.pencil',
-          onClick: () => onCreate('thread'),
+          onClick: onNewThread,
           label: intl.formatMessage({ id: 'thread.new.title', defaultMessage: 'New thread' }),
-        },
-        {
-          id: 'chat',
-          symbol: 'plus.bubble',
-          onClick: () => onCreate('chat'),
-          label: intl.formatMessage({ id: 'project.addChat.title', defaultMessage: 'Add existing chat' }),
         },
       ],
     })
     return () => setFooter(undefined)
-  }, [setFooter, floating, onCreate, intl])
+  }, [setFooter, floating, onNewThread, intl])
   const tasks = work?.tasks?.filter((task) => !task.archived) ?? []
   const unavailable = new Set(work?.unavailableNodes)
   for (const item of work?.items ?? []) {
@@ -249,63 +241,17 @@ export function ProjectOverview({
         </div>
         {!project.archived && !setFooter && (
           <div className="mx-3 shrink-0 border-t border-border/40 pt-3 pb-[calc(0.75rem+var(--sheet-bottom,0px))]">
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-8 w-full gap-1.5 rounded-lg phone:h-11 bg-tint-muted text-tint-soft hover:bg-tint/15 data-[state=open]:bg-tint/15"
-                  disabled={!hostOnline}
-                  data-testid="project-new"
-                >
-                  <Plus className="size-3.5" />
-                  {intl.formatMessage({ id: 'project.new.menu', defaultMessage: 'New' })}
-                  <ChevronDown className="size-3.5 opacity-70" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
-                side="top"
-                align="start"
-                className="w-[var(--radix-dropdown-menu-trigger-width)] min-w-56"
-              >
-                <DropdownMenuItem
-                  className="items-start gap-2.5 py-2"
-                  data-testid="project-new-thread"
-                  onSelect={() => onCreate('thread')}
-                >
-                  <SquarePen className="mt-0.5 size-4 shrink-0" />
-                  <span className="min-w-0">
-                    <span className="block font-medium">
-                      {intl.formatMessage({ id: 'thread.new.title', defaultMessage: 'New thread' })}
-                    </span>
-                    <span className="block text-xs text-muted-foreground">
-                      {intl.formatMessage({
-                        id: 'project.new.threadHint',
-                        defaultMessage: 'Start separate work in this project',
-                      })}
-                    </span>
-                  </span>
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  className="items-start gap-2.5 py-2"
-                  data-testid="project-add-chat"
-                  onSelect={() => onCreate('chat')}
-                >
-                  <MessageSquarePlus className="mt-0.5 size-4 shrink-0" />
-                  <span className="min-w-0">
-                    <span className="block font-medium">
-                      {intl.formatMessage({ id: 'project.addChat.title', defaultMessage: 'Add existing chat' })}
-                    </span>
-                    <span className="block text-xs text-muted-foreground">
-                      {intl.formatMessage({
-                        id: 'project.new.chatHint',
-                        defaultMessage: 'Link a chat you already started',
-                      })}
-                    </span>
-                  </span>
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-8 w-full gap-1.5 rounded-lg phone:h-11 bg-tint-muted text-tint-soft hover:bg-tint/15"
+              disabled={!hostOnline}
+              data-testid="project-new-thread"
+              onClick={onNewThread}
+            >
+              <SquarePen className="size-3.5" />
+              {intl.formatMessage({ id: 'thread.new.title', defaultMessage: 'New thread' })}
+            </Button>
           </div>
         )}
       </div>
