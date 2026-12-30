@@ -5,12 +5,13 @@ import { FIELD_LABEL, ROW_SURFACE } from '@/components/ui/form-styles'
 import { NativeSelect } from '@/components/ui/native-select'
 import { BotAvatar } from '@/components/icons/BotAvatar'
 import { BotAvatarPicker } from '@/components/bot/BotAvatarPicker'
-import { botsOn } from '@/lib/bot-queries'
+import { botSessionsOn, botsOn, NO_SESSIONS, useResetBotSession } from '@/lib/bot-queries'
 import { queryClient } from '@/lib/query-client'
 import { ResponsiveDialog } from '@/components/mobile/ResponsiveDialog'
 import { toast } from 'sonner'
 import { useIsMobileShell } from '@/hooks/useIsMobile'
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useEffect, useEffectEvent, useId, useMemo, useState } from 'react'
+import { useQueries } from '@tanstack/react-query'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { Plus, Pencil, Trash2, Bot, XIcon, X, Info, ChevronRight, ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -37,7 +38,7 @@ import {
 } from '@/components/ai-elements/model-selector'
 import { useModelManagement } from '@/components/editor/hooks/useModelManagement'
 import { useScopedChannelStore } from '@/stores/channel-store'
-import { useChatApi, useChatNodeId } from '@/lib/chat-api-context'
+import { useChatNodeId } from '@/lib/chat-api-context'
 import { useProviders } from '@/lib/provider-queries'
 import { cn } from '@/lib/utils'
 import { scopeLabel } from './channel-i18n'
@@ -109,7 +110,6 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders, fo
     [providerList],
   )
   const providers = givenProviders ?? loadedProviders
-  const api = useChatApi()
   const nodeId = useChatNodeId()
   const agents = useScopedChannelStore((s) => s.agents)
   const createAgent = useScopedChannelStore((s) => s.createAgent)
@@ -121,30 +121,9 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders, fo
   const delegationId = useId()
   const envKeys = useRowKeys(form.env.length)
   const [saving, setSaving] = useState(false)
-  const [bindingsByAgent, setBindingsByAgent] = useState<Record<number, ScopedChat[]>>({})
   const [expandedAgentId, setExpandedAgentId] = useState<number | null>(null)
-  const [resettingBinding, setResettingBinding] = useState<number | null>(null)
-
-  const refreshBindings = async () => {
-    if (agents.length === 0) { setBindingsByAgent({}); return }
-    const results = await Promise.all(
-      agents.map(async (a) => {
-        try {
-          const { sessions } = await api.agentListSessions(a.id)
-          return [a.id, sessions] as const
-        } catch {
-          return [a.id, [] as ScopedChat[]] as const
-        }
-      })
-    )
-    setBindingsByAgent(Object.fromEntries(results))
-  }
-
-  useEffect(() => {
-    if (!open) return
-    void refreshBindings()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, agents.length])
+  const sessions = useQueries({ queries: agents.map((a) => ({ ...botSessionsOn(a.id, nodeId), enabled: open })) })
+  const { mutate: resetSession, isPending: resetting, variables: resetTarget } = useResetBotSession(nodeId)
 
   const handleChatReset = async (binding: ScopedChat) => {
     const label = binding.scopeDisplayName || `${scopeLabel(intl, binding.scopeKind)}:${binding.scopeKey}`
@@ -154,13 +133,7 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders, fo
       confirmLabel: intl.formatMessage({ id: 'channel.binding.resetSession', defaultMessage: 'Reset session' }),
       destructive: true,
     }))) return
-    setResettingBinding(binding.id)
-    try {
-      await api.scopedChatReset(binding.id)
-      await refreshBindings()
-    } finally {
-      setResettingBinding(null)
-    }
+    resetSession(binding)
   }
 
   const modelManagement = useModelManagement(form.model, form.provider || undefined)
@@ -222,13 +195,15 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders, fo
   }
 
   // Opened on the form: fill it from what was asked each time it opens.
+  const directKind = directForm?.kind
   const directAgent = directForm?.kind === 'edit' ? directForm.agent : null
-  useEffect(() => {
-    if (!open || !directForm) return
+  const fillForm = useEffectEvent(() => {
     if (directAgent) openEdit(directAgent)
     else openCreate()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, directForm?.kind, directAgent?.id])
+  })
+  useEffect(() => {
+    if (open && directKind) fillForm()
+  }, [open, directKind, directAgent?.id])
 
   const handleFormClose = () => {
     setFormOpen(false)
@@ -320,11 +295,11 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders, fo
             </div>
           ) : (
             <div className="space-y-1 pb-2">
-              {agents.map((agent) => {
+              {agents.map((agent, index) => {
                 // Offline bindings are reset/never-started residue with no lifecycle
                 // that ever clears them — hide them so the list shows only sessions
                 // that are actually live (active or idle).
-                const liveBindings = (bindingsByAgent[agent.id] ?? []).filter((b) => b.status !== 'offline')
+                const liveBindings = (sessions[index]?.data ?? NO_SESSIONS).filter((b) => b.status !== 'offline')
                 const liveCount = countLive(liveBindings)
                 const expanded = expandedAgentId === agent.id
                 return (
@@ -384,7 +359,7 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders, fo
                               <BindingRow
                                 key={b.id}
                                 binding={b}
-                                resetting={resettingBinding === b.id}
+                                resetting={resetting && resetTarget.id === b.id}
                                 onReset={() => void handleChatReset(b)}
                               />
                             ))}

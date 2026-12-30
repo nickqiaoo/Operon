@@ -1,5 +1,5 @@
 import { ResponsiveDialog } from '@/components/mobile/ResponsiveDialog'
-import { useState, useEffect } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { Settings2, Square, RotateCcw, ExternalLink, XIcon, Loader2 } from 'lucide-react'
 import { AgentAvatar } from '@/components/icons/AgentAvatar'
@@ -10,8 +10,9 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { useScopedChannelStore } from '@/stores/channel-store'
-import { useChatApi } from '@/lib/chat-api-context'
-import type { Agent, ScopedChat } from '@/types/channel'
+import { useChatApi, useChatNodeId } from '@/lib/chat-api-context'
+import { botSessionsOn, NO_SESSIONS, useResetBotSession } from '@/lib/bot-queries'
+import type { Agent } from '@/types/channel'
 import { confirmDialog } from '@/lib/confirm-dialog'
 
 const ROW =
@@ -147,26 +148,9 @@ function AgentDetailDialog({
   onBindingsChanged: () => void
 }) {
   const intl = useIntl()
-  const api = useChatApi()
-  const [bindings, setBindings] = useState<ScopedChat[]>([])
-  const [loading, setLoading] = useState(true)
-  const [resettingBinding, setResettingBinding] = useState<number | null>(null)
-
-  const refresh = async () => {
-    try {
-      const { sessions } = await api.agentListSessions(agent.id)
-      setBindings(sessions)
-    } catch {
-      setBindings([])
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  useEffect(() => {
-    void refresh()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [agent.id])
+  const nodeId = useChatNodeId()
+  const { data: bindings = NO_SESSIONS, isPending: loading } = useQuery(botSessionsOn(agent.id, nodeId))
+  const { mutate: resetSession, isPending: resetting, variables: resetTarget } = useResetBotSession(nodeId, onBindingsChanged)
 
   // `/agents/:id/sessions` returns the agent's bindings across every surface and
   // project (channels, Slack/Telegram, tasks). In the channel sidebar only this
@@ -188,17 +172,6 @@ function AgentDetailDialog({
   // Across projects the agent has a workspace in each, and one button can't say which.
   const workspaceIds = new Set(projectBindings.flatMap((b) => (b.workspaceId != null ? [b.workspaceId] : [])))
   const workspaceId = workspaceIds.size === 1 ? [...workspaceIds][0] : null
-
-  const handleChatReset = async (b: ScopedChat) => {
-    setResettingBinding(b.id)
-    try {
-      await api.scopedChatReset(b.id)
-      await refresh()
-      onBindingsChanged()
-    } finally {
-      setResettingBinding(null)
-    }
-  }
 
   return (
     <ResponsiveDialog open onClose={onClose} flush className="max-h-[85vh] max-w-xs overflow-hidden p-0 flex flex-col">
@@ -246,8 +219,8 @@ function AgentDetailDialog({
               <BindingRow
                 key={b.id}
                 binding={b}
-                resetting={resettingBinding === b.id}
-                onReset={() => void handleChatReset(b)}
+                resetting={resetting && resetTarget.id === b.id}
+                onReset={() => resetSession(b)}
               />
             ))}
           </div>

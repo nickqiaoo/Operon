@@ -30,6 +30,7 @@ export const coordinatorKeys = {
   project: (id: string, nodeId?: string) => onNode(["coordinator", "logical-project", id] as const, nodeId),
   work: (chatId: number, nodeId?: string) => onNode(["coordinator", "work", chatId] as const, nodeId),
   open: (owner: CoordinatorOwner, nodeId?: string) => onNode(["coordinator", "open", ownerKey(owner)] as const, nodeId),
+  soul: (chatId: number, nodeId?: string) => onNode(["coordinator", "soul", chatId] as const, nodeId),
 }
 
 const NO_PROJECTS: LogicalProject[] = []

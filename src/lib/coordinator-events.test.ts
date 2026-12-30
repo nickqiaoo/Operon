@@ -48,6 +48,11 @@ describe('coordinator change frames', () => {
     expect(invalidated).toEqual([[...coordinatorKeys.work(7)]])
   })
 
+  it('reads a bot\'s soul again when it changes', () => {
+    applyCoordinatorChange({ type: 'soul-changed', coordinatorChatId: 7 })
+    expect(invalidated).toEqual([[...coordinatorKeys.soul(7)]])
+  })
+
   it('skips a project change the cache already has', () => {
     queryClient.setQueryData(coordinatorKeys.project('p1'), project(3))
     applyCoordinatorChange({ type: 'project-changed', logicalProjectId: 'p1', version: 3 })
