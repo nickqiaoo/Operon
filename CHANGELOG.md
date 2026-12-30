@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.7.17] - 2026-12-30
+
+### Added
+
+- Focus on phones now also surfaces your own open pull requests waiting on you (conflicts, requested changes, failed checks, or ready to merge).
+- Added a "Create project from chat" action to a chat's sidebar menu, replacing the title bar's Project button and the dialog for adding an existing chat to a project.
+
+### Changed
+
+- Removed the Chat history button from the title bar; recent conversations and per-workspace history stay in the sidebar.
+- Narrowed panel tabs so more tabs fit side by side.
+- Updated the Computer Use engine (`cua-driver`) to 0.88.2, reading its structured refusal codes and finishing values in Linux Chromium fields when the driver stops early.
+- Updated the iOS TestFlight build to 1.0.8 (181).
+
+### Fixed
+
+- Overdue scheduled messages in the queue now update as time passes while waiting for the current turn.
+- Local pages and settings (bots, projects, tasks, channels, schedules, settings, and the canvas app) keep loading and saving even when the browser reports no network, and failed setting saves now report their error.
+
 ## [1.7.16] - 2026-12-29
 
 ### Changed
