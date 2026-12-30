@@ -1,10 +1,10 @@
-import { MarkdownRenderer } from '@/components/ui/markdown-renderer';
-import { useIntl } from 'react-intl';
-import { ArrowRightLeftIcon, CheckIcon, CornerDownRightIcon, LoaderIcon, WrenchIcon, XIcon } from 'lucide-react';
-import { cn } from '@/lib/utils';
-import { StructuredOrText } from './StructuredValue';
-import { steerPreview } from './steer-message';
-import { isSupersededPart } from '@shared/superseded-part';
+import { MarkdownRenderer } from '@/components/ui/markdown-renderer'
+import { useIntl } from 'react-intl'
+import { ArrowRightLeftIcon, CheckIcon, CornerDownRightIcon, LoaderIcon, WrenchIcon, XIcon } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { StructuredOrText } from './StructuredValue'
+import { steerPreview } from './steer-message'
+import { isSupersededPart } from '@shared/superseded-part'
 
 // ── Shared agent-stream model ────────────────────────────────────────
 // A reducer (`reduceAgentChunk`) + presentational view (`AgentStreamView`)
@@ -14,10 +14,10 @@ import { isSupersededPart } from '@shared/superseded-part';
 // render identically.
 
 export interface TrackedToolCall {
-  toolCallId: string;
-  toolName: string;
-  description: string;
-  status: 'running' | 'done' | 'error';
+  toolCallId: string
+  toolName: string
+  description: string
+  status: 'running' | 'done' | 'error'
 }
 
 export interface TimelineItem {
@@ -25,21 +25,21 @@ export interface TimelineItem {
    * `steer`: a message the person sent the agent while it worked.
    * `replaced`: the person handed the work to another provider, which starts over from here.
    */
-  kind: 'text' | 'tool' | 'steer' | 'replaced';
-  text?: string;
-  textId?: string;
-  toolCallId?: string;
-  from?: string;
-  to?: string;
+  kind: 'text' | 'tool' | 'steer' | 'replaced'
+  text?: string
+  textId?: string
+  toolCallId?: string
+  from?: string
+  to?: string
 }
 
 export interface AgentStreamState {
-  toolCalls: TrackedToolCall[];
-  timeline: TimelineItem[];
-  text: string;
-  error: string | null;
-  isComplete: boolean;
-  hasConnected: boolean;
+  toolCalls: TrackedToolCall[]
+  timeline: TimelineItem[]
+  text: string
+  error: string | null
+  isComplete: boolean
+  hasConnected: boolean
 }
 
 export const INITIAL_AGENT_STREAM_STATE: AgentStreamState = {
@@ -49,111 +49,111 @@ export const INITIAL_AGENT_STREAM_STATE: AgentStreamState = {
   error: null,
   isComplete: false,
   hasConnected: false,
-};
+}
 
 export function formatToolDescription(args: Record<string, unknown>): string {
-  const path = args.file_path ?? args.path ?? args.filePath;
-  if (path) return String(path);
-  const cmd = args.command;
-  if (cmd) return String(cmd).length > 100 ? String(cmd).slice(0, 100) + '...' : String(cmd);
-  const pattern = args.pattern ?? args.query;
-  if (pattern) return String(pattern);
+  const path = args.file_path ?? args.path ?? args.filePath
+  if (path) return String(path)
+  const cmd = args.command
+  if (cmd) return String(cmd).length > 100 ? String(cmd).slice(0, 100) + '...' : String(cmd)
+  const pattern = args.pattern ?? args.query
+  if (pattern) return String(pattern)
   for (const v of Object.values(args)) {
-    if (typeof v === 'string' && v.length > 0) return v.length > 80 ? v.slice(0, 80) + '...' : v;
+    if (typeof v === 'string' && v.length > 0) return v.length > 80 ? v.slice(0, 80) + '...' : v
   }
-  return '';
+  return ''
 }
 
 // ── Chunk parsing + reduction (shared by both stream paths) ──────────
 
 /** Parse one SSE/NDJSON line into a chunk object (handles a `data:` prefix). */
 export function parseStreamChunk(line: string): Record<string, unknown> | null {
-  const trimmed = line.trim();
-  if (!trimmed) return null;
+  const trimmed = line.trim()
+  if (!trimmed) return null
   try {
-    return JSON.parse(trimmed);
+    return JSON.parse(trimmed)
   } catch {
     /* fall through to data: handling */
   }
   if (trimmed.startsWith('data:')) {
     try {
-      return JSON.parse(trimmed.slice(5).trim());
+      return JSON.parse(trimmed.slice(5).trim())
     } catch {
-      return null;
+      return null
     }
   }
-  return null;
+  return null
 }
 
 /** Fold one streamed chunk into an AgentStreamState (pure — returns a new state). */
 export function reduceAgentChunk(prev: AgentStreamState, chunk: Record<string, unknown>): AgentStreamState {
-  const type = chunk.type as string;
+  const type = chunk.type as string
 
   switch (type) {
     case 'tool-input-available': {
-      const toolCallId = String(chunk.toolCallId ?? '');
-      if (prev.toolCalls.some((t) => t.toolCallId === toolCallId)) return prev;
-      const toolName = String(chunk.toolName ?? 'unknown');
-      const input = chunk.input as Record<string, unknown> | undefined;
-      const description = input ? formatToolDescription(input) : '';
+      const toolCallId = String(chunk.toolCallId ?? '')
+      if (prev.toolCalls.some((t) => t.toolCallId === toolCallId)) return prev
+      const toolName = String(chunk.toolName ?? 'unknown')
+      const input = chunk.input as Record<string, unknown> | undefined
+      const description = input ? formatToolDescription(input) : ''
       return {
         ...prev,
         toolCalls: [...prev.toolCalls, { toolCallId, toolName, description, status: 'running' }],
         timeline: [...prev.timeline, { kind: 'tool', toolCallId }],
-      };
+      }
     }
     case 'tool-output-available':
     case 'tool-output-error': {
-      const toolCallId = String(chunk.toolCallId ?? '');
-      const status: TrackedToolCall['status'] = type === 'tool-output-error' ? 'error' : 'done';
+      const toolCallId = String(chunk.toolCallId ?? '')
+      const status: TrackedToolCall['status'] = type === 'tool-output-error' ? 'error' : 'done'
       return {
         ...prev,
         toolCalls: prev.toolCalls.map((t) => (t.toolCallId === toolCallId ? { ...t, status } : t)),
-      };
+      }
     }
     case 'text-delta': {
-      const delta = String(chunk.delta ?? '');
-      if (!delta) return prev;
-      const textId = typeof chunk.id === 'string' ? chunk.id : undefined;
-      const last = prev.timeline[prev.timeline.length - 1];
+      const delta = String(chunk.delta ?? '')
+      if (!delta) return prev
+      const textId = typeof chunk.id === 'string' ? chunk.id : undefined
+      const last = prev.timeline[prev.timeline.length - 1]
       const timeline: TimelineItem[] =
         last && last.kind === 'text' && last.textId === textId
           ? [...prev.timeline.slice(0, -1), { kind: 'text', textId, text: (last.text ?? '') + delta }]
-          : [...prev.timeline, { kind: 'text', textId, text: delta }];
-      return { ...prev, text: prev.text + delta, timeline };
+          : [...prev.timeline, { kind: 'text', textId, text: delta }]
+      return { ...prev, text: prev.text + delta, timeline }
     }
     case 'text-end': {
-      if (!isSupersededPart(chunk) || typeof chunk.id !== 'string') return prev;
-      const timeline = prev.timeline.filter((item) => !(item.kind === 'text' && item.textId === chunk.id));
-      if (timeline.length === prev.timeline.length) return prev;
-      const text = timeline.map((item) => (item.kind === 'text' ? (item.text ?? '') : '')).join('');
-      return { ...prev, text, timeline };
+      if (!isSupersededPart(chunk) || typeof chunk.id !== 'string') return prev
+      const timeline = prev.timeline.filter((item) => !(item.kind === 'text' && item.textId === chunk.id))
+      if (timeline.length === prev.timeline.length) return prev
+      const text = timeline.map((item) => (item.kind === 'text' ? (item.text ?? '') : '')).join('')
+      return { ...prev, text, timeline }
     }
     // A turn stream marks where the agent took in a steer; a saved transcript
     // sends it as `data-steer`. An automated notice is not a steer anyone sent.
     case 'data-injected-input': {
-      const data = (chunk.data ?? {}) as { text?: unknown; notice?: unknown };
-      if (data.notice === true || typeof data.text !== 'string' || !data.text) return prev;
-      return { ...prev, timeline: [...prev.timeline, { kind: 'steer', text: data.text }] };
+      const data = (chunk.data ?? {}) as { text?: unknown; notice?: unknown }
+      if (data.notice === true || typeof data.text !== 'string' || !data.text) return prev
+      return { ...prev, timeline: [...prev.timeline, { kind: 'steer', text: data.text }] }
     }
     case 'data-steer': {
-      const text = String((chunk.data as { text?: unknown } | undefined)?.text ?? '');
-      if (!text) return prev;
-      return { ...prev, timeline: [...prev.timeline, { kind: 'steer', text }] };
+      const text = String((chunk.data as { text?: unknown } | undefined)?.text ?? '')
+      if (!text) return prev
+      return { ...prev, timeline: [...prev.timeline, { kind: 'steer', text }] }
     }
     case 'data-replaced': {
-      const data = (chunk.data ?? {}) as { from?: unknown; to?: unknown };
+      const data = (chunk.data ?? {}) as { from?: unknown; to?: unknown }
       // The stopped session's abort error is not the agent failing.
       return {
         ...prev,
         error: null,
         timeline: [...prev.timeline, { kind: 'replaced', from: String(data.from ?? ''), to: String(data.to ?? '') }],
-      };
+      }
     }
     case 'error':
-      return { ...prev, error: String(chunk.errorText ?? 'Unknown error') };
+      return { ...prev, error: String(chunk.errorText ?? 'Unknown error') }
     default:
-      return prev;
+      return prev
   }
 }
 
@@ -174,36 +174,36 @@ function ToolRow({ tc }: { tc: TrackedToolCall }) {
       )}
       <WrenchIcon className="size-3 shrink-0 text-muted-foreground/70" />
       <span className="font-medium">{tc.toolName}</span>
-      {tc.description && (
-        <code className={cn('truncate font-mono text-muted-foreground')}>{tc.description}</code>
-      )}
+      {tc.description && <code className={cn('truncate font-mono text-muted-foreground')}>{tc.description}</code>}
     </div>
-  );
+  )
 }
 
 export function AgentStreamView({ state }: { state: AgentStreamState }) {
   const intl = useIntl()
   if (state.timeline.length === 0 && !state.error) {
-    return <div className="py-1 text-xs text-muted-foreground">{intl.formatMessage({ id: "editor.agentStream.noActivity", defaultMessage: "no activity yet" })}</div>;
+    return (
+      <div className="py-1 text-xs text-muted-foreground">
+        {intl.formatMessage({ id: 'editor.agentStream.noActivity', defaultMessage: 'no activity yet' })}
+      </div>
+    )
   }
 
-  const toolById = new Map(state.toolCalls.map((tc) => [tc.toolCallId, tc]));
+  const toolById = new Map(state.toolCalls.map((tc) => [tc.toolCallId, tc]))
 
   return (
     <div className="space-y-1 py-1">
       {state.timeline.map((item, i) => {
         if (item.kind === 'text') {
-          if (!item.text || !item.text.trim()) return null;
+          if (!item.text || !item.text.trim()) return null
           // A role that answers in JSON is shown as its fields, not as the raw object.
           return (
             <StructuredOrText
               key={`text-${i}`}
               text={item.text}
-              fallback={(text) => (
-                <MarkdownRenderer content={text} className="text-xs text-foreground/75" />
-              )}
+              fallback={(text) => <MarkdownRenderer content={text} className="text-xs text-foreground/75" />}
             />
-          );
+          )
         }
         if (item.kind === 'replaced') {
           return (
@@ -214,7 +214,7 @@ export function AgentStreamView({ state }: { state: AgentStreamState }) {
                 { from: item.from, to: item.to },
               )}
             </div>
-          );
+          )
         }
         if (item.kind === 'steer') {
           return (
@@ -224,15 +224,18 @@ export function AgentStreamView({ state }: { state: AgentStreamState }) {
             >
               <CornerDownRightIcon className="mt-0.5 size-3 shrink-0 text-muted-foreground" />
               <span className="whitespace-pre-wrap break-words">
-                {steerPreview(item.text ?? '', intl.formatMessage({ id: 'editor.selectedText.quoteChip', defaultMessage: 'Quote' }))}
+                {steerPreview(
+                  item.text ?? '',
+                  intl.formatMessage({ id: 'editor.selectedText.quoteChip', defaultMessage: 'Quote' }),
+                )}
               </span>
             </div>
-          );
+          )
         }
-        const tc = item.toolCallId ? toolById.get(item.toolCallId) : undefined;
-        return tc ? <ToolRow key={`tool-${i}`} tc={tc} /> : null;
+        const tc = item.toolCallId ? toolById.get(item.toolCallId) : undefined
+        return tc ? <ToolRow key={`tool-${i}`} tc={tc} /> : null
       })}
       {state.error && <div className="text-xs text-destructive">{state.error}</div>}
     </div>
-  );
+  )
 }

@@ -41,7 +41,11 @@ export class CoordinatorLifecycle {
 
   dispose() {
     for (const stop of this.loops.values()) {
-      try { stop() } catch (error) { console.warn('[coordinators] stopping a loop failed', error) }
+      try {
+        stop()
+      } catch (error) {
+        console.warn('[coordinators] stopping a loop failed', error)
+      }
     }
     this.loops.clear()
     this.current?.dispose()

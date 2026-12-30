@@ -94,9 +94,13 @@ let delegationKeys: { privateKey: Uint8Array; publicKey: Uint8Array; fingerprint
  */
 export function getDelegationKeypair(): { privateKey: Uint8Array; publicKey: Uint8Array; fingerprint: string } {
   if (delegationKeys) return delegationKeys
-  const seed = Buffer.from(crypto.hkdfSync('sha256', getDesktopPrivateKey(), Buffer.alloc(0), 'operon.delegation.identity.v1', 32))
+  const seed = Buffer.from(
+    crypto.hkdfSync('sha256', getDesktopPrivateKey(), Buffer.alloc(0), 'operon.delegation.identity.v1', 32),
+  )
   const privateKey = crypto.createPrivateKey({
-    key: Buffer.concat([Buffer.from('302e020100300506032b656e04220420', 'hex'), seed]), format: 'der', type: 'pkcs8',
+    key: Buffer.concat([Buffer.from('302e020100300506032b656e04220420', 'hex'), seed]),
+    format: 'der',
+    type: 'pkcs8',
   })
   const spki = crypto.createPublicKey(privateKey).export({ type: 'spki', format: 'der' })
   const publicKey = Uint8Array.from(spki.subarray(spki.length - 32))

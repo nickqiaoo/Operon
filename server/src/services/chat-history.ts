@@ -1,12 +1,7 @@
 import type { ChatStorageAdapter, ListChatEntriesQuery } from '../storage/interface.js'
 import { parseArtifactEditRequests } from '../../../shared/open-artifacts-request.js'
 import { chatTitle } from '../../../shared/thread-title.js'
-import type {
-  ChatHistoryListItem,
-  CreateChatInput,
-  PutChatMessageInput,
-  PutChatMessageResult,
-} from '../types/chat.js'
+import type { ChatHistoryListItem, CreateChatInput, PutChatMessageInput, PutChatMessageResult } from '../types/chat.js'
 
 // Mirrors `parseContextBlocks` in src/lib/context-blocks.ts: quoted context
 // (selected text, line comments…) is sent ahead of the prompt as
@@ -30,7 +25,7 @@ export const extractTitle = (messages: readonly unknown[]): string => {
   }
 
   const firstUser = messages.find(
-    (m) => typeof m === 'object' && m !== null && (m as Record<string, unknown>).role === 'user'
+    (m) => typeof m === 'object' && m !== null && (m as Record<string, unknown>).role === 'user',
   )
   const text = findText(firstUser) || findText(messages[0])
 
@@ -40,7 +35,13 @@ export const extractTitle = (messages: readonly unknown[]): string => {
 export class ChatHistoryService {
   constructor(private chatStorage: ChatStorageAdapter) {}
 
-  getChat(chatId: number): { messages: unknown[]; model?: string; providerId?: string; sessionId?: string; thinkingLevel?: string } {
+  getChat(chatId: number): {
+    messages: unknown[]
+    model?: string
+    providerId?: string
+    sessionId?: string
+    thinkingLevel?: string
+  } {
     const entry = this.chatStorage.getChatEntry(chatId)
     return {
       messages: entry?.messages ?? [],

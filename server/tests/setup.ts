@@ -11,6 +11,8 @@ vi.mock('../src/gateway/saas/config.js', () => {
       config = { ...config, ...patch }
       return config
     },
-    clearSaasConfig: () => { config = {} },
+    clearSaasConfig: () => {
+      config = {}
+    },
   }
 })

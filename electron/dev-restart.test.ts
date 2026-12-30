@@ -2,9 +2,11 @@ import { ChildProcess } from 'node:child_process'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { onDevPreloadBuild, restartDevElectron } from './dev-restart'
 
-const startup = vi.hoisted(() => Object.assign(vi.fn<() => Promise<void>>(), {
-  exit: vi.fn<() => Promise<void>>(),
-}))
+const startup = vi.hoisted(() =>
+  Object.assign(vi.fn<() => Promise<void>>(), {
+    exit: vi.fn<() => Promise<void>>(),
+  }),
+)
 vi.mock('vite-plugin-electron', () => ({ startup }))
 
 const devProcess: NodeJS.Process & { electronApp?: ChildProcess } = process
@@ -59,7 +61,9 @@ describe('Electron dev restart', () => {
 
   it('can start from the preload build and reloads the renderer on later preload builds', async () => {
     const child = Object.assign(new ChildProcess(), { pid: 42 })
-    startup.mockImplementation(async () => { devProcess.electronApp = child })
+    startup.mockImplementation(async () => {
+      devProcess.electronApp = child
+    })
     const reload = vi.fn()
 
     await onDevPreloadBuild({ reload })

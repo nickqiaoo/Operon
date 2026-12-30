@@ -1,5 +1,13 @@
 import type { ChatSearchResult } from './chat-search.js'
-import type { ChatConfigPatch, ChatHistoryEntry, ChatHistoryListItem, ChatMeta, CreateChatInput, PutChatMessageInput, PutChatMessageResult } from '../types/chat.js'
+import type {
+  ChatConfigPatch,
+  ChatHistoryEntry,
+  ChatHistoryListItem,
+  ChatMeta,
+  CreateChatInput,
+  PutChatMessageInput,
+  PutChatMessageResult,
+} from '../types/chat.js'
 import type { CronjobExecutionHistoryItem, CronjobTask } from '../types/cronjob.js'
 import type {
   ChatExtractionCandidate,
@@ -63,11 +71,7 @@ import type {
   UpdateScopedChatInput,
   UpsertScopedChatInput,
 } from '../types/scoped-chat.js'
-import type {
-  CreateMobilePairingInput,
-  MobilePairingRow,
-  MobilePairingStatus,
-} from '../types/mobile.js'
+import type { CreateMobilePairingInput, MobilePairingRow, MobilePairingStatus } from '../types/mobile.js'
 import type {
   CreateIMProviderInput,
   IMInteractiveChat,
@@ -116,7 +120,10 @@ export interface ChatStorageAdapter {
   getChatEntry(chatId: number): ChatHistoryEntry | undefined
   getVoiceCalls?(chatId: number): unknown[]
   /** Paginated message query — returns messages and hasMore flag */
-  getChatMessages(chatId: number, opts?: { before?: number; limit?: number }): { messages: unknown[]; total: number; hasMore: boolean; nextCursor?: number } | undefined
+  getChatMessages(
+    chatId: number,
+    opts?: { before?: number; limit?: number },
+  ): { messages: unknown[]; total: number; hasMore: boolean; nextCursor?: number } | undefined
   /** Lightweight metadata query — no messages loaded */
   getChatMeta(chatId: number): ChatMeta | undefined
   /** Create a chat row, with its first messages if any. Returns the new chat id. */
@@ -300,7 +307,11 @@ export interface CanvasWorkflowStorageAdapter {
 
   // Run Management
   createCanvasRun(workflowId: number, options?: CreateCanvasRunOptions): number
-  updateCanvasRunStatus(runId: number, status: 'success' | 'error', data?: { outputs?: Record<string, string>; error?: string }): void
+  updateCanvasRunStatus(
+    runId: number,
+    status: 'success' | 'error',
+    data?: { outputs?: Record<string, string>; error?: string },
+  ): void
   getCanvasRun(runId: number): CanvasWorkflowRun | null
   /** Top-level runs only (no parent); group / sub-workflow bodies come via listCanvasChildRuns. */
   listCanvasRuns(workflowId: number, limit?: number): CanvasWorkflowRun[]
@@ -315,7 +326,10 @@ export interface CanvasWorkflowStorageAdapter {
 export interface ProjectStorageAdapter {
   // Projects
   createProject(input: CreateProjectInput): Project
-  importProjectWorkspace(project: CreateProjectInput, workspace: CreateWorkspaceInput): { project: Project; workspace: Workspace }
+  importProjectWorkspace(
+    project: CreateProjectInput,
+    workspace: CreateWorkspaceInput,
+  ): { project: Project; workspace: Workspace }
   getProject(id: number): Project | null
   /** Pinned first (in the order they were pinned), then the rest newest first. */
   listProjects(): Project[]
@@ -363,7 +377,10 @@ export interface ChannelStorageAdapter {
 
   // Messages
   createMessage(input: CreateMessageInput, purpose?: 'post' | 'thread-brief'): ChannelMessage
-  listMessages(channelId: number, opts?: { before?: number; limit?: number }): { messages: ChannelMessage[]; hasMore: boolean }
+  listMessages(
+    channelId: number,
+    opts?: { before?: number; limit?: number },
+  ): { messages: ChannelMessage[]; hasMore: boolean }
   listThreadReplies(threadRootId: number): ChannelMessage[]
   getChannelMessage(id: number): ChannelMessage | null
 
@@ -384,7 +401,16 @@ export interface ChannelStorageAdapter {
    * owner is someone else when the thread was already taken.
    */
   claimThread(rootMessageId: number, agentId: number): ChannelThread | null
-  updateThread(rootMessageId: number, updates: { separateDirectory?: boolean; workspaceId?: number; status?: ChannelThreadStatus; summary?: string; ownerAgentId?: number | null }): ChannelThread | null
+  updateThread(
+    rootMessageId: number,
+    updates: {
+      separateDirectory?: boolean
+      workspaceId?: number
+      status?: ChannelThreadStatus
+      summary?: string
+      ownerAgentId?: number | null
+    },
+  ): ChannelThread | null
   /** An agent left the channel: the threads it owned there go back to nobody. */
   releaseThreadsOwnedBy(channelId: number, agentId: number): void
 
@@ -526,7 +552,13 @@ export interface IMStorageAdapter {
   listIMMessages(
     source: IMSource,
     sourceChannel: string,
-    opts?: { afterId?: number; beforeId?: number; limit?: number; recipientAgentId?: number; providerInstanceId?: number }
+    opts?: {
+      afterId?: number
+      beforeId?: number
+      limit?: number
+      recipientAgentId?: number
+      providerInstanceId?: number
+    },
   ): IMMessageRow[]
 
   // Interactive chat routing (replaces the legacy `gateway` table)

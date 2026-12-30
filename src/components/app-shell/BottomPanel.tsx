@@ -1,29 +1,28 @@
-import { useEffect, useRef } from "react"
-import { useIntl } from "react-intl"
-import { motion } from "motion/react"
-import { X } from "lucide-react"
-import { cn } from "@/lib/utils"
-import { useAppShellStore } from "@/stores/app-shell-store"
-import { useTabsStore } from "@/stores/tabs-store"
-import { ResizeHandle } from "./ResizeHandle"
-import { usePanelAnimation } from "./use-panel-animation"
+import { useEffect, useRef } from 'react'
+import { useIntl } from 'react-intl'
+import { motion } from 'motion/react'
+import { X } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { useAppShellStore } from '@/stores/app-shell-store'
+import { useTabsStore } from '@/stores/tabs-store'
+import { ResizeHandle } from './ResizeHandle'
+import { usePanelAnimation } from './use-panel-animation'
 import {
   BOTTOM_PANEL_AUTO_CLOSE_BELOW,
   BOTTOM_PANEL_DEFAULT_HEIGHT,
   BOTTOM_PANEL_MAX_HEIGHT,
   BOTTOM_PANEL_MIN_HEIGHT,
-} from "./constants"
-import { TabBar } from "./tabs/TabBar"
-import { TabContent } from "./tabs/TabContent"
-import { useVisiblePanelTabs } from "./tabs/use-visible-tabs"
-import { EmptyPanelState } from "./tabs/EmptyPanelState"
+} from './constants'
+import { TabBar } from './tabs/TabBar'
+import { TabContent } from './tabs/TabContent'
+import { useVisiblePanelTabs } from './tabs/use-visible-tabs'
+import { EmptyPanelState } from './tabs/EmptyPanelState'
 
 interface BottomPanelProps {
   className?: string
 }
 
-const clampHeight = (value: number) =>
-  Math.max(BOTTOM_PANEL_MIN_HEIGHT, Math.min(BOTTOM_PANEL_MAX_HEIGHT, value))
+const clampHeight = (value: number) => Math.max(BOTTOM_PANEL_MIN_HEIGHT, Math.min(BOTTOM_PANEL_MAX_HEIGHT, value))
 
 /**
  * Bottom panel — same architecture as RightPanel but animates height. Inner
@@ -32,7 +31,7 @@ const clampHeight = (value: number) =>
 export function BottomPanel({ className }: BottomPanelProps) {
   const intl = useIntl()
   const containerRef = useRef<HTMLDivElement | null>(null)
-  const ownerKey = useTabsStore(s => s.coordinator?.key)
+  const ownerKey = useTabsStore((s) => s.coordinator?.key)
   const isOpen = useAppShellStore((s) => s.bottomPanelOpen)
   const height = useAppShellStore((s) => s.bottomPanelHeight)
   const setOpen = useAppShellStore((s) => s.setBottomPanelOpen)
@@ -43,7 +42,7 @@ export function BottomPanel({ className }: BottomPanelProps) {
   // `panel` above still drives "collapse once the last tab closes", which has to
   // read the real count. Using the filtered one there would make the whole panel
   // vanish the moment you switch to a conversation that has no browser tabs.
-  const { tabs: visibleTabs, activeTabId: visibleActiveTabId } = useVisiblePanelTabs("bottom")
+  const { tabs: visibleTabs, activeTabId: visibleActiveTabId } = useVisiblePanelTabs('bottom')
 
   const { hasOpened, collapsed, opacity, animatedSize } = usePanelAnimation({
     size: height,
@@ -55,7 +54,12 @@ export function BottomPanel({ className }: BottomPanelProps) {
   const workspaceId = useTabsStore((state) => state.currentWorkspaceId)
   const previousPanel = useRef({ workspaceId, count: panel.tabs.length })
   useEffect(() => {
-    if (previousPanel.current.workspaceId === workspaceId && previousPanel.current.count > 0 && panel.tabs.length === 0 && isOpen) {
+    if (
+      previousPanel.current.workspaceId === workspaceId &&
+      previousPanel.current.count > 0 &&
+      panel.tabs.length === 0 &&
+      isOpen
+    ) {
       setOpen(false)
     }
     previousPanel.current = { workspaceId, count: panel.tabs.length }
@@ -78,20 +82,14 @@ export function BottomPanel({ className }: BottomPanelProps) {
       // Kept mounted while closed; see RightPanel.
       inert={collapsed}
       aria-hidden={collapsed}
-      className={cn(
-        "relative z-30 min-h-0 w-full shrink-0 overflow-visible",
-        collapsed && "invisible",
-        className
-      )}
+      className={cn('relative z-30 min-h-0 w-full shrink-0 overflow-visible', collapsed && 'invisible', className)}
       style={{ opacity, height: animatedSize }}
     >
       <ResizeHandle
         edge="top"
         defaultSize={BOTTOM_PANEL_DEFAULT_HEIGHT}
         getSizeFromPointer={({ y }) => {
-          const bottom =
-            containerRef.current?.getBoundingClientRect().bottom ??
-            window.innerHeight
+          const bottom = containerRef.current?.getBoundingClientRect().bottom ?? window.innerHeight
           return bottom - y
         }}
         setSize={handleResize}
@@ -110,7 +108,10 @@ export function BottomPanel({ className }: BottomPanelProps) {
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                aria-label={intl.formatMessage({ id: "appShell.closeBottomPanel", defaultMessage: "Close bottom panel" })}
+                aria-label={intl.formatMessage({
+                  id: 'appShell.closeBottomPanel',
+                  defaultMessage: 'Close bottom panel',
+                })}
                 className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent-hover hover:text-foreground"
               >
                 <X className="h-3.5 w-3.5" />
@@ -127,7 +128,7 @@ export function BottomPanel({ className }: BottomPanelProps) {
                   style={{
                     opacity: isActive ? 1 : 0,
                     zIndex: isActive ? 1 : 0,
-                    pointerEvents: isActive ? "auto" : "none",
+                    pointerEvents: isActive ? 'auto' : 'none',
                   }}
                   aria-hidden={!isActive}
                 >

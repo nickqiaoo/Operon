@@ -151,11 +151,7 @@ export function updateAppContext(
     const contextKey = block._meta?.['operon/contextKey']
     if (typeof contextKey === 'string') item.contextKey = contextKey
     const thumb = record(block._meta?.['openai/thumbnail'])?.src
-    if (
-      typeof thumb === 'string' &&
-      thumb.length <= 16384 &&
-      /^data:image\/(png|jpeg|webp);base64,/.test(thumb)
-    )
+    if (typeof thumb === 'string' && thumb.length <= 16384 && /^data:image\/(png|jpeg|webp);base64,/.test(thumb))
       item.thumbnail = thumb
     if (item.text) groups.set(key, item)
   }
@@ -165,9 +161,7 @@ export function updateAppContext(
   }
   const incoming = [...groups.values()]
   const incomingAppKeys = new Set(
-    incoming
-      .filter((g) => g.appId != null)
-      .map((g) => JSON.stringify([g.appId, g.title, g.hidden])),
+    incoming.filter((g) => g.appId != null).map((g) => JSON.stringify([g.appId, g.title, g.hidden])),
   )
   useAppComposer.setState((s) => ({
     groups: {
@@ -198,8 +192,7 @@ export function clearAppContext(instance: string) {
 export function removeAppGroup(tab: string, key: string) {
   useAppComposer.setState((s) => {
     const group = attachedGroups(s, tab).find((g) => g.key === key)
-    if (group?.contextKey)
-      return { dismissed: { ...s.dismissed, [dismissedKey(tab, group.contextKey)]: group.text } }
+    if (group?.contextKey) return { dismissed: { ...s.dismissed, [dismissedKey(tab, group.contextKey)]: group.text } }
     return { groups: { ...s.groups, [tab]: s.groups[tab]?.filter((g) => g.key !== key) ?? [] } }
   })
 }

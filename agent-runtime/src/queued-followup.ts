@@ -1,7 +1,14 @@
 import { inputText } from './utils/agent-input.js'
 import { addUsage } from './utils/add-usage.js'
 import { STOPPED_EXECUTION_WAIT_MS, settledWithin } from './utils/settled-within.js'
-import { RuntimeInjectionUnavailableError, type AgentInput, type InjectOptions, type InputDeliveryReceipt, type RuntimeStreamPart, type SendOptions } from './types.js'
+import {
+  RuntimeInjectionUnavailableError,
+  type AgentInput,
+  type InjectOptions,
+  type InputDeliveryReceipt,
+  type RuntimeStreamPart,
+  type SendOptions,
+} from './types.js'
 
 type FinishPart = Extract<RuntimeStreamPart, { type: 'finish' }>
 type ErrorPart = Extract<RuntimeStreamPart, { type: 'error' }>
@@ -57,7 +64,9 @@ export class QueuedFollowup {
     const run = this.current
     if (!run || run.stopped) return undefined
     run.continuation = take
-    return () => { if (run.continuation === take) run.continuation = undefined }
+    return () => {
+      if (run.continuation === take) run.continuation = undefined
+    }
   }
 
   get continuing(): boolean {
@@ -68,12 +77,24 @@ export class QueuedFollowup {
     if (this.current) stop(this.current)
   }
 
-  async *run(input: AgentInput, options: SendOptions | undefined,
-    send: (input: AgentInput, options: SendOptions | undefined, canContinue: () => boolean) => AsyncIterable<RuntimeStreamPart>,
+  async *run(
+    input: AgentInput,
+    options: SendOptions | undefined,
+    send: (
+      input: AgentInput,
+      options: SendOptions | undefined,
+      canContinue: () => boolean,
+    ) => AsyncIterable<RuntimeStreamPart>,
   ): AsyncIterable<RuntimeStreamPart> {
     const previous = this.current
     let settle!: () => void
-    const run: Run = { stopped: false, pending: [], settled: new Promise<void>((resolve) => { settle = resolve }) }
+    const run: Run = {
+      stopped: false,
+      pending: [],
+      settled: new Promise<void>((resolve) => {
+        settle = resolve
+      }),
+    }
     this.current = run
     const abort = () => stop(run)
     // A provider's automatic continuation must yield to input the caller queued
@@ -117,7 +138,7 @@ export class QueuedFollowup {
         }
         const take = run.continuation
         run.continuation = undefined
-        const queued: QueuedInput | undefined = run.stopped ? undefined : take?.(finish) ?? run.pending.shift()
+        const queued: QueuedInput | undefined = run.stopped ? undefined : (take?.(finish) ?? run.pending.shift())
         next = queued?.input
         for (const message of queued?.injected ?? []) yield { type: 'injected-input', ...message }
       }

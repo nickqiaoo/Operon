@@ -26,7 +26,11 @@ const reply = (text: string, finishReason = 'stop') =>
     yield { type: 'text-start', id: 'b' } as RuntimeStreamPart
     yield { type: 'text-delta', id: 'b', text } as RuntimeStreamPart
     yield { type: 'text-end', id: 'b' } as RuntimeStreamPart
-    yield { type: 'finish', finishReason, totalUsage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 } } as RuntimeStreamPart
+    yield {
+      type: 'finish',
+      finishReason,
+      totalUsage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+    } as RuntimeStreamPart
   }
 
 describe('a workflow sub-agent is a chat', () => {
@@ -60,8 +64,18 @@ describe('a workflow sub-agent is a chat', () => {
     expect(text).toBe('Candidate A wins.')
     const chatId = onChats.mock.calls[0]![0][0] as number
     const entry = ctx.storage.getChatEntry(chatId)!
-    expect(entry).toMatchObject({ tp: 'workflow-agent', title: 'judge · fake', providerId: 'fake', workspaceId: ctx.workspaceId })
-    expect(entry.metadata?.workflowAgent).toEqual({ runId: 'run-1', index: 2, parentChatId: null, cwd: ctx.workspaceCwd })
+    expect(entry).toMatchObject({
+      tp: 'workflow-agent',
+      title: 'judge · fake',
+      providerId: 'fake',
+      workspaceId: ctx.workspaceId,
+    })
+    expect(entry.metadata?.workflowAgent).toEqual({
+      runId: 'run-1',
+      index: 2,
+      parentChatId: null,
+      cwd: ctx.workspaceCwd,
+    })
     const messages = entry.messages as UIMessage[]
     expect(messages.map((m) => m.role)).toEqual(['user', 'assistant'])
     expect(messages[0]!.parts).toEqual([{ type: 'text', text: 'Judge the candidates.' }])

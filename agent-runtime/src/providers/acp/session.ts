@@ -93,7 +93,13 @@ interface ActiveTurn {
 }
 
 /** Updates that mean the model is answering again, so a retry status is over. */
-const ANSWERING_UPDATES = new Set<string>(['agent_message_chunk', 'agent_thought_chunk', 'tool_call', 'tool_call_update', 'plan'])
+const ANSWERING_UPDATES = new Set<string>([
+  'agent_message_chunk',
+  'agent_thought_chunk',
+  'tool_call',
+  'tool_call_update',
+  'plan',
+])
 
 /** Convert the host's transport-agnostic MCP map into ACP `McpServer[]`. */
 export function toAcpMcpServers(servers?: RuntimeMcpServers): acp.McpServer[] {
@@ -127,10 +133,7 @@ export function toAcpMcpServers(servers?: RuntimeMcpServers): acp.McpServer[] {
 }
 
 /** The ACP optionId a decision picks among the agent's options (see `acpApprovalOptions`). */
-function selectPermissionOption(
-  options: acp.PermissionOption[],
-  decision: PermissionDecision,
-): string | undefined {
+function selectPermissionOption(options: acp.PermissionOption[], decision: PermissionDecision): string | undefined {
   return chooseApprovalOption(acpApprovalOptions(options), decision)?.id
 }
 
@@ -182,8 +185,13 @@ export function normalizeAcpError(error: unknown): Error {
  * is not enough — -32000 is also JSON-RPC's generic server error.
  */
 export function isAuthRequired(error: unknown): boolean {
-  return !!error && typeof error === 'object' && 'code' in error && error.code === -32000
-    && /auth/i.test(describeError(error))
+  return (
+    !!error &&
+    typeof error === 'object' &&
+    'code' in error &&
+    error.code === -32000 &&
+    /auth/i.test(describeError(error))
+  )
 }
 
 /** What only ACP sessions offer, beside the common session surface. */
@@ -245,7 +253,9 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
     this.env = ctx.env(params.env)
     this.toolHookCommand = params.toolHook?.command
     this.mcpServers = toAcpMcpServers(params.mcpServers)
-    this.mcpAutoApprove = (params.mcpAutoApprove ?? []).filter(rule => this.mcpServers.some(s => s.name === rule.server))
+    this.mcpAutoApprove = (params.mcpAutoApprove ?? []).filter((rule) =>
+      this.mcpServers.some((s) => s.name === rule.server),
+    )
     this.currentModelId = params.model ?? config.defaultModelId
     this.currentModeId = this.selected.mode ?? config.defaultModeId
     this.instructions = params.instructions?.trim() || undefined
@@ -257,7 +267,9 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
     // mid-turn steering — hosts inspect `session.steer` to choose steer vs followup.
     if (config.features.steer && config.steering) {
       this.steer = (input, options) => this.sendSteer(input, options)
-      this.inject = async (text, options) => { await this.sendSteer(text, options) }
+      this.inject = async (text, options) => {
+        await this.sendSteer(text, options)
+      }
     }
   }
 
@@ -292,7 +304,11 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
 
   private get displayModeId(): string {
     if (this.config.hostBypassMode) return this.bypassActive ? this.config.hostBypassMode.id : this.currentModeId
-    return findConfigOption(this.configOptions ?? [], 'mode')?.currentValue ?? this.activeTurn?.mapper.getCurrentModeId() ?? this.currentModeId
+    return (
+      findConfigOption(this.configOptions ?? [], 'mode')?.currentValue ??
+      this.activeTurn?.mapper.getCurrentModeId() ??
+      this.currentModeId
+    )
   }
 
   state(): SessionState {
@@ -401,7 +417,9 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
         turn.reads.forget(id)
         try {
           this.followups.accept(input, options)
-          this.logger.warn(`${this.config.label} refused a steer late; it runs after this turn: ${outcome.error.message}`)
+          this.logger.warn(
+            `${this.config.label} refused a steer late; it runs after this turn: ${outcome.error.message}`,
+          )
         } catch {
           turn.queue.push({ type: 'error', error: outcome.error })
         }
@@ -412,8 +430,12 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
 
   /** A JSON-RPC error is the agent saying no: nothing was delivered, so the host may retry or queue it. */
   private steerRefusal(error: unknown): Error {
-    if (error instanceof RuntimeInjectionUnavailableError || !(error instanceof RequestError)) return normalizeAcpError(error)
-    return new RuntimeInjectionUnavailableError(`${this.config.label} did not take the message: ${describeError(error)}`, { cause: error })
+    if (error instanceof RuntimeInjectionUnavailableError || !(error instanceof RequestError))
+      return normalizeAcpError(error)
+    return new RuntimeInjectionUnavailableError(
+      `${this.config.label} did not take the message: ${describeError(error)}`,
+      { cause: error },
+    )
   }
 
   /** Keep the turn open until the agent's own turn starts, so its output lands in this stream. */
@@ -453,9 +475,12 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
       return
     }
     if (!turn.ownTurns.delete(event.id)) return
-    this.endPrompt(turn, event.error !== undefined
-      ? { ok: false, error: new Error(event.error) }
-      : { ok: true, stopReason: event.stopReason, ...(event.meta ? { meta: event.meta } : {}) })
+    this.endPrompt(
+      turn,
+      event.error !== undefined
+        ? { ok: false, error: new Error(event.error) }
+        : { ok: true, stopReason: event.stopReason, ...(event.meta ? { meta: event.meta } : {}) },
+    )
   }
 
   /** Show (or clear, with null) the retry the turn is waiting on — the same status the Operon engine reports. */
@@ -530,7 +555,9 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
       this.config.questionToolTitle,
     )
     let resolveSettled!: () => void
-    const settled = new Promise<void>((resolve) => { resolveSettled = resolve })
+    const settled = new Promise<void>((resolve) => {
+      resolveSettled = resolve
+    })
     const turn: ActiveTurn = {
       queue,
       mapper,
@@ -586,10 +613,13 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
     const { connection, sessionId } = this
     turn.inFlight += 1
     turn.prompts += 1
-    this.logger.info(`Prompting ${this.config.providerId} session ${sessionId} (model=${this.currentModelId}, mode=${this.displayModeId})`)
-    const answer: Promise<acp.PromptResponse> = connection && sessionId
-      ? connection.agent.request('session/prompt', { sessionId, prompt })
-      : Promise.reject(new Error(`${this.config.label} runtime is not initialized`))
+    this.logger.info(
+      `Prompting ${this.config.providerId} session ${sessionId} (model=${this.currentModelId}, mode=${this.displayModeId})`,
+    )
+    const answer: Promise<acp.PromptResponse> =
+      connection && sessionId
+        ? connection.agent.request('session/prompt', { sessionId, prompt })
+        : Promise.reject(new Error(`${this.config.label} runtime is not initialized`))
     void answer.then(
       (result) => {
         const outcome: PromptOutcome = {
@@ -651,7 +681,9 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
       this.initPromise = null
       this.detachConnection()
       throw isAuthRequired(error)
-        ? new UserFacingRuntimeError(`${this.config.label} is not signed in. Sign in from its CLI or in Settings, then send your message again.`)
+        ? new UserFacingRuntimeError(
+            `${this.config.label} is not signed in. Sign in from its CLI or in Settings, then send your message again.`,
+          )
         : error
     })
     await this.initPromise
@@ -682,7 +714,7 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
     const lease = await acquireAcpConnection({
       providerId: this.config.providerId,
       command: cliPath,
-      args: [...this.config.agentArgs, ...await this.toolHookArgs(cliPath)],
+      args: [...this.config.agentArgs, ...(await this.toolHookArgs(cliPath))],
       cwd: this.cwd,
       env: this.config.patchEnv ? await this.config.patchEnv(this.env) : this.env,
       onStderr: (line) => this.logger.debug(`[stderr] ${line}`),
@@ -691,56 +723,55 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
     this.connectionLease = lease.release
     this.canCloseSession = lease.initialize.agentCapabilities?.sessionCapabilities?.close != null
     const sessionCallbacks = {
-        onSessionUpdate: (params: acp.SessionNotification) => {
-          // Commands arrive right after `session/new` — before any prompt, so
-          // before a mapper exists. Take them at the session level or the very
-          // first (and usually only) push is dropped by the guard below.
-          if (params.update.sessionUpdate === 'available_commands_update') {
-            this.slashCommands = toSlashCommands(this.config, params.update.availableCommands)
-            this.logger.debug(
-              `${this.config.label} advertised ${this.slashCommands.length} commands ` +
-                `(${this.slashCommands.filter((c) => c.type === 'skill').length} skills)`,
-            )
-            return
-          }
-          if (params.update.sessionUpdate === 'config_option_update') {
-            this.updateConfigOptions(params.update.configOptions)
-            return
-          }
-          if (params.update.sessionUpdate === 'current_mode_update') this.currentModeId = params.update.currentModeId
-          if (params.update.sessionUpdate === 'usage_update') this.latestUsageUpdate = params.update
-          const turn = this.activeTurn
-          if (!turn) return
-          if (turn.retrying && ANSWERING_UPDATES.has(params.update.sessionUpdate)) this.reportRetry(turn, null)
-          const meta = params._meta ?? undefined
-          for (const read of turn.reads.before(params.update, meta)) {
-            for (const part of turn.mapper.injectedInput(read.id, read.text)) turn.queue.push(part)
-          }
-          for (const part of turn.mapper.handleUpdate(this.withToolTitle(params.update), meta)) {
-            turn.queue.push(part)
-          }
-          turn.reads.after(params.update, turn.mapper.hasRunningTools())
-        },
-        onExtNotification: (method: string, params: Record<string, unknown>) => this.handleExtNotification(method, params),
-        onRequestPermission: (params: acp.RequestPermissionRequest) =>
-          this.handlePermissionRequest(params),
-        onCreateElicitation: (params: acp.CreateElicitationRequest) =>
-          this.handleElicitationRequest(params),
-        onExit: (error?: Error) => {
-          if (error) {
-            this.logger.error(`${this.config.label} agent exited: ${describeError(error)}`)
-            this.activeTurn?.queue.push({ type: 'error', error })
-          }
-          this.activeTurn?.queue.close()
-          this.activeTurn?.resolveSettled()
-          // Let go of the dead process, so the next message starts another and
-          // resumes there instead of failing for as long as the chat is open.
-          if (this.connection !== connection) return
-          this.canCloseSession = false
-          this.detachConnection()
-          this.initPromise = null
-          this.latestUsageUpdate = undefined
-        },
+      onSessionUpdate: (params: acp.SessionNotification) => {
+        // Commands arrive right after `session/new` — before any prompt, so
+        // before a mapper exists. Take them at the session level or the very
+        // first (and usually only) push is dropped by the guard below.
+        if (params.update.sessionUpdate === 'available_commands_update') {
+          this.slashCommands = toSlashCommands(this.config, params.update.availableCommands)
+          this.logger.debug(
+            `${this.config.label} advertised ${this.slashCommands.length} commands ` +
+              `(${this.slashCommands.filter((c) => c.type === 'skill').length} skills)`,
+          )
+          return
+        }
+        if (params.update.sessionUpdate === 'config_option_update') {
+          this.updateConfigOptions(params.update.configOptions)
+          return
+        }
+        if (params.update.sessionUpdate === 'current_mode_update') this.currentModeId = params.update.currentModeId
+        if (params.update.sessionUpdate === 'usage_update') this.latestUsageUpdate = params.update
+        const turn = this.activeTurn
+        if (!turn) return
+        if (turn.retrying && ANSWERING_UPDATES.has(params.update.sessionUpdate)) this.reportRetry(turn, null)
+        const meta = params._meta ?? undefined
+        for (const read of turn.reads.before(params.update, meta)) {
+          for (const part of turn.mapper.injectedInput(read.id, read.text)) turn.queue.push(part)
+        }
+        for (const part of turn.mapper.handleUpdate(this.withToolTitle(params.update), meta)) {
+          turn.queue.push(part)
+        }
+        turn.reads.after(params.update, turn.mapper.hasRunningTools())
+      },
+      onExtNotification: (method: string, params: Record<string, unknown>) =>
+        this.handleExtNotification(method, params),
+      onRequestPermission: (params: acp.RequestPermissionRequest) => this.handlePermissionRequest(params),
+      onCreateElicitation: (params: acp.CreateElicitationRequest) => this.handleElicitationRequest(params),
+      onExit: (error?: Error) => {
+        if (error) {
+          this.logger.error(`${this.config.label} agent exited: ${describeError(error)}`)
+          this.activeTurn?.queue.push({ type: 'error', error })
+        }
+        this.activeTurn?.queue.close()
+        this.activeTurn?.resolveSettled()
+        // Let go of the dead process, so the next message starts another and
+        // resumes there instead of failing for as long as the chat is open.
+        if (this.connection !== connection) return
+        this.canCloseSession = false
+        this.detachConnection()
+        this.initPromise = null
+        this.latestUsageUpdate = undefined
+      },
     }
     this.connection = connection
 
@@ -765,21 +796,28 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
     // Apply explicit selections after reading the agent's actual defaults. A
     // model change can replace the effort options, so effort always goes last.
     const { model, mode, effort } = this.selected
-    if (model && (model !== this.currentModelId || (!this.configOptions && model !== this.config.defaultModelId))) await this.applyModel(model)
+    if (model && (model !== this.currentModelId || (!this.configOptions && model !== this.config.defaultModelId)))
+      await this.applyModel(model)
     // A requested mode alone is not evidence for a mode-scoped approval.
-    if (this.mcpAutoApprove.some(rule => rule.mode !== undefined) && !findConfigOption(this.configOptions ?? [], 'mode')) {
+    if (
+      this.mcpAutoApprove.some((rule) => rule.mode !== undefined) &&
+      !findConfigOption(this.configOptions ?? [], 'mode')
+    ) {
       this.currentModeId = this.config.defaultModeId
     }
     if (mode && mode === this.config.hostBypassMode?.id) {
-      if (!await this.applyMode(mode)) throw new UserFacingRuntimeError(`${this.config.label} could not enter Bypass mode`)
+      if (!(await this.applyMode(mode)))
+        throw new UserFacingRuntimeError(`${this.config.label} could not enter Bypass mode`)
     } else if (mode && (mode !== this.currentModeId || (!this.configOptions && mode !== this.config.defaultModeId))) {
       await this.applyMode(mode)
     }
     // Saved effort outlives the model it was picked for (an agent's settings, a
     // scheduled task). The model's own default is better than no answer.
     if (effort && !this.offersEffort(effort)) {
-      this.logger.warn(`${this.config.label} ${this.currentModelId} does not offer reasoning effort ${effort}; using its default`)
-    } else if (effort && !await this.applyEffort(effort)) {
+      this.logger.warn(
+        `${this.config.label} ${this.currentModelId} does not offer reasoning effort ${effort}; using its default`,
+      )
+    } else if (effort && !(await this.applyEffort(effort))) {
       throw new UserFacingRuntimeError(`${this.config.label} did not apply reasoning effort: ${effort}`)
     }
   }
@@ -813,9 +851,12 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
     const sessionId = this.sessionId
     if (!sessionId) return false
     const capabilities = initialize.agentCapabilities
-    const method = capabilities?.sessionCapabilities?.resume != null
-      ? 'session/resume'
-      : capabilities?.loadSession === true ? 'session/load' : undefined
+    const method =
+      capabilities?.sessionCapabilities?.resume != null
+        ? 'session/resume'
+        : capabilities?.loadSession === true
+          ? 'session/load'
+          : undefined
     if (!method) {
       this.logger.debug(
         `${this.config.label} advertises neither session/resume nor session/load; starting a new session`,
@@ -828,9 +869,20 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
       // The agent rebuilds the session from these, so the instructions travel
       // again — current ones, which also picks up an edited persona.
       const instructions = this.sessionInstructions(initialize)
-      const response = method === 'session/resume'
-        ? (await connection.agent.request('session/resume', { sessionId, cwd: this.cwd, mcpServers: this.mcpServers, ...instructions }))
-        : (await connection.agent.request('session/load', { sessionId, cwd: this.cwd, mcpServers: this.mcpServers, ...instructions }))
+      const response =
+        method === 'session/resume'
+          ? await connection.agent.request('session/resume', {
+              sessionId,
+              cwd: this.cwd,
+              mcpServers: this.mcpServers,
+              ...instructions,
+            })
+          : await connection.agent.request('session/load', {
+              sessionId,
+              cwd: this.cwd,
+              mcpServers: this.mcpServers,
+              ...instructions,
+            })
       this.updateConfigOptions(response?.configOptions)
       this.unregisterSession = unregister
       this.logger.info(`${this.config.label} session restored via ${method}: ${sessionId}`)
@@ -844,8 +896,7 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
       this.latestUsageUpdate = undefined
       this.sessionId = undefined
       this.logger.warn(
-        `${this.config.label} could not resume session ${sessionId} ` +
-          `(${describeError(error)}); starting a new one`,
+        `${this.config.label} could not resume session ${sessionId} ` + `(${describeError(error)}); starting a new one`,
       )
       return false
     }
@@ -857,7 +908,10 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
    * provider's `_meta` for agents that predate it, else nothing — and the first
    * prompt carries them as a preamble instead (see `runTurn`).
    */
-  private sessionInstructions(initialize: acp.InitializeResponse): { systemPrompt?: acp.SystemPrompt; _meta?: Record<string, unknown> } {
+  private sessionInstructions(initialize: acp.InitializeResponse): {
+    systemPrompt?: acp.SystemPrompt
+    _meta?: Record<string, unknown>
+  } {
     const text = this.instructions
     this.instructionsInSession = false
     if (!text) return {}
@@ -877,10 +931,7 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
   private readContextWindows(initialize: acp.InitializeResponse): Map<string, number> {
     const windows = new Map<string, number>()
     try {
-      const { models } = this.config.extractModels(
-        { initialize, session: null, commands: null },
-        this.currentModelId,
-      )
+      const { models } = this.config.extractModels({ initialize, session: null, commands: null }, this.currentModelId)
       for (const model of models) {
         if (model.contextWindow != null && model.contextWindow > 0) {
           windows.set(model.id, model.contextWindow)
@@ -970,30 +1021,37 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
     if (!this.config.toolTitle || !('title' in update) || typeof update.title !== 'string') return update
     // A session title (`session_info_update`) is not a tool's.
     if (!('toolCallId' in update)) return update
-    return { ...update, title: this.config.toolTitle(update.title, this.mcpServers.map((server) => server.name)) }
+    return {
+      ...update,
+      title: this.config.toolTitle(
+        update.title,
+        this.mcpServers.map((server) => server.name),
+      ),
+    }
   }
 
-  private async handlePermissionRequest(
-    params: acp.RequestPermissionRequest,
-  ): Promise<acp.RequestPermissionResponse> {
+  private async handlePermissionRequest(params: acp.RequestPermissionRequest): Promise<acp.RequestPermissionResponse> {
     const approvalId = randomUUID()
     const turn = this.activeTurn
     if (!turn || turn.aborted) {
       this.logger.warn(`[approval] auto-reject ${approvalId} — no active turn`)
       const optionId = selectPermissionOption(params.options, { type: 'deny' })
-      return optionId
-        ? { outcome: { outcome: 'selected', optionId } }
-        : { outcome: { outcome: 'cancelled' } }
+      return optionId ? { outcome: { outcome: 'selected', optionId } } : { outcome: { outcome: 'cancelled' } }
     }
 
     const choice = isChoiceRequest(params.options)
-    const canDeny = params.options.some(option => option.kind === 'reject_once' || option.kind === 'reject_always')
-    const once = !choice && params.options.find(option => option.kind === 'allow_once')
-    const mcp = once && canDeny && this.mcpAutoApprove.length ? this.config.permissionMcpTool?.(params.toolCall) : undefined
-    const mcpApproved = mcp && this.mcpAutoApprove.some(rule =>
-      rule.server === mcp.server &&
-      (rule.tools === '*' || (Array.isArray(rule.tools) && rule.tools.includes(mcp.tool))) &&
-      (rule.mode === undefined || (rule.mode === this.selected.mode && rule.mode === this.currentModeId)))
+    const canDeny = params.options.some((option) => option.kind === 'reject_once' || option.kind === 'reject_always')
+    const once = !choice && params.options.find((option) => option.kind === 'allow_once')
+    const mcp =
+      once && canDeny && this.mcpAutoApprove.length ? this.config.permissionMcpTool?.(params.toolCall) : undefined
+    const mcpApproved =
+      mcp &&
+      this.mcpAutoApprove.some(
+        (rule) =>
+          rule.server === mcp.server &&
+          (rule.tools === '*' || (Array.isArray(rule.tools) && rule.tools.includes(mcp.tool))) &&
+          (rule.mode === undefined || (rule.mode === this.selected.mode && rule.mode === this.currentModeId)),
+      )
     const approved = once && (this.bypassActive || mcpApproved)
     const toolCall = this.withToolTitle(params.toolCall)
     for (const part of turn.mapper.handlePermissionRequest(approvalId, toolCall, params.options)) {
@@ -1020,9 +1078,7 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
     })
   }
 
-  private async handleElicitationRequest(
-    params: acp.CreateElicitationRequest,
-  ): Promise<acp.CreateElicitationResponse> {
+  private async handleElicitationRequest(params: acp.CreateElicitationRequest): Promise<acp.CreateElicitationResponse> {
     const approvalId = randomUUID()
     const turn = this.activeTurn
     if (!turn || turn.aborted) {
@@ -1077,9 +1133,7 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
       for (const part of turn.mapper.resolveChoice(pending.toolCallId, answered)) turn.queue.push(part)
     }
     this.logger.info(`Resolving approval ${approvalId} with ${decision.type} → optionId=${optionId ?? 'cancelled'}`)
-    pending.resolve(
-      optionId ? { outcome: { outcome: 'selected', optionId } } : { outcome: { outcome: 'cancelled' } },
-    )
+    pending.resolve(optionId ? { outcome: { outcome: 'selected', optionId } } : { outcome: { outcome: 'cancelled' } })
     return true
   }
 
@@ -1110,10 +1164,10 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
     const { connection, sessionId } = this
     if (!this.config.contextUsage || !connection || !sessionId) return null
     try {
-      return await this.config.contextUsage(
-        (method, params) => connection.agent.request<unknown>(method, params),
-        { sessionId, modelId: this.currentModelId },
-      )
+      return await this.config.contextUsage((method, params) => connection.agent.request<unknown>(method, params), {
+        sessionId,
+        modelId: this.currentModelId,
+      })
     } catch (error) {
       this.logger.warn(`Failed to read ${this.config.label} context usage: ${describeError(error)}`)
       return null
@@ -1131,15 +1185,15 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
     }
     await this.ensureConnected()
     const applied: SessionPatchApplied = []
-    if (patch.model && await this.applyModel(patch.model)) {
+    if (patch.model && (await this.applyModel(patch.model))) {
       applied.push('model')
       this.selected.model = patch.model
     }
-    if (mode && await this.applyMode(mode)) {
+    if (mode && (await this.applyMode(mode))) {
       applied.push('mode')
       this.selected.mode = mode
     }
-    if (patch.effort && (!patch.model || this.offersEffort(patch.effort)) && await this.applyEffort(patch.effort)) {
+    if (patch.effort && (!patch.model || this.offersEffort(patch.effort)) && (await this.applyEffort(patch.effort))) {
       applied.push('effort')
       this.selected.effort = patch.effort
     }

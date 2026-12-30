@@ -1,11 +1,11 @@
-import { useEffect, useRef } from "react"
-import { useIntl } from "react-intl"
-import { useAppShellStore } from "@/stores/app-shell-store"
-import { useTabsStore } from "@/stores/tabs-store"
-import { useWorkflowRunsStore } from "@/stores/workflow-runs-store"
+import { useEffect, useEffectEvent, useRef } from 'react'
+import { useIntl } from 'react-intl'
+import { useAppShellStore } from '@/stores/app-shell-store'
+import { useTabsStore } from '@/stores/tabs-store'
+import { useWorkflowRunsStore } from '@/stores/workflow-runs-store'
 
 /** One tab holds every run, so its id is fixed. */
-const WORKFLOW_TAB_ID = "workflow"
+const WORKFLOW_TAB_ID = 'workflow'
 
 /**
  * Open (and focus) the workflow panel — what the "open panel" button on a
@@ -15,12 +15,14 @@ const WORKFLOW_TAB_ID = "workflow"
  * asked for it. Exported as a plain function so a message-list card can reach the
  * panel without threading tab plumbing through the renderer tree.
  */
-export function openWorkflowPanel(title = "Workflow"): void {
-  useTabsStore.getState().openTab(
-    "right",
-    { tabId: WORKFLOW_TAB_ID, title, isClosable: true, payload: { type: "workflow" } },
-    { activate: true },
-  )
+export function openWorkflowPanel(title = 'Workflow'): void {
+  useTabsStore
+    .getState()
+    .openTab(
+      'right',
+      { tabId: WORKFLOW_TAB_ID, title, isClosable: true, payload: { type: 'workflow' } },
+      { activate: true },
+    )
   // The tab and the panel are two different pieces of state: `openTab` only puts
   // the tab in the right panel's list, it does not reveal a collapsed panel. With
   // the panel closed — its default — the button looked dead.
@@ -59,15 +61,29 @@ export function useWorkflowTab(): void {
   /** Signals already offered a tab — a closed tab must not reopen for these. */
   const announced = useRef(new Set<string>())
 
-  const runningCount = runs.filter((run) => run.status === "running").length
+  const runningCount = runs.filter((run) => run.status === 'running').length
   const title =
     runningCount > 1
       ? intl.formatMessage(
-          { id: "workflow.tab.titleCount", defaultMessage: "Workflows ({count})" },
+          { id: 'workflow.tab.titleCount', defaultMessage: 'Workflows ({count})' },
           { count: runningCount },
         )
-      : intl.formatMessage({ id: "workflow.tab.title", defaultMessage: "Workflow" })
+      : intl.formatMessage({ id: 'workflow.tab.title', defaultMessage: 'Workflow' })
 
+  // An event, so that `title` doesn't rerun the effect: it changes as agents finish, and
+  // reopening the tab on every count change would undo the user closing it.
+  const offerTab = useEffectEvent(() => {
+    openTab(
+      'right',
+      {
+        tabId: WORKFLOW_TAB_ID,
+        title,
+        isClosable: true,
+        payload: { type: 'workflow' },
+      },
+      { activate: false },
+    )
+  })
   useEffect(() => {
     let started = false
     for (const signal of startSignals) {
@@ -75,28 +91,14 @@ export function useWorkflowTab(): void {
       announced.current.add(signal)
       started = true
     }
-    if (!started) return
-
-    openTab(
-      "right",
-      {
-        tabId: WORKFLOW_TAB_ID,
-        title,
-        isClosable: true,
-        payload: { type: "workflow" },
-      },
-      { activate: false },
-    )
-    // `title` is deliberately not a dependency: it changes as agents finish, and
-    // reopening the tab on every count change would undo the user closing it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [startSignals, openTab])
+    if (started) offerTab()
+  }, [startSignals])
 
   // Keep the title in step with the run count, but only while the tab exists —
   // updateTab on a closed tab would be a no-op anyway, this just makes it explicit.
   const tabOpen = rightTabs.some((t) => t.tabId === WORKFLOW_TAB_ID)
   useEffect(() => {
     if (!tabOpen) return
-    updateTab("right", WORKFLOW_TAB_ID, { title })
+    updateTab('right', WORKFLOW_TAB_ID, { title })
   }, [tabOpen, title, updateTab])
 }

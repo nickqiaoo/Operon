@@ -24,25 +24,41 @@ import { initOrchestrator } from './agent-orchestrator.js'
 
 vi.mock('../ai.js', () => ({ abortChat: vi.fn(), runChatTurn: vi.fn() }))
 vi.mock('./scoped-chat-reset.js', () => ({ resetScopedChat: vi.fn() }))
-vi.mock('../channel-bus.js', () => ({ emitChannelEvent: vi.fn(), emitProjectEvent: vi.fn(), emitProjectTreeEvent: vi.fn(), publishChannelUnread: vi.fn(), registerChannelAttention: vi.fn() }))
+vi.mock('../channel-bus.js', () => ({
+  emitChannelEvent: vi.fn(),
+  emitProjectEvent: vi.fn(),
+  emitProjectTreeEvent: vi.fn(),
+  publishChannelUnread: vi.fn(),
+  registerChannelAttention: vi.fn(),
+}))
 vi.mock('../task-events.js', () => ({ broadcastTask: vi.fn() }))
 vi.mock('../message-router.js', () => ({ deliverToChat: vi.fn() }))
 vi.mock('../rewind/index.js', () => ({ RewindService: { removeRepo: vi.fn(async () => {}) } }))
 vi.mock('../scoped-chat-driver.js', () => ({
-  deliverScopedChat: vi.fn(), handleScopedChatFinish: vi.fn(), registerChatAdapter: vi.fn(),
-  initChatFinishDispatch: vi.fn(), MAX_IDLE_RETRIES: 3,
+  deliverScopedChat: vi.fn(),
+  handleScopedChatFinish: vi.fn(),
+  registerChatAdapter: vi.fn(),
+  initChatFinishDispatch: vi.fn(),
+  MAX_IDLE_RETRIES: 3,
 }))
 vi.mock('../../gateway/surfaces/task-surface-bridge.js', () => ({
-  SURFACE_PROMPT: '', observeTaskChatPart: vi.fn(), taskHasSurfaces: vi.fn(),
+  SURFACE_PROMPT: '',
+  observeTaskChatPart: vi.fn(),
+  taskHasSurfaces: vi.fn(),
 }))
 vi.mock('../spec/spec-service.js', () => ({ specDesignChanged: vi.fn(async () => false) }))
 vi.mock('../spec/design-run.js', () => ({ stopDesignRun: vi.fn(() => false) }))
 vi.mock('../spec/review-run.js', () => ({
-  startIntegration: vi.fn(async () => true), unreviewedFiles: vi.fn(async () => []),
+  startIntegration: vi.fn(async () => true),
+  unreviewedFiles: vi.fn(async () => []),
 }))
 vi.mock('../spec/build-run.js', () => ({
-  isReviewedTicket: vi.fn(), onTicketInReview: vi.fn(), onTicketLanded: vi.fn(),
-  onTicketSentBack: vi.fn(), onTicketTurnEnded: vi.fn(), recordTicketChat: vi.fn(),
+  isReviewedTicket: vi.fn(),
+  onTicketInReview: vi.fn(),
+  onTicketLanded: vi.fn(),
+  onTicketSentBack: vi.fn(),
+  onTicketTurnEnded: vi.fn(),
+  recordTicketChat: vi.fn(),
 }))
 
 let root: string
@@ -55,7 +71,9 @@ function git(cwd: string, ...args: string[]): string {
 }
 
 /** A task with its own worktree; `spec` makes it an OperonSpec, `parentTaskId` one of its tickets. */
-function createTask(options: { spec?: boolean; parentTaskId?: number; status?: 'todo' | 'in_progress' | 'in_review' } = {}) {
+function createTask(
+  options: { spec?: boolean; parentTaskId?: number; status?: 'todo' | 'in_progress' | 'in_review' } = {},
+) {
   const task = storage.taskCreate({ projectId, title: 'A task', parentTaskId: options.parentTaskId })
   const branchName = `operon/task-${task.number}`
   const worktreePath = path.join(root, 'worktrees', `${projectId}-repo`, `task-${task.number}`)
@@ -65,7 +83,8 @@ function createTask(options: { spec?: boolean; parentTaskId?: number; status?: '
   if (options.spec) {
     const seat = { providerId: 'codex' }
     storage.specRunCreate({
-      taskId: task.id, stage: 'awaiting_signoff',
+      taskId: task.id,
+      stage: 'awaiting_signoff',
       config: { lead: seat, explorer: seat, candidates: [seat], judge: seat, builder: seat },
     })
   }
@@ -117,7 +136,11 @@ it('cancelling through any path stops what runs there and deletes the worktree',
   const task = createTask({ status: 'in_progress' })
   const agent = storage.createAgent({ name: 'builder', provider: 'codex', model: 'gpt' })
   const binding = storage.ensureScopedChat({
-    agentId: agent.id, scopeKind: 'task', scopeKey: String(task.taskId), projectId, workspaceId: task.workspaceId,
+    agentId: agent.id,
+    scopeKind: 'task',
+    scopeKey: String(task.taskId),
+    projectId,
+    workspaceId: task.workspaceId,
     firstStartedAt: 42,
   })
   storage.taskUpdate(task.taskId, { executionChatId: binding.id })

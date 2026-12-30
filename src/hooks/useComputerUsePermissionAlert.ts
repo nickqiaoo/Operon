@@ -15,8 +15,7 @@ const lastAlertedAt: Record<PermissionKind, number> = {
 const COPY: Record<PermissionKind, { title: string; description: string }> = {
   accessibility: {
     title: 'Computer Use needs Accessibility',
-    description:
-      'Operon needs Accessibility permission to read app windows and send clicks and keystrokes.',
+    description: 'Operon needs Accessibility permission to read app windows and send clicks and keystrokes.',
   },
   screenRecording: {
     title: 'Computer Use cannot see the screen',

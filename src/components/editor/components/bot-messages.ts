@@ -8,8 +8,12 @@ import { isSupersededPart } from '@shared/superseded-part'
 
 // Project only the private transcript. The original parts still drive approvals,
 // session state and history, and remain visible in the worker's own thread.
-export function botMessages(messages: DisplayMessage[], botBubble: NonNullable<DisplayMessage['botBubble']> = 'desktop', generating = false): DisplayMessage[] {
-  return messages.flatMap(message => {
+export function botMessages(
+  messages: DisplayMessage[],
+  botBubble: NonNullable<DisplayMessage['botBubble']> = 'desktop',
+  generating = false,
+): DisplayMessage[] {
+  return messages.flatMap((message) => {
     if (message.role === 'user') return isAutomatedUserMessage(message) ? [] : [{ ...message, botBubble }]
     if (message.role !== 'assistant') return []
     // What the Bot sent with send_to_user is what it said, as soon as it is sent.
@@ -30,11 +34,12 @@ export function botMessages(messages: DisplayMessage[], botBubble: NonNullable<D
     }
     const parts = message.parts.filter((part, index) => {
       if (isSupersededPart(part)) return false
-      if (part.type === 'text') return index === lastText || isSentText(part) || !!part.providerMetadata?.runtime?.questions
+      if (part.type === 'text')
+        return index === lastText || isSentText(part) || !!part.providerMetadata?.runtime?.questions
       if (getWrittenInput(part) || part.type === 'data-approval-options') return true
       return isToolPart(part) && 'state' in part && part.state === 'approval-requested'
     })
-    if (!parts.some(part => part.type !== 'data-approval-options')) return []
+    if (!parts.some((part) => part.type !== 'data-approval-options')) return []
     return [{ ...message, parts, botBubble, browserUrls: shownBrowserUrls(message.parts) }]
   })
 }

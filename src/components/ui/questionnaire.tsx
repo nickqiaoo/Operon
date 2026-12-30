@@ -1,68 +1,50 @@
-"use client"
+'use client'
 
-import * as React from "react"
-import { CheckIcon } from "lucide-react"
-import { Questionnaire as QuestionnairePrimitive } from "@shadcn/react/questionnaire"
-import { cn } from "@/lib/utils"
+import * as React from 'react'
+import { CheckIcon } from 'lucide-react'
+import { Questionnaire as QuestionnairePrimitive } from '@shadcn/react/questionnaire'
+import { cn } from '@/lib/utils'
 
-import { buttonVariants, type Button } from "@/components/ui/button"
-import { useIntl } from "react-intl"
+import { buttonVariants, type Button } from '@/components/ui/button'
+import { useIntl } from 'react-intl'
 
-function Questionnaire({
-  className,
-  ...props
-}: React.ComponentProps<typeof QuestionnairePrimitive.Root>) {
+function Questionnaire({ className, ...props }: React.ComponentProps<typeof QuestionnairePrimitive.Root>) {
   return (
     <QuestionnairePrimitive.Root
       data-slot="questionnaire"
-      className={cn("flex w-full min-w-0 flex-col gap-6", className)}
+      className={cn('flex w-full min-w-0 flex-col gap-6', className)}
       {...props}
     />
   )
 }
 
-function QuestionnaireProgress({
-  className,
-  ...props
-}: React.ComponentProps<typeof QuestionnairePrimitive.Progress>) {
+function QuestionnaireProgress({ className, ...props }: React.ComponentProps<typeof QuestionnairePrimitive.Progress>) {
   return (
     <QuestionnairePrimitive.Progress
       data-slot="questionnaire-progress"
-      className={cn(
-        "min-h-[1lh] w-fit min-w-[14ch] text-xs font-medium text-muted-foreground tabular-nums",
-        className
-      )}
+      className={cn('min-h-[1lh] w-fit min-w-[14ch] text-xs font-medium text-muted-foreground tabular-nums', className)}
       {...props}
     />
   )
 }
 
-function QuestionnaireItem({
-  className,
-  ...props
-}: React.ComponentProps<typeof QuestionnairePrimitive.Item>) {
+function QuestionnaireItem({ className, ...props }: React.ComponentProps<typeof QuestionnairePrimitive.Item>) {
   return (
     <QuestionnairePrimitive.Item
       data-slot="questionnaire-item"
-      className={cn(
-        "flex min-w-0 flex-col gap-5 border-0 p-0 outline-none",
-        className
-      )}
+      className={cn('flex min-w-0 flex-col gap-5 border-0 p-0 outline-none', className)}
       {...props}
     />
   )
 }
 
-function QuestionnaireTitle({
-  className,
-  ...props
-}: React.ComponentProps<typeof QuestionnairePrimitive.Title>) {
+function QuestionnaireTitle({ className, ...props }: React.ComponentProps<typeof QuestionnairePrimitive.Title>) {
   return (
     <QuestionnairePrimitive.Title
       data-slot="questionnaire-title"
       className={cn(
-        "text-base font-semibold text-pretty [&:not(:has(~[data-slot=questionnaire-description]))]:mb-5",
-        className
+        'text-base font-semibold text-pretty [&:not(:has(~[data-slot=questionnaire-description]))]:mb-5',
+        className,
       )}
       {...props}
     />
@@ -76,23 +58,17 @@ function QuestionnaireDescription({
   return (
     <QuestionnairePrimitive.Description
       data-slot="questionnaire-description"
-      className={cn("text-sm text-pretty text-muted-foreground", className)}
+      className={cn('text-sm text-pretty text-muted-foreground', className)}
       {...props}
     />
   )
 }
 
-function QuestionnaireChoices({
-  className,
-  ...props
-}: React.ComponentProps<typeof QuestionnairePrimitive.Choices>) {
+function QuestionnaireChoices({ className, ...props }: React.ComponentProps<typeof QuestionnairePrimitive.Choices>) {
   return (
     <QuestionnairePrimitive.Choices
       data-slot="questionnaire-choices"
-      className={cn(
-        "group/questionnaire-choices grid min-w-0 gap-3",
-        className
-      )}
+      className={cn('group/questionnaire-choices grid min-w-0 gap-3', className)}
       {...props}
     />
   )
@@ -107,9 +83,9 @@ function QuestionnaireChoice({
     <QuestionnairePrimitive.Choice
       data-slot="questionnaire-choice"
       className={cn(
-        "group/questionnaire-choice relative flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border border-border/60 px-4 py-3 text-start text-sm transition-colors outline-none select-none hover:bg-row-hover dark:border-border/35 has-[>input:focus-visible]:border-ring has-[>input:focus-visible]:ring-3 has-[>input:focus-visible]:ring-ring/50 data-invalid:border-status-error/40 data-checked:border-brand/40 data-checked:bg-brand/10",
-        "data-disabled:pointer-events-none data-disabled:cursor-not-allowed data-disabled:opacity-50",
-        className
+        'group/questionnaire-choice relative flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border border-border/60 px-4 py-3 text-start text-sm transition-colors outline-none select-none hover:bg-row-hover dark:border-border/35 has-[>input:focus-visible]:border-ring has-[>input:focus-visible]:ring-3 has-[>input:focus-visible]:ring-ring/50 data-invalid:border-status-error/40 data-checked:border-brand/40 data-checked:bg-brand/10',
+        'data-disabled:pointer-events-none data-disabled:cursor-not-allowed data-disabled:opacity-50',
+        className,
       )}
       {...props}
     >
@@ -145,34 +121,21 @@ function QuestionnaireChoice({
   )
 }
 
-function QuestionnaireChoiceDescription({
-  className,
-  ...props
-}: React.ComponentProps<"span">) {
+function QuestionnaireChoiceDescription({ className, ...props }: React.ComponentProps<'span'>) {
   return (
-    <span
-      data-slot="questionnaire-choice-description"
-      className={cn("text-muted-foreground", className)}
-      {...props}
-    />
+    <span data-slot="questionnaire-choice-description" className={cn('text-muted-foreground', className)} {...props} />
   )
 }
 
-function QuestionnaireInput({
-  className,
-  ...props
-}: React.ComponentProps<typeof QuestionnairePrimitive.Input>) {
+function QuestionnaireInput({ className, ...props }: React.ComponentProps<typeof QuestionnairePrimitive.Input>) {
   return (
-    <div
-      data-slot="questionnaire-input-wrapper"
-      className="group/questionnaire-input relative w-full min-w-0"
-    >
+    <div data-slot="questionnaire-input-wrapper" className="group/questionnaire-input relative w-full min-w-0">
       <QuestionnairePrimitive.Input
         data-slot="questionnaire-input"
         className={cn(
-          "h-8 min-h-11 w-full min-w-0 rounded-lg border border-border/50 bg-background px-2.5 py-1 text-base transition-[color,box-shadow,background-color] duration-200 outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 sm:min-h-0 md:text-sm dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40",
-          "placeholder:text-muted-foreground",
-          className
+          'h-8 min-h-11 w-full min-w-0 rounded-lg border border-border/50 bg-background px-2.5 py-1 text-base transition-[color,box-shadow,background-color] duration-200 outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 sm:min-h-0 md:text-sm dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40',
+          'placeholder:text-muted-foreground',
+          className,
         )}
         {...props}
       />
@@ -180,29 +143,23 @@ function QuestionnaireInput({
   )
 }
 
-function QuestionnaireError({
-  className,
-  ...props
-}: React.ComponentProps<typeof QuestionnairePrimitive.Error>) {
+function QuestionnaireError({ className, ...props }: React.ComponentProps<typeof QuestionnairePrimitive.Error>) {
   return (
     <QuestionnairePrimitive.Error
       data-slot="questionnaire-error"
-      className={cn("mt-2 text-sm text-destructive", className)}
+      className={cn('mt-2 text-sm text-destructive', className)}
       {...props}
     />
   )
 }
 
-function QuestionnaireActions({
-  className,
-  ...props
-}: React.ComponentProps<"div">) {
+function QuestionnaireActions({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       data-slot="questionnaire-actions"
       className={cn(
-        "grid min-h-11 w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 sm:min-h-8",
-        className
+        'grid min-h-11 w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 sm:min-h-8',
+        className,
       )}
       {...props}
     />
@@ -212,25 +169,21 @@ function QuestionnaireActions({
 function QuestionnairePrevious({
   children,
   className,
-  size = "sm",
-  variant = "ghost",
+  size = 'sm',
+  variant = 'ghost',
   ...props
 }: React.ComponentProps<typeof QuestionnairePrimitive.Previous> &
-  Pick<React.ComponentProps<typeof Button>, "size" | "variant">) {
+  Pick<React.ComponentProps<typeof Button>, 'size' | 'variant'>) {
   const intl = useIntl()
   return (
     <QuestionnairePrimitive.Previous
       data-slot="questionnaire-previous"
       data-size={size}
       data-variant={variant}
-      className={cn(
-        buttonVariants({ size, variant }),
-        "col-start-1 row-start-1 h-8 justify-self-start",
-        className
-      )}
+      className={cn(buttonVariants({ size, variant }), 'col-start-1 row-start-1 h-8 justify-self-start', className)}
       {...props}
     >
-      {children ?? intl.formatMessage({ id: "editor.ask.previous", defaultMessage: "Previous" })}
+      {children ?? intl.formatMessage({ id: 'editor.ask.previous', defaultMessage: 'Previous' })}
     </QuestionnairePrimitive.Previous>
   )
 }
@@ -238,25 +191,21 @@ function QuestionnairePrevious({
 function QuestionnaireSkip({
   children,
   className,
-  size = "sm",
-  variant = "ghost",
+  size = 'sm',
+  variant = 'ghost',
   ...props
 }: React.ComponentProps<typeof QuestionnairePrimitive.Skip> &
-  Pick<React.ComponentProps<typeof Button>, "size" | "variant">) {
+  Pick<React.ComponentProps<typeof Button>, 'size' | 'variant'>) {
   const intl = useIntl()
   return (
     <QuestionnairePrimitive.Skip
       data-slot="questionnaire-skip"
       data-size={size}
       data-variant={variant}
-      className={cn(
-        buttonVariants({ size, variant }),
-        "col-start-2 row-start-1 h-8 justify-self-end",
-        className
-      )}
+      className={cn(buttonVariants({ size, variant }), 'col-start-2 row-start-1 h-8 justify-self-end', className)}
       {...props}
     >
-      {children ?? intl.formatMessage({ id: "common.skip", defaultMessage: "Skip" })}
+      {children ?? intl.formatMessage({ id: 'common.skip', defaultMessage: 'Skip' })}
     </QuestionnairePrimitive.Skip>
   )
 }
@@ -264,25 +213,21 @@ function QuestionnaireSkip({
 function QuestionnaireNext({
   children,
   className,
-  size = "sm",
-  variant = "secondary",
+  size = 'sm',
+  variant = 'secondary',
   ...props
 }: React.ComponentProps<typeof QuestionnairePrimitive.Next> &
-  Pick<React.ComponentProps<typeof Button>, "size" | "variant">) {
+  Pick<React.ComponentProps<typeof Button>, 'size' | 'variant'>) {
   const intl = useIntl()
   return (
     <QuestionnairePrimitive.Next
       data-slot="questionnaire-next"
       data-size={size}
       data-variant={variant}
-      className={cn(
-        buttonVariants({ size, variant }),
-        "col-start-3 row-start-1 h-8 justify-self-end",
-        className
-      )}
+      className={cn(buttonVariants({ size, variant }), 'col-start-3 row-start-1 h-8 justify-self-end', className)}
       {...props}
     >
-      {children ?? intl.formatMessage({ id: "editor.ask.next", defaultMessage: "Next" })}
+      {children ?? intl.formatMessage({ id: 'editor.ask.next', defaultMessage: 'Next' })}
     </QuestionnairePrimitive.Next>
   )
 }
@@ -290,25 +235,21 @@ function QuestionnaireNext({
 function QuestionnaireSubmit({
   children,
   className,
-  size = "sm",
-  variant = "secondary",
+  size = 'sm',
+  variant = 'secondary',
   ...props
 }: React.ComponentProps<typeof QuestionnairePrimitive.Submit> &
-  Pick<React.ComponentProps<typeof Button>, "size" | "variant">) {
+  Pick<React.ComponentProps<typeof Button>, 'size' | 'variant'>) {
   const intl = useIntl()
   return (
     <QuestionnairePrimitive.Submit
       data-slot="questionnaire-submit"
       data-size={size}
       data-variant={variant}
-      className={cn(
-        buttonVariants({ size, variant }),
-        "col-start-3 row-start-1 h-8 justify-self-end",
-        className
-      )}
+      className={cn(buttonVariants({ size, variant }), 'col-start-3 row-start-1 h-8 justify-self-end', className)}
       {...props}
     >
-      {children ?? intl.formatMessage({ id: "chat.question.submit", defaultMessage: "Submit" })}
+      {children ?? intl.formatMessage({ id: 'chat.question.submit', defaultMessage: 'Submit' })}
     </QuestionnairePrimitive.Submit>
   )
 }

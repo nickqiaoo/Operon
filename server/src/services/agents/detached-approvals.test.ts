@@ -138,9 +138,7 @@ describe('detached sub-agent approvals', () => {
     // modes, so this is a model mistake, and "just do the work" is the answer.
     expect(session.decisions).toHaveLength(1)
     expect(session.decisions[0]!.decision.type).toBe('deny')
-    expect((session.decisions[0]!.decision as { reason?: string }).reason).toMatch(
-      /carry out the task directly/i,
-    )
+    expect((session.decisions[0]!.decision as { reason?: string }).reason).toMatch(/carry out the task directly/i)
 
     // Nothing was parked, so nothing can settle it twice.
     expect(resolveDetachedApproval(7, 'ap-plan', { type: 'allow' })).toBe(false)
@@ -179,9 +177,7 @@ describe('detached sub-agent approvals', () => {
     expect(session.decisions).toHaveLength(0)
 
     const answers = { 'Which database?': 'Postgres' }
-    expect(
-      resolveDetachedApproval(7, 'ap-ask', { type: 'allow', updatedInput: { answers } }),
-    ).toBe(true)
+    expect(resolveDetachedApproval(7, 'ap-ask', { type: 'allow', updatedInput: { answers } })).toBe(true)
     expect(session.decisions[0]!.decision).toEqual({ type: 'allow', updatedInput: { answers } })
   })
 
@@ -263,7 +259,7 @@ describe('detached sub-agent approvals', () => {
     expect(session.decisions[0]!.decision.type).toBe('deny')
   })
 
-  it('takes an answer from the sub-agent\'s own chat, and clears it there', () => {
+  it("takes an answer from the sub-agent's own chat, and clears it there", () => {
     vi.useFakeTimers()
     const session = fakeSession()
     const { onPart } = watchDetachedApprovals({ session, parentChatId: 7, childChatId: 40, agentId: 'codex-a1' })
@@ -279,7 +275,7 @@ describe('detached sub-agent approvals', () => {
     expect(session.decisions).toHaveLength(1)
   })
 
-  it('clears a request it answers itself from the sub-agent\'s chat', () => {
+  it("clears a request it answers itself from the sub-agent's chat", () => {
     const session = fakeSession()
     const { onPart } = watchDetachedApprovals({
       session,

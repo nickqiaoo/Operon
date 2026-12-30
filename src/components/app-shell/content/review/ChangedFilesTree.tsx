@@ -1,19 +1,19 @@
-import { useEffect, useMemo, useRef, useState } from "react"
-import { useIntl } from "react-intl"
-import { prepareFileTreeInput, type GitStatusEntry } from "@pierre/trees"
-import { FileTree as PierreFileTree, useFileTree, useFileTreeSelection } from "@pierre/trees/react"
-import { cn } from "@/lib/utils"
-import { useResolvedMode } from "@/hooks/useResolvedMode"
-import type { FileChange } from "./types"
-import { PIERRE_GIT_STATUS } from "./constants"
-import { FileFilterInput, TREE_NO_BOUNCE_CSS } from "@/components/workspace-browser/WorkspaceFileTree"
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useIntl } from 'react-intl'
+import { prepareFileTreeInput, type GitStatusEntry } from '@pierre/trees'
+import { FileTree as PierreFileTree, useFileTree, useFileTreeSelection } from '@pierre/trees/react'
+import { cn } from '@/lib/utils'
+import { useResolvedMode } from '@/hooks/useResolvedMode'
+import type { FileChange } from './types'
+import { PIERRE_GIT_STATUS } from './constants'
+import { FileFilterInput, TREE_NO_BOUNCE_CSS } from '@/components/workspace-browser/WorkspaceFileTree'
 import {
   LINE_STAT_CSS,
   TREE_ICONS,
   useLineStatRenderer,
   useRedrawOnLineStats,
   type LineStat,
-} from "@/components/workspace-browser/tree-line-stats"
+} from '@/components/workspace-browser/tree-line-stats'
 
 export interface ChangedFilesTreeProps {
   files: FileChange[]
@@ -41,7 +41,7 @@ function matchesFilter(path: string, query: string): boolean {
   const target = path.toLowerCase()
   let at = 0
   for (const char of query.toLowerCase()) {
-    if (char === " ") continue
+    if (char === ' ') continue
     at = target.indexOf(char, at)
     if (at === -1) return false
     at += 1
@@ -51,10 +51,10 @@ function matchesFilter(path: string, query: string): boolean {
 
 export function ChangedFilesTree({ files: allFiles, activePath, onSelectPath, className }: ChangedFilesTreeProps) {
   const intl = useIntl()
-  const [query, setQuery] = useState("")
+  const [query, setQuery] = useState('')
   const trimmedQuery = query.trim()
   const files = useMemo(
-    () => (trimmedQuery === "" ? allFiles : allFiles.filter((file) => matchesFilter(file.path, trimmedQuery))),
+    () => (trimmedQuery === '' ? allFiles : allFiles.filter((file) => matchesFilter(file.path, trimmedQuery))),
     [allFiles, trimmedQuery],
   )
 
@@ -71,13 +71,13 @@ export function ChangedFilesTree({ files: allFiles, activePath, onSelectPath, cl
 
   // Stable key so PierreTree only rebuilds when the *set* changes, not on
   // every selection toggle.
-  const treeKey = useMemo(() => allPaths.join("|"), [allPaths])
+  const treeKey = useMemo(() => allPaths.join('|'), [allPaths])
 
   const gitStatus = useMemo<GitStatusEntry[]>(
     () =>
       files.map((f) => ({
         path: f.path,
-        status: PIERRE_GIT_STATUS[f.status] ?? "modified",
+        status: PIERRE_GIT_STATUS[f.status] ?? 'modified',
       })),
     [files],
   )
@@ -89,12 +89,12 @@ export function ChangedFilesTree({ files: allFiles, activePath, onSelectPath, cl
   }, [files])
 
   return (
-    <div className={cn("flex min-h-0 flex-col", className)}>
+    <div className={cn('flex min-h-0 flex-col', className)}>
       <FileFilterInput value={query} onChange={setQuery} />
       <div className="min-h-0 flex-1">
-        {files.length === 0 && trimmedQuery !== "" ? (
+        {files.length === 0 && trimmedQuery !== '' ? (
           <div className="px-3 py-2 text-xs text-muted-foreground">
-            {intl.formatMessage({ id: "workspaceBrowser.noMatchingFiles", defaultMessage: "No matching files" })}
+            {intl.formatMessage({ id: 'workspaceBrowser.noMatchingFiles', defaultMessage: 'No matching files' })}
           </div>
         ) : (
           <ChangedFilesTreeInner
@@ -128,43 +128,39 @@ export function ChangedFilesTreeInner({
   onSelectPath,
 }: ChangedFilesTreeInnerProps) {
   const renderLineStats = useLineStatRenderer(lineStats)
-  const fileTreeOptions = useMemo(
-    () => ({
-      paths,
-      gitStatus,
-      initialExpansion: "open" as const,
-      flattenEmptyDirectories: true,
-      // The toolbar's filter input drives selection elsewhere; we don't want
-      // Pierre's built-in search bar inside the tree.
-      search: false,
-      // Pierre only ships coloured glyphs in the `complete` set; `standard`
-      // ignores `colored: true`. Use `complete` to get the orange `{}` for
-      // JSON, blue `TS`, green `M↓`, … that match Codex's review tree.
-      icons: TREE_ICONS,
-      renderRowDecoration: renderLineStats,
-      // Pierre tints the whole row (icon + filename + badge) with the git
-      // status colour. Codex keeps filenames neutral and only colours the
-      // A/M/U/R/D badge — do the same. Injected into an `unsafe` cascade
-      // layer that beats Pierre's base styles.
-      unsafeCSS: `
+  // Pierre reads options ONLY on first render, so they are made once.
+  // The outer remount via `key` handles real changes.
+  const [fileTreeOptions] = useState(() => ({
+    paths,
+    gitStatus,
+    initialExpansion: 'open' as const,
+    flattenEmptyDirectories: true,
+    // The toolbar's filter input drives selection elsewhere; we don't want
+    // Pierre's built-in search bar inside the tree.
+    search: false,
+    // Pierre only ships coloured glyphs in the `complete` set; `standard`
+    // ignores `colored: true`. Use `complete` to get the orange `{}` for
+    // JSON, blue `TS`, green `M↓`, … that match Codex's review tree.
+    icons: TREE_ICONS,
+    renderRowDecoration: renderLineStats,
+    // Pierre tints the whole row (icon + filename + badge) with the git
+    // status colour. Codex keeps filenames neutral and only colours the
+    // A/M/U/R/D badge — do the same. Injected into an `unsafe` cascade
+    // layer that beats Pierre's base styles.
+    unsafeCSS: `
         [data-item-git-status] > [data-item-section='content'] { color: inherit; }
         ${LINE_STAT_CSS}
         ${TREE_NO_BOUNCE_CSS}
       `,
-      initialSelectedPaths: activePath != null ? [activePath] : undefined,
-    }),
-    // Pierre reads options ONLY on first render — deps intentionally frozen.
-    // The outer remount via `key` handles real changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
-  )
+    initialSelectedPaths: activePath != null ? [activePath] : undefined,
+  }))
 
   const mode = useResolvedMode()
   const { model } = useFileTree(fileTreeOptions)
   const selectedPaths = useFileTreeSelection(model)
   const lastSelectedRef = useRef<string | null>(activePath)
 
-  // Options are frozen after mount (see the deps note above), so status
+  // Options are frozen after mount (see the note above), so status
   // changes on an unchanged path set (e.g. untracked → modified) must go
   // through the imperative API.
   useEffect(() => {
@@ -176,7 +172,7 @@ export function ChangedFilesTreeInner({
   useEffect(() => {
     if (selectedPaths.length === 0) return
     const next = selectedPaths[0]
-    if (next == null || next.endsWith("/")) return
+    if (next == null || next.endsWith('/')) return
     if (lastSelectedRef.current === next) return
     lastSelectedRef.current = next
     onSelectPath(next)
@@ -187,7 +183,7 @@ export function ChangedFilesTreeInner({
       model={model}
       style={
         {
-          height: "100%",
+          height: '100%',
           // Pierre renders in a shadow DOM and themes every color via
           // light-dark(), which follows the OS scheme — not our `.dark` class.
           // Pin color-scheme to our resolved mode so fg/border/selection/icons
@@ -196,17 +192,17 @@ export function ChangedFilesTreeInner({
           // Pierre's tree defaults to its own #f8f8f8 gray surface, which
           // reads darker than our app background. Pin it to the app surface so
           // the tree blends with the toolbar/filter row above it.
-          "--trees-bg-override": "var(--color-background)",
-          "--trees-fg-override": "var(--color-foreground)",
-          "--trees-selected-fg-override": "var(--color-foreground)",
-          "--trees-focus-ring-color-override": "transparent",
-          "--trees-focus-ring-width-override": "0px",
-          "--trees-selected-focused-border-color-override": "transparent",
-          "--trees-fg-muted-override": "var(--color-muted-foreground)",
-          "--trees-padding-inline-override": "6px",
-          "--trees-level-gap-override": "6px",
-          "--trees-item-padding-x-override": "4px",
-          "--trees-item-margin-x-override": "2px",
+          '--trees-bg-override': 'var(--color-background)',
+          '--trees-fg-override': 'var(--color-foreground)',
+          '--trees-selected-fg-override': 'var(--color-foreground)',
+          '--trees-focus-ring-color-override': 'transparent',
+          '--trees-focus-ring-width-override': '0px',
+          '--trees-selected-focused-border-color-override': 'transparent',
+          '--trees-fg-muted-override': 'var(--color-muted-foreground)',
+          '--trees-padding-inline-override': '6px',
+          '--trees-level-gap-override': '6px',
+          '--trees-item-padding-x-override': '4px',
+          '--trees-item-margin-x-override': '2px',
         } as React.CSSProperties
       }
     />
@@ -214,4 +210,3 @@ export function ChangedFilesTreeInner({
 }
 
 // ---------------------------------------------------------------------------
-

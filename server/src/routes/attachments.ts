@@ -47,10 +47,7 @@ export function attachmentRoutes() {
     return c.body(
       // Hono types the body as ArrayBuffer; Buffer's view may be a slice of a
       // larger pool, so hand over exactly this attachment's bytes.
-      stored.data.buffer.slice(
-        stored.data.byteOffset,
-        stored.data.byteOffset + stored.data.byteLength,
-      ) as ArrayBuffer,
+      stored.data.buffer.slice(stored.data.byteOffset, stored.data.byteOffset + stored.data.byteLength) as ArrayBuffer,
       200,
       {
         'Content-Type': stored.meta.mediaType,

@@ -1,7 +1,7 @@
-import { Plus, X } from "lucide-react"
-import { Button } from "@/components/ui/button"
-import { TextField } from "./fields"
-import { useRowKeys } from "@/hooks/useRowKeys"
+import { Plus, X } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { TextField } from './fields'
+import { useRowKeys } from '@/hooks/useRowKeys'
 
 export interface KeyValueEntry {
   key: string
@@ -64,7 +64,7 @@ export function KeyValueList({
         variant="ghost"
         size="sm"
         className="h-7 gap-1.5 text-xs"
-        onClick={() => onChange([...entries, { key: "", value: "" }])}
+        onClick={() => onChange([...entries, { key: '', value: '' }])}
       >
         <Plus className="h-3.5 w-3.5" />
         {addLabel}

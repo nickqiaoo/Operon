@@ -46,17 +46,21 @@ function hookCommand(providerId: string): string | undefined {
       directory = created
     }
     const config = path.join(directory, `${providerId}.curlrc`)
-    fs.writeFileSync(config, [
-      `url = "http://127.0.0.1:${port}/api/agent-hooks/${providerId}"`,
-      `header = "${API_TOKEN_HEADER}: ${getApiToken()}"`,
-      'header = "Content-Type: application/json"',
-      'data-binary = "@-"',
-      'noproxy = "*"',
-      'max-time = 5',
-      'silent',
-      'fail',
-      '',
-    ].join('\n'), { mode: 0o600 })
+    fs.writeFileSync(
+      config,
+      [
+        `url = "http://127.0.0.1:${port}/api/agent-hooks/${providerId}"`,
+        `header = "${API_TOKEN_HEADER}: ${getApiToken()}"`,
+        'header = "Content-Type: application/json"',
+        'data-binary = "@-"',
+        'noproxy = "*"',
+        'max-time = 5',
+        'silent',
+        'fail',
+        '',
+      ].join('\n'),
+      { mode: 0o600 },
+    )
     // -q: the user's own ~/.curlrc could print more than the answer.
     command = `curl -q -K "${config}" || echo {}`
     commands.set(providerId, command)
@@ -74,7 +78,8 @@ function removeAbandoned(run: string): void {
       process.kill(pid, 0)
     } catch (err) {
       // EPERM means it is running, as someone else.
-      if ((err as NodeJS.ErrnoException).code === 'ESRCH') fs.rmSync(path.join(run, name), { recursive: true, force: true })
+      if ((err as NodeJS.ErrnoException).code === 'ESRCH')
+        fs.rmSync(path.join(run, name), { recursive: true, force: true })
     }
   }
 }
@@ -89,9 +94,10 @@ export function parseHookCall(
 ): { sessionId: string; call: { id: string; name: string; input: unknown } } | undefined {
   if (!isRecord(payload)) return
   const toolCall = isRecord(payload.toolCall) ? payload.toolCall : {}
-  const [sessionId, id, name, input] = providerId === 'antigravity'
-    ? [payload.conversationId, toolCall.id, toolCall.name, toolCall.args]
-    : [payload.session_id, payload.tool_use_id, payload.tool_name, payload.tool_input]
+  const [sessionId, id, name, input] =
+    providerId === 'antigravity'
+      ? [payload.conversationId, toolCall.id, toolCall.name, toolCall.args]
+      : [payload.session_id, payload.tool_use_id, payload.tool_name, payload.tool_input]
   if (typeof sessionId !== 'string' || typeof id !== 'string' || typeof name !== 'string') return
   return { sessionId, call: { id, name, input } }
 }

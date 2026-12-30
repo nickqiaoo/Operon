@@ -1,4 +1,4 @@
-import { useNavigationStore } from "@/stores/navigation-store"
+import { useNavigationStore } from '@/stores/navigation-store'
 
 /**
  * Open Settings on a given tab, from anywhere.
@@ -9,7 +9,7 @@ import { useNavigationStore } from "@/stores/navigation-store"
  * in between know about Settings, so these helpers go to the navigation store directly.
  */
 export function openSettingsTab(tab: string): void {
-  useNavigationStore.getState().openPage({ kind: "settings", tab })
+  useNavigationStore.getState().openPage({ kind: 'settings', tab })
 }
 
 /**
@@ -18,8 +18,8 @@ export function openSettingsTab(tab: string): void {
  */
 export function openPluginsPage(pluginId?: string): void {
   const nav = useNavigationStore.getState()
-  nav.closePage("settings")
-  nav.selectPlugins({ section: "plugins", pluginId: pluginId ?? null })
+  nav.closePage('settings')
+  nav.selectPlugins({ section: 'plugins', pluginId: pluginId ?? null })
 }
 
 /**
@@ -28,6 +28,6 @@ export function openPluginsPage(pluginId?: string): void {
  */
 export function openSchedulePage(cronjobId?: number): void {
   const nav = useNavigationStore.getState()
-  nav.closePage("settings")
+  nav.closePage('settings')
   nav.selectSchedule(cronjobId ?? null)
 }

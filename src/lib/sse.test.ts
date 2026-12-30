@@ -12,9 +12,7 @@ function sseResponse(chunks: string[], init?: { ok?: boolean; status?: number })
     body: {
       getReader: () => ({
         read: async () =>
-          i < chunks.length
-            ? { done: false, value: encoder.encode(chunks[i++]) }
-            : { done: true, value: undefined },
+          i < chunks.length ? { done: false, value: encoder.encode(chunks[i++]) } : { done: true, value: undefined },
       }),
     },
   } as unknown as Response
@@ -65,9 +63,7 @@ describe('subscribeSse', () => {
   })
 
   it('calls onOpen on each connect, not on a failed attempt', async () => {
-    fetchMock
-      .mockResolvedValueOnce(sseResponse([], { ok: false, status: 500 }))
-      .mockResolvedValue(sseResponse([]))
+    fetchMock.mockResolvedValueOnce(sseResponse([], { ok: false, status: 500 })).mockResolvedValue(sseResponse([]))
     const onOpen = vi.fn()
 
     const sub = subscribeSse({ url: async () => '/stream', onEvent: () => {}, onOpen })
@@ -240,7 +236,9 @@ describe('subscribeSse', () => {
       body: {
         getReader: () => ({
           read: () =>
-            new Promise((_resolve, reject) => init.signal?.addEventListener('abort', () => reject(new Error('aborted')))),
+            new Promise((_resolve, reject) =>
+              init.signal?.addEventListener('abort', () => reject(new Error('aborted'))),
+            ),
         }),
       },
     }))

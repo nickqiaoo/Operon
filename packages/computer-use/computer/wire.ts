@@ -10,7 +10,7 @@
  * the 0700 directory its socket lives in), so only the pieces both sides shared
  * are left. The Swift service itself is still in `native/computer-use`.
  */
-import { Buffer } from "node:buffer";
+import { Buffer } from 'node:buffer'
 
 // ------------------------------- Errors -------------------------------
 
@@ -38,28 +38,28 @@ export const ServerErrorCode = {
   ambiguousApp: -10018,
   couldNotGetBootstrapPort: -10019,
   screenLocked: -10020,
-} as const;
+} as const
 
 /** The server refused explicitly, as a JSON-RPC error. */
 export class SkyComputerUseError extends Error {
-  code: number;
-  request: unknown;
-  requestType: string;
+  code: number
+  request: unknown
+  requestType: string
   /** What the driver said about the failure next to its message. */
-  details?: Record<string, unknown>;
+  details?: Record<string, unknown>
   constructor(args: {
-    code: number;
-    message: string;
-    request: unknown;
-    requestType: string;
-    details?: Record<string, unknown>;
+    code: number
+    message: string
+    request: unknown
+    requestType: string
+    details?: Record<string, unknown>
   }) {
-    super(args.message);
-    this.name = "SkyComputerUseError";
-    this.code = args.code;
-    this.request = args.request;
-    this.requestType = args.requestType;
-    this.details = args.details;
+    super(args.message)
+    this.name = 'SkyComputerUseError'
+    this.code = args.code
+    this.request = args.request
+    this.requestType = args.requestType
+    this.details = args.details
   }
 }
 
@@ -67,8 +67,8 @@ export class SkyComputerUseError extends Error {
  *  rather than a refusal by the server. */
 export class SkyComputerUseTransportError extends Error {
   constructor(message: string, options?: { cause?: unknown }) {
-    super(message, options);
-    this.name = "SkyComputerUseTransportError";
+    super(message, options)
+    this.name = 'SkyComputerUseTransportError'
   }
 }
 
@@ -77,14 +77,14 @@ export class SkyComputerUseTransportError extends Error {
 /** The connection `nodeRepl.nativePipe.createConnection` hands back; only these
  *  members are used. */
 export interface NativePipeConnection {
-  write(data: Uint8Array): void;
-  end(): void;
-  on(event: "data", listener: (chunk: Uint8Array) => void): void;
-  on(event: "error", listener: (error: Error) => void): void;
-  on(event: "close", listener: () => void): void;
+  write(data: Uint8Array): void
+  end(): void
+  on(event: 'data', listener: (chunk: Uint8Array) => void): void
+  on(event: 'error', listener: (error: Error) => void): void
+  on(event: 'close', listener: () => void): void
 }
 
-export type CodexMetadata = string | Uint8Array | Record<string, unknown> | null | undefined;
+export type CodexMetadata = string | Uint8Array | Record<string, unknown> | null | undefined
 
 /**
  * Normalise turn metadata: null, undefined and plain objects pass through
@@ -93,7 +93,7 @@ export type CodexMetadata = string | Uint8Array | Record<string, unknown> | null
  * and the server accepts its absence.)
  */
 export function normalizeCodexMetadata(meta: CodexMetadata): unknown {
-  if (meta == null) return meta;
-  if (typeof meta === "object" && !ArrayBuffer.isView(meta)) return meta;
-  return JSON.parse(Buffer.from(meta as Uint8Array | string).toString("utf8"));
+  if (meta == null) return meta
+  if (typeof meta === 'object' && !ArrayBuffer.isView(meta)) return meta
+  return JSON.parse(Buffer.from(meta as Uint8Array | string).toString('utf8'))
 }

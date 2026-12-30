@@ -21,7 +21,12 @@ import { handleGithubEvent } from './inbound-github.js'
 // or a local process cannot forge an event. The reply is immediate — the
 // broker never waits on it — and the work runs in the background.
 
-type Storage = Pick<import('../../storage/interface.js').ChatStorageAdapter, 'coordinators'> & TaskStorageAdapter & ChannelStorageAdapter & ProjectStorageAdapter & NotificationStorageAdapter & ScopedChatStorageAdapter
+type Storage = Pick<import('../../storage/interface.js').ChatStorageAdapter, 'coordinators'> &
+  TaskStorageAdapter &
+  ChannelStorageAdapter &
+  ProjectStorageAdapter &
+  NotificationStorageAdapter &
+  ScopedChatStorageAdapter
 
 let appSlugHint: string | undefined
 
@@ -41,13 +46,13 @@ export function surfaceEventsRoutes(storage: Storage) {
     await next()
   })
 
-  router.post('/trigger', async c => {
-    if (!storage.coordinators) return c.json({error:'unavailable'},503)
+  router.post('/trigger', async (c) => {
+    if (!storage.coordinators) return c.json({ error: 'unavailable' }, 503)
     try {
       return c.json(ingestTrigger(storage.coordinators, await c.req.json()))
     } catch (e) {
-      if (e instanceof SyntaxError) return c.json({error:'invalid_event'},400)
-      if (e instanceof CoordinatorError) return c.json({error:e.code},e.status)
+      if (e instanceof SyntaxError) return c.json({ error: 'invalid_event' }, 400)
+      if (e instanceof CoordinatorError) return c.json({ error: e.code }, e.status)
       throw e
     }
   })
@@ -80,7 +85,10 @@ export function surfaceEventsRoutes(storage: Storage) {
     }
     const payload = await c.req.json().catch(() => null)
     if (!payload) return c.json({ error: 'bad json' }, 400)
-    console.log('[Surfaces] github', `${meta.event}/${str((payload as Record<string, unknown>).action)} delivery=${meta.delivery} route=${meta.routeReason} actor=${meta.actor}`)
+    console.log(
+      '[Surfaces] github',
+      `${meta.event}/${str((payload as Record<string, unknown>).action)} delivery=${meta.delivery} route=${meta.routeReason} actor=${meta.actor}`,
+    )
     void handleGithubEvent(storage, meta, payload, appSlugHint).catch((err) => {
       console.error('[Surfaces] github event failed:', err)
     })
@@ -116,7 +124,13 @@ function describeLinear(meta: InboundMeta, payload: unknown): string {
       sourceCommentId: session.sourceCommentId,
       issue: obj(session.issue).identifier,
       activity: activity
-        ? { id: activity.id, userId: activity.userId, sourceCommentId: activity.sourceCommentId, signal: activity.signal, content: activity.content }
+        ? {
+            id: activity.id,
+            userId: activity.userId,
+            sourceCommentId: activity.sourceCommentId,
+            signal: activity.signal,
+            content: activity.content,
+          }
         : undefined,
     }
   } else {

@@ -8,13 +8,10 @@ import { FormattedMessage, useIntl } from 'react-intl'
 import { BotAvatar } from '@/components/icons/BotAvatar'
 import { Check, Loader2, User, XIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import {
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import { DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useScopedChannelStore } from '@/stores/channel-store'
 import type { Channel, ChannelMember } from '@/types/channel'
+import { useMutation } from '@tanstack/react-query'
 
 const EMPTY_MEMBERS: ChannelMember[] = []
 
@@ -32,17 +29,13 @@ export function MemberManageDialog({ channel, onClose }: MemberManageDialogProps
   const loadMembers = useScopedChannelStore((s) => s.loadMembers)
   const addMember = useScopedChannelStore((s) => s.addMember)
   const removeMember = useScopedChannelStore((s) => s.removeMember)
-  const [saving, setSaving] = useState(false)
 
   useEffect(() => {
     void loadMembers(channel.id).catch(() => toast.error('Failed to load channel members'))
   }, [channel.id, loadMembers])
 
   const channelMembers = members[channel.id] ?? EMPTY_MEMBERS
-  const serverAgentIds = useMemo(
-    () => new Set(channelMembers.map((m) => m.agentId)),
-    [channelMembers],
-  )
+  const serverAgentIds = useMemo(() => new Set(channelMembers.map((m) => m.agentId)), [channelMembers])
 
   // Preserve only explicit choices while the membership request refreshes.
   const [choices, setChoices] = useState(new Map<number, boolean>())
@@ -64,31 +57,23 @@ export function MemberManageDialog({ channel, onClose }: MemberManageDialogProps
     return false
   })()
 
-  const handleDone = async () => {
-    if (!hasChanges) {
-      onClose()
-      return
-    }
-    setSaving(true)
-    try {
+  const { mutate: save, isPending: saving } = useMutation({
+    mutationFn: async () => {
       // Add new members
       for (const agentId of selectedIds) {
-        if (!serverAgentIds.has(agentId)) {
-          await addMember(channel.id, agentId)
-        }
+        if (!serverAgentIds.has(agentId)) await addMember(channel.id, agentId)
       }
       // Remove deselected members
       for (const agentId of serverAgentIds) {
-        if (!selectedIds.has(agentId)) {
-          await removeMember(channel.id, agentId)
-        }
+        if (!selectedIds.has(agentId)) await removeMember(channel.id, agentId)
       }
-      onClose()
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Failed to update channel members')
-    } finally {
-      setSaving(false)
-    }
+    },
+    onSuccess: () => onClose(),
+    onError: (error) => toast.error(error.message),
+  })
+  const handleDone = () => {
+    if (hasChanges) save()
+    else onClose()
   }
 
   return (
@@ -96,7 +81,11 @@ export function MemberManageDialog({ channel, onClose }: MemberManageDialogProps
       <DialogHeader className="px-1 pt-1 pb-2 flex flex-row items-center justify-between shrink-0 phone:px-0 phone:text-left">
         <div className="min-w-0">
           <DialogTitle className="phone:truncate phone:text-xl">
-            <FormattedMessage id="channel.members.title" defaultMessage="Members of #{name}" values={{ name: channel.name }} />
+            <FormattedMessage
+              id="channel.members.title"
+              defaultMessage="Members of #{name}"
+              values={{ name: channel.name }}
+            />
           </DialogTitle>
           <p className="text-xs text-muted-foreground mt-0.5">
             <FormattedMessage
@@ -106,7 +95,13 @@ export function MemberManageDialog({ channel, onClose }: MemberManageDialogProps
             />
           </p>
         </div>
-        <Button aria-label={intl.formatMessage({ id: 'common.close', defaultMessage: 'Close' })} variant="ghost" size="icon" className="size-11 md:size-7 phone:-mr-3 phone:min-h-11 phone:min-w-11 rounded-md text-muted-foreground hover:text-foreground" onClick={onClose}>
+        <Button
+          aria-label={intl.formatMessage({ id: 'common.close', defaultMessage: 'Close' })}
+          variant="ghost"
+          size="icon"
+          className="size-11 md:size-7 phone:-mr-3 phone:min-h-11 phone:min-w-11 rounded-md text-muted-foreground hover:text-foreground"
+          onClick={onClose}
+        >
           <XIcon className="h-4 w-4" />
         </Button>
       </DialogHeader>
@@ -128,24 +123,33 @@ export function MemberManageDialog({ channel, onClose }: MemberManageDialogProps
                   aria-pressed={isSelected}
                   className="min-w-0 flex-1 flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-row-hover transition-colors text-left disabled:opacity-60"
                 >
-                  <div className={`w-5 h-5 rounded flex items-center justify-center shrink-0 border transition-colors ${
-                    isSelected ? 'bg-tint border-tint' : 'border-muted-foreground/40'
-                  }`}>
+                  <div
+                    className={`w-5 h-5 rounded flex items-center justify-center shrink-0 border transition-colors ${
+                      isSelected ? 'bg-tint border-tint' : 'border-muted-foreground/40'
+                    }`}
+                  >
                     {isSelected && <Check className="w-3 h-3 text-tint-fg" strokeWidth={3} />}
                   </div>
                   <div className="flex items-center gap-2 flex-1 min-w-0">
                     <BotAvatar bot={agent} />
                     <div className="min-w-0">
                       <div className="text-sm font-medium text-foreground truncate">{agent.name}</div>
-                      <div className="text-xs text-muted-foreground truncate">{agent.provider} · {agent.model}</div>
+                      <div className="text-xs text-muted-foreground truncate">
+                        {agent.provider} · {agent.model}
+                      </div>
                     </div>
                   </div>
                 </button>
                 {!mobile && serverAgentIds.has(agent.id) && (
-                  <Button variant="ghost" size="sm" disabled={saving || hasChanges} onClick={() => {
-                    onClose()
-                    useNavigationStore.getState().showMain({ kind: "bot", botId: agent.id, nodeId })
-                  }}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={saving || hasChanges}
+                    onClick={() => {
+                      onClose()
+                      useNavigationStore.getState().showMain({ kind: 'bot', botId: agent.id, nodeId })
+                    }}
+                  >
                     <FormattedMessage id="bots.message" defaultMessage="Message" />
                   </Button>
                 )}
@@ -169,7 +173,13 @@ export function MemberManageDialog({ channel, onClose }: MemberManageDialogProps
       </div>
 
       <DialogFooter>
-        <Button size="sm" variant="secondary" onClick={() => void handleDone()} disabled={saving} className="h-8 gap-1.5 phone:min-h-11 phone:rounded-full phone:text-base">
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={handleDone}
+          disabled={saving}
+          className="h-8 gap-1.5 phone:min-h-11 phone:rounded-full phone:text-base"
+        >
           {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
           <FormattedMessage id="common.done" defaultMessage="Done" />
         </Button>

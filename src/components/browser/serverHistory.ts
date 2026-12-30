@@ -19,21 +19,19 @@ export interface LocalServerEntry {
   lastOpenedAt: number
 }
 
-const STORAGE_KEY = "operon.browser.localServerHistory"
+const STORAGE_KEY = 'operon.browser.localServerHistory'
 const MAX_ENTRIES = 50
 /** Same-tab change signal (the `storage` event only fires in *other* tabs). */
-const CHANGE_EVENT = "operon:local-server-history-changed"
+const CHANGE_EVENT = 'operon:local-server-history-changed'
 
-const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"])
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1'])
 
 /** Identity for an entry — one card per host:port regardless of path. */
 const keyOf = (host: string, port: number): string => `${host}:${port}`
 
-const isLoopback = (host: string): boolean =>
-  LOOPBACK_HOSTS.has(host) || host.endsWith(".localhost")
+const isLoopback = (host: string): boolean => LOOPBACK_HOSTS.has(host) || host.endsWith('.localhost')
 
-const portOf = (parsed: URL): number =>
-  parsed.port ? Number(parsed.port) : parsed.protocol === "https:" ? 443 : 80
+const portOf = (parsed: URL): number => (parsed.port ? Number(parsed.port) : parsed.protocol === 'https:' ? 443 : 80)
 
 const read = (): LocalServerEntry[] => {
   try {
@@ -43,10 +41,10 @@ const read = (): LocalServerEntry[] => {
     if (!Array.isArray(parsed)) return []
     return parsed.filter(
       (e): e is LocalServerEntry =>
-        typeof e === "object" &&
+        typeof e === 'object' &&
         e != null &&
-        typeof (e as LocalServerEntry).url === "string" &&
-        typeof (e as LocalServerEntry).port === "number"
+        typeof (e as LocalServerEntry).url === 'string' &&
+        typeof (e as LocalServerEntry).port === 'number',
     )
   } catch {
     return []
@@ -79,7 +77,7 @@ export function recordServerVisit(rawUrl: string, title?: string): void {
   } catch {
     return
   }
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return
   const host = parsed.hostname
   if (!isLoopback(host)) return
 
@@ -120,9 +118,9 @@ export function subscribeServerHistory(callback: () => void): () => void {
     if (event.key === STORAGE_KEY) callback()
   }
   window.addEventListener(CHANGE_EVENT, onCustom)
-  window.addEventListener("storage", onStorage)
+  window.addEventListener('storage', onStorage)
   return () => {
     window.removeEventListener(CHANGE_EVENT, onCustom)
-    window.removeEventListener("storage", onStorage)
+    window.removeEventListener('storage', onStorage)
   }
 }

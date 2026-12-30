@@ -7,9 +7,7 @@ import type { MigrationDb } from './attachment-migration.js'
 const TMP_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'operon-attach-mig-'))
 process.env.OPERON_DATA_DIR = TMP_DIR
 
-const { migrateInlineAttachments, migrateInlineAttachmentsOnce } = await import(
-  './attachment-migration.js'
-)
+const { migrateInlineAttachments, migrateInlineAttachmentsOnce } = await import('./attachment-migration.js')
 const { getAttachment, parseAttachmentUrl } = await import('./attachment-store.js')
 
 afterAll(() => {
@@ -41,7 +39,7 @@ function fakeDb() {
       },
     }),
     // The real one wraps in a SQLite transaction; ordering is all that matters here.
-    transaction: <T,>(fn: () => T) => fn,
+    transaction: <T>(fn: () => T) => fn,
   }
 
   return {
@@ -67,8 +65,7 @@ beforeEach(() => {
 /** Stores each part as its own row, as `chat_message_parts` does. */
 const insert = (parts: unknown[]) => parts.map((part) => store.insertRaw(JSON.stringify(part)))
 
-const partsOf = (ids: number[]) =>
-  ids.map((id) => JSON.parse(store.payloadOf(id)) as Record<string, string>)
+const partsOf = (ids: number[]) => ids.map((id) => JSON.parse(store.payloadOf(id)) as Record<string, string>)
 
 // Long enough to clear the migration's bare-base64 length guard.
 const IMAGE_BYTES = Buffer.alloc(1024, 0x7f)
@@ -145,11 +142,7 @@ describe('migrateInlineAttachments', () => {
 
     expect(migrateInlineAttachments(db).relocatedParts).toBe(2)
 
-    const hashes = new Set(
-      store
-        .allPayloads()
-        .map((p) => parseAttachmentUrl((JSON.parse(p) as { url: string }).url)),
-    )
+    const hashes = new Set(store.allPayloads().map((p) => parseAttachmentUrl((JSON.parse(p) as { url: string }).url)))
     expect(hashes.size).toBe(1)
   })
 })
@@ -160,8 +153,8 @@ describe('migrateInlineAttachmentsOnce', () => {
 
     const store = new Map<string, unknown>()
     const kv = {
-      get: <T,>(key: string) => store.get(key) as T | undefined,
-      set: <T,>(key: string, value: T) => void store.set(key, value),
+      get: <T>(key: string) => store.get(key) as T | undefined,
+      set: <T>(key: string, value: T) => void store.set(key, value),
     }
 
     expect(migrateInlineAttachmentsOnce(db, kv)?.relocatedParts).toBe(1)

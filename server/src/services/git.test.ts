@@ -18,12 +18,13 @@ import {
   mergeBranch,
 } from './git.js'
 
-const run = (cwd: string, ...args: string[]) =>
-  execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
+const run = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
 
 describe('isGitRepo', () => {
   let root: string
-  beforeEach(() => { root = mkdtempSync(path.join(tmpdir(), 'operon-non-repo-')) })
+  beforeEach(() => {
+    root = mkdtempSync(path.join(tmpdir(), 'operon-non-repo-'))
+  })
   afterEach(() => rmSync(root, { recursive: true, force: true }))
 
   it('notices a folder that became a repository after it was found not to be one', async () => {
@@ -36,7 +37,9 @@ describe('isGitRepo', () => {
 
 describe('unavailable workspaces', () => {
   let root: string
-  beforeEach(() => { root = mkdtempSync(path.join(tmpdir(), 'operon-missing-')) })
+  beforeEach(() => {
+    root = mkdtempSync(path.join(tmpdir(), 'operon-missing-'))
+  })
   afterEach(() => rmSync(root, { recursive: true, force: true }))
 
   const initRepo = (repo: string) => {

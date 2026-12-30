@@ -40,23 +40,20 @@ export type RewindTarget = {
   cwd: string
 }
 
-export function useRewindController({
-  dbChatId,
-  coordinator,
-}: {
-  coordinator?: { cwd?: string }
-  dbChatId?: number
-}) {
+export function useRewindController({ dbChatId, coordinator }: { coordinator?: { cwd?: string }; dbChatId?: number }) {
   const api = useChatApi()
   const intl = useIntl()
   const [rewindTarget, setRewindTarget] = useState<RewindTarget | null>(null)
   const [rewindedCheckpoint, setRewindedCheckpoint] = useState<RewindedCheckpoint | null>(null)
   const [pendingConflicts, setPendingConflicts] = useState<PendingConflicts | null>(null)
 
-  const handleRewindToCheckpoint = useCallback((userMessageId: string, mode: RewindMode) => {
-    const cwd = coordinator ? coordinator.cwd : useProjectStore.getState().getActiveWorkspace()?.worktreePath ?? '.'
-    if (cwd) setRewindTarget({ messageId: userMessageId, mode, cwd })
-  }, [coordinator])
+  const handleRewindToCheckpoint = useCallback(
+    (userMessageId: string, mode: RewindMode) => {
+      const cwd = coordinator ? coordinator.cwd : (useProjectStore.getState().getActiveWorkspace()?.worktreePath ?? '.')
+      if (cwd) setRewindTarget({ messageId: userMessageId, mode, cwd })
+    },
+    [coordinator],
+  )
 
   const reportFailure = useCallback(() => {
     toast.error(intl.formatMessage({ id: 'editor.rewind.failed', defaultMessage: 'Could not take the changes back' }))
@@ -87,14 +84,12 @@ export function useRewindController({
         setRewindedCheckpoint((previous) => ({
           messageId,
           written: result.written && [
-            ...(previous?.messageId === messageId ? previous.written ?? [] : []),
+            ...(previous?.messageId === messageId ? (previous.written ?? []) : []),
             ...result.written,
           ],
           // A forced second pass takes its own backup, but undo has to reach the
           // state from before the first pass — so keep the original.
-          backupSnapshotId: previous?.messageId === messageId
-            ? previous.backupSnapshotId
-            : result.backupSnapshotId!,
+          backupSnapshotId: previous?.messageId === messageId ? previous.backupSnapshotId : result.backupSnapshotId!,
           filesChanged: [
             ...(previous?.messageId === messageId ? previous.filesChanged : []),
             ...(result.filesChanged ?? []),
@@ -106,35 +101,36 @@ export function useRewindController({
     [api, dbChatId, reportFailure],
   )
 
-  const confirmRewind = useCallback(async (selection: RewindSelection) => {
-    if (!rewindTarget) return
-    const { messageId, cwd } = rewindTarget
+  const confirmRewind = useCallback(
+    async (selection: RewindSelection) => {
+      if (!rewindTarget) return
+      const { messageId, cwd } = rewindTarget
 
-    try {
-      const skipped = await runRewind(messageId, cwd, selection)
-      if (skipped.length > 0) setPendingConflicts({ messageId, cwd, files: skipped })
-    } catch (err) {
-      console.error('[Rewind] Error:', err)
-      reportFailure()
-    } finally {
-      setRewindTarget(null)
-    }
-  }, [reportFailure, rewindTarget, runRewind])
+      await runRewind(messageId, cwd, selection)
+        .then((skipped) => {
+          if (skipped.length > 0) setPendingConflicts({ messageId, cwd, files: skipped })
+        })
+        .catch((err: unknown) => {
+          console.error('[Rewind] Error:', err)
+          reportFailure()
+        })
+        .finally(() => setRewindTarget(null))
+    },
+    [reportFailure, rewindTarget, runRewind],
+  )
 
   const cancelRewind = useCallback(() => setRewindTarget(null), [])
 
   /** Revert the skipped files too, overwriting what others left where it can't be kept. */
   const confirmConflicts = useCallback(async () => {
     if (!pendingConflicts) return
-    try {
-      const files = pendingConflicts.files.map((file) => file.path)
-      await runRewind(pendingConflicts.messageId, pendingConflicts.cwd, { force: true, files, overwrite: files })
-    } catch (err) {
-      console.error('[Rewind] Forced rewind error:', err)
-      reportFailure()
-    } finally {
-      setPendingConflicts(null)
-    }
+    const files = pendingConflicts.files.map((file) => file.path)
+    await runRewind(pendingConflicts.messageId, pendingConflicts.cwd, { force: true, files, overwrite: files })
+      .catch((err: unknown) => {
+        console.error('[Rewind] Forced rewind error:', err)
+        reportFailure()
+      })
+      .finally(() => setPendingConflicts(null))
   }, [pendingConflicts, reportFailure, runRewind])
 
   const dismissConflicts = useCallback(() => setPendingConflicts(null), [])
@@ -145,27 +141,35 @@ export function useRewindController({
     const cwd = coordinator ? coordinator.cwd : useProjectStore.getState().getActiveWorkspace()?.worktreePath
     if (!cwd) return
 
-    try {
-      const result = await api.aiUndoRewind({
+    const result = await api
+      .aiUndoRewind({
         chatId: dbChatId,
         cwd,
         written: rewindedCheckpoint.written,
         backupSnapshotId: rewindedCheckpoint.backupSnapshotId,
         files: rewindedCheckpoint.filesChanged,
       })
-      if (result.success) {
-        setRewindedCheckpoint(null)
-        if (result.skipped?.length) {
-          toast.warning(intl.formatMessage({
+      .catch((err: unknown) => {
+        console.error('[Rewind] Undo error:', err)
+        return null
+      })
+    if (!result) return
+    if (!result.success) {
+      console.error('[Rewind] Undo failed:', result.message)
+      return
+    }
+    setRewindedCheckpoint(null)
+    if (result.skipped?.length) {
+      toast.warning(
+        intl.formatMessage(
+          {
             id: 'editor.rewind.undoSkipped',
-            defaultMessage: '{count, plural, one {# file was} other {# files were}} edited after the rewind and left as is: {files}',
-          }, { count: result.skipped.length, files: result.skipped.join(', ') }))
-        }
-      } else {
-        console.error('[Rewind] Undo failed:', result.message)
-      }
-    } catch (err) {
-      console.error('[Rewind] Undo error:', err)
+            defaultMessage:
+              '{count, plural, one {# file was} other {# files were}} edited after the rewind and left as is: {files}',
+          },
+          { count: result.skipped.length, files: result.skipped.join(', ') },
+        ),
+      )
     }
   }, [api, coordinator, dbChatId, intl, rewindedCheckpoint])
 

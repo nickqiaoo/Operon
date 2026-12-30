@@ -17,7 +17,10 @@ export function taskProjects(store: CoordinatorStore, task: Pick<Task, 'id' | 'p
 }
 
 /** The rules a Board card's work follows, from the projects it belongs to. */
-export function taskProjectRules(store: CoordinatorStore, task: Pick<Task, 'id' | 'parentTaskId'>): { project: string; text: string }[] {
+export function taskProjectRules(
+  store: CoordinatorStore,
+  task: Pick<Task, 'id' | 'parentTaskId'>,
+): { project: string; text: string }[] {
   return taskProjects(store, task).flatMap(({ logicalProjectId, name }) => {
     const text = readRules(coordinatorDirectory({ kind: 'project', logicalProjectId }))
     return text ? [{ project: name, text }] : []

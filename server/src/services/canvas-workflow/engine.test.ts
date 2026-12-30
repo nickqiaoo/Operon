@@ -1,10 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { executeCanvasWorkflow } from './index.js'
-import type {
-  CanvasWorkflow,
-  NodeResult,
-  NodeResultUpdate,
-} from '../../types/canvas-workflow.js'
+import type { CanvasWorkflow, NodeResult, NodeResultUpdate } from '../../types/canvas-workflow.js'
 import type { CombinedStorage } from './types.js'
 
 interface FakeRun {
@@ -21,37 +17,40 @@ function createFakeStorage(): {
   const runs = new Map<number, FakeRun>()
   runs.set(1, { status: 'running', nodeResults: new Map() })
 
-  const stub = new Proxy({}, {
-    get: (_, prop: string) => {
-      switch (prop) {
-        case 'updateCanvasNodeResult':
-          return (runId: number, nodeId: string, update: NodeResultUpdate) => {
-            const run = runs.get(runId)
-            if (!run) return
-            const existing = run.nodeResults.get(nodeId) ?? { nodeId, status: 'pending' }
-            run.nodeResults.set(nodeId, { ...existing, ...update, nodeId })
-          }
-        case 'updateCanvasRunStatus':
-          return (
-            runId: number,
-            status: 'success' | 'error',
-            data?: { outputs?: Record<string, string>; error?: string },
-          ) => {
-            const run = runs.get(runId)
-            if (!run) return
-            run.status = status
-            if (data?.outputs) run.outputs = data.outputs
-            if (data?.error) run.error = data.error
-          }
-        case 'getWorkspace':
-          return () => undefined
-        default:
-          return () => {
-            throw new Error(`Unexpected storage call: ${prop}`)
-          }
-      }
+  const stub = new Proxy(
+    {},
+    {
+      get: (_, prop: string) => {
+        switch (prop) {
+          case 'updateCanvasNodeResult':
+            return (runId: number, nodeId: string, update: NodeResultUpdate) => {
+              const run = runs.get(runId)
+              if (!run) return
+              const existing = run.nodeResults.get(nodeId) ?? { nodeId, status: 'pending' }
+              run.nodeResults.set(nodeId, { ...existing, ...update, nodeId })
+            }
+          case 'updateCanvasRunStatus':
+            return (
+              runId: number,
+              status: 'success' | 'error',
+              data?: { outputs?: Record<string, string>; error?: string },
+            ) => {
+              const run = runs.get(runId)
+              if (!run) return
+              run.status = status
+              if (data?.outputs) run.outputs = data.outputs
+              if (data?.error) run.error = data.error
+            }
+          case 'getWorkspace':
+            return () => undefined
+          default:
+            return () => {
+              throw new Error(`Unexpected storage call: ${prop}`)
+            }
+        }
+      },
     },
-  }) as CombinedStorage
+  ) as CombinedStorage
 
   return { storage: stub, runs }
 }
@@ -122,10 +121,7 @@ describe('executeCanvasWorkflow (input-only DAG)', () => {
     const workflow: CanvasWorkflow = {
       id: 1,
       name: 'two-indep',
-      nodes: [
-        makeInputNode('a', 'alpha'),
-        makeInputNode('b', 'beta'),
-      ],
+      nodes: [makeInputNode('a', 'alpha'), makeInputNode('b', 'beta')],
       edges: [],
       createdAt: 0,
       updatedAt: 0,
@@ -157,7 +153,12 @@ describe('executeCanvasWorkflow (failures and skips)', () => {
     const workflow: CanvasWorkflow = {
       id: 1,
       name: 'fail-chain',
-      nodes: [makeInputNode('a', 'alpha'), makeFailingNode('bad'), makeInputNode('c', 'gamma'), makeInputNode('d', 'delta')],
+      nodes: [
+        makeInputNode('a', 'alpha'),
+        makeFailingNode('bad'),
+        makeInputNode('c', 'gamma'),
+        makeInputNode('d', 'delta'),
+      ],
       edges: [edge('a', 'bad'), edge('bad', 'c'), edge('c', 'd')],
       createdAt: 0,
       updatedAt: 0,

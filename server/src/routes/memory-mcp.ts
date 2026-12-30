@@ -14,31 +14,17 @@
 
 import { Hono, type Context } from 'hono'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
-import {
-  CallToolRequestSchema,
-  ListToolsRequestSchema,
-  type Tool,
-} from '@modelcontextprotocol/sdk/types.js'
+import { CallToolRequestSchema, ListToolsRequestSchema, type Tool } from '@modelcontextprotocol/sdk/types.js'
 import { MemoryService } from '../services/memory/index.js'
-import {
-  MEMORY_MCP_TOOLS,
-  dispatchMemoryTool,
-  type MemoryToolContext,
-} from '../services/memory/operations.js'
+import { MEMORY_MCP_TOOLS, dispatchMemoryTool, type MemoryToolContext } from '../services/memory/operations.js'
 import { createRuntimeLogger } from '@operon/agent-runtime'
-import {
-  MAINTENANCE_ORIGIN,
-  getExtractionSource,
-} from '../services/memory-maintenance/extraction-source.js'
+import { MAINTENANCE_ORIGIN, getExtractionSource } from '../services/memory-maintenance/extraction-source.js'
 import { serveMcpOverHono, withCodexElicitationFallback } from './mcp-http.js'
 
 const logger = createRuntimeLogger('memory-mcp')
 
 function buildMemoryMcpServer(ctx: MemoryToolContext): Server {
-  const server = new Server(
-    { name: 'memory', version: '1.0.0' },
-    { capabilities: { tools: {} } },
-  )
+  const server = new Server({ name: 'memory', version: '1.0.0' }, { capabilities: { tools: {} } })
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
     tools: MEMORY_MCP_TOOLS as Tool[],
@@ -62,7 +48,7 @@ function buildMemoryMcpServer(ctx: MemoryToolContext): Server {
       const text = await dispatchMemoryTool(engine, name, args ?? {}, ctx)
       return { content: [{ type: 'text', text }] }
     } catch (err) {
-      const stack = err instanceof Error ? err.stack ?? err.message : String(err)
+      const stack = err instanceof Error ? (err.stack ?? err.message) : String(err)
       logger.error(`tools/call error for ${name}: ${stack}`)
       return { content: [{ type: 'text', text: `Error: ${stack}` }], isError: true }
     }

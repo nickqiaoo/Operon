@@ -40,7 +40,11 @@ afterEach(async () => {
 
 it('cuts an operon/<id> branch from the chosen base under a placeholder name', async () => {
   const first = await provisionAutoWorkspace(storage, { projectId, base: 'release' }, () => 'k3f9')
-  expect(first).toMatchObject({ branchName: 'operon/k3f9', name: PLACEHOLDER_WORKSPACE_NAME, nameSource: 'placeholder' })
+  expect(first).toMatchObject({
+    branchName: 'operon/k3f9',
+    name: PLACEHOLDER_WORKSPACE_NAME,
+    nameSource: 'placeholder',
+  })
   expect(path.basename(first.worktreePath)).toBe('k3f9')
   expect(existsSync(first.worktreePath)).toBe(true)
   expect(git(first.worktreePath, 'rev-parse', 'HEAD')).toBe(git(repo, 'rev-parse', 'release'))

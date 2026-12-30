@@ -189,7 +189,9 @@ describe('mcp gateway route', () => {
     // connect() starts the standalone GET in the background. A tools/list POST
     // can finish before that stream exists, losing the one-shot notification.
     let onStreamOpen!: (status: number) => void
-    const streamStatus = new Promise<number>((resolve) => { onStreamOpen = resolve })
+    const streamStatus = new Promise<number>((resolve) => {
+      onStreamOpen = resolve
+    })
     const c = new Client({ name: 'test', version: '1.0.0' })
     const transport = new StreamableHTTPClientTransport(new URL(`${baseUrl}/plugin_acme_cloud`), {
       async fetch(url, init) {

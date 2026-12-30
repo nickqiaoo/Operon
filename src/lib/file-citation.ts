@@ -42,7 +42,7 @@ export const CITATION_TOKEN_RE = /【([^†】\n]+)†L(\d+)(?:\s*[-–]\s*L?(\d
  * e.g. URLs, which we don't render). Returns null for non-file citations.
  */
 export function parseCitationPath(rawPath: string): string | null {
-  if (!rawPath.startsWith("F:")) return null
+  if (!rawPath.startsWith('F:')) return null
   const path = rawPath.slice(2).trim()
   if (!path) return null
   try {
@@ -57,7 +57,7 @@ export function parseCitationPath(rawPath: string): string | null {
  * node's value. The character can never appear in model output, so the
  * `inlineCode` component can unambiguously tell a citation from ordinary code.
  */
-const CITATION_MARKER = "fc:"
+const CITATION_MARKER = 'fc:'
 
 /** Encodes a reference into an inline-code node value the plugin emits. */
 export function encodeCitation(ref: FileReference): string {
@@ -69,13 +69,13 @@ export function decodeCitation(value: string): FileReference | null {
   if (!value.startsWith(CITATION_MARKER)) return null
   try {
     const parsed: unknown = JSON.parse(value.slice(CITATION_MARKER.length))
-    if (typeof parsed !== "object" || parsed === null) return null
+    if (typeof parsed !== 'object' || parsed === null) return null
     const { path, line, endLine } = parsed as Record<string, unknown>
-    if (typeof path !== "string" || path.length === 0) return null
+    if (typeof path !== 'string' || path.length === 0) return null
     return {
       path,
-      line: typeof line === "number" ? line : undefined,
-      endLine: typeof endLine === "number" ? endLine : undefined,
+      line: typeof line === 'number' ? line : undefined,
+      endLine: typeof endLine === 'number' ? endLine : undefined,
     }
   } catch {
     return null
@@ -91,12 +91,15 @@ export function formatLineLabel(line?: number, endLine?: number): string | null 
 
 /** Compact display for titles and previews; the persisted output stays untouched. */
 export function fileCitationsToText(text: string): string {
-  return text.replace(new RegExp(CITATION_TOKEN_RE.source, 'g'), (token: string, rawPath: string, start: string, end?: string) => {
-    const path = parseCitationPath(rawPath)
-    if (!path) return token
-    const name = path.split(/[\\/]/).pop() ?? path
-    return `${name}:${start}${end ? `-${end}` : ''}`
-  })
+  return text.replace(
+    new RegExp(CITATION_TOKEN_RE.source, 'g'),
+    (token: string, rawPath: string, start: string, end?: string) => {
+      const path = parseCitationPath(rawPath)
+      if (!path) return token
+      const name = path.split(/[\\/]/).pop() ?? path
+      return `${name}:${start}${end ? `-${end}` : ''}`
+    },
+  )
 }
 
 // The renderer can also be a phone viewing a Windows host. Use the path's
@@ -105,8 +108,10 @@ const driveRoot = /^[a-z]:\//i
 const wslRoot = /^\/\/(?:wsl\.localhost|wsl\$)\/[^/]+(?=\/|$)/i
 
 function normalizeAbsolute(path: string): string | null {
-  const prefix = driveRoot.exec(path)?.[0] ?? wslRoot.exec(path)?.[0]
-    ?? (path.startsWith('/') && !path.startsWith('//') ? '/' : null)
+  const prefix =
+    driveRoot.exec(path)?.[0] ??
+    wslRoot.exec(path)?.[0] ??
+    (path.startsWith('/') && !path.startsWith('//') ? '/' : null)
   if (!prefix) return null
   const parts: string[] = []
   for (const part of path.slice(prefix.length).split('/')) {
@@ -122,7 +127,10 @@ export function resolveCitationFile(rootPath: string | null, filePath: string): 
   if (!filePath || filePath.includes('\0')) return null
   const source = rootPath?.replaceAll('\\', '/') ?? ''
   const root = normalizeAbsolute(source)
-  let clean = filePath.replaceAll('\\', '/').replace(/^\.\//, '').replace(/^[ab]\//, '')
+  let clean = filePath
+    .replaceAll('\\', '/')
+    .replace(/^\.\//, '')
+    .replace(/^[ab]\//, '')
   const distro = wslRoot.exec(source)?.[0]
   if (driveRoot.test(source) || distro) {
     const mount = /^\/mnt\/([a-z])\//i.exec(clean)

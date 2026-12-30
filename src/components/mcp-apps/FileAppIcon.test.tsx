@@ -16,9 +16,20 @@ vi.mock('@/lib/app-platform', async (original) => ({
 }))
 
 const app: McpAppInfo = {
-  id: 'drawio', title: 'draw.io', icon: 'data:image/png;base64,AA==', mount: 'plugin_drawio', tools: [], resources: [],
-  entrypoints: [{ type: 'file', extensions: ['.drawio', '.drawio.svg'], tool: 'diagram_file', uri: 'ui://drawio/library' }],
-  displayModes: {}, declaresApp: true, hasSettings: false, hasMentions: false, capabilities: {},
+  id: 'drawio',
+  title: 'draw.io',
+  icon: 'data:image/png;base64,AA==',
+  mount: 'plugin_drawio',
+  tools: [],
+  resources: [],
+  entrypoints: [
+    { type: 'file', extensions: ['.drawio', '.drawio.svg'], tool: 'diagram_file', uri: 'ui://drawio/library' },
+  ],
+  displayModes: {},
+  declaresApp: true,
+  hasSettings: false,
+  hasMentions: false,
+  capabilities: {},
 }
 
 function render(name: string, nodeId?: string) {

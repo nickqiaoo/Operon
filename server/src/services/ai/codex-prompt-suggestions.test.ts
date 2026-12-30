@@ -57,7 +57,12 @@ describe('Codex prompt suggestions', () => {
   it('cancels a guess when the next turn starts', async () => {
     const { suggestPrompt, publish } = fixture()
     let release = (_text: string) => {}
-    suggestPrompt.mockImplementationOnce(() => new Promise((resolve) => { release = resolve }))
+    suggestPrompt.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = resolve
+        }),
+    )
     runTurn(904)
     beginChatTurn(904, 't2')
     expect(suggestPrompt.mock.calls[0][0]?.aborted).toBe(true)

@@ -2,11 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { ApprovalOption, RuntimeStreamPart, RuntimeTextStreamPart } from '../../types.js'
 import { buildStreamMessageMetadata, type StreamMessageMetadata } from '../../stream-message-metadata.js'
 import { UNMEASURED_STEP_PERFORMANCE } from '../../stream-utils.js'
-import type {
-  AccountRateLimitCredits,
-  AccountRateLimitSnapshot,
-  AccountRateLimitWindow,
-} from './sdk/protocol/index.js'
+import type { AccountRateLimitCredits, AccountRateLimitSnapshot, AccountRateLimitWindow } from './sdk/protocol/index.js'
 
 interface JsonRecord {
   [key: string]: JsonValue | undefined
@@ -41,9 +37,7 @@ export interface CodexUsageMetadata {
   completedAt: string
 }
 
-export type CodexAccountInfo =
-  | { type: 'apiKey' }
-  | { type: 'chatgpt'; email: string; planType: string }
+export type CodexAccountInfo = { type: 'apiKey' } | { type: 'chatgpt'; email: string; planType: string }
 
 export type CodexRateLimitWindow = AccountRateLimitWindow
 export type CodexCreditsSnapshot = AccountRateLimitCredits
@@ -94,7 +88,10 @@ function serializeJsonObject(value: unknown): JsonRecord {
   return JSON.parse(JSON.stringify(value)) as JsonRecord
 }
 
-function mapFinishReason(status?: string, error?: TurnError | null): {
+function mapFinishReason(
+  status?: string,
+  error?: TurnError | null,
+): {
   unified: FinishReason
   raw: string | undefined
 } {
@@ -109,10 +106,7 @@ function mapFinishReason(status?: string, error?: TurnError | null): {
   }
 }
 
-function buildUsage(
-  metadata: CodexUsageMetadata,
-  latestTokenUsage: TokenUsageBreakdown | null,
-): FinishStepUsage {
+function buildUsage(metadata: CodexUsageMetadata, latestTokenUsage: TokenUsageBreakdown | null): FinishStepUsage {
   const inputTokens = latestTokenUsage?.inputTokens ?? 0
   const cachedInputTokens = latestTokenUsage?.cachedInputTokens ?? 0
   const outputTokens = latestTokenUsage?.outputTokens ?? 0
@@ -299,8 +293,11 @@ export class CodexTextStreamEmitter {
     if (!this.textStarted) {
       this.textStarted = true
       this.textItemId = itemId
-      this.enqueue({ type: 'text-start', id: this.textId,
-        ...(itemId ? { providerMetadata: { runtime: { messageId: itemId, completion: 'explicit' } } } : {}) })
+      this.enqueue({
+        type: 'text-start',
+        id: this.textId,
+        ...(itemId ? { providerMetadata: { runtime: { messageId: itemId, completion: 'explicit' } } } : {}),
+      })
     }
     this.enqueue({ type: 'text-delta', id: this.textId, text })
   }
@@ -321,8 +318,11 @@ export class CodexTextStreamEmitter {
 
   flushText(completedText?: string, details?: CompletedTextDetails): void {
     if (!this.textStarted) return
-    this.enqueue({ type: 'text-end', id: this.textId,
-      ...(completedText !== undefined ? { providerMetadata: { runtime: { completedText, ...details } } } : {}) })
+    this.enqueue({
+      type: 'text-end',
+      id: this.textId,
+      ...(completedText !== undefined ? { providerMetadata: { runtime: { completedText, ...details } } } : {}),
+    })
     this.textStarted = false
     this.textItemId = undefined
     this.textId = randomUUID()

@@ -22,7 +22,7 @@ const CHAT_APPROVALS_PREFIX = 'computer-use-chat-approvals:'
  * The ids are the `capability` the computer-use package asks with.
  */
 export const COMPUTER_USE_CAPABILITIES = ['desktop-capture', 'clipboard-read', 'clipboard-write'] as const
-export type ComputerUseCapability = typeof COMPUTER_USE_CAPABILITIES[number]
+export type ComputerUseCapability = (typeof COMPUTER_USE_CAPABILITIES)[number]
 
 export interface ComputerUseConfig {
   enabled: boolean
@@ -43,9 +43,7 @@ const DEFAULT_CONFIG: ComputerUseConfig = {
 }
 
 const stringList = (value: unknown): string[] =>
-  Array.isArray(value)
-    ? value.filter((item): item is string => typeof item === 'string' && item.trim() !== '')
-    : []
+  Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string' && item.trim() !== '') : []
 
 export function isComputerUseCapability(value: unknown): value is ComputerUseCapability {
   return typeof value === 'string' && (COMPUTER_USE_CAPABILITIES as readonly string[]).includes(value)
@@ -126,7 +124,10 @@ export function isComputerUseCapabilityAlwaysApproved(capability: ComputerUseCap
   return getComputerUseConfig().approvedCapabilities.includes(capability)
 }
 
-export function setComputerUseCapabilityApproved(capability: ComputerUseCapability, approved: boolean): ComputerUseConfig {
+export function setComputerUseCapabilityApproved(
+  capability: ComputerUseCapability,
+  approved: boolean,
+): ComputerUseConfig {
   const rest = getComputerUseConfig().approvedCapabilities.filter((item) => item !== capability)
   return updateComputerUseConfig({ approvedCapabilities: approved ? [...rest, capability] : rest })
 }

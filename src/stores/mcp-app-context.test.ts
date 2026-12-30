@@ -141,7 +141,12 @@ it('lets a panel opened beside no conversation follow the one on the left', () =
     editor.activeTabId = active
     return appChatTab()?.id
   }
-  expect(['chat:a', 'chat:b', 'chat:side', 'chat:remote'].map(follows)).toEqual(['chat:a', 'chat:b', undefined, undefined])
+  expect(['chat:a', 'chat:b', 'chat:side', 'chat:remote'].map(follows)).toEqual([
+    'chat:a',
+    'chat:b',
+    undefined,
+    undefined,
+  ])
   // One that has a conversation stays with it.
   expect(appChatTab(1)?.id).toBe('chat:a')
   expect(appChatTab(undefined, undefined, 'chat:b')?.id).toBe('chat:b')

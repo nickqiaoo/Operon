@@ -16,7 +16,11 @@ afterEach(() => vi.restoreAllMocks())
 describe('ApiError code', () => {
   it('reads a code from `code` or from an `error` that is one', async () => {
     failWith(409, { error: 'delegation_key_missing', code: 'delegation_key_missing', message: 'Update Operon' })
-    await expect(requestVia(transport, '/x')).rejects.toMatchObject({ status: 409, code: 'delegation_key_missing', message: 'Update Operon' })
+    await expect(requestVia(transport, '/x')).rejects.toMatchObject({
+      status: 409,
+      code: 'delegation_key_missing',
+      message: 'Update Operon',
+    })
 
     failWith(503, { error: 'node_offline', message: 'The machine is offline' })
     await expect(requestVia(transport, '/x')).rejects.toMatchObject({ code: 'node_offline' })

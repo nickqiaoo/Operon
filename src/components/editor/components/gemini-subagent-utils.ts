@@ -1,24 +1,24 @@
-import type { ToolPartLike } from './toolName';
-import type { ToolInvocationPart } from './SubAgentRenderer';
+import type { ToolPartLike } from './toolName'
+import type { ToolInvocationPart } from './SubAgentRenderer'
 
 // ── Subagent progress, as reported by the agent providers ───────────
 
 interface SubagentActivityItem {
-  id: string;
-  type: 'thought' | 'tool_call';
-  content: string;
-  displayName?: string;
-  description?: string;
-  args?: string;
-  output?: string;
-  status: 'running' | 'completed' | 'error' | 'cancelled';
+  id: string
+  type: 'thought' | 'tool_call'
+  content: string
+  displayName?: string
+  description?: string
+  args?: string
+  output?: string
+  status: 'running' | 'completed' | 'error' | 'cancelled'
 }
 
 export interface SubagentProgressData {
-  isSubagentProgress: true;
-  agentName: string;
-  state: 'running' | 'completed' | 'error' | 'cancelled';
-  recentActivity: SubagentActivityItem[];
+  isSubagentProgress: true
+  agentName: string
+  state: 'running' | 'completed' | 'error' | 'cancelled'
+  recentActivity: SubagentActivityItem[]
 }
 
 // ── Detection ───────────────────────────────────────────────────────
@@ -26,11 +26,11 @@ export interface SubagentProgressData {
 export function getSubagentProgress(
   toolPart: ToolPartLike & { result?: unknown; output?: unknown },
 ): SubagentProgressData | null {
-  const output = toolPart.result ?? toolPart.output;
-  if (output == null || typeof output !== 'object') return null;
-  const obj = output as Record<string, unknown>;
-  if (obj.isSubagentProgress !== true) return null;
-  return obj as unknown as SubagentProgressData;
+  const output = toolPart.result ?? toolPart.output
+  if (output == null || typeof output !== 'object') return null
+  const obj = output as Record<string, unknown>
+  if (obj.isSubagentProgress !== true) return null
+  return obj as unknown as SubagentProgressData
 }
 
 // ── Tool name mapping (Gemini CLI → CC equivalents) ─────────────────
@@ -49,54 +49,51 @@ const GEMINI_TOOL_NAME_MAP: Record<string, string> = {
   glob: 'Glob',
   web_search: 'WebSearch',
   google_web_search: 'WebSearch',
-};
+}
 
 // ── Status mapping ──────────────────────────────────────────────────
 
 export function mapSubagentState(status: string): string {
-  return mapActivityStatus(status);
+  return mapActivityStatus(status)
 }
 
 function mapActivityStatus(status: string): string {
   switch (status) {
     case 'running':
-      return 'input-streaming';
+      return 'input-streaming'
     case 'completed':
-      return 'output-available';
+      return 'output-available'
     case 'error':
-      return 'output-error';
+      return 'output-error'
     case 'cancelled':
-      return 'output-denied';
+      return 'output-denied'
     default:
-      return 'input-available';
+      return 'input-available'
   }
 }
 
 // ── Conversion ──────────────────────────────────────────────────────
 
-export function convertSubagentToChildParts(
-  activities: SubagentActivityItem[],
-): ToolInvocationPart[] {
+export function convertSubagentToChildParts(activities: SubagentActivityItem[]): ToolInvocationPart[] {
   return activities
     .filter((a) => a.type === 'tool_call')
     .map((a) => {
-      const mappedName =
-        GEMINI_TOOL_NAME_MAP[a.content] ?? a.displayName ?? a.content;
+      const mappedName = GEMINI_TOOL_NAME_MAP[a.content] ?? a.displayName ?? a.content
 
-      let parsedArgs: Record<string, unknown> = {};
+      let parsedArgs: Record<string, unknown> = {}
       try {
-        if (a.args) parsedArgs = JSON.parse(a.args);
+        if (a.args) parsedArgs = JSON.parse(a.args)
       } catch {
         // ignore parse errors
       }
 
       // Normalize: Gemini uses `path`, CC uses `file_path`
       if (parsedArgs.path && !parsedArgs.file_path) {
-        parsedArgs.file_path = parsedArgs.path;
+        parsedArgs.file_path = parsedArgs.path
       }
       // Add description from activity metadata for Bash label
       if (a.description && !parsedArgs.description) {
-        parsedArgs.description = a.description;
+        parsedArgs.description = a.description
       }
 
       return {
@@ -105,6 +102,6 @@ export function convertSubagentToChildParts(
         args: parsedArgs,
         state: mapActivityStatus(a.status),
         ...(a.output ? { result: { output: a.output } } : {}),
-      } as ToolInvocationPart;
-    });
+      } as ToolInvocationPart
+    })
 }

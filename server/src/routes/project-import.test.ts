@@ -7,15 +7,24 @@ let storage: SqliteStorage
 const project = { name: 'Example', rootPath: '/projects/example' }
 const workspace = { name: 'main', branchName: 'main', worktreePath: project.rootPath }
 
-beforeEach(() => { storage = new SqliteStorage(':memory:') })
-afterEach(() => { storage.close() })
+beforeEach(() => {
+  storage = new SqliteStorage(':memory:')
+})
+afterEach(() => {
+  storage.close()
+})
 
 describe('project checkout import', () => {
   it('registers a checkout only once for concurrent imports', async () => {
     const app = projectRoutes(storage)
-    const responses = await Promise.all([1, 2].map(() => app.request('/import', {
-      method: 'POST', body: JSON.stringify({ project, workspace }),
-    })))
+    const responses = await Promise.all(
+      [1, 2].map(() =>
+        app.request('/import', {
+          method: 'POST',
+          body: JSON.stringify({ project, workspace }),
+        }),
+      ),
+    )
 
     expect(responses.map((response) => response.status)).toEqual([200, 200])
     const [first, second] = await Promise.all(responses.map((response) => response.json()))
@@ -29,7 +38,8 @@ describe('project checkout import', () => {
     const existing = storage.createProject({ ...project, rootPath: `${project.rootPath}/` })
     const linked = { name: 'feature', branchName: 'feature', worktreePath: '/projects/feature' }
     const response = await projectRoutes(storage).request('/import', {
-      method: 'POST', body: JSON.stringify({ project, workspace: linked }),
+      method: 'POST',
+      body: JSON.stringify({ project, workspace: linked }),
     })
 
     expect(response.status).toBe(200)

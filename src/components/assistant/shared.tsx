@@ -1,10 +1,15 @@
-import { FormattedMessage } from "react-intl"
-import { StatusBadge, type StatusTone } from "@/components/ui/status-badge"
-import type { ActivityStatus } from "./types"
-import { ACTIVITY_STATUS_MESSAGES } from "./assistant-i18n"
+import { FormattedMessage } from 'react-intl'
+import { StatusBadge, type StatusTone } from '@/components/ui/status-badge'
+import type { ActivityStatus } from './types'
+import { ACTIVITY_STATUS_MESSAGES } from './assistant-i18n'
 
 const STATUS_TONES: Record<ActivityStatus, StatusTone> = {
-  running: "neutral", waiting: "warn", done: "ok", partial: "warn", failed: "error", stopped: "neutral",
+  running: 'neutral',
+  waiting: 'warn',
+  done: 'ok',
+  partial: 'warn',
+  failed: 'error',
+  stopped: 'neutral',
 }
 
 export function ActivityStatusBadge({ status }: { status: ActivityStatus }) {
@@ -17,7 +22,7 @@ export function ActivityStatusBadge({ status }: { status: ActivityStatus }) {
 
 export function formatClock(ms: number): string {
   const d = new Date(ms)
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
 function startOfDay(ms: number): number {
@@ -30,4 +35,4 @@ export function isSameDay(a: number, b: number): boolean {
   return startOfDay(a) === startOfDay(b)
 }
 
-export { parseIdentity } from "@shared/assistant"
+export { parseIdentity } from '@shared/assistant'

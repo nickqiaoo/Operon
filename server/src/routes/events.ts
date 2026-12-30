@@ -45,7 +45,14 @@ export function eventRoutes(channels: Record<string, EventChannelSource>) {
 
   router.get('/', async (c) => {
     const query = new URL(c.req.url).searchParams
-    const requested = [...new Set((query.get('ch') ?? '').split(',').map((name) => name.trim()).filter(Boolean))]
+    const requested = [
+      ...new Set(
+        (query.get('ch') ?? '')
+          .split(',')
+          .map((name) => name.trim())
+          .filter(Boolean),
+      ),
+    ]
     const unknown = requested.filter((name) => !(name in channels))
     if (requested.length === 0 || unknown.length > 0) {
       return c.json({ error: `Unknown or missing channels: ${unknown.join(', ') || '(none)'}` }, 400)
@@ -54,7 +61,9 @@ export function eventRoutes(channels: Record<string, EventChannelSource>) {
     return streamSSE(c, async (stream) => {
       const readers: ReadableStreamDefaultReader<Uint8Array>[] = []
       let finish!: () => void
-      const finished = new Promise<void>((resolve) => { finish = resolve })
+      const finished = new Promise<void>((resolve) => {
+        finish = resolve
+      })
       stream.onAbort(finish)
       openStreams.add(finish)
 

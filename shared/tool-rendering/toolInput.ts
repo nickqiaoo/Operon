@@ -42,12 +42,7 @@ export function inferFieldLanguage(key: string): ToolInputLanguage {
 }
 
 function isScalar(value: unknown): boolean {
-  return (
-    value === null ||
-    typeof value === 'string' ||
-    typeof value === 'number' ||
-    typeof value === 'boolean'
-  )
+  return value === null || typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
 }
 
 function scalarToString(value: unknown): string {

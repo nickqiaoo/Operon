@@ -112,7 +112,9 @@ function lastMeaningfulLine(text: string): string | undefined {
     .at(-1)
 }
 
-function runUpdateCommand(binaryPath: string): Promise<{ code: number | null; output: string; timedOut: boolean; spawnError?: string }> {
+function runUpdateCommand(
+  binaryPath: string,
+): Promise<{ code: number | null; output: string; timedOut: boolean; spawnError?: string }> {
   return new Promise((resolve) => {
     let output = ''
     let timedOut = false
@@ -171,9 +173,9 @@ export async function runCliUpdate(
   }
   recordRun(adapterId, run)
   console.log(
-    `[cli-auto-update] \`${COMMANDS[adapterId]} update\` ${run.outcome}`
-      + (run.outcome === 'updated' ? ` ${run.fromVersion} → ${run.toVersion}` : '')
-      + (run.error ? ` — ${run.error}` : ''),
+    `[cli-auto-update] \`${COMMANDS[adapterId]} update\` ${run.outcome}` +
+      (run.outcome === 'updated' ? ` ${run.fromVersion} → ${run.toVersion}` : '') +
+      (run.error ? ` — ${run.error}` : ''),
   )
   return getCliAutoUpdateStatus(adapterId)
 }
@@ -206,10 +208,11 @@ async function performUpdate(
     return { finishedAt: Date.now(), trigger, outcome: moved ? 'updated' : 'up-to-date', fromVersion, toVersion }
   }
 
-  const detail = result.spawnError
-    ?? (result.timedOut ? `did not finish within ${UPDATE_TIMEOUT_MS / 60_000} minutes` : undefined)
-    ?? lastMeaningfulLine(result.output)
-    ?? `exited with code ${result.code}`
+  const detail =
+    result.spawnError ??
+    (result.timedOut ? `did not finish within ${UPDATE_TIMEOUT_MS / 60_000} minutes` : undefined) ??
+    lastMeaningfulLine(result.output) ??
+    `exited with code ${result.code}`
   return {
     finishedAt: Date.now(),
     trigger,

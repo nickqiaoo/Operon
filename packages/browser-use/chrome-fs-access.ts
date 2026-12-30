@@ -36,8 +36,8 @@
  * denial, kept so the same handling covers a genuinely unreadable directory.
  */
 export function isAccessDenied(error: unknown): boolean {
-  const code = (error as NodeJS.ErrnoException | null | undefined)?.code;
-  return code === "EPERM" || code === "EACCES";
+  const code = (error as NodeJS.ErrnoException | null | undefined)?.code
+  return code === 'EPERM' || code === 'EACCES'
 }
 
 /**
@@ -50,13 +50,13 @@ export function isAccessDenied(error: unknown): boolean {
  * System Settings.
  */
 export class ChromeAccessDeniedError extends Error {
-  readonly code = "chrome_access_denied";
-  readonly deniedPath: string;
+  readonly code = 'chrome_access_denied'
+  readonly deniedPath: string
 
   constructor(deniedPath: string, options?: { cause?: unknown }) {
-    super(`macOS denied access to ${deniedPath}, so the native host could not be registered.`);
-    this.name = "ChromeAccessDeniedError";
-    this.deniedPath = deniedPath;
-    if (options?.cause !== undefined) this.cause = options.cause;
+    super(`macOS denied access to ${deniedPath}, so the native host could not be registered.`)
+    this.name = 'ChromeAccessDeniedError'
+    this.deniedPath = deniedPath
+    if (options?.cause !== undefined) this.cause = options.cause
   }
 }

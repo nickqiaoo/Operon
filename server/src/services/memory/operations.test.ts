@@ -4,17 +4,11 @@ import { readFileSync } from 'fs'
 import { fileURLToPath } from 'url'
 import path from 'path'
 import { MemoryEngine } from './engine.js'
-import {
-  execMemorySearch,
-  execMemoryUpsert,
-  MEMORY_MCP_TOOLS,
-  selectTimelineForModel,
-} from './operations.js'
+import { execMemorySearch, execMemoryUpsert, MEMORY_MCP_TOOLS, selectTimelineForModel } from './operations.js'
 import type { MemoryPageResult } from './types.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const migration = (file: string) =>
-  readFileSync(path.join(here, '../../storage/migrations', file), 'utf-8')
+const migration = (file: string) => readFileSync(path.join(here, '../../storage/migrations', file), 'utf-8')
 const SCHEMA = migration('0001_schema.sql') + migration('0023_memory_timeline_provenance.sql')
 
 function makeEngine(): MemoryEngine {
@@ -119,7 +113,12 @@ describe('execMemoryUpsert reconcile flow', () => {
       content: 'Acme is in Berlin.',
       reason: 'User introduced Acme.',
     })
-    const write = { type: 'entities', slug_hint: 'acme', content: 'Acme moved to Munich.', reason: 'User: "they moved"' }
+    const write = {
+      type: 'entities',
+      slug_hint: 'acme',
+      content: 'Acme moved to Munich.',
+      reason: 'User: "they moved"',
+    }
     const appended = parseObject(await execMemoryUpsert(engine, write))
 
     const result = parseObject(
@@ -193,9 +192,7 @@ describe('execMemoryUpsert reconcile flow', () => {
     expect(result.status).toBe('written')
     expect(result.action).toBe('merged')
     expect(result.revision).toBe(2)
-    expect(engine.getPage('entities', 'acme')?.truth).toBe(
-      'Acme is a robotics startup. Jane is Acme CTO.',
-    )
+    expect(engine.getPage('entities', 'acme')?.truth).toBe('Acme is a robotics startup. Jane is Acme CTO.')
   })
 
   it('appends to the timeline and keeps truth when merge omits truth', async () => {
@@ -285,9 +282,7 @@ describe('execMemoryUpsert reconcile flow', () => {
 
     expect(result.status).toBe('conflict')
     expect(result.reason).toBe('revision_mismatch')
-    expect(engine.getPage('entities', 'acme')?.truth).toBe(
-      'Acme is a robotics startup. Jane is Acme CTO.',
-    )
+    expect(engine.getPage('entities', 'acme')?.truth).toBe('Acme is a robotics startup. Jane is Acme CTO.')
   })
 
   it('does not let a create decision overwrite an existing identity', async () => {
@@ -451,9 +446,9 @@ describe('execMemorySearch filters', () => {
   it('returns no pages for an unknown slug and rejects a reversed range', async () => {
     const engine = makeEngine()
     expect(await execMemorySearch(engine, { slug: 'nobody' })).toBe('No matching memory pages.')
-    await expect(
-      execMemorySearch(engine, { since: '2026-11-05', until: '2026-11-01' }),
-    ).rejects.toThrow('since must not be after until')
+    await expect(execMemorySearch(engine, { since: '2026-11-05', until: '2026-11-01' })).rejects.toThrow(
+      'since must not be after until',
+    )
   })
 
   it('needs a query or a filter', async () => {

@@ -37,6 +37,7 @@ describe('RecordReader', () => {
 
   it('reads sse whatever the chunks, past keepalive comments', () => {
     const text = ': keepalive\n\nevent: operon-e2ee\ndata: {"a":1}\n\n: ping\n\ndata: {"b":2}\n\ndata: {'
-    for (const step of [1, 2, 5, 100]) expect(readAll(new RecordReader('sse'), text, step)).toEqual(['{"a":1}', '{"b":2}'])
+    for (const step of [1, 2, 5, 100])
+      expect(readAll(new RecordReader('sse'), text, step)).toEqual(['{"a":1}', '{"b":2}'])
   })
 })

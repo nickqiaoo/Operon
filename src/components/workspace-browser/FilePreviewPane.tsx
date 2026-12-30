@@ -1,17 +1,26 @@
-import { projectsOn, useProjectStore } from "@/stores/project-store"
-import { useFileApp } from "@/lib/file-app"
-import { appFileLocation } from "@/lib/mcp-app-queries"
-import { subscribeAppFile } from "@/lib/mcp-app-file-events"
-import { AppEntry } from "@/components/mcp-apps/AppEntry"
-import { FileAppIcon } from "@/components/mcp-apps/FileAppIcon"
-import { AppIcon } from "@/components/mcp-apps/AppIcon"
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
-import { createPortal } from "react-dom"
-import { toast } from "sonner"
-import { FormattedMessage, useIntl } from "react-intl"
-import { useSelectedTextStore } from "@/stores/selected-text-store"
-import { Code, Eye, FileSearch, Loader2 } from "lucide-react"
-import { CodeView, type CodeViewHandle, FileDiff, File as PierreFile } from "@pierre/diffs/react"
+import { projectsOn, useProjectStore } from '@/stores/project-store'
+import { useFileApp } from '@/lib/file-app'
+import { appFileLocation } from '@/lib/mcp-app-queries'
+import { subscribeAppFile } from '@/lib/mcp-app-file-events'
+import { AppEntry } from '@/components/mcp-apps/AppEntry'
+import { FileAppIcon } from '@/components/mcp-apps/FileAppIcon'
+import { AppIcon } from '@/components/mcp-apps/AppIcon'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useInsertionEffect,
+  type ReactNode,
+  type RefObject,
+} from 'react'
+import { createPortal } from 'react-dom'
+import { toast } from 'sonner'
+import { FormattedMessage, useIntl } from 'react-intl'
+import { useSelectedTextStore } from '@/stores/selected-text-store'
+import { Code, Eye, FileSearch, Loader2 } from 'lucide-react'
+import { CodeView, type CodeViewHandle, FileDiff, File as PierreFile } from '@pierre/diffs/react'
 import {
   DEFAULT_VIRTUAL_FILE_METRICS,
   VirtualizedFile,
@@ -22,38 +31,44 @@ import {
   type LineAnnotation,
   type PostRenderPhase,
   type Virtualizer,
-} from "@pierre/diffs"
-import { TouchSafeVirtualizer } from "@/components/diff/TouchSafeVirtualizer"
-import { Button } from "@/components/ui/button"
+} from '@pierre/diffs'
+import { TouchSafeVirtualizer } from '@/components/diff/TouchSafeVirtualizer'
+import { Button } from '@/components/ui/button'
 import {
   HOVER_CARD_CLOSE_DELAY_MS,
   HOVER_CARD_OPEN_DELAY_MS,
   HoverCard,
   HoverCardContent,
   HoverCardTrigger,
-} from "@/components/ui/hover-card"
-import { MarkdownRenderer, type MarkdownRendererProps } from "@/components/ui/markdown-renderer"
-import { resolvePreviewLink, type PreviewLink } from "@/lib/markdown-preview-link"
-import { MarkdownToc, scrollToMarkdownHeading } from "@/components/ui/markdown-toc"
-import { SelectionToolbar, type SelectionAction } from "@/components/ui/selection-toolbar"
-import { useChatApi, useChatNodeId } from "@/lib/chat-api-context"
-import { filePreviewKind, isMarkdownPath, readFileForPreview } from "@/lib/file-preview"
-import { ApiError } from "@/lib/api-client"
-import AssetPreview from "./AssetPreview"
-import { basename } from "@/lib/workspace-files"
-import { usePanelComposerScope } from "@/stores/composer-scope"
-import { useThemeStore } from "@/stores/theme-store"
-import { createPierreDiffOptions, createPierreFileOptions, PIERRE_GUTTER_CSS, PIERRE_HSCROLL_CSS } from "@shared/tool-rendering/diff"
-import { useLineComments, type CommentMeta } from "@/components/editor/comments/useLineComments"
-import { useAuthedObjectUrl } from "@/hooks/useAuthedObjectUrl"
-import { isMacPlatform } from "@/lib/shortcuts/accelerator"
-import { cn } from "@/lib/utils"
-import { useIsMobileShell } from "@/hooks/useIsMobile"
-import { useFilePreviewDiffStore } from "@/stores/file-preview-diff-store"
-import { ChangeNavigator, DiffBasePill } from "./DiffControls"
-import { FindBar } from "./FindBar"
-import { TOOLBAR_ICON_BUTTON, TOOLBAR_PILL } from "@/components/ui/toolbar-styles"
-import { useFileBaseDiff } from "./useFileBaseDiff"
+} from '@/components/ui/hover-card'
+import { MarkdownRenderer, type MarkdownRendererProps } from '@/components/ui/markdown-renderer'
+import { resolvePreviewLink, type PreviewLink } from '@/lib/markdown-preview-link'
+import { MarkdownToc, scrollToMarkdownHeading } from '@/components/ui/markdown-toc'
+import { SelectionToolbar, type SelectionAction } from '@/components/ui/selection-toolbar'
+import { useChatApi, useChatNodeId } from '@/lib/chat-api-context'
+import { filePreviewKind, isMarkdownPath } from '@/lib/file-preview'
+import { usePreviewText, usePreviewUrl } from '@/lib/fs-queries'
+import { ApiError } from '@/lib/api-client'
+import AssetPreview from './AssetPreview'
+import { basename } from '@/lib/workspace-files'
+import { usePanelComposerScope } from '@/stores/composer-scope'
+import { useThemeStore } from '@/stores/theme-store'
+import {
+  createPierreDiffOptions,
+  createPierreFileOptions,
+  PIERRE_GUTTER_CSS,
+  PIERRE_HSCROLL_CSS,
+} from '@shared/tool-rendering/diff'
+import { useLineComments, type CommentMeta } from '@/components/editor/comments/useLineComments'
+import { useAuthedObjectUrl } from '@/hooks/useAuthedObjectUrl'
+import { isMacPlatform } from '@/lib/shortcuts/accelerator'
+import { cn } from '@/lib/utils'
+import { useIsMobileShell } from '@/hooks/useIsMobile'
+import { useFilePreviewDiffStore } from '@/stores/file-preview-diff-store'
+import { ChangeNavigator, DiffBasePill } from './DiffControls'
+import { FindBar } from './FindBar'
+import { TOOLBAR_ICON_BUTTON, TOOLBAR_PILL } from '@/components/ui/toolbar-styles'
+import { useFileBaseDiff } from './useFileBaseDiff'
 import {
   FIND_HIGHLIGHT_CSS,
   fileFindRows,
@@ -62,7 +77,7 @@ import {
   type FindOptions,
   type FindRow,
   type TextFindTarget,
-} from "./useTextFind"
+} from './useTextFind'
 
 export interface FilePreviewHeader {
   path: string
@@ -126,13 +141,33 @@ interface FilePreviewPaneProps {
   className?: string
 }
 
-type PreviewMode = "preview" | "source"
+type PreviewMode = 'preview' | 'source'
 
 /** A cited line lands this far down the preview, with some of what precedes it in view. */
 const MARKDOWN_JUMP_ALIGN = 0.25
 
+let itemVersion = 0
+
+/** Pierre redraws an item when its version changes, so each one gets a version of its own. */
+const sourceItem = (file: { name: string; contents: string }, annotations: LineAnnotation<CommentMeta>[]) => ({
+  type: 'file' as const,
+  id: 'source',
+  file,
+  annotations,
+  version: ++itemVersion,
+})
+
 const LARGE_SOURCE_CHARS = 1024 * 1024
 const LARGE_SOURCE_LINES = 10000
+
+/** `renderHeader`, called from a component of its own: what it is given reaches into the pane's refs. */
+const CustomHeader = ({
+  render,
+  file,
+}: {
+  render: NonNullable<FilePreviewPaneProps['renderHeader']>
+  file: FilePreviewHeader
+}) => render(file)
 
 /**
  * File content preview — source files via pierre `<File>`, raster images via
@@ -161,12 +196,6 @@ export function FilePreviewPane({
 }: FilePreviewPaneProps) {
   const intl = useIntl()
   const api = useChatApi()
-  const [content, setContent] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [imageUrl, setImageUrl] = useState<string | null>(null)
-  const secureImageUrl = useAuthedObjectUrl(__APP_TARGET__ === "web" ? imageUrl : null)
-  const displayedImageUrl = __APP_TARGET__ === "web" ? secureImageUrl : imageUrl
-  const [viewMode, setViewMode] = useState<PreviewMode>("source")
   const contentRef = useRef<HTMLDivElement | null>(null)
   const markdownRef = useRef<HTMLDivElement | null>(null)
   // Container for the selection toolbar. Covers both view modes — the actions
@@ -174,26 +203,49 @@ export function FilePreviewPane({
   const previewRef = useRef<HTMLDivElement | null>(null)
   const findInputRef = useRef<HTMLInputElement | null>(null)
   const [findOpen, setFindOpen] = useState(false)
-  const [findQuery, setFindQuery] = useState("")
+  const [findQuery, setFindQuery] = useState('')
   const [findOptions, setFindOptions] = useState<FindOptions>({
     caseSensitive: false,
     wholeWord: false,
     regex: false,
   })
 
-  const kind = filePreviewKind(selectedPath ?? "")
-  const isText = kind === "text"
-  const isRasterImage = kind === "image"
-  const [binaryPath, setBinaryPath] = useState<string | null>(null)
-  const assetKind = binaryPath !== null && binaryPath === selectedPath ? "unsupported" : kind
+  const kind = filePreviewKind(selectedPath ?? '')
+  const isText = kind === 'text'
+  const isRasterImage = kind === 'image'
   const isMarkdown = useMemo(() => selectedPath != null && isMarkdownPath(selectedPath), [selectedPath])
+  // An app saves into the file, so its contents are read again on every write while they are on screen.
+  const [diskNonce, setDiskNonce] = useState(0)
+  const read = `${reloadNonce ?? ''}:${diskNonce}`
+  // Only source previews need the text endpoint.
+  const text = usePreviewText(isText ? selectedPath : null, read)
+  const image = usePreviewUrl(isRasterImage ? selectedPath : null, read)
+  const content = text.data ?? null
+  const isBinary = text.error instanceof ApiError && text.error.status === 415
+  const assetKind = isBinary ? 'unsupported' : kind
+  const error = image.isError ? 'Unable to load image' : text.error && !isBinary ? text.error.message : null
+  const imageUrl = image.data ?? null
+  const secureImageUrl = useAuthedObjectUrl(__APP_TARGET__ === 'web' ? imageUrl : null)
+  const displayedImageUrl = __APP_TARGET__ === 'web' ? secureImageUrl : imageUrl
+
+  // A markdown file opens rendered. Line jumps work in both views, so they keep
+  // the one the user is in; only the rendered document has headings to jump to.
+  const openingMode: PreviewMode = isMarkdown && isText ? 'preview' : 'source'
+  const [viewMode, setViewMode] = useState<PreviewMode>(openingMode)
+  const headingJump = gotoHeading ? `${gotoNonce ?? ''}:${gotoHeading}` : ''
+  const [shown, setShown] = useState({ path: selectedPath, headingJump })
+  if (shown.path !== selectedPath || shown.headingJump !== headingJump) {
+    setShown({ path: selectedPath, headingJump })
+    if (shown.path !== selectedPath || headingJump)
+      setViewMode(shown.path !== selectedPath || isMarkdown ? openingMode : viewMode)
+  }
   const displayPath = useMemo(
     () => (selectedPath != null ? getDisplayPath(rootPath, selectedPath) : null),
     [rootPath, selectedPath],
   )
-  const commentPath = displayPath ?? selectedPath ?? ""
+  const commentPath = displayPath ?? selectedPath ?? ''
   const theme = useThemeStore((s) => s.theme)
-  const themeType = theme === "system" ? "system" : theme === "dark" ? "dark" : "light"
+  const themeType = theme === 'system' ? 'system' : theme === 'dark' ? 'dark' : 'light'
   const workspaceId = usePanelComposerScope()
   const nodeId = useChatNodeId()
 
@@ -202,22 +254,21 @@ export function FilePreviewPane({
     const path = normalizePath(selectedPath)
     return projectsOn(s, nodeId)
       .flatMap((p) => p.workspaces)
-      .filter((w) => path.startsWith(normalizePath(w.worktreePath).replace(/\/+$/, "") + "/"))
+      .filter((w) => path.startsWith(normalizePath(w.worktreePath).replace(/\/+$/, '') + '/'))
       .sort((a, b) => b.worktreePath.length - a.worktreePath.length)[0]
   })
   const match = useFileApp(selectedPath, nodeId)
   const [original, setOriginal] = useState<string>()
   const showsApp = !!match && original !== selectedPath
-  // The app saves into the file, so its contents are read again on every write while they are on screen.
-  const [diskNonce, setDiskNonce] = useState(0)
   const originalPath = match && !showsApp ? selectedPath : null
   const fileWorkspaceId = fileWorkspace?.id
   const fileWorkspaceRoot = fileWorkspace?.worktreePath
   useEffect(() => {
     if (!originalPath) return
-    const workspace = fileWorkspaceId && fileWorkspaceRoot ? { id: fileWorkspaceId, root: fileWorkspaceRoot } : undefined
+    const workspace =
+      fileWorkspaceId && fileWorkspaceRoot ? { id: fileWorkspaceId, root: fileWorkspaceRoot } : undefined
     const watch = subscribeAppFile(appFileLocation(originalPath, workspace), () => setDiskNonce((n) => n + 1))
-    watch.ready.catch((err) => console.warn("FilePreviewPane: failed to watch", originalPath, err))
+    watch.ready.catch((err) => console.warn('FilePreviewPane: failed to watch', originalPath, err))
     return () => void watch.close()
   }, [originalPath, fileWorkspaceId, fileWorkspaceRoot])
   const diffEnabled = useFilePreviewDiffStore((s) => s.enabled)
@@ -229,17 +280,21 @@ export function FilePreviewPane({
     contents: content,
     enabled: gitChanges && diffEnabled && isText,
   })
-  const diffChanges = diff.status === "ready" ? diff.changes : null
+  const diffChanges = diff.status === 'ready' ? diff.changes : null
   // Rendered markdown has no lines to mark; the comparison is a source-view thing.
-  const diffApplies = diff.status !== "off" && viewMode === "source" && !showsApp
-  const showingDiff = diffApplies && diff.status === "ready" && diff.changes.length > 0
+  const diffApplies = diff.status !== 'off' && viewMode === 'source' && !showsApp
+  const showingDiff = diffApplies && diff.status === 'ready' && diff.changes.length > 0
   const [activeChange, setActiveChange] = useState(-1)
-  useEffect(() => setActiveChange(-1), [diff])
+  const [shownChanges, setShownChanges] = useState(diffChanges)
+  if (shownChanges !== diffChanges) {
+    setShownChanges(diffChanges)
+    setActiveChange(-1)
+  }
 
   const { entries, renderCard, selectedLines, onGutterUtilityClick } = useLineComments({
     workspaceId,
     path: commentPath,
-    mode: showingDiff ? "diff" : "file",
+    mode: showingDiff ? 'diff' : 'file',
   })
   const selectionActions = useMemo<SelectionAction[]>(
     () =>
@@ -247,7 +302,7 @@ export function FilePreviewPane({
         ? []
         : [
             {
-              key: "add-to-chat",
+              key: 'add-to-chat',
               label: <FormattedMessage id="selection.addToChat" defaultMessage="Add to chat" />,
               onSelect: ({ text, range }) => {
                 useSelectedTextStore.getState().add({
@@ -273,7 +328,7 @@ export function FilePreviewPane({
       !workspaceTools
         ? []
         : entries.map((entry) => ({
-            side: entry.side === "left" ? "deletions" : "additions",
+            side: entry.side === 'left' ? 'deletions' : 'additions',
             lineNumber: entry.line,
             metadata: entry.meta,
           })),
@@ -289,7 +344,7 @@ export function FilePreviewPane({
   const [sourceViewMounts, setSourceViewMounts] = useState(0)
   const paintFindRef = useRef<() => void>(() => {})
   const onSourcePostRender = useCallback((node: HTMLElement, instance: object, phase: PostRenderPhase) => {
-    if (phase === "unmount") {
+    if (phase === 'unmount') {
       if (sourceView.current?.instance === instance) sourceView.current = null
       return
     }
@@ -302,22 +357,19 @@ export function FilePreviewPane({
 
   // Phone: long lines stay whole and scroll sideways (see .pierre-hscroll).
   const isMobile = useIsMobileShell()
-  const sourceMetrics = useMemo(
-    () => ({ ...DEFAULT_VIRTUAL_FILE_METRICS, lineHeight: isMobile ? 20 : 17 }),
-    [isMobile],
-  )
-  const overflow = isMobile ? "scroll" : "wrap"
+  const sourceMetrics = useMemo(() => ({ ...DEFAULT_VIRTUAL_FILE_METRICS, lineHeight: isMobile ? 20 : 17 }), [isMobile])
+  const overflow = isMobile ? 'scroll' : 'wrap'
   const diffOptions = useMemo<FileDiffOptions<CommentMeta, undefined>>(
     () => ({
-      ...createPierreDiffOptions(themeType, "unified", overflow),
+      ...createPierreDiffOptions(themeType, 'unified', overflow),
       disableFileHeader: true,
       // The whole file, changed lines marked in place — not hunks of context.
       expandUnchanged: true,
       enableGutterUtility: workspaceTools,
-      lineHoverHighlight: "line" as const,
+      lineHoverHighlight: 'line' as const,
       onGutterUtilityClick,
       onPostRender: onSourcePostRender,
-      unsafeCSS: overflow === "scroll" ? FIND_HIGHLIGHT_CSS + PIERRE_HSCROLL_CSS : FIND_HIGHLIGHT_CSS,
+      unsafeCSS: overflow === 'scroll' ? FIND_HIGHLIGHT_CSS + PIERRE_HSCROLL_CSS : FIND_HIGHLIGHT_CSS,
     }),
     [themeType, overflow, onGutterUtilityClick, workspaceTools, onSourcePostRender],
   )
@@ -325,108 +377,55 @@ export function FilePreviewPane({
     () => ({
       ...createPierreFileOptions(themeType, overflow),
       enableGutterUtility: workspaceTools,
-      lineHoverHighlight: "line" as const,
+      lineHoverHighlight: 'line' as const,
       onGutterUtilityClick,
       onPostRender: onSourcePostRender,
       // The source view lives in a shadow root, out of reach of the document's
       // `::highlight()` rules.
-      unsafeCSS: overflow === "scroll" ? FIND_HIGHLIGHT_CSS + PIERRE_HSCROLL_CSS : FIND_HIGHLIGHT_CSS,
+      unsafeCSS: overflow === 'scroll' ? FIND_HIGHLIGHT_CSS + PIERRE_HSCROLL_CSS : FIND_HIGHLIGHT_CSS,
     }),
     [themeType, overflow, onGutterUtilityClick, workspaceTools, onSourcePostRender],
   )
   const previewFile = useMemo(
     () => ({
-      name: displayPath ?? (selectedPath != null ? basename(selectedPath) : ""),
-      contents: content ?? "",
+      name: displayPath ?? (selectedPath != null ? basename(selectedPath) : ''),
+      contents: content ?? '',
     }),
     [content, displayPath, selectedPath],
   )
   const showMarkdownToggle = isMarkdown && content != null && isText
 
-  // Only source previews need the text endpoint.
-  useEffect(() => {
-    setBinaryPath(null)
-    setError(null)
-    if (!selectedPath || !isText) {
-      setContent(null)
-      return
-    }
-    let cancelled = false
-    setContent(null)
-    readFileForPreview(selectedPath, api)
-      .then((c) => {
-        if (cancelled) return
-        setContent(c)
-      })
-      .catch((err) => {
-        if (cancelled) return
-        if (err instanceof ApiError && err.status === 415) {
-          setBinaryPath(selectedPath)
-          return
-        }
-        console.error("FilePreviewPane: failed to read", selectedPath, err)
-        setError(err instanceof Error ? err.message : "Failed to read file")
-      })
-    return () => {
-      cancelled = true
-    }
-    // reloadNonce re-reads the file when the refresh button is clicked.
-  }, [selectedPath, isText, reloadNonce, diskNonce, api])
-
-  // Load image URL.
-  useEffect(() => {
-    if (!isRasterImage || selectedPath == null) {
-      setImageUrl(null)
-      return
-    }
-    let cancelled = false
-    setImageUrl(null)
-    api
-      .getFileUrl(selectedPath)
-      .then((url) => {
-        if (!cancelled) setImageUrl(url)
-      })
-      .catch((err) => {
-        if (cancelled) return
-        console.error("FilePreviewPane: failed to resolve image", err)
-        setError("Unable to load image")
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [isRasterImage, selectedPath, reloadNonce, diskNonce, api])
-
-  useEffect(() => {
-    setViewMode(selectedPath != null && isText && isMarkdown ? "preview" : "source")
-  }, [selectedPath, isText, isMarkdown])
-
-  // Line jumps work in both views, so they keep the one the user is in. Only
-  // the rendered document has headings to jump to.
-  useEffect(() => {
-    if (isMarkdown && gotoHeading) setViewMode("preview")
-  }, [gotoHeading, gotoNonce, isMarkdown])
-
-  const revealInMarkdown = useCallback<NonNullable<MarkdownRendererProps["onContentReady"]>>((locateLine) => {
-    const container = markdownRef.current
-    const viewport = container?.parentElement
-    if (!container || !viewport) return
-    if (gotoHeading) {
-      if (!scrollToMarkdownHeading(container, viewport, gotoHeading)) toast.error("Section not found")
-      return
-    }
-    const target = gotoLine != null ? locateLine(gotoLine) : null
-    if (!target) return
-    const { element, ratio } = target
-    const rect = element.getBoundingClientRect()
-    const top = rect.top - viewport.getBoundingClientRect().top + viewport.scrollTop + rect.height * ratio
-    viewport.scrollTo({ top: Math.max(0, top - viewport.clientHeight * MARKDOWN_JUMP_ALIGN), behavior: "instant" })
-    flashJumpTarget(element)
-  }, [gotoHeading, gotoLine, gotoNonce])
+  // A new object for each request, also for the same place again.
+  const jump = useMemo(
+    () => ({ heading: gotoHeading, line: gotoLine, nonce: gotoNonce }),
+    [gotoHeading, gotoLine, gotoNonce],
+  )
+  const revealInMarkdown = useCallback<NonNullable<MarkdownRendererProps['onContentReady']>>(
+    (locateLine) => {
+      const container = markdownRef.current
+      const viewport = container?.parentElement
+      if (!container || !viewport) return
+      if (jump.heading) {
+        if (!scrollToMarkdownHeading(container, viewport, jump.heading)) toast.error('Section not found')
+        return
+      }
+      const target = jump.line != null ? locateLine(jump.line) : null
+      if (!target) return
+      const { element, ratio } = target
+      const rect = element.getBoundingClientRect()
+      const top = rect.top - viewport.getBoundingClientRect().top + viewport.scrollTop + rect.height * ratio
+      viewport.scrollTo({ top: Math.max(0, top - viewport.clientHeight * MARKDOWN_JUMP_ALIGN), behavior: 'instant' })
+      flashJumpTarget(element)
+    },
+    [jump],
+  )
 
   // A slow stat on a remote node must not override a later navigation.
   const linkRequest = useRef(0)
   useEffect(() => {
-    return () => { linkRequest.current++ }
+    return () => {
+      linkRequest.current += 1
+    }
   }, [active, selectedPath, api])
 
   const openLocalLink = (href: string) => {
@@ -438,23 +437,26 @@ export function FilePreviewPane({
       onOpenLink(link)
       return true
     }
-    void api.stat(link.path).then((stat) => {
-      if (request !== linkRequest.current) return
-      if (stat.isFile) onOpenLink(link)
-      else toast.error("Link does not point to a file")
-    }).catch(() => {
-      if (request === linkRequest.current) toast.error("Unable to open linked file")
-    })
+    void api
+      .stat(link.path)
+      .then((stat) => {
+        if (request !== linkRequest.current) return
+        if (stat.isFile) onOpenLink(link)
+        else toast.error('Link does not point to a file')
+      })
+      .catch(() => {
+        if (request === linkRequest.current) toast.error('Unable to open linked file')
+      })
     return true
   }
 
-  const showingMarkdownPreview = isMarkdown && viewMode === "preview"
+  const showingMarkdownPreview = isMarkdown && viewMode === 'preview'
   const largeSource = useMemo(() => {
     if (!content) return false
     if (content.length >= LARGE_SOURCE_CHARS) return true
     let offset = -1
     for (let line = 0; line < LARGE_SOURCE_LINES; line++) {
-      offset = content.indexOf("\n", offset + 1)
+      offset = content.indexOf('\n', offset + 1)
       if (offset < 0) return false
     }
     return true
@@ -471,29 +473,35 @@ export function FilePreviewPane({
   // it gets the same space as a header and footer, which it measures.
   const renderInsetTop = useCallback(() => <div style={{ height: insetTop }} />, [insetTop])
   const renderInsetBottom = useCallback(() => <div style={{ height: insetBottom }} />, [insetBottom])
-  const scrollToRow = useCallback((row: Pick<FindRow, "line" | "deletion">) => {
+  const scrollToRow = useCallback((row: Pick<FindRow, 'line' | 'deletion'>) => {
     if (viewer.current != null) {
-      viewer.current.scrollTo({ type: "line", id: "source", lineNumber: row.line, align: "center", behavior: "instant" })
+      viewer.current.scrollTo({
+        type: 'line',
+        id: 'source',
+        lineNumber: row.line,
+        align: 'center',
+        behavior: 'instant',
+      })
       return
     }
     const view = sourceView.current
     if (view == null) return
     const { node, instance } = view
     if (instance instanceof VirtualizedFile) {
-      instance.scrollToLine(row.line, "center", noop)
+      instance.scrollToLine(row.line, 'center', noop)
     } else if (instance instanceof VirtualizedFileDiff) {
       if (!row.deletion) {
-        instance.scrollToLine(row.line, "center", noop)
+        instance.scrollToLine(row.line, 'center', noop)
         return
       }
       // Pierre's own jump only knows the new file's numbering; a removed row
       // is placed by its old number on the deletions side.
       const virtualizer = virtualizerRef.current
       virtualizer?.scrollSpanIntoView({
-        align: "center",
+        align: 'center',
         onDone: noop,
         resolveSpan: () => {
-          const position = instance.getLinePosition(row.line, "deletions")
+          const position = instance.getLinePosition(row.line, 'deletions')
           if (position == null) return undefined
           return {
             top: virtualizer.getOffsetInScrollContainer(node) + position.top * instance.scale,
@@ -503,26 +511,25 @@ export function FilePreviewPane({
       })
     }
   }, [])
-  // Pierre requires a new item version when either content or annotations change.
-  const revision = useRef(0)
-  const virtualItems = useMemo(() => [{
-    type: "file" as const, id: "source", file: previewFile, annotations: lineAnnotations, version: ++revision.current,
-  }], [previewFile, lineAnnotations])
+  const virtualItems = useMemo(() => [sourceItem(previewFile, lineAnnotations)], [previewFile, lineAnnotations])
   const getFindTarget = useCallback((): TextFindTarget | null => {
     if (showingMarkdownPreview) {
       const root = markdownRef.current
       if (root == null) return null
       // Diagram labels and copy/zoom buttons aren't part of the document text.
-      return { root, accept: (text) => text.parentElement?.closest("svg, button") == null }
+      return { root, accept: (text) => text.parentElement?.closest('svg, button') == null }
     }
-    const root = contentRef.current?.querySelector("diffs-container")?.shadowRoot
+    const root = contentRef.current?.querySelector('diffs-container')?.shadowRoot
     if (root == null) return null
     // Only the code column — not the line-number gutter.
-    return { root, accept: (text) => text.parentElement?.closest("[data-content]") != null }
+    return { root, accept: (text) => text.parentElement?.closest('[data-content]') != null }
   }, [showingMarkdownPreview])
   // Rendered markdown is all in the DOM, so it's searched there; the source
   // views render only what's on screen, so they're searched in the text.
-  const findContentKey = useMemo(() => ({}), [content, viewMode, reloadNonce, showingDiff])
+  const findContentKey = useMemo(
+    () => ({ content, viewMode, reloadNonce, showingDiff }),
+    [content, viewMode, reloadNonce, showingDiff],
+  )
   const domFind = useTextFind({
     getTarget: getFindTarget,
     enabled: active && findOpen && showingMarkdownPreview,
@@ -530,30 +537,39 @@ export function FilePreviewPane({
     options: findOptions,
     contentKey: findContentKey,
   })
-  const diffFileDiff = showingDiff && diff.status === "ready" ? diff.fileDiff : null
+  const diffFileDiff = showingDiff && diff.status === 'ready' ? diff.fileDiff : null
   const findRows = useMemo(() => {
     if (!active || !findOpen || content == null || showingMarkdownPreview) return null
     return diffFileDiff != null ? diffFindRows(diffFileDiff) : fileFindRows(content)
   }, [active, findOpen, content, showingMarkdownPreview, diffFileDiff])
   const sourceFind = useVirtualFileFind(findRows, findQuery, findOptions, getFindTarget, scrollToRow)
-  paintFindRef.current = sourceFind.paint
+  // Before layout effects: Pierre renders, and reports it, in one of its own.
+  useInsertionEffect(() => {
+    paintFindRef.current = sourceFind.paint
+  }, [sourceFind.paint])
   const find = showingMarkdownPreview ? domFind : sourceFind
-  const virtualOptions = useMemo(() => ({
-    ...fileOptions, overflow: "scroll" as const, stickyHeaders: false,
-    itemMetrics: { lineHeight: isMobile ? 20 : 17 },
-    unsafeCSS: FIND_HIGHLIGHT_CSS + PIERRE_GUTTER_CSS,
-    tokenizeMaxLength: LARGE_SOURCE_LINES,
-    onPostRender: () => paintFindRef.current(),
-  }), [fileOptions, isMobile])
+  const { next: findNext, previous: findPrevious } = find
+  const virtualOptions = useMemo(
+    () => ({
+      ...fileOptions,
+      overflow: 'scroll' as const,
+      stickyHeaders: false,
+      itemMetrics: { lineHeight: isMobile ? 20 : 17 },
+      unsafeCSS: FIND_HIGHLIGHT_CSS + PIERRE_GUTTER_CSS,
+      tokenizeMaxLength: LARGE_SOURCE_LINES,
+      onPostRender: () => paintFindRef.current(),
+    }),
+    [fileOptions, isMobile],
+  )
   const openFind = useCallback(() => {
     const selection = window.getSelection()
-    const selected = selection?.toString() ?? ""
+    const selected = selection?.toString() ?? ''
     const anchor = selection?.anchorNode ?? null
     // Seed with a short single-line selection made inside this preview.
     if (
       selected.trim().length > 0 &&
       selected.length <= 200 &&
-      !selected.includes("\n") &&
+      !selected.includes('\n') &&
       anchor != null &&
       previewRef.current?.contains(anchor)
     ) {
@@ -579,27 +595,27 @@ export function FilePreviewPane({
       const mod = isMacPlatform() ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
       if (!mod || e.altKey) return
       const key = e.key.toLowerCase()
-      if (key !== "f" && key !== "g") return
+      if (key !== 'f' && key !== 'g') return
       const pane = previewRef.current
       if (pane == null || !(e.target instanceof Node)) return
-      const scope = pane.closest("[data-find-scope]") ?? pane
+      const scope = pane.closest('[data-find-scope]') ?? pane
       if (!scope.contains(e.target)) return
-      if (key === "f") {
+      if (key === 'f') {
         if (e.shiftKey) return
         e.preventDefault()
         openFind()
       } else if (findOpen) {
         e.preventDefault()
-        if (e.shiftKey) find.previous()
-        else find.next()
+        if (e.shiftKey) findPrevious()
+        else findNext()
       }
     }
-    document.addEventListener("keydown", onKeyDown)
-    return () => document.removeEventListener("keydown", onKeyDown)
-  }, [active, selectedPath, isText, showsApp, findOpen, find.next, find.previous, openFind])
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [active, selectedPath, isText, showsApp, findOpen, findNext, findPrevious, openFind])
 
   useEffect(() => {
-    if (gotoLine == null || !isText || content == null || viewMode !== "source") return
+    if (gotoLine == null || !isText || content == null || viewMode !== 'source') return
     const container = contentRef.current
     if (container == null) return
 
@@ -609,7 +625,7 @@ export function FilePreviewPane({
     // which for a large file can take a while. Watch for the row instead of
     // guessing how many frames that takes; give up quietly after a few seconds.
     const findRow = (): HTMLElement | null => {
-      const host = container.querySelector("diffs-container")
+      const host = container.querySelector('diffs-container')
       const root: ParentNode = host?.shadowRoot ?? container
       // In the comparison, a removed row can carry the same (old) number.
       return root.querySelector<HTMLElement>(`[data-line="${gotoLine}"]:not([data-line-type="change-deletion"])`)
@@ -624,7 +640,7 @@ export function FilePreviewPane({
       observer.observe(node, { childList: true, subtree: true })
     }
     const watchShadowRoot = () => {
-      const shadow = container.querySelector("diffs-container")?.shadowRoot
+      const shadow = container.querySelector('diffs-container')?.shadowRoot
       if (shadow) watch(shadow)
     }
     const stop = () => {
@@ -656,7 +672,7 @@ export function FilePreviewPane({
     else if (change.additionLine != null) scrollToRow({ line: change.additionLine, deletion: false })
   }
 
-  const showToc = showMarkdownToggle && viewMode === "preview" && content != null
+  const showToc = showMarkdownToggle && viewMode === 'preview' && content != null
   const markdownControls = showMarkdownToggle ? (
     <>
       {showToc && <MarkdownToc contentRef={markdownRef} content={content} />}
@@ -672,7 +688,7 @@ export function FilePreviewPane({
       ? createPortal(
           <>
             {displayPath != null && (
-              <div className={cn(TOOLBAR_PILL, "min-w-0 shrink px-3")}>
+              <div className={cn(TOOLBAR_PILL, 'min-w-0 shrink px-3')}>
                 <PathBreadcrumb path={displayPath} title={selectedPath} />
               </div>
             )}
@@ -692,10 +708,10 @@ export function FilePreviewPane({
         )
       : null
   const appToggleLabel = !match
-    ? ""
+    ? ''
     : showsApp
-      ? intl.formatMessage({ id: "filePreview.app.showOriginal", defaultMessage: "Show original file" })
-      : intl.formatMessage({ id: "filePreview.app.open", defaultMessage: "Open in {app}" }, { app: match.title })
+      ? intl.formatMessage({ id: 'filePreview.app.showOriginal', defaultMessage: 'Show original file' })
+      : intl.formatMessage({ id: 'filePreview.app.open', defaultMessage: 'Open in {app}' }, { app: match.title })
   const appToggle = match && (
     <button
       type="button"
@@ -717,8 +733,8 @@ export function FilePreviewPane({
               <button
                 type="button"
                 onClick={openFind}
-                aria-label={intl.formatMessage({ id: "filePreview.find", defaultMessage: "Find in file" })}
-                title={intl.formatMessage({ id: "filePreview.find", defaultMessage: "Find in file" })}
+                aria-label={intl.formatMessage({ id: 'filePreview.find', defaultMessage: 'Find in file' })}
+                title={intl.formatMessage({ id: 'filePreview.find', defaultMessage: 'Find in file' })}
                 className={TOOLBAR_ICON_BUTTON}
               >
                 <FileSearch className="h-3.5 w-3.5" />
@@ -734,7 +750,7 @@ export function FilePreviewPane({
 
   if (selectedPath == null) {
     return (
-      <div className={`flex flex-col ${className ?? ""}`}>
+      <div className={`flex flex-col ${className ?? ''}`}>
         {(leftAccessory != null || rightAccessory != null) && (
           <div className="flex h-10 shrink-0 items-center gap-1.5 border-b border-border/50 px-2">
             {leftAccessory}
@@ -752,27 +768,36 @@ export function FilePreviewPane({
 
   return (
     <div
-      className={`flex flex-col ${className ?? ""}`}
+      className={`flex flex-col ${className ?? ''}`}
       style={contentInset && !scrollsUnderBars ? { paddingTop: insetTop, paddingBottom: insetBottom } : undefined}
     >
       {toolbarControls}
       {toolbarEndControls}
-      {renderHeader ? renderHeader({
-        path: displayPath ?? selectedPath,
-        markdown: showMarkdownToggle ? { mode: viewMode, setMode: setViewMode, content, contentRef: markdownRef } : undefined,
-      }) : toolbarSlot === undefined && (
-        <div className="flex h-10 shrink-0 items-center gap-1.5 border-b border-border/50 pl-3 pr-2 text-xs text-muted-foreground phone:h-12 phone:pl-1">
-          {leftAccessory}
-          <FileAppIcon name={selectedPath} className="h-3.5 w-3.5 shrink-0" />
-          {displayPath != null && <PathBreadcrumb path={displayPath} title={selectedPath} />}
-          {(showMarkdownToggle || appToggle || rightAccessory != null) && (
-            <div className="ml-auto flex shrink-0 items-center gap-1">
-              {appToggle}
-              {markdownControls}
-              {rightAccessory}
-            </div>
-          )}
-        </div>
+      {renderHeader ? (
+        <CustomHeader
+          render={renderHeader}
+          file={{
+            path: displayPath ?? selectedPath,
+            markdown: showMarkdownToggle
+              ? { mode: viewMode, setMode: setViewMode, content, contentRef: markdownRef }
+              : undefined,
+          }}
+        />
+      ) : (
+        toolbarSlot === undefined && (
+          <div className="flex h-10 shrink-0 items-center gap-1.5 border-b border-border/50 pl-3 pr-2 text-xs text-muted-foreground phone:h-12 phone:pl-1">
+            {leftAccessory}
+            <FileAppIcon name={selectedPath} className="h-3.5 w-3.5 shrink-0" />
+            {displayPath != null && <PathBreadcrumb path={displayPath} title={selectedPath} />}
+            {(showMarkdownToggle || appToggle || rightAccessory != null) && (
+              <div className="ml-auto flex shrink-0 items-center gap-1">
+                {appToggle}
+                {markdownControls}
+                {rightAccessory}
+              </div>
+            )}
+          </div>
+        )
       )}
       {showsApp && (
         <AppEntry
@@ -785,12 +810,7 @@ export function FilePreviewPane({
           isActive={onScreen}
         />
       )}
-      <div
-        hidden={showsApp}
-        ref={previewRef}
-        tabIndex={-1}
-        className="relative min-h-0 flex-1 outline-none"
-      >
+      <div hidden={showsApp} ref={previewRef} tabIndex={-1} className="relative min-h-0 flex-1 outline-none">
         <SelectionToolbar containerRef={previewRef} actions={selectionActions} />
         {findOpen && isText && content != null && (
           <FindBar
@@ -804,7 +824,7 @@ export function FilePreviewPane({
             style={scrollsUnderBars ? { top: `calc(${insetTop} + 0.5rem)` } : undefined}
           />
         )}
-        {assetKind !== "text" && assetKind !== "image" ? (
+        {assetKind !== 'text' && assetKind !== 'image' ? (
           <AssetPreview
             key={JSON.stringify([selectedPath, nodeId, reloadNonce])}
             path={selectedPath}
@@ -824,19 +844,24 @@ export function FilePreviewPane({
             </div>
           ) : (
             <div className="flex h-full items-center justify-center gap-2 text-sm text-muted-foreground">
-              <Loader2 className="h-4 w-4 animate-spin" /> <FormattedMessage id="image.loading" defaultMessage="Loading image…" />
+              <Loader2 className="h-4 w-4 animate-spin" />{' '}
+              <FormattedMessage id="image.loading" defaultMessage="Loading image…" />
             </div>
           )
         ) : content == null ? (
           <div className="flex h-full items-center justify-center gap-2 text-sm text-muted-foreground">
-            <Loader2 className="h-4 w-4 animate-spin" /> <FormattedMessage id="common.loading" defaultMessage="Loading…" />
+            <Loader2 className="h-4 w-4 animate-spin" />{' '}
+            <FormattedMessage id="common.loading" defaultMessage="Loading…" />
           </div>
         ) : showingMarkdownPreview ? (
           <div className="h-full w-full overflow-auto code-scrollbar" style={scrollInset}>
-            <div ref={markdownRef} className={cn("min-w-0 px-4 pb-5 sm:px-6 sm:pb-6", renderHeader ? "pt-2" : "pt-5 sm:pt-6")}>
+            <div
+              ref={markdownRef}
+              className={cn('min-w-0 px-4 pb-5 sm:px-6 sm:pb-6', renderHeader ? 'pt-2' : 'pt-5 sm:pt-6')}
+            >
               <MarkdownRenderer
                 content={content}
-                className={renderHeader ? "[&>:first-child]:mt-0" : undefined}
+                className={renderHeader ? '[&>:first-child]:mt-0' : undefined}
                 onLocalLink={onOpenLink ? openLocalLink : undefined}
                 onContentReady={gotoHeading || gotoLine != null ? revealInMarkdown : undefined}
               />
@@ -848,7 +873,7 @@ export function FilePreviewPane({
             containerRef={contentRef}
             items={virtualItems}
             options={virtualOptions}
-            selectedLines={selectedLines ? { id: "source", range: selectedLines } : null}
+            selectedLines={selectedLines ? { id: 'source', range: selectedLines } : null}
             renderAnnotation={(...args) => renderCard(args[0].metadata)}
             renderCodeViewHeader={scrollsUnderBars ? renderInsetTop : undefined}
             renderCodeViewFooter={scrollsUnderBars ? renderInsetBottom : undefined}
@@ -860,31 +885,31 @@ export function FilePreviewPane({
                 context and renders only its on-screen rows (as Codex does). */}
             <TouchSafeVirtualizer
               instanceRef={virtualizerRef}
-              className={cn("h-full w-full overflow-auto code-scrollbar", isMobile && "pierre-hscroll")}
+              className={cn('h-full w-full overflow-auto code-scrollbar', isMobile && 'pierre-hscroll')}
               style={scrollInset}
-              contentClassName={isMobile ? "w-max min-w-full" : undefined}
+              contentClassName={isMobile ? 'w-max min-w-full' : undefined}
             >
-            {showingDiff && diff.status === "ready" ? (
-              <FileDiff<CommentMeta>
-                fileDiff={diff.fileDiff}
-                metrics={sourceMetrics}
-                options={diffOptions}
-                lineAnnotations={diffLineAnnotations}
-                selectedLines={workspaceTools ? selectedLines : null}
-                renderAnnotation={(annotation) => renderCard(annotation.metadata)}
-                className="pierre-diff-file-view pierre-file-preview-view"
-              />
-            ) : (
-              <PierreFile<CommentMeta>
-                file={previewFile}
-                metrics={sourceMetrics}
-                options={fileOptions}
-                lineAnnotations={lineAnnotations}
-                selectedLines={workspaceTools ? selectedLines : null}
-                renderAnnotation={(annotation) => renderCard(annotation.metadata)}
-                className="pierre-diff-file-view pierre-file-preview-view"
-              />
-            )}
+              {showingDiff && diff.status === 'ready' ? (
+                <FileDiff<CommentMeta>
+                  fileDiff={diff.fileDiff}
+                  metrics={sourceMetrics}
+                  options={diffOptions}
+                  lineAnnotations={diffLineAnnotations}
+                  selectedLines={workspaceTools ? selectedLines : null}
+                  renderAnnotation={(annotation) => renderCard(annotation.metadata)}
+                  className="pierre-diff-file-view pierre-file-preview-view"
+                />
+              ) : (
+                <PierreFile<CommentMeta>
+                  file={previewFile}
+                  metrics={sourceMetrics}
+                  options={fileOptions}
+                  lineAnnotations={lineAnnotations}
+                  selectedLines={workspaceTools ? selectedLines : null}
+                  renderAnnotation={(annotation) => renderCard(annotation.metadata)}
+                  className="pierre-diff-file-view pierre-file-preview-view"
+                />
+              )}
             </TouchSafeVirtualizer>
           </div>
         )}
@@ -898,8 +923,8 @@ function noop() {}
 /** A one-off flash that cleans up after itself (no inline style left behind). */
 function flashJumpTarget(element: HTMLElement) {
   element.animate(
-    [{ backgroundColor: "var(--code-line, rgba(120,150,255,0.15))" }, { backgroundColor: "transparent" }],
-    { duration: 1400, easing: "ease-out" },
+    [{ backgroundColor: 'var(--code-line, rgba(120,150,255,0.15))' }, { backgroundColor: 'transparent' }],
+    { duration: 1400, easing: 'ease-out' },
   )
 }
 
@@ -910,18 +935,19 @@ function flashJumpTarget(element: HTMLElement) {
  */
 function diffFindRows(fileDiff: FileDiffMetadata): FindRow[] {
   const rows: FindRow[] = []
-  const strip = (text: string) => text.replace(/\r?\n$/, "")
+  const strip = (text: string) => text.replace(/\r?\n$/, '')
   const pushAdditions = (from: number, to: number) => {
-    for (let i = from; i < to; i++) rows.push({ text: strip(fileDiff.additionLines[i] ?? ""), line: i + 1, deletion: false })
+    for (let i = from; i < to; i++)
+      rows.push({ text: strip(fileDiff.additionLines[i] ?? ''), line: i + 1, deletion: false })
   }
   let next = 0
   for (const hunk of fileDiff.hunks) {
     for (const block of hunk.hunkContent) {
       if (block.additionLineIndex > next) pushAdditions(next, block.additionLineIndex)
-      if (block.type === "change") {
+      if (block.type === 'change') {
         for (let i = 0; i < block.deletions; i++) {
           const index = block.deletionLineIndex + i
-          rows.push({ text: strip(fileDiff.deletionLines[index] ?? ""), line: index + 1, deletion: true })
+          rows.push({ text: strip(fileDiff.deletionLines[index] ?? ''), line: index + 1, deletion: true })
         }
         pushAdditions(block.additionLineIndex, block.additionLineIndex + block.additions)
         next = block.additionLineIndex + block.additions
@@ -937,7 +963,7 @@ function diffFindRows(fileDiff: FileDiffMetadata): FindRow[] {
 
 function getDisplayPath(rootPath: string | null | undefined, selectedPath: string): string {
   if (!rootPath) return selectedPath
-  const normalizedRoot = normalizePath(rootPath).replace(/\/+$/, "")
+  const normalizedRoot = normalizePath(rootPath).replace(/\/+$/, '')
   const normalizedSelected = normalizePath(selectedPath)
   return normalizedSelected.startsWith(`${normalizedRoot}/`)
     ? normalizedSelected.slice(normalizedRoot.length + 1)
@@ -945,7 +971,7 @@ function getDisplayPath(rootPath: string | null | undefined, selectedPath: strin
 }
 
 function normalizePath(path: string): string {
-  return path.replace(/\\/g, "/")
+  return path.replace(/\\/g, '/')
 }
 
 function MarkdownViewToggle({
@@ -962,34 +988,38 @@ function MarkdownViewToggle({
   return (
     <div
       className={cn(
-        "flex items-center overflow-hidden [&>button]:h-full",
-        capsule ? TOOLBAR_PILL : "h-7 rounded-md border border-border/50 bg-muted/20 phone:h-9 phone:rounded-lg",
+        'flex items-center overflow-hidden [&>button]:h-full',
+        capsule ? TOOLBAR_PILL : 'h-7 rounded-md border border-border/50 bg-muted/20 phone:h-9 phone:rounded-lg',
       )}
     >
       <Button
         type="button"
-        variant={value === "preview" ? "secondary" : "ghost"}
+        variant={value === 'preview' ? 'secondary' : 'ghost'}
         size="sm"
-        aria-label={intl.formatMessage({ id: "preview.showMarkdown", defaultMessage: "Show markdown preview" })}
-        title={intl.formatMessage({ id: "coordinator.notesPreview", defaultMessage: "Preview" })}
+        aria-label={intl.formatMessage({ id: 'preview.showMarkdown', defaultMessage: 'Show markdown preview' })}
+        title={intl.formatMessage({ id: 'coordinator.notesPreview', defaultMessage: 'Preview' })}
         className="h-7 gap-1 rounded-none px-2 text-[11px]"
-        onClick={() => onChange("preview")}
+        onClick={() => onChange('preview')}
       >
         <Eye className="h-3.5 w-3.5" />
-        <span><FormattedMessage id="coordinator.notesPreview" defaultMessage="Preview" /></span>
+        <span>
+          <FormattedMessage id="coordinator.notesPreview" defaultMessage="Preview" />
+        </span>
       </Button>
       <div className="h-4 w-px bg-border/70" />
       <Button
         type="button"
-        variant={value === "source" ? "secondary" : "ghost"}
+        variant={value === 'source' ? 'secondary' : 'ghost'}
         size="sm"
-        aria-label={intl.formatMessage({ id: "preview.showSource", defaultMessage: "Show markdown source" })}
-        title={intl.formatMessage({ id: "preview.source", defaultMessage: "Source" })}
+        aria-label={intl.formatMessage({ id: 'preview.showSource', defaultMessage: 'Show markdown source' })}
+        title={intl.formatMessage({ id: 'preview.source', defaultMessage: 'Source' })}
         className="h-7 gap-1 rounded-none px-2 text-[11px]"
-        onClick={() => onChange("source")}
+        onClick={() => onChange('source')}
       >
         <Code className="h-3.5 w-3.5" />
-        <span><FormattedMessage id="preview.source" defaultMessage="Source" /></span>
+        <span>
+          <FormattedMessage id="preview.source" defaultMessage="Source" />
+        </span>
       </Button>
     </div>
   )
@@ -1003,7 +1033,7 @@ function MarkdownViewToggle({
 function PathBreadcrumb({ path, title }: { path: string; title: string }) {
   const intl = useIntl()
   const [open, setOpen] = useState(false)
-  const parts = path.split("/").filter(Boolean)
+  const parts = path.split('/').filter(Boolean)
   const name = parts.at(-1)
   if (name == null || parts.length === 1)
     return (
@@ -1024,7 +1054,7 @@ function PathBreadcrumb({ path, title }: { path: string; title: string }) {
           <button
             type="button"
             onClick={() => setOpen(true)}
-            aria-label={intl.formatMessage({ id: "filePreview.showFullPath", defaultMessage: "Show full path" })}
+            aria-label={intl.formatMessage({ id: 'filePreview.showFullPath', defaultMessage: 'Show full path' })}
             className="-mx-1 shrink-0 rounded-md px-1 text-muted-foreground transition-colors hover:bg-accent-hover hover:text-foreground"
           >
             …
@@ -1062,7 +1092,7 @@ function lineRangeFromSelection(range: Range): string | undefined {
   const lineOf = (node: Node | null): number | undefined => {
     const element =
       node == null ? null : node.nodeType === Node.ELEMENT_NODE ? (node as HTMLElement) : node.parentElement
-    const raw = element?.closest<HTMLElement>("[data-line]")?.dataset.line
+    const raw = element?.closest<HTMLElement>('[data-line]')?.dataset.line
     if (raw == null) return undefined
     const parsed = Number(raw)
     return Number.isFinite(parsed) ? parsed : undefined

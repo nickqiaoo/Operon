@@ -67,7 +67,11 @@ function userMessageText(message: unknown): string | undefined {
   if (typeof m.content === 'string') return m.content.trim() || undefined
   if (Array.isArray(m.content)) {
     const text = m.content
-      .map((p) => (p && typeof p === 'object' && (p as { type?: unknown }).type === 'text' ? String((p as { text?: unknown }).text ?? '') : ''))
+      .map((p) =>
+        p && typeof p === 'object' && (p as { type?: unknown }).type === 'text'
+          ? String((p as { text?: unknown }).text ?? '')
+          : '',
+      )
       .join('\n')
       .trim()
     return text || undefined

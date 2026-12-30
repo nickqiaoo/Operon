@@ -28,7 +28,7 @@ export async function saveRemotePairing(pairing: StoredRemotePairing): Promise<v
     const key = `${NATIVE_PREFIX}${pairing.nodeId}`
     const value = JSON.stringify(pairing)
     await secureSet(key, value)
-    if (await secureGet(key) !== value) throw new Error('Could not save the secure device key')
+    if ((await secureGet(key)) !== value) throw new Error('Could not save the secure device key')
     return
   }
   const db = await openDb()
@@ -58,7 +58,7 @@ export async function getOrCreateDeviceId(): Promise<string> {
     if (existing) return existing
     const created = crypto.randomUUID()
     await secureSet(DEVICE_ID_KEY, created)
-    if (await secureGet(DEVICE_ID_KEY) !== created) throw new Error('Could not save the secure device identity')
+    if ((await secureGet(DEVICE_ID_KEY)) !== created) throw new Error('Could not save the secure device identity')
     return created
   }
   const existing = localStorage.getItem(DEVICE_ID_KEY)
@@ -93,12 +93,14 @@ function parsePairing(raw: string): StoredRemotePairing | null {
 function isStoredPairing(value: unknown): value is StoredRemotePairing {
   if (typeof value !== 'object' || value === null) return false
   const item = value as Partial<StoredRemotePairing>
-  return item.v === 1
-    && typeof item.nodeId === 'string'
-    && typeof item.desktopId === 'string'
-    && typeof item.nodePublicKey === 'string'
-    && typeof item.deviceId === 'string'
-    && typeof item.devicePrivateKey === 'string'
-    && typeof item.devicePublicKey === 'string'
-    && typeof item.keyId === 'string'
+  return (
+    item.v === 1 &&
+    typeof item.nodeId === 'string' &&
+    typeof item.desktopId === 'string' &&
+    typeof item.nodePublicKey === 'string' &&
+    typeof item.deviceId === 'string' &&
+    typeof item.devicePrivateKey === 'string' &&
+    typeof item.devicePublicKey === 'string' &&
+    typeof item.keyId === 'string'
+  )
 }

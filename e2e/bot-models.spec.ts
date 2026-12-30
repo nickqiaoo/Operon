@@ -2,7 +2,10 @@ import { test, expect } from './fixtures'
 
 test.describe('Bot worker models', () => {
   test('selects and clears independent defaults without creating a bot', async ({ appPage: page }) => {
-    await page.getByRole('region', { name: 'Bots' }).getByRole('button', { name: /^(New bot|新建 Bot)$/i }).click()
+    await page
+      .getByRole('region', { name: 'Bots' })
+      .getByRole('button', { name: /^(New bot|新建 Bot)$/i })
+      .click()
     const dialog = page.getByRole('dialog')
     try {
       await expect(dialog).toBeVisible()
@@ -15,7 +18,9 @@ test.describe('Bot worker models', () => {
       const background = dialog.getByRole('combobox', { name: /Background model|后台模型/i })
       await expect(worker).toHaveValue('')
       await expect(background).toHaveValue('')
-      const models = await worker.locator('option').evaluateAll(options => options.slice(1).map(o => (o as HTMLOptionElement).value))
+      const models = await worker
+        .locator('option')
+        .evaluateAll((options) => options.slice(1).map((o) => (o as HTMLOptionElement).value))
       expect(models.length).toBeGreaterThan(1)
       await worker.selectOption(models[0])
       await expect(background).toHaveValue('')

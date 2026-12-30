@@ -12,7 +12,9 @@ export interface CodexPromptSuggestionHost {
   hasViewers(): boolean
   /** The chat's kind (`ChatMeta.tp`); only `chat` is a conversation the user types in. */
   chatKind(chatId: number): string | undefined
-  session(chatId: number): { providerId: string; runtime: { suggestPrompt?(signal?: AbortSignal): Promise<string | null> } } | undefined
+  session(
+    chatId: number,
+  ): { providerId: string; runtime: { suggestPrompt?(signal?: AbortSignal): Promise<string | null> } } | undefined
   publish(chatId: number, text: string): void
 }
 

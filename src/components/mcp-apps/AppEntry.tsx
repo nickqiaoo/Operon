@@ -70,7 +70,11 @@ export function AppEntry({
     return (
       <div className="flex h-full min-h-0 flex-1 flex-col items-center justify-center gap-1 px-6 text-center">
         <span className="text-sm font-medium text-foreground">
-          <FormattedMessage id="mcpApps.desktopOnly" defaultMessage="{title} only opens in the desktop app" values={{ title }} />
+          <FormattedMessage
+            id="mcpApps.desktopOnly"
+            defaultMessage="{title} only opens in the desktop app"
+            values={{ title }}
+          />
         </span>
         <span className="text-xs text-muted-foreground">
           <FormattedMessage

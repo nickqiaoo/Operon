@@ -16,10 +16,7 @@ function createEmitter(parts: RuntimeStreamPart[]) {
   })
 }
 
-const snapshot = (
-  limitId: string,
-  primaryUsedPercent: number,
-): CodexRateLimitSnapshot => ({
+const snapshot = (limitId: string, primaryUsedPercent: number): CodexRateLimitSnapshot => ({
   limitId,
   limitName: null,
   primary: { usedPercent: primaryUsedPercent, windowDurationMins: 300, resetsAt: 1789746040 },
@@ -30,12 +27,10 @@ const snapshot = (
 
 const lastRateLimits = (parts: RuntimeStreamPart[]) => {
   const metadataParts = parts.filter(
-    (part): part is Extract<RuntimeStreamPart, { type: 'message-metadata' }> =>
-      part.type === 'message-metadata',
+    (part): part is Extract<RuntimeStreamPart, { type: 'message-metadata' }> => part.type === 'message-metadata',
   )
   const metadata = metadataParts.at(-1)?.metadata as
-    | { codex?: { rateLimits?: { rateLimitsByLimitId?: Record<string, CodexRateLimitSnapshot> } } }
-    | undefined
+    { codex?: { rateLimits?: { rateLimitsByLimitId?: Record<string, CodexRateLimitSnapshot> } } } | undefined
   return metadata?.codex?.rateLimits?.rateLimitsByLimitId
 }
 
@@ -63,8 +58,7 @@ describe('CodexTextStreamEmitter', () => {
     })
 
     const metadataPart = parts.find(
-      (part): part is Extract<RuntimeStreamPart, { type: 'message-metadata' }> =>
-        part.type === 'message-metadata',
+      (part): part is Extract<RuntimeStreamPart, { type: 'message-metadata' }> => part.type === 'message-metadata',
     )
 
     expect(metadataPart).toBeDefined()
@@ -110,10 +104,10 @@ describe('CodexTextStreamEmitter', () => {
   })
 })
 
-
 describe('input receipt during text generation', () => {
   it('does not close or restart the text block when an input receipt arrives', () => {
-    const parts: RuntimeStreamPart[] = [], emitter = createEmitter(parts)
+    const parts: RuntimeStreamPart[] = [],
+      emitter = createEmitter(parts)
     emitter.emitTextDelta('Before ', 'message-1')
     emitter.emitInjectedInput('input-2', 'notice')
     expect(parts.filter((p) => p.type === 'text-end')).toHaveLength(0)

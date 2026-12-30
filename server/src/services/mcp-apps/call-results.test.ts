@@ -3,13 +3,23 @@ import type { RuntimeStreamPart } from '@operon/agent-runtime'
 import { recordAppResult, trackAppResults, wantsAppResult } from './call-results.js'
 
 const args = { title: 'Login', xml: '<mxGraphModel/>' }
-const result = { content: [{ type: 'text', text: '{"id":"d1"}' }, { type: 'text', text: 'Saved.' }], structuredContent: { id: 'd1' } }
-const part = (fields: Record<string, unknown> = {}) => ({
-  type: 'tool-result', toolCallId: 'c1', toolName: 'MCP Tool create_diagram', dynamic: true,
-  input: JSON.stringify({ Arguments: args, ServerName: 'plugin_drawio', ToolName: 'create_diagram' }),
-  output: { output: 'file:///tmp/output.txt', raw: { output: 'file:///tmp/output.txt' } },
-  ...fields,
-}) as unknown as RuntimeStreamPart
+const result = {
+  content: [
+    { type: 'text', text: '{"id":"d1"}' },
+    { type: 'text', text: 'Saved.' },
+  ],
+  structuredContent: { id: 'd1' },
+}
+const part = (fields: Record<string, unknown> = {}) =>
+  ({
+    type: 'tool-result',
+    toolCallId: 'c1',
+    toolName: 'MCP Tool create_diagram',
+    dynamic: true,
+    input: JSON.stringify({ Arguments: args, ServerName: 'plugin_drawio', ToolName: 'create_diagram' }),
+    output: { output: 'file:///tmp/output.txt', raw: { output: 'file:///tmp/output.txt' } },
+    ...fields,
+  }) as unknown as RuntimeStreamPart
 const attached = (value: RuntimeStreamPart) =>
   (value as { providerMetadata?: { operon?: { mcpAppResult?: unknown } } }).providerMetadata?.operon?.mcpAppResult
 
@@ -20,7 +30,13 @@ describe('App results of a turn', () => {
   it('puts the whole result on the call it answers, once', () => {
     turn = trackAppResults(7)
     recordAppResult(7, { mount: 'plugin_drawio', tool: 'create_diagram', args, result })
-    expect(attached(turn.attach(part({ input: JSON.stringify({ Arguments: {}, ServerName: 'plugin_drawio', ToolName: 'create_diagram' }) })))).toBeUndefined()
+    expect(
+      attached(
+        turn.attach(
+          part({ input: JSON.stringify({ Arguments: {}, ServerName: 'plugin_drawio', ToolName: 'create_diagram' }) }),
+        ),
+      ),
+    ).toBeUndefined()
     expect(attached(turn.attach(part()))).toEqual(result)
     expect(attached(turn.attach(part()))).toBeUndefined()
   })

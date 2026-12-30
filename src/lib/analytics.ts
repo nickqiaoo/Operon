@@ -6,12 +6,7 @@ import type { Exact, ProductTelemetryEventName, ProductTelemetryPayload } from '
 const POSTHOG_KEY = 'phc_p9nI7Xag0whG3IcBUeO19m9FmCObKzJUDsz1jGcKep'
 const POSTHOG_HOST = 'https://us.i.posthog.com'
 const APP_ANALYTICS_URL = 'app://operon'
-const URL_PROPERTY_KEYS = [
-  '$current_url',
-  '$referrer',
-  '$initial_current_url',
-  '$initial_referrer',
-] as const
+const URL_PROPERTY_KEYS = ['$current_url', '$referrer', '$initial_current_url', '$initial_referrer'] as const
 /**
  * `$pathname` is `location.pathname`, which the URL keys above never covered.
  * On the packaged desktop app that is the on-disk path of the bundle, so it
@@ -119,10 +114,10 @@ export function sanitizeAnalyticsUrl(value: unknown): unknown {
   try {
     const url = new URL(value)
     if (
-      url.protocol === 'file:'
-      || url.protocol === 'capacitor:'
-      || url.protocol === 'ionic:'
-      || url.protocol === 'app:'
+      url.protocol === 'file:' ||
+      url.protocol === 'capacitor:' ||
+      url.protocol === 'ionic:' ||
+      url.protocol === 'app:'
     ) {
       return APP_ANALYTICS_URL
     }
@@ -215,9 +210,17 @@ function currentPlatform(): AppPlatform {
 function isResizeObserverLoopNotice(event: CaptureResult): boolean {
   if (event.event !== '$exception') return false
   const list: unknown = event.properties?.$exception_list
-  return Array.isArray(list) && list.some((entry: unknown) =>
-    typeof entry === 'object' && entry !== null && 'value' in entry &&
-    typeof entry.value === 'string' && entry.value.includes('ResizeObserver loop'))
+  return (
+    Array.isArray(list) &&
+    list.some(
+      (entry: unknown) =>
+        typeof entry === 'object' &&
+        entry !== null &&
+        'value' in entry &&
+        typeof entry.value === 'string' &&
+        entry.value.includes('ResizeObserver loop'),
+    )
+  )
 }
 
 export function sanitizeAnalyticsEvent(event: CaptureResult | null): CaptureResult | null {
@@ -263,7 +266,9 @@ function captureDailyActivePageview(): void {
  */
 function installPlatformTracking(): void {
   const queries = ['(display-mode: standalone)', '(display-mode: minimal-ui)']
-  const refresh = () => { cachedPlatform = null }
+  const refresh = () => {
+    cachedPlatform = null
+  }
   for (const query of queries) {
     try {
       window.matchMedia(query).addEventListener('change', refresh)
@@ -377,7 +382,7 @@ export function trackError(error: Error, context?: Record<string, unknown>) {
  */
 export function trackEvent<K extends ProductTelemetryEventName, P extends ProductTelemetryPayload<K>>(
   event: K,
-  properties: Exact<ProductTelemetryPayload<K>, P>
+  properties: Exact<ProductTelemetryPayload<K>, P>,
 ): void {
   if (!initialized) return
   posthog.capture(event, properties as Properties)

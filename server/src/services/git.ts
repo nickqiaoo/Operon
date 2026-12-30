@@ -14,9 +14,16 @@ async function moveToTrash(filePath: string): Promise<void> {
     await execAsync(`osascript -e 'tell application "Finder" to delete POSIX file "${absPath}"'`)
   } else if (process.platform === 'win32') {
     // PowerShell recycle bin
-    await promisify(execFile)('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
-      "Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($env:OPERON_TRASH_PATH, 'OnlyErrorDialogs', 'SendToRecycleBin')",
-    ], { windowsHide: true, env: { ...process.env, OPERON_TRASH_PATH: absPath } })
+    await promisify(execFile)(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        "Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($env:OPERON_TRASH_PATH, 'OnlyErrorDialogs', 'SendToRecycleBin')",
+      ],
+      { windowsHide: true, env: { ...process.env, OPERON_TRASH_PATH: absPath } },
+    )
   } else {
     // Linux fallback: gio trash or direct delete
     try {
@@ -194,8 +201,13 @@ export async function isGitRepo(repoPath: string): Promise<boolean> {
 }
 
 const emptyStatus: GitStatusSummary = {
-  current: null, ahead: 0, behind: 0,
-  files: [], staged: [], unstaged: [], untracked: [],
+  current: null,
+  ahead: 0,
+  behind: 0,
+  files: [],
+  staged: [],
+  unstaged: [],
+  untracked: [],
 }
 
 export async function getStatus(repoPath: string): Promise<GitStatusSummary> {
@@ -218,11 +230,7 @@ export async function getDiff(repoPath: string, file?: string, cached = false): 
  * Read a file at a specific git ref (e.g. HEAD, branch, sha) via `git show ref:path`.
  * Returns empty string if the file didn't exist at that ref or the repo is invalid.
  */
-export async function gitShow(
-  repoPath: string,
-  ref: string,
-  filePath: string,
-): Promise<string> {
+export async function gitShow(repoPath: string, ref: string, filePath: string): Promise<string> {
   const git = await ensureRepo(repoPath)
   if (!git) return ''
   try {
@@ -289,7 +297,7 @@ export async function worktreeAdd(
   worktreePath: string,
   branchName: string,
   createBranch = true,
-  source?: string
+  source?: string,
 ): Promise<boolean> {
   const git = await ensureRepo(repoPath)
   if (!git) throw new Error('Not a git repository')
@@ -338,11 +346,8 @@ function parseNumstat(output: string): DiffStatMap {
     const [add, del] = parts
     // Renames/copies: `add\tdel\told\tnew` — prefer the new path (matches name-status).
     // Plain paths may also appear as `old => new` in a single field.
-    const rawPath =
-      parts.length >= 4 ? parts[parts.length - 1] : (parts[2] ?? '')
-    const file = rawPath.includes(' => ')
-      ? rawPath.slice(rawPath.lastIndexOf(' => ') + 4).trim()
-      : rawPath
+    const rawPath = parts.length >= 4 ? parts[parts.length - 1] : (parts[2] ?? '')
+    const file = rawPath.includes(' => ') ? rawPath.slice(rawPath.lastIndexOf(' => ') + 4).trim() : rawPath
     if (!file) continue
     result[file] = {
       additions: add === '-' ? 0 : Number(add) || 0,
@@ -419,7 +424,9 @@ export async function getDiffStat(repoPath: string): Promise<{ staged: DiffStatM
   }
 }
 
-export async function getStatusWithDiffStat(repoPath: string): Promise<{ status: GitStatusSummary; diffStat: { staged: DiffStatMap; unstaged: DiffStatMap } }> {
+export async function getStatusWithDiffStat(
+  repoPath: string,
+): Promise<{ status: GitStatusSummary; diffStat: { staged: DiffStatMap; unstaged: DiffStatMap } }> {
   const git = await ensureRepo(repoPath)
   if (!git) return { status: emptyStatus, diffStat: emptyDiffStat }
   const [status, stagedOutput, unstagedOutput, untracked] = await Promise.all([
@@ -558,7 +565,12 @@ export async function filesChangedBeyondMerge(repoPath: string, from: string, re
  * differs from git's own merge of `from` and `ref`. A conflict settled by hand
  * reads as the markers replaced by the resolution. `exclude` leaves paths out.
  */
-export async function diffBeyondMerge(repoPath: string, from: string, ref: string, exclude: readonly string[] = []): Promise<string> {
+export async function diffBeyondMerge(
+  repoPath: string,
+  from: string,
+  ref: string,
+  exclude: readonly string[] = [],
+): Promise<string> {
   const git = await ensureRepo(repoPath)
   if (!git) return ''
   const baseline = await automaticMerge(git, from, ref)
@@ -626,11 +638,7 @@ export interface CommitEntry {
 export async function listCommits(repoPath: string, limit = 50): Promise<CommitEntry[]> {
   const git = await ensureRepo(repoPath)
   if (!git) return []
-  const out = await git.raw([
-    'log',
-    `-n${limit}`,
-    '--pretty=format:%H%x00%h%x00%s%x00%cr%x00%an',
-  ])
+  const out = await git.raw(['log', `-n${limit}`, '--pretty=format:%H%x00%h%x00%s%x00%cr%x00%an'])
   const commits: CommitEntry[] = []
   for (const line of out.split('\n')) {
     if (!line.trim()) continue
@@ -642,16 +650,15 @@ export async function listCommits(repoPath: string, limit = 50): Promise<CommitE
 }
 
 /** Subjects of the commits on HEAD that `baseRef` does not have (newest first). */
-export async function listCommitSubjectsSince(
-  repoPath: string,
-  baseRef: string,
-  limit = 50,
-): Promise<string[]> {
+export async function listCommitSubjectsSince(repoPath: string, baseRef: string, limit = 50): Promise<string[]> {
   const git = await ensureRepo(repoPath)
   if (!git) return []
   try {
     const out = await git.raw(['log', `-n${limit}`, '--pretty=format:%s', `${baseRef}..HEAD`])
-    return out.split('\n').map((line) => line.trim()).filter(Boolean)
+    return out
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean)
   } catch {
     return []
   }
@@ -786,7 +793,7 @@ export async function commit(
     includeUnstaged?: boolean
     /** Commit only these paths (staging their unstaged changes too); anything else is left alone. */
     paths?: string[]
-  }
+  },
 ): Promise<string> {
   const git = await ensureRepo(repoPath)
   if (!git) throw new Error('Not a git repository')
@@ -821,11 +828,7 @@ export class MergeConflictError extends Error {
  * MergeConflictError is thrown listing the conflicted files. Conflicts are
  * surfaced to a human, never auto-resolved (§17.4). Returns the merge commit sha.
  */
-export async function mergeBranch(
-  worktreePath: string,
-  branch: string,
-  message?: string,
-): Promise<string> {
+export async function mergeBranch(worktreePath: string, branch: string, message?: string): Promise<string> {
   const git = await ensureRepo(worktreePath)
   if (!git) throw new Error('Not a git repository')
   let failure: unknown
@@ -859,13 +862,7 @@ export async function mergeBranch(
   return (await git.revparse(['HEAD'])).trim()
 }
 
-export type PushErrorCode =
-  | 'no-remote'
-  | 'no-upstream'
-  | 'rejected'
-  | 'remote-changed'
-  | 'auth'
-  | 'unknown'
+export type PushErrorCode = 'no-remote' | 'no-upstream' | 'rejected' | 'remote-changed' | 'auth' | 'unknown'
 
 export class PushError extends Error {
   code: PushErrorCode
@@ -888,7 +885,9 @@ function classifyPushError(output: string): PushErrorCode {
   if (/stale info|stale info; you may need to fetch|cannot lock ref|remote ref .* changed/.test(text)) {
     return 'remote-changed'
   }
-  if (/authentication failed|could not read username|permission denied|access denied|403|fatal: could not read/.test(text)) {
+  if (
+    /authentication failed|could not read username|permission denied|access denied|403|fatal: could not read/.test(text)
+  ) {
     return 'auth'
   }
   return 'unknown'
@@ -901,9 +900,7 @@ function classifyPushError(output: string): PushErrorCode {
  */
 async function resolvePushRemote(git: ReturnType<typeof simpleGit>): Promise<string | null> {
   try {
-    const upstream = (
-      await git.raw(['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}'])
-    ).trim()
+    const upstream = (await git.raw(['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}'])).trim()
     // e.g. "origin/main" → remote is the segment before the first slash.
     const slash = upstream.indexOf('/')
     if (slash > 0) return upstream.slice(0, slash)
@@ -929,9 +926,7 @@ export async function getPushStatus(repoPath: string): Promise<{
   const status = await git.status()
   let upstream: string | null = null
   try {
-    upstream = (
-      await git.raw(['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}'])
-    ).trim() || null
+    upstream = (await git.raw(['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}'])).trim() || null
   } catch {
     upstream = null
   }
@@ -946,10 +941,7 @@ export async function getPushStatus(repoPath: string): Promise<{
   }
 }
 
-export async function push(
-  repoPath: string,
-  options?: { setUpstream?: boolean; force?: boolean }
-): Promise<boolean> {
+export async function push(repoPath: string, options?: { setUpstream?: boolean; force?: boolean }): Promise<boolean> {
   const git = await ensureRepo(repoPath)
   if (!git) throw new Error('Not a git repository')
 
@@ -1092,9 +1084,7 @@ export async function restoreAll(repoPath: string): Promise<boolean> {
   const status = await git.status()
 
   // Tracked paths with an unstaged working-tree change ('M', 'D', …; '?' = untracked).
-  const tracked = status.files
-    .filter((f) => f.working_dir !== ' ' && f.working_dir !== '?')
-    .map((f) => f.path)
+  const tracked = status.files.filter((f) => f.working_dir !== ' ' && f.working_dir !== '?').map((f) => f.path)
   if (tracked.length > 0) {
     await git.raw(['restore', '--', ...tracked])
   }

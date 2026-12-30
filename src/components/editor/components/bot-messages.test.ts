@@ -45,7 +45,8 @@ it('waits for an unlabelled turn to finish and skips pre-tool text', () => {
 })
 
 it('shows every sent message at once and nothing the Bot wrote for itself', () => {
-  const sent = (text: string) => ({ type: 'text', text, state: 'done', providerMetadata: { operon: { sent: true } } }) as const
+  const sent = (text: string) =>
+    ({ type: 'text', text, state: 'done', providerMetadata: { operon: { sent: true } } }) as const
   const call = { ...tool, state: 'output-available', output: 'ok' } as const
   const turn = reply(sent('On it'), call, { type: 'reasoning', text: 'private' }, sent('Done'), call)
   for (const generating of [true, false]) {
@@ -55,17 +56,25 @@ it('shows every sent message at once and nothing the Bot wrote for itself', () =
 })
 
 it('keeps interactive questions when ordinary commentary is hidden', () => {
-  const question: UIMessage['parts'][number] = { type: 'text', text: 'Which one?', providerMetadata: {
-    runtime: { phase: 'commentary', questions: [{ title: 'Which one?' }] },
-  } }
+  const question: UIMessage['parts'][number] = {
+    type: 'text',
+    text: 'Which one?',
+    providerMetadata: {
+      runtime: { phase: 'commentary', questions: [{ title: 'Which one?' }] },
+    },
+  }
   expect(botMessages([reply(question)], 'phone', true)[0].parts).toEqual([question])
 })
 
 it('chooses the last complete text by position even if an earlier block was labelled final', () => {
   const earlier = { type: 'text', text: 'Starting', providerMetadata: { runtime: { phase: 'final_answer' } } } as const
   const result = { type: 'text', text: 'First paragraph.\n\nSecond paragraph.' } as const
-  const turn = reply(earlier, result, { type: 'text', text: ' ' },
-    { type: 'text', text: 'Discarded', providerMetadata: { runtime: { superseded: true } } })
+  const turn = reply(
+    earlier,
+    result,
+    { type: 'text', text: ' ' },
+    { type: 'text', text: 'Discarded', providerMetadata: { runtime: { superseded: true } } },
+  )
   expect(botMessages([turn], 'desktop', true)).toEqual([])
   expect(botMessages([turn])[0].parts).toEqual([result])
 })

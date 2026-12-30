@@ -7,14 +7,24 @@ function update(fields: Record<string, unknown>): string {
 
 describe('rewriteLine', () => {
   it('wraps a string rawOutput so the SDK accepts the update (antigravity)', () => {
-    const line = update({ sessionUpdate: 'tool_call_update', toolCallId: 't', status: 'failed', rawOutput: 'Tool execution failed' })
+    const line = update({
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 't',
+      status: 'failed',
+      rawOutput: 'Tool execution failed',
+    })
     const out = rewriteLine(line)
     expect(out?.endsWith('\n')).toBe(true)
     expect(JSON.parse(out ?? '').params.update.rawOutput).toEqual({ output: 'Tool execution failed' })
   })
 
   it('leaves an object rawOutput untouched', () => {
-    const line = update({ sessionUpdate: 'tool_call_update', toolCallId: 't', status: 'completed', rawOutput: { output: 'ok' } })
+    const line = update({
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 't',
+      status: 'completed',
+      rawOutput: { output: 'ok' },
+    })
     expect(rewriteLine(line)).toBe(line)
   })
 

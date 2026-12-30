@@ -65,7 +65,9 @@ describe.skipIf(!opened)('reply persistence', () => {
 
   beforeEach(() => {
     chatId = storage.createChat({
-      tp: 'chat', title: 'Chat', updatedAt: 1,
+      tp: 'chat',
+      title: 'Chat',
+      updatedAt: 1,
       messages: [{ id: 'u1', role: 'user', parts: [{ type: 'text', text: 'q' }] } as UIMessage],
     })
     upserts.length = 0
@@ -88,8 +90,17 @@ describe.skipIf(!opened)('reply persistence', () => {
     writer.save(reply({ type: 'text', text: 'one', state: 'done' }, { type: 'text', text: 'tw', state: 'streaming' }))
     upserts.length = 0
 
-    writer.save(reply({ type: 'text', text: 'one', state: 'done' }, { type: 'text', text: 'two', state: 'done' }, { type: 'text', text: 'th', state: 'streaming' }))
-    expect(upserts).toEqual([{ idx: 1, text: 'two' }, { idx: 2, text: 'th' }])
+    writer.save(
+      reply(
+        { type: 'text', text: 'one', state: 'done' },
+        { type: 'text', text: 'two', state: 'done' },
+        { type: 'text', text: 'th', state: 'streaming' },
+      ),
+    )
+    expect(upserts).toEqual([
+      { idx: 1, text: 'two' },
+      { idx: 2, text: 'th' },
+    ])
     upserts.length = 0
 
     const final = reply(
@@ -102,11 +113,14 @@ describe.skipIf(!opened)('reply persistence', () => {
     expect(stored()).toEqual(final)
   })
 
-  it('writes every part on a new writer\'s first save, so a continuation stores what it assembled', () => {
+  it("writes every part on a new writer's first save, so a continuation stores what it assembled", () => {
     createReplyWriter({ chatId }).save(reply({ type: 'text', text: 'old', state: 'done' }, tool('approval-requested')))
     upserts.length = 0
 
-    const continued = reply({ type: 'text', text: 'as sent back', state: 'done' }, tool('output-available', { output: 1 }))
+    const continued = reply(
+      { type: 'text', text: 'as sent back', state: 'done' },
+      tool('output-available', { output: 1 }),
+    )
     createReplyWriter({ chatId }).save(continued)
     expect(upserts.map((u) => u.idx)).toEqual([0, 1])
     expect(stored()).toEqual(continued)
@@ -118,20 +132,32 @@ describe.skipIf(!opened)('reply persistence', () => {
       const writer = createReplyWriter({ chatId })
       writer.save(reply({ type: 'text', text: 'working', state: 'streaming' }))
       for (const id of ['first', 'second']) {
-        expect(persistInjectedUserMessage(chatId, {
-          id: 'voice-call-' + id, role: 'assistant', parts: [{ type: 'data-voice-call', data: {
-            callId: id, leftover: [{ role: 'user', text: id }],
-          } }],
-        }).success).toBe(true)
+        expect(
+          persistInjectedUserMessage(chatId, {
+            id: 'voice-call-' + id,
+            role: 'assistant',
+            parts: [
+              {
+                type: 'data-voice-call',
+                data: {
+                  callId: id,
+                  leftover: [{ role: 'user', text: id }],
+                },
+              },
+            ],
+          }).success,
+        ).toBe(true)
       }
       const pending = withVoiceBackground(storage, chatId, 's1', 'continue')
-      expect(pending.input).toMatch(/^<voice_conversation_background>[\s\S]*first\nUser: second\n<\/voice_conversation_background>\n\ncontinue$/)
+      expect(pending.input).toMatch(
+        /^<voice_conversation_background>[\s\S]*first\nUser: second\n<\/voice_conversation_background>\n\ncontinue$/,
+      )
       expect(storage.getVoiceCalls(chatId)).toHaveLength(2)
       pending.accepted?.()
       expect(withVoiceBackground(storage, chatId, 's2', 'next').input).toBe('next')
       writer.save(reply({ type: 'text', text: 'finished', state: 'done' }))
       const messages = storage.getChatEntry(chatId)!.messages as UIMessage[]
-      expect(messages.map(m => m.id)).toEqual(['u1', 'voice-call-first', 'voice-call-second', 'a1'])
+      expect(messages.map((m) => m.id)).toEqual(['u1', 'voice-call-first', 'voice-call-second', 'a1'])
       expect(messages[1].parts[0]).toMatchObject({ data: { carriedInto: 's1' } })
       expect(stored()?.parts[0]).toMatchObject({ text: 'finished' })
     } finally {
@@ -140,7 +166,9 @@ describe.skipIf(!opened)('reply persistence', () => {
   })
 
   it('merges assistant metadata into the stored message', () => {
-    createReplyWriter({ chatId, assistantMetadata: { source: 'cron' } }).save(reply({ type: 'text', text: 'x', state: 'done' }))
+    createReplyWriter({ chatId, assistantMetadata: { source: 'cron' } }).save(
+      reply({ type: 'text', text: 'x', state: 'done' }),
+    )
     expect(stored()?.metadata).toEqual({ source: 'cron' })
   })
 
@@ -159,10 +187,19 @@ describe.skipIf(!opened)('reply persistence', () => {
 })
 
 describe.skipIf(!opened)('rememberChatTurnSettings', () => {
-  const agentChat = () => storage.createChat({
-    tp: 'subagent', title: 'Agent: e2e', updatedAt: 1, providerId: 'codex', model: 'gpt-a', thinkingLevel: 'high',
-    metadata: { modeId: 'fullAccess', externalAgent: { agentId: 'ext-1', parentChatId: 9, description: 'e2e', model: 'gpt-a' } },
-  })
+  const agentChat = () =>
+    storage.createChat({
+      tp: 'subagent',
+      title: 'Agent: e2e',
+      updatedAt: 1,
+      providerId: 'codex',
+      model: 'gpt-a',
+      thinkingLevel: 'high',
+      metadata: {
+        modeId: 'fullAccess',
+        externalAgent: { agentId: 'ext-1', parentChatId: 9, description: 'e2e', model: 'gpt-a' },
+      },
+    })
 
   it("saves a pick made in an agent's tab, keeping the rest of its metadata", () => {
     const chatId = agentChat()

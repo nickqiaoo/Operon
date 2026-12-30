@@ -21,10 +21,7 @@ import {
   resolveCopilotCliPath,
 } from './config.js'
 import { CopilotRuntimeSession } from './session.js'
-import {
-  createCopilotSlashCommandState,
-  getCopilotSlashCommands,
-} from './slash-commands.js'
+import { createCopilotSlashCommandState, getCopilotSlashCommands } from './slash-commands.js'
 
 const logger = createRuntimeLogger('copilot')
 
@@ -71,11 +68,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
 async function discoverSlashCommands(client: CopilotClient): Promise<SlashCommandItem[]> {
   const state = createCopilotSlashCommandState()
   const [commandsResult, skillsResult] = await Promise.allSettled([
-    withTimeout(
-      client.rpc.commands.list(),
-      MODEL_PROBE_TIMEOUT_MS,
-      'copilot commands.list()',
-    ),
+    withTimeout(client.rpc.commands.list(), MODEL_PROBE_TIMEOUT_MS, 'copilot commands.list()'),
     withTimeout(
       client.rpc.skills.discover({ projectPaths: [process.cwd()] }),
       MODEL_PROBE_TIMEOUT_MS,
@@ -93,9 +86,7 @@ async function discoverSlashCommands(client: CopilotClient): Promise<SlashComman
   } else {
     logger.warn(
       `commands.list failed: ${
-        commandsResult.reason instanceof Error
-          ? commandsResult.reason.message
-          : String(commandsResult.reason)
+        commandsResult.reason instanceof Error ? commandsResult.reason.message : String(commandsResult.reason)
       }`,
     )
   }
@@ -112,9 +103,7 @@ async function discoverSlashCommands(client: CopilotClient): Promise<SlashComman
   } else {
     logger.warn(
       `skills.discover failed: ${
-        skillsResult.reason instanceof Error
-          ? skillsResult.reason.message
-          : String(skillsResult.reason)
+        skillsResult.reason instanceof Error ? skillsResult.reason.message : String(skillsResult.reason)
       }`,
     )
   }

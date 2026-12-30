@@ -30,7 +30,10 @@ const claudeShellStopped = `<task-notification>
 <note>No completion record was found for it in the previous session.</note>
 </task-notification>`
 
-const operonEvent = (line: string, taskId = 'monitor-1') => `<extension-message from="background" taskId="${taskId}" event="monitor_event">
+const operonEvent = (
+  line: string,
+  taskId = 'monitor-1',
+) => `<extension-message from="background" taskId="${taskId}" event="monitor_event">
 [system: automated event, NOT a message from the user. The event below is the monitored command's output, not the user's.]
 Monitor event: "errors in deploy.log" (task ${taskId})
 <event>
@@ -54,7 +57,12 @@ ${headline}
 describe('parseBackgroundNotices', () => {
   it('reads a Claude Code monitor event', () => {
     expect(parseBackgroundNotices(claudeEvent('1) [ci] › chat.spec.ts:15:1'))).toEqual([
-      { type: 'monitor-event', taskId: 'boeyy5wma', description: 'Playwright e2e failures', text: '1) [ci] › chat.spec.ts:15:1' },
+      {
+        type: 'monitor-event',
+        taskId: 'boeyy5wma',
+        description: 'Playwright e2e failures',
+        text: '1) [ci] › chat.spec.ts:15:1',
+      },
     ])
   })
 
@@ -100,17 +108,29 @@ describe('parseBackgroundNotices', () => {
   })
 
   it('reads operon monitor settles', () => {
-    expect(parseBackgroundNotices(operonSettle('Monitor "errors in deploy.log" script failed (exit 2): boom'))).toEqual([
+    expect(parseBackgroundNotices(operonSettle('Monitor "errors in deploy.log" script failed (exit 2): boom'))).toEqual(
+      [
+        {
+          type: 'monitor-ended',
+          taskId: 'monitor-1',
+          description: 'errors in deploy.log',
+          status: 'Script failed (exit 2): boom',
+          outcome: 'error',
+        },
+      ],
+    )
+    expect(
+      parseBackgroundNotices(
+        operonSettle('[Monitor expired after 5m with no events delivered. Re-arm it if you still need the watch.]'),
+      ),
+    ).toEqual([
       {
         type: 'monitor-ended',
         taskId: 'monitor-1',
-        description: 'errors in deploy.log',
-        status: 'Script failed (exit 2): boom',
-        outcome: 'error',
+        description: undefined,
+        status: 'Expired after 5m with no events delivered',
+        outcome: 'expired',
       },
-    ])
-    expect(parseBackgroundNotices(operonSettle('[Monitor expired after 5m with no events delivered. Re-arm it if you still need the watch.]'))).toEqual([
-      { type: 'monitor-ended', taskId: 'monitor-1', description: undefined, status: 'Expired after 5m with no events delivered', outcome: 'expired' },
     ])
   })
 
@@ -135,7 +155,13 @@ describe('foldMonitorEventRuns', () => {
   const reply = (id: string): UIMessage => ({ id, role: 'assistant', parts: [{ type: 'text', text: 'ok' }] })
 
   it('folds adjacent messages of one monitor into the first', () => {
-    const messages = [reply('r0'), user('e1', operonEvent('a')), user('e2', operonEvent('b')), user('e3', operonEvent('c')), reply('r1')]
+    const messages = [
+      reply('r0'),
+      user('e1', operonEvent('a')),
+      user('e2', operonEvent('b')),
+      user('e3', operonEvent('c')),
+      reply('r1'),
+    ]
     const folded = foldMonitorEventRuns(messages)
     expect(folded.map((m) => m.id)).toEqual(['r0', 'e1', 'r1'])
     const text = folded[1].parts[0].type === 'text' ? folded[1].parts[0].text : ''
@@ -143,7 +169,13 @@ describe('foldMonitorEventRuns', () => {
   })
 
   it('keeps different monitors, replies in between and pinned rounds apart', () => {
-    const messages = [user('e1', operonEvent('a')), user('x1', operonEvent('b', 'monitor-2')), reply('r'), user('e2', operonEvent('c')), user('e3', operonEvent('d'))]
+    const messages = [
+      user('e1', operonEvent('a')),
+      user('x1', operonEvent('b', 'monitor-2')),
+      reply('r'),
+      user('e2', operonEvent('c')),
+      user('e3', operonEvent('d')),
+    ]
     expect(foldMonitorEventRuns(messages, new Set(['e3']))).toBe(messages)
   })
 

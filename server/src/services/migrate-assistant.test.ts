@@ -27,7 +27,8 @@ it('leaves new installs and unused template profiles alone', () => {
   migrateAssistantMemory(storage)
   mkdirSync(source)
   // The old assistant wrote the template memory.md had before it became an index.
-  for (const [file, text] of Object.entries({ ...DEFAULT_PROFILE_FILES, memory: LEGACY_MEMORY_TEMPLATE })) writeFileSync(join(source, file + '.md'), text)
+  for (const [file, text] of Object.entries({ ...DEFAULT_PROFILE_FILES, memory: LEGACY_MEMORY_TEMPLATE }))
+    writeFileSync(join(source, file + '.md'), text)
   migrateAssistantMemory(storage)
   expect(storage.listAgents()).toEqual([])
   expect(existsSync(join(home, 'bots'))).toBe(false)

@@ -4,7 +4,13 @@ import { matchGithubLink } from './github-links'
 describe('matchGithubLink', () => {
   it('reads a pull request URL', () => {
     expect(matchGithubLink('https://github.com/nickqiaoo/operon-agents/pull/1')).toEqual({
-      ref: { url: 'https://github.com/nickqiaoo/operon-agents/pull/1', owner: 'nickqiaoo', repo: 'operon-agents', kind: 'pull', number: 1 },
+      ref: {
+        url: 'https://github.com/nickqiaoo/operon-agents/pull/1',
+        owner: 'nickqiaoo',
+        repo: 'operon-agents',
+        kind: 'pull',
+        number: 1,
+      },
       rest: '',
     })
   })
@@ -14,7 +20,9 @@ describe('matchGithubLink', () => {
   })
 
   it('keeps sub-pages and fragments in the URL', () => {
-    expect(matchGithubLink('https://github.com/a/b/pull/2/files#diff-1')?.ref.url).toBe('https://github.com/a/b/pull/2/files#diff-1')
+    expect(matchGithubLink('https://github.com/a/b/pull/2/files#diff-1')?.ref.url).toBe(
+      'https://github.com/a/b/pull/2/files#diff-1',
+    )
   })
 
   it('rejects URLs that are not a PR or issue', () => {

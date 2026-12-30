@@ -40,15 +40,15 @@ describe('tool input at approval time', () => {
       return { decision: 'rejected' }
     })
     handle.setResponses([
-      fauxAssistantMessage(fauxToolCall('Bash', { command: 'git push', description: 'Push' }), { stopReason: 'toolUse' }),
+      fauxAssistantMessage(fauxToolCall('Bash', { command: 'git push', description: 'Push' }), {
+        stopReason: 'toolUse',
+      }),
       fauxAssistantMessage('done', { stopReason: 'stop' }),
     ])
 
     await session.prompt('go')
     await harness.close()
 
-    expect(seen).toEqual([
-      { toolName: 'Bash', input: { command: 'git push', description: 'Push' }, started: false },
-    ])
+    expect(seen).toEqual([{ toolName: 'Bash', input: { command: 'git push', description: 'Push' }, started: false }])
   })
 })

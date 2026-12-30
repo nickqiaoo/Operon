@@ -1,16 +1,16 @@
-import { CoordinatorSlot } from "@/components/coordinator/CoordinatorPanels"
-import { AppEntry } from "@/components/mcp-apps/AppEntry"
-import { CreatorPanel } from "@/components/mcp-apps/CreatorPanel"
-import { BrowserTab } from "../content/BrowserTab"
-import { SnapshotReview } from "@/components/logical-project/DeliveryDiff"
-import { ReviewTab } from "../content/ReviewTab"
-import { SideChatTab } from "../content/SideChatTab"
-import { TerminalTab } from "../content/TerminalTab"
-import { WorkspaceBrowserTab } from "../content/WorkspaceBrowserTab"
-import { WorkflowTab } from "../content/WorkflowTab"
-import { NewTabPage } from "../content/NewTabPage"
-import type { PanelId, Tab } from "./types"
-import { FormattedMessage } from "react-intl"
+import { CoordinatorSlot } from '@/components/coordinator/CoordinatorPanels'
+import { AppEntry } from '@/components/mcp-apps/AppEntry'
+import { CreatorPanel } from '@/components/mcp-apps/CreatorPanel'
+import { BrowserTab } from '../content/BrowserTab'
+import { SnapshotReview } from '@/components/logical-project/DeliveryDiff'
+import { ReviewTab } from '../content/ReviewTab'
+import { SideChatTab } from '../content/SideChatTab'
+import { TerminalTab } from '../content/TerminalTab'
+import { WorkspaceBrowserTab } from '../content/WorkspaceBrowserTab'
+import { WorkflowTab } from '../content/WorkflowTab'
+import { NewTabPage } from '../content/NewTabPage'
+import type { PanelId, Tab } from './types'
+import { FormattedMessage } from 'react-intl'
 
 interface TabContentProps {
   panelId: PanelId
@@ -37,9 +37,9 @@ interface TabContentProps {
  */
 export function TabContent({ panelId, tab, isActive }: TabContentProps) {
   switch (tab.payload.type) {
-    case "coordinator":
+    case 'coordinator':
       return <CoordinatorSlot section={tab.payload.section} active={isActive} />
-    case "workspace-browser":
+    case 'workspace-browser':
       return (
         <WorkspaceBrowserTab
           panelId={panelId}
@@ -54,10 +54,10 @@ export function TabContent({ panelId, tab, isActive }: TabContentProps) {
           gotoNonce={tab.payload.gotoNonce}
         />
       )
-    case "review":
+    case 'review':
       if (tab.payload.source) return <SnapshotReview source={tab.payload.source} />
       return <ReviewTab tabId={tab.tabId} rootPath={tab.payload.rootPath} />
-    case "side-chat":
+    case 'side-chat':
       return (
         <SideChatTab
           chatId={tab.payload.chatId}
@@ -66,15 +66,9 @@ export function TabContent({ panelId, tab, isActive }: TabContentProps) {
           isActive={isActive}
         />
       )
-    case "terminal":
-      return (
-        <TerminalTab
-          terminalId={tab.payload.terminalId}
-          cwd={tab.payload.cwd}
-          isActive={isActive}
-        />
-      )
-    case "browser":
+    case 'terminal':
+      return <TerminalTab terminalId={tab.payload.terminalId} cwd={tab.payload.cwd} isActive={isActive} />
+    case 'browser':
       return (
         <BrowserTab
           panelId={panelId}
@@ -85,33 +79,42 @@ export function TabContent({ panelId, tab, isActive }: TabContentProps) {
           chatId={tab.payload.chatId}
         />
       )
-    case "mcp-app":
-      if (tab.payload.nodeId) return <div className="p-4 text-sm text-muted-foreground"><FormattedMessage id="tab.app.localOnly" defaultMessage="MCP Apps can only open on the local machine." /></div>
+    case 'mcp-app':
+      if (tab.payload.nodeId)
+        return (
+          <div className="p-4 text-sm text-muted-foreground">
+            <FormattedMessage id="tab.app.localOnly" defaultMessage="MCP Apps can only open on the local machine." />
+          </div>
+        )
       if (tab.payload.preview && tab.payload.chatId) {
-        return <CreatorPanel tabId={tab.tabId} panelId={panelId} selection={tab.payload} preview={tab.payload.preview}
-          chatId={tab.payload.chatId} isActive={isActive} />
+        return (
+          <CreatorPanel
+            tabId={tab.tabId}
+            panelId={panelId}
+            selection={tab.payload}
+            preview={tab.payload.preview}
+            chatId={tab.payload.chatId}
+            isActive={isActive}
+          />
+        )
       }
       return <AppEntry selection={tab.payload} location="thread" isActive={isActive} />
-    case "workflow":
+    case 'workflow':
       return <WorkflowTab />
-    case "new-tab":
+    case 'new-tab':
       return <NewTabPage panelId={panelId} replaceTabId={tab.tabId} isActive={isActive} />
-    case "placeholder":
+    case 'placeholder':
       return (
         <div className="flex h-full flex-col items-center justify-center gap-2 p-6">
           <div className="text-sm text-foreground">{tab.payload.label}</div>
-          <div className="text-xs text-muted-foreground">
-            Phase 1 placeholder — content wired in later phases.
-          </div>
+          <div className="text-xs text-muted-foreground">Phase 1 placeholder — content wired in later phases.</div>
         </div>
       )
-    case "diff":
+    case 'diff':
       return (
         <div className="flex h-full flex-col items-center justify-center gap-2 p-6">
           <div className="text-sm font-medium">{tab.title}</div>
-          <div className="text-xs text-muted-foreground">
-            Not implemented yet ({tab.payload.type})
-          </div>
+          <div className="text-xs text-muted-foreground">Not implemented yet ({tab.payload.type})</div>
         </div>
       )
   }

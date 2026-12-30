@@ -160,7 +160,8 @@ async function selectedWords(root: string | undefined, context: Record<string, u
     const words = blockWords(JSON.parse(await readFile(join(root, 'doc', 'tabs', `${tab}.json`), 'utf8')), ids)
     const range = typeof context.range === 'string' ? /^(.+):(\d+)-(\d+)$/.exec(context.range) : null
     // A range inside one block is an exact text selection.
-    if (range && ids.length === 1 && range[1] === ids[0]) return words.slice(Number(range[2]), Number(range[3])) || words
+    if (range && ids.length === 1 && range[1] === ids[0])
+      return words.slice(Number(range[2]), Number(range[3])) || words
     return words || undefined
   } catch {
     return undefined
@@ -292,8 +293,16 @@ export class OpenArtifactsHarness {
         done()
       }
       ws.addEventListener('open', settle(resolve), { once: true })
-      ws.addEventListener('error', settle(() => reject(new Error('Harness connect error'))), { once: true })
-      ws.addEventListener('close', settle(() => reject(new Error('Harness closed'))), { once: true })
+      ws.addEventListener(
+        'error',
+        settle(() => reject(new Error('Harness connect error'))),
+        { once: true },
+      )
+      ws.addEventListener(
+        'close',
+        settle(() => reject(new Error('Harness closed'))),
+        { once: true },
+      )
     })
 
     const name = this.agentName

@@ -1,33 +1,33 @@
-import { useState } from 'react';
-import { FormattedMessage } from 'react-intl';
-import { AlertTriangle, ChevronDown, ChevronUp, SquarePen, Undo2 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
+import { useState } from 'react'
+import { FormattedMessage } from 'react-intl'
+import { AlertTriangle, ChevronDown, ChevronUp, SquarePen, Undo2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 
 export interface TurnDiffFile {
-  path: string;
-  status: string;
-  additions: number;
-  deletions: number;
+  path: string
+  status: string
+  additions: number
+  deletions: number
   /** The change may not be this chat's; undoing leaves it out unless picked. */
-  uncertain?: boolean;
+  uncertain?: boolean
   /** With `uncertain`: it probably isn't, so it is listed apart and not counted. */
-  likelyOther?: boolean;
+  likelyOther?: boolean
 }
 
 interface TurnDiffCardProps {
-  files: TurnDiffFile[];
+  files: TurnDiffFile[]
   /**
    * Only offered on the newest turn that changed files, where rewinding to the
    * start of the turn is exactly "undo this turn". Older turns rewind from the
    * user message instead, where the checkpoint actually sits.
    */
-  onUndo?: () => void;
-  onReview?: () => void;
-  className?: string;
+  onUndo?: () => void
+  onReview?: () => void
+  className?: string
 }
 
-const INITIAL_VISIBLE = 3;
+const INITIAL_VISIBLE = 3
 
 function FileRow({ file }: { file: TurnDiffFile }) {
   return (
@@ -36,14 +36,16 @@ function FileRow({ file }: { file: TurnDiffFile }) {
         <span className="truncate text-foreground/72" title={file.path}>
           {file.path}
         </span>
-        {file.uncertain && !file.likelyOther ? <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-status-warn" aria-hidden /> : null}
+        {file.uncertain && !file.likelyOther ? (
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-status-warn" aria-hidden />
+        ) : null}
       </span>
       <span className="shrink-0 text-xs tabular-nums">
         <span className="text-diff-add">+{file.additions}</span>{' '}
         <span className="text-diff-remove">-{file.deletions}</span>
       </span>
     </div>
-  );
+  )
 }
 
 /**
@@ -51,20 +53,25 @@ function FileRow({ file }: { file: TurnDiffFile }) {
  * collapsible per-file list, and Undo (rewind) + Review actions.
  */
 export function TurnDiffCard({ files: allFiles, onUndo, onReview, className }: TurnDiffCardProps) {
-  const [expanded, setExpanded] = useState(false);
-  const [othersShown, setOthersShown] = useState(false);
-  const files = allFiles.filter((file) => !file.likelyOther);
-  const others = allFiles.filter((file) => file.likelyOther);
+  const [expanded, setExpanded] = useState(false)
+  const [othersShown, setOthersShown] = useState(false)
+  const files = allFiles.filter((file) => !file.likelyOther)
+  const others = allFiles.filter((file) => file.likelyOther)
 
-  if (files.length === 0) return null;
+  if (files.length === 0) return null
 
-  const totalAdded = files.reduce((sum, f) => sum + f.additions, 0);
-  const totalRemoved = files.reduce((sum, f) => sum + f.deletions, 0);
-  const visible = expanded ? files : files.slice(0, INITIAL_VISIBLE);
-  const hiddenCount = files.length - visible.length;
+  const totalAdded = files.reduce((sum, f) => sum + f.additions, 0)
+  const totalRemoved = files.reduce((sum, f) => sum + f.deletions, 0)
+  const visible = expanded ? files : files.slice(0, INITIAL_VISIBLE)
+  const hiddenCount = files.length - visible.length
 
   return (
-    <div className={cn('rounded-xl border border-border/60 bg-popover/90 shadow-input dark:border-border/35 dark:bg-popover/75', className)}>
+    <div
+      className={cn(
+        'rounded-xl border border-border/60 bg-popover/90 shadow-input dark:border-border/35 dark:bg-popover/75',
+        className,
+      )}
+    >
       {/* Header */}
       <div className="flex items-center justify-between gap-2 px-4 py-3">
         <div className="flex items-center gap-3 min-w-0">
@@ -73,7 +80,11 @@ export function TurnDiffCard({ files: allFiles, onUndo, onReview, className }: T
           </div>
           <div className="min-w-0">
             <div className="text-sm font-medium truncate">
-              <FormattedMessage id="editor.turnDiff.edited" defaultMessage="{count, plural, one {Edited # file} other {Edited # files}}" values={{ count: files.length }} />
+              <FormattedMessage
+                id="editor.turnDiff.edited"
+                defaultMessage="{count, plural, one {Edited # file} other {Edited # files}}"
+                values={{ count: files.length }}
+              />
             </div>
             <div className="text-xs">
               <span className="text-diff-add">+{totalAdded}</span>{' '}
@@ -108,7 +119,9 @@ export function TurnDiffCard({ files: allFiles, onUndo, onReview, className }: T
 
       {/* File list */}
       <div className="border-t border-border/40">
-        {visible.map((file) => <FileRow key={file.path} file={file} />)}
+        {visible.map((file) => (
+          <FileRow key={file.path} file={file} />
+        ))}
 
         {files.length > INITIAL_VISIBLE ? (
           <button
@@ -124,7 +137,11 @@ export function TurnDiffCard({ files: allFiles, onUndo, onReview, className }: T
             ) : (
               <>
                 <ChevronDown className="h-3.5 w-3.5" />
-                <FormattedMessage id="editor.turnDiff.showMore" defaultMessage="Show {count, plural, one {# more file} other {# more files}}" values={{ count: hiddenCount }} />
+                <FormattedMessage
+                  id="editor.turnDiff.showMore"
+                  defaultMessage="Show {count, plural, one {# more file} other {# more files}}"
+                  values={{ count: hiddenCount }}
+                />
               </>
             )}
           </button>
@@ -140,11 +157,15 @@ export function TurnDiffCard({ files: allFiles, onUndo, onReview, className }: T
             className="flex w-full items-center gap-1.5 px-4 py-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
           >
             {othersShown ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-            <FormattedMessage id="editor.turnDiff.others" defaultMessage="{count, plural, one {# more file} other {# more files}} may be from another chat" values={{ count: others.length }} />
+            <FormattedMessage
+              id="editor.turnDiff.others"
+              defaultMessage="{count, plural, one {# more file} other {# more files}} may be from another chat"
+              values={{ count: others.length }}
+            />
           </button>
           {othersShown ? others.map((file) => <FileRow key={file.path} file={file} />) : null}
         </div>
       ) : null}
     </div>
-  );
+  )
 }

@@ -1,6 +1,6 @@
-import { MessagingIcon } from "@/components/icons/MessagingIcon"
+import { MessagingIcon } from '@/components/icons/MessagingIcon'
 import { useChatApi } from '@/lib/chat-api-context'
-import { useEffect, useState } from "react"
+import { useEffect, useState } from 'react'
 import {
   AlertCircle,
   ArrowRight,
@@ -12,27 +12,22 @@ import {
   EyeOff,
   Loader2,
   XIcon,
-} from "lucide-react"
-import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
-import { openExternalUrl } from "@/lib/open-external"
-import type { Agent } from "@/types/channel"
-import type { IMProviderCreateInput } from "@/types/im"
-import { FormattedMessage, useIntl } from "react-intl"
-import { Input } from "@/components/ui/input"
-import { Textarea } from "@/components/ui/textarea"
-import { FIELD_LABEL } from "@/components/ui/form-styles"
+} from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { openExternalUrl } from '@/lib/open-external'
+import type { Agent } from '@/types/channel'
+import type { IMProviderCreateInput } from '@/types/im'
+import { FormattedMessage, useIntl } from 'react-intl'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
+import { FIELD_LABEL } from '@/components/ui/form-styles'
+import { useMutation } from '@tanstack/react-query'
 
-type Step = "name" | "manifest" | "install"
+type Step = 'name' | 'manifest' | 'install'
 
-const SLACK_APPS_URL = "https://api.slack.com/apps"
-const SLACK_NEW_APP_URL = "https://api.slack.com/apps?new_app=1"
+const SLACK_APPS_URL = 'https://api.slack.com/apps'
+const SLACK_NEW_APP_URL = 'https://api.slack.com/apps?new_app=1'
 
 export function SlackQuickSetupDialog({
   open,
@@ -47,84 +42,91 @@ export function SlackQuickSetupDialog({
 }) {
   const api = useChatApi()
   const intl = useIntl()
-  const [step, setStep] = useState<Step>("name")
+  const [step, setStep] = useState<Step>('name')
 
-  const [displayName, setDisplayName] = useState("")
+  const [displayName, setDisplayName] = useState('')
 
-  const [manifest, setManifest] = useState("")
-  const [botToken, setBotToken] = useState("")
-  const [appToken, setAppToken] = useState("")
+  const [manifest, setManifest] = useState('')
+  const [botToken, setBotToken] = useState('')
+  const [appToken, setAppToken] = useState('')
   const [showBot, setShowBot] = useState(false)
   const [showApp, setShowApp] = useState(false)
 
-  const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    if (!open) return
-    setError(null)
-    setBusy(false)
-    setStep("name")
-    setDisplayName("")
-    setManifest("")
-    setBotToken("")
-    setAppToken("")
-    setShowBot(false)
-    setShowApp(false)
-  }, [open])
-
-  async function handleBuildManifest() {
-    const name = displayName.trim()
-    if (!name) {
-      setError(intl.formatMessage({ id: "settings.slack.error.nameRequired", defaultMessage: "Display name is required" }))
-      return
-    }
-    setBusy(true)
-    setError(null)
-    try {
-      const res = await api.imSlackQuickSetupManifest({ displayName: name })
-      if ("error" in res) {
-        setError(res.error)
-        return
-      }
-      setManifest(res.manifest)
-      setStep("manifest")
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setBusy(false)
+  // Opening it starts over.
+  const [wasOpen, setWasOpen] = useState(open)
+  if (wasOpen !== open) {
+    setWasOpen(open)
+    if (open) {
+      setError(null)
+      setStep('name')
+      setDisplayName('')
+      setManifest('')
+      setBotToken('')
+      setAppToken('')
+      setShowBot(false)
+      setShowApp(false)
     }
   }
 
-  async function handleFinish() {
-    const bt = botToken.trim()
-    const at = appToken.trim()
-    if (!bt || !at) {
-      setError(intl.formatMessage({ id: "settings.slack.error.tokensRequired", defaultMessage: "Both tokens are required" }))
-      return
-    }
-    setBusy(true)
-    setError(null)
-    try {
-      const payload: Omit<IMProviderCreateInput, "instanceId" | "selfUserId"> = {
-        source: "slack",
+  const manifestRequest = useMutation({
+    mutationFn: async (name: string) => {
+      const res = await api.imSlackQuickSetupManifest({ displayName: name })
+      if ('error' in res) throw new Error(res.error)
+      return res.manifest
+    },
+    onMutate: () => setError(null),
+    onSuccess: (built) => {
+      setManifest(built)
+      setStep('manifest')
+    },
+    onError: (err) => setError(err.message),
+  })
+  function handleBuildManifest() {
+    const name = displayName.trim()
+    if (name) manifestRequest.mutate(name)
+    else
+      setError(
+        intl.formatMessage({ id: 'settings.slack.error.nameRequired', defaultMessage: 'Display name is required' }),
+      )
+  }
+
+  const creation = useMutation({
+    mutationFn: (tokens: { botToken: string; appToken: string }) => {
+      const payload: Omit<IMProviderCreateInput, 'instanceId' | 'selfUserId'> = {
+        source: 'slack',
         agentId: agent.id,
         displayName: displayName.trim(),
-        credentialsJson: JSON.stringify({ botToken: bt, appToken: at }),
+        credentialsJson: JSON.stringify(tokens),
         enabled: true,
       }
-      await api.imProviderCreate(payload as IMProviderCreateInput)
+      return api.imProviderCreate(payload as IMProviderCreateInput)
+    },
+    onMutate: () => setError(null),
+    onSuccess: () => {
       onCreated()
       onClose()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setBusy(false)
-    }
+    },
+    onError: (err) => setError(err.message),
+  })
+  function handleFinish() {
+    const tokens = { botToken: botToken.trim(), appToken: appToken.trim() }
+    if (tokens.botToken && tokens.appToken) creation.mutate(tokens)
+    else
+      setError(
+        intl.formatMessage({ id: 'settings.slack.error.tokensRequired', defaultMessage: 'Both tokens are required' }),
+      )
   }
+  const busy = manifestRequest.isPending || creation.isPending
 
   return (
-    <Dialog open={open} onOpenChange={(v) => { if (!v) onClose() }}>
+    <Dialog
+      open={open}
+      onOpenChange={(v) => {
+        if (!v) onClose()
+      }}
+    >
       <DialogContent
         aria-describedby={undefined}
         className="max-h-[85vh] max-w-lg overflow-hidden flex flex-col"
@@ -135,7 +137,9 @@ export function SlackQuickSetupDialog({
             <DialogTitle className="flex items-center gap-2">
               <MessagingIcon source="slack" className="size-5" />
               <FormattedMessage id="settings.slack.title" defaultMessage="Slack quick setup" />
-              <span className="max-w-36 truncate text-xs font-normal text-muted-foreground" title={agent.name}>· {agent.name}</span>
+              <span className="max-w-36 truncate text-xs font-normal text-muted-foreground" title={agent.name}>
+                · {agent.name}
+              </span>
             </DialogTitle>
             <p className="text-xs text-muted-foreground mt-1">
               <FormattedMessage
@@ -144,7 +148,12 @@ export function SlackQuickSetupDialog({
               />
             </p>
           </div>
-          <Button variant="ghost" size="icon" className="h-7 w-7 rounded-md text-muted-foreground hover:text-foreground" onClick={onClose}>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7 rounded-md text-muted-foreground hover:text-foreground"
+            onClick={onClose}
+          >
             <XIcon className="h-4 w-4" />
           </Button>
         </DialogHeader>
@@ -152,16 +161,9 @@ export function SlackQuickSetupDialog({
         <Stepper step={step} />
 
         <div className="min-h-0 overflow-y-auto -mx-6 px-6 code-scrollbar mt-3">
-          {step === "name" && (
-            <NameStep
-              displayName={displayName}
-              onDisplayNameChange={setDisplayName}
-            />
-          )}
-          {step === "manifest" && (
-            <ManifestStep manifest={manifest} />
-          )}
-          {step === "install" && (
+          {step === 'name' && <NameStep displayName={displayName} onDisplayNameChange={setDisplayName} />}
+          {step === 'manifest' && <ManifestStep manifest={manifest} />}
+          {step === 'install' && (
             <InstallStep
               botToken={botToken}
               appToken={appToken}
@@ -186,31 +188,31 @@ export function SlackQuickSetupDialog({
           <Button size="sm" variant="ghost" onClick={onClose} className="h-8">
             <FormattedMessage id="settings.slack.cancel" defaultMessage="Cancel" />
           </Button>
-          {step === "manifest" && (
-            <Button size="sm" variant="ghost" onClick={() => setStep("name")} className="h-8">
+          {step === 'manifest' && (
+            <Button size="sm" variant="ghost" onClick={() => setStep('name')} className="h-8">
               <FormattedMessage id="settings.slack.back" defaultMessage="Back" />
             </Button>
           )}
-          {step === "install" && (
-            <Button size="sm" variant="ghost" onClick={() => setStep("manifest")} className="h-8">
+          {step === 'install' && (
+            <Button size="sm" variant="ghost" onClick={() => setStep('manifest')} className="h-8">
               <FormattedMessage id="settings.slack.back" defaultMessage="Back" />
             </Button>
           )}
-          {step === "name" && (
-            <Button size="sm" variant="secondary" disabled={busy} onClick={() => void handleBuildManifest()} className="h-8 gap-1.5">
+          {step === 'name' && (
+            <Button size="sm" variant="secondary" disabled={busy} onClick={handleBuildManifest} className="h-8 gap-1.5">
               {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               <FormattedMessage id="settings.slack.generateManifest" defaultMessage="Generate manifest" />
               <ArrowRight className="h-3.5 w-3.5" />
             </Button>
           )}
-          {step === "manifest" && (
-            <Button size="sm" variant="secondary" onClick={() => setStep("install")} className="h-8 gap-1.5">
+          {step === 'manifest' && (
+            <Button size="sm" variant="secondary" onClick={() => setStep('install')} className="h-8 gap-1.5">
               <FormattedMessage id="settings.slack.appCreatedNext" defaultMessage="I created the app" />
               <ArrowRight className="h-3.5 w-3.5" />
             </Button>
           )}
-          {step === "install" && (
-            <Button size="sm" variant="secondary" disabled={busy} onClick={() => void handleFinish()} className="h-8 gap-1.5">
+          {step === 'install' && (
+            <Button size="sm" variant="secondary" disabled={busy} onClick={handleFinish} className="h-8 gap-1.5">
               {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               <FormattedMessage id="settings.slack.finish" defaultMessage="Finish" />
             </Button>
@@ -224,11 +226,17 @@ export function SlackQuickSetupDialog({
 function Stepper({ step }: { step: Step }) {
   const intl = useIntl()
   const items: { key: Step; label: string }[] = [
-    { key: "name", label: intl.formatMessage({ id: "settings.slack.stepper.name", defaultMessage: "Name your bot" }) },
-    { key: "manifest", label: intl.formatMessage({ id: "settings.slack.stepper.manifest", defaultMessage: "Create app in Slack" }) },
-    { key: "install", label: intl.formatMessage({ id: "settings.slack.stepper.install", defaultMessage: "Install & paste tokens" }) },
+    { key: 'name', label: intl.formatMessage({ id: 'settings.slack.stepper.name', defaultMessage: 'Name your bot' }) },
+    {
+      key: 'manifest',
+      label: intl.formatMessage({ id: 'settings.slack.stepper.manifest', defaultMessage: 'Create app in Slack' }),
+    },
+    {
+      key: 'install',
+      label: intl.formatMessage({ id: 'settings.slack.stepper.install', defaultMessage: 'Install & paste tokens' }),
+    },
   ]
-  const order: Step[] = ["name", "manifest", "install"]
+  const order: Step[] = ['name', 'manifest', 'install']
   const currentIdx = order.indexOf(step)
   return (
     <div className="flex items-center gap-2 text-[11px] text-muted-foreground px-1">
@@ -239,17 +247,17 @@ function Stepper({ step }: { step: Step }) {
           <div key={item.key} className="flex items-center gap-2">
             <div
               className={
-                "h-5 w-5 rounded-full flex items-center justify-center text-[10px] font-semibold " +
+                'h-5 w-5 rounded-full flex items-center justify-center text-[10px] font-semibold ' +
                 (isDone
-                  ? "bg-tint/20 text-tint"
+                  ? 'bg-tint/20 text-tint'
                   : isCurrent
-                    ? "bg-tint/15 text-tint ring-1 ring-tint/40"
-                    : "bg-muted/40 text-muted-foreground")
+                    ? 'bg-tint/15 text-tint ring-1 ring-tint/40'
+                    : 'bg-muted/40 text-muted-foreground')
               }
             >
               {idx + 1}
             </div>
-            <span className={isCurrent ? "text-foreground font-medium" : ""}>{item.label}</span>
+            <span className={isCurrent ? 'text-foreground font-medium' : ''}>{item.label}</span>
             {idx < items.length - 1 && <span className="text-muted-foreground/70">›</span>}
           </div>
         )
@@ -285,8 +293,11 @@ function NameStep({
       </div>
 
       <FieldLabel
-        label={intl.formatMessage({ id: "settings.slack.name.appName", defaultMessage: "App name" })}
-        hint={intl.formatMessage({ id: "settings.slack.name.appNameHint", defaultMessage: "Shown in Slack as the bot's display name. Max 35 chars." })}
+        label={intl.formatMessage({ id: 'settings.slack.name.appName', defaultMessage: 'App name' })}
+        hint={intl.formatMessage({
+          id: 'settings.slack.name.appNameHint',
+          defaultMessage: "Shown in Slack as the bot's display name. Max 35 chars.",
+        })}
       >
         <Input
           value={displayName}
@@ -321,7 +332,10 @@ function ManifestStep({ manifest }: { manifest: string }) {
 
   return (
     <div className="space-y-4">
-      <Step number={1} title={intl.formatMessage({ id: "settings.slack.manifest.step1.title", defaultMessage: "Copy the manifest" })}>
+      <Step
+        number={1}
+        title={intl.formatMessage({ id: 'settings.slack.manifest.step1.title', defaultMessage: 'Copy the manifest' })}
+      >
         <div className="relative">
           <Textarea
             className="code-scrollbar h-44 field-sizing-fixed font-mono text-[11px] md:text-[11px]"
@@ -336,14 +350,22 @@ function ManifestStep({ manifest }: { manifest: string }) {
             className="absolute right-2 top-2 inline-flex items-center gap-1.5 text-[11px] px-2 py-1 rounded-lg bg-background/90 border border-border/50 text-muted-foreground hover:text-foreground hover:bg-accent-hover transition-colors"
           >
             {copied ? <Check className="h-3 w-3 text-status-ok" /> : <Copy className="h-3 w-3" />}
-            {copied
-              ? <FormattedMessage id="settings.slack.manifest.copied" defaultMessage="Copied" />
-              : <FormattedMessage id="settings.slack.manifest.copy" defaultMessage="Copy" />}
+            {copied ? (
+              <FormattedMessage id="settings.slack.manifest.copied" defaultMessage="Copied" />
+            ) : (
+              <FormattedMessage id="settings.slack.manifest.copy" defaultMessage="Copy" />
+            )}
           </button>
         </div>
       </Step>
 
-      <Step number={2} title={intl.formatMessage({ id: "settings.slack.manifest.step2.title", defaultMessage: "Create the app in Slack" })}>
+      <Step
+        number={2}
+        title={intl.formatMessage({
+          id: 'settings.slack.manifest.step2.title',
+          defaultMessage: 'Create the app in Slack',
+        })}
+      >
         <ol className="list-decimal pl-4 space-y-1.5 text-xs text-muted-foreground">
           <li>
             <FormattedMessage
@@ -406,7 +428,13 @@ function InstallStep({
   const intl = useIntl()
   return (
     <div className="space-y-4">
-      <Step number={1} title={intl.formatMessage({ id: "settings.slack.install.step1.title", defaultMessage: "Install to your workspace" })}>
+      <Step
+        number={1}
+        title={intl.formatMessage({
+          id: 'settings.slack.install.step1.title',
+          defaultMessage: 'Install to your workspace',
+        })}
+      >
         <p className="text-xs text-muted-foreground mb-2">
           <FormattedMessage
             id="settings.slack.install.step1.desc"
@@ -429,11 +457,16 @@ function InstallStep({
           <FormattedMessage id="settings.slack.install.openApps" defaultMessage="Open your apps" />
         </button>
         <div className="mt-3">
-          <FieldLabel label={intl.formatMessage({ id: "settings.slack.install.botToken", defaultMessage: "Bot User OAuth Token" })}>
+          <FieldLabel
+            label={intl.formatMessage({
+              id: 'settings.slack.install.botToken',
+              defaultMessage: 'Bot User OAuth Token',
+            })}
+          >
             <div className="relative">
               <Input
                 className="pr-10 font-mono"
-                type={showBot ? "text" : "password"}
+                type={showBot ? 'text' : 'password'}
                 value={botToken}
                 onChange={(e) => onBotChange(e.target.value)}
                 placeholder="xoxb-..."
@@ -446,7 +479,13 @@ function InstallStep({
         </div>
       </Step>
 
-      <Step number={2} title={intl.formatMessage({ id: "settings.slack.install.step2.title", defaultMessage: "Generate an app-level token" })}>
+      <Step
+        number={2}
+        title={intl.formatMessage({
+          id: 'settings.slack.install.step2.title',
+          defaultMessage: 'Generate an app-level token',
+        })}
+      >
         <p className="text-xs text-muted-foreground mb-2">
           <FormattedMessage
             id="settings.slack.install.step2.desc"
@@ -460,11 +499,13 @@ function InstallStep({
           />
         </p>
         <div className="mt-3">
-          <FieldLabel label={intl.formatMessage({ id: "settings.slack.install.appToken", defaultMessage: "App-level token" })}>
+          <FieldLabel
+            label={intl.formatMessage({ id: 'settings.slack.install.appToken', defaultMessage: 'App-level token' })}
+          >
             <div className="relative">
               <Input
                 className="pr-10 font-mono"
-                type={showApp ? "text" : "password"}
+                type={showApp ? 'text' : 'password'}
                 value={appToken}
                 onChange={(e) => onAppChange(e.target.value)}
                 placeholder="xapp-..."

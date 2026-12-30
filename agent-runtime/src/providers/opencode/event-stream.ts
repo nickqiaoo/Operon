@@ -323,11 +323,13 @@ export function createStreamState(params?: {
 function openStepIfNeeded(state: StreamState): RuntimeStreamPart[] {
   if (state.stepStarted) return []
   state.stepStarted = true
-  return [{
-    type: 'start-step',
-    request: state.initialStepRequest,
-    warnings: state.initialStepWarnings,
-  }]
+  return [
+    {
+      type: 'start-step',
+      request: state.initialStepRequest,
+      warnings: state.initialStepWarnings,
+    },
+  ]
 }
 
 export function closeOpenContent(state: StreamState): RuntimeStreamPart[] {
@@ -395,7 +397,10 @@ export function isSessionComplete(event: OpencodeEvent, sessionId: string): bool
   return false
 }
 
-export function mapOpencodeFinishReason(message: Message | undefined): { unified: FinishReason; raw: string | undefined } {
+export function mapOpencodeFinishReason(message: Message | undefined): {
+  unified: FinishReason
+  raw: string | undefined
+} {
   if (!message) return { unified: 'other', raw: undefined }
   if (message.error?.name === 'MessageAbortedError') return { unified: 'stop', raw: message.error.name }
   if (message.error?.name === 'MessageOutputLengthError') return { unified: 'length', raw: message.error.name }
@@ -412,8 +417,10 @@ export function mapOpencodeFinishReason(message: Message | undefined): { unified
 
 /** Compaction checkpoints belong to OpenCode's history, not the visible reply. */
 export function isOpencodeInternalMessage(message: Message): boolean {
-  return message.role === 'assistant' &&
+  return (
+    message.role === 'assistant' &&
     (message.summary === true || message.agent === 'compaction' || message.mode === 'compaction')
+  )
 }
 
 function buildUsage(usage: StreamingUsage): FinishStepUsage {
@@ -463,7 +470,8 @@ function buildStepProviderMetadata(
 function mapStepFinishReason(reason: string | undefined): { unified: FinishReason; raw: string | undefined } {
   const normalized = reason?.toLowerCase().replaceAll('-', '_')
   if (!normalized) return { unified: 'stop', raw: reason }
-  if (normalized === 'end_turn' || normalized === 'stop' || normalized === 'end') return { unified: 'stop', raw: reason }
+  if (normalized === 'end_turn' || normalized === 'stop' || normalized === 'end')
+    return { unified: 'stop', raw: reason }
   if (normalized === 'max_tokens' || normalized === 'length') return { unified: 'length', raw: reason }
   if (normalized === 'tool_use' || normalized === 'tool_calls') return { unified: 'tool-calls', raw: reason }
   if (normalized === 'content_filter' || normalized === 'safety') return { unified: 'content-filter', raw: reason }
@@ -515,7 +523,8 @@ export function convertEventToStreamParts(
         break
       }
       // The first step that answers an injected message is where the agent took it in.
-      const injected = info.role === 'assistant' && info.parentID ? state.pendingInjections.get(info.parentID) : undefined
+      const injected =
+        info.role === 'assistant' && info.parentID ? state.pendingInjections.get(info.parentID) : undefined
       if (injected && info.parentID) {
         state.pendingInjections.delete(info.parentID)
         parts.push(...closeOpenContent(state), { type: 'injected-input', id: injected.id, text: injected.text })
@@ -539,15 +548,16 @@ export function convertEventToStreamParts(
       }
       break
     }
-    case 'session.error':
-      {
+    case 'session.error': {
       const errorEvent = event as EventSessionError
       parts.push({
         type: 'error',
-        error: new Error(errorEvent.properties.error.data?.message ?? errorEvent.properties.error.name ?? 'Unknown session error'),
+        error: new Error(
+          errorEvent.properties.error.data?.message ?? errorEvent.properties.error.name ?? 'Unknown session error',
+        ),
       })
       break
-      }
+    }
     case 'session.compacted':
       state.compacted = true
       break
@@ -608,10 +618,7 @@ export function convertChildEventToStreamParts(
   })
 }
 
-export function tryRegisterChildFromSessionEvent(
-  childSessionId: string,
-  state: StreamState,
-): string | undefined {
+export function tryRegisterChildFromSessionEvent(childSessionId: string, state: StreamState): string | undefined {
   if (state.childSessions.has(childSessionId)) {
     return state.childSessions.get(childSessionId)
   }
@@ -650,7 +657,9 @@ function handlePartUpdated(part: Part, state: StreamState, logger?: OpencodeLogg
     case 'step-start':
       return openStepIfNeeded(state)
     case 'text':
-      return part.synthetic || part.ignored ? [] : [...openStepIfNeeded(state), ...handleTextPart(part as TextPart, undefined, state)]
+      return part.synthetic || part.ignored
+        ? []
+        : [...openStepIfNeeded(state), ...handleTextPart(part as TextPart, undefined, state)]
     case 'reasoning':
       return [...openStepIfNeeded(state), ...handleReasoningPart(part as ReasoningPart, undefined, state)]
     case 'tool':
@@ -670,8 +679,11 @@ function handlePartDelta(
   logger?: OpencodeLogger | false,
 ): RuntimeStreamPart[] {
   if (event.properties.field !== 'text' || !event.properties.delta) return []
-  if (state.messageRoles.get(event.properties.messageID) === 'user' ||
-      state.hiddenMessageIds.has(event.properties.messageID)) return []
+  if (
+    state.messageRoles.get(event.properties.messageID) === 'user' ||
+    state.hiddenMessageIds.has(event.properties.messageID)
+  )
+    return []
   const part = state.partsById.get(event.properties.partID)
   if (!part) {
     const pending = state.pendingPartDeltas.get(event.properties.partID) ?? []
@@ -780,9 +792,10 @@ function handleToolPart(part: ToolPart, state: StreamState, logger?: OpencodeLog
       }
       const input = JSON.stringify(stripOpencodeCallerArg(part.state.input))
       if (input !== streamState.lastInput) {
-        const delta = streamState.lastInput && input.startsWith(streamState.lastInput)
-          ? input.slice(streamState.lastInput.length)
-          : input
+        const delta =
+          streamState.lastInput && input.startsWith(streamState.lastInput)
+            ? input.slice(streamState.lastInput.length)
+            : input
         if (delta) {
           parts.push({ type: 'tool-input-delta', id: part.callID, delta })
         }
@@ -808,10 +821,14 @@ function handleToolPart(part: ToolPart, state: StreamState, logger?: OpencodeLog
       const childSessionId = childSessionOf(part.state.metadata)
       if (childSessionId) {
         state.childSessions.set(childSessionId, part.callID)
-      } else if ((part.tool === 'task' || part.tool === 'Subtask' || part.tool === 'subagent') && !state.pendingTaskCallIds.includes(part.callID)) {
+      } else if (
+        (part.tool === 'task' || part.tool === 'Subtask' || part.tool === 'subagent') &&
+        !state.pendingTaskCallIds.includes(part.callID)
+      ) {
         state.pendingTaskCallIds.push(part.callID)
       }
-      if (part.tool === OPENCODE_CODE_MODE_TOOL) parts.push(...handleCodeModeProgress(part, part.state.metadata, streamState, state))
+      if (part.tool === OPENCODE_CODE_MODE_TOOL)
+        parts.push(...handleCodeModeProgress(part, part.state.metadata, streamState, state))
       break
     }
     case 'completed': {
@@ -832,7 +849,8 @@ function handleToolPart(part: ToolPart, state: StreamState, logger?: OpencodeLog
         parts.push(createToolCall(part.callID, toolName, input))
         streamState.callEmitted = true
       }
-      if (part.tool === OPENCODE_CODE_MODE_TOOL) parts.push(...finishCodeModeProgram(part, part.state.metadata, streamState, state))
+      if (part.tool === OPENCODE_CODE_MODE_TOOL)
+        parts.push(...finishCodeModeProgram(part, part.state.metadata, streamState, state))
       if (!streamState.resultEmitted) {
         parts.push({
           type: 'tool-result',
@@ -865,7 +883,8 @@ function handleToolPart(part: ToolPart, state: StreamState, logger?: OpencodeLog
         parts.push(createToolCall(part.callID, toolName, input))
         streamState.callEmitted = true
       }
-      if (part.tool === OPENCODE_CODE_MODE_TOOL) parts.push(...finishCodeModeProgram(part, part.state.metadata, streamState, state))
+      if (part.tool === OPENCODE_CODE_MODE_TOOL)
+        parts.push(...finishCodeModeProgram(part, part.state.metadata, streamState, state))
       if (!streamState.resultEmitted) {
         parts.push({
           type: 'tool-error',
@@ -900,7 +919,14 @@ function handlePermissionAsked(event: EventPermissionAsked, state: StreamState):
     return handleNestedPermission(callId, approvalId, event.properties.permission, toolState, state, options)
   }
   if (toolState?.callEmitted) {
-    return [{ type: 'tool-approval-request', approvalId, toolCall: createToolCall(callId, toolState.toolName, toolState.lastInput ?? '{}'), options }]
+    return [
+      {
+        type: 'tool-approval-request',
+        approvalId,
+        toolCall: createToolCall(callId, toolState.toolName, toolState.lastInput ?? '{}'),
+        options,
+      },
+    ]
   }
   if (toolState?.inputStarted && toolState.lastInput) {
     const parts: RuntimeStreamPart[] = []
@@ -955,7 +981,13 @@ function handleCodeModeProgress(
     streamState.inputClosed = true
   }
   if (!streamState.callEmitted) {
-    parts.push(createToolCall(part.callID, streamState.toolName, streamState.lastInput ?? JSON.stringify(stripOpencodeCallerArg(part.state.input))))
+    parts.push(
+      createToolCall(
+        part.callID,
+        streamState.toolName,
+        streamState.lastInput ?? JSON.stringify(stripOpencodeCallerArg(part.state.input)),
+      ),
+    )
     streamState.callEmitted = true
   }
   const program = programOf(part.callID, state)
@@ -1044,7 +1076,9 @@ function handleNestedPermission(
   options: ApprovalOption[],
 ): RuntimeStreamPart[] {
   const program = programOf(programCallId, state)
-  const call = program.calls.find((candidate) => candidate.toolName === permission && !candidate.approvalAsked && !candidate.resultEmitted)
+  const call = program.calls.find(
+    (candidate) => candidate.toolName === permission && !candidate.approvalAsked && !candidate.resultEmitted,
+  )
   if (call) {
     call.approvalAsked = true
     return [{ type: 'tool-approval-request', approvalId, toolCall: nestedToolCall(programCallId, call), options }]
@@ -1073,7 +1107,13 @@ function handleQuestionAsked(event: EventQuestionAsked, state: StreamState): Run
   const toolState = state.toolStates.get(callId)
   if (toolState?.resultEmitted) return []
   if (toolState?.callEmitted) {
-    return [{ type: 'tool-approval-request', approvalId, toolCall: createToolCall(callId, toolState.toolName, toolState.lastInput ?? '{}') }]
+    return [
+      {
+        type: 'tool-approval-request',
+        approvalId,
+        toolCall: createToolCall(callId, toolState.toolName, toolState.lastInput ?? '{}'),
+      },
+    ]
   }
   state.pendingApprovals.set(callId, { permissionId: approvalId })
   return []

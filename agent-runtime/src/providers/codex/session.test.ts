@@ -12,9 +12,7 @@ import type { AppServerClient } from './sdk/app-server-client.js'
 import { createRuntimeContext } from '../../context.js'
 import type { RuntimeStreamPart } from '../../types.js'
 
-const createModelInfo = (
-  overrides: Partial<ModelInfo> = {},
-): ModelInfo => ({
+const createModelInfo = (overrides: Partial<ModelInfo> = {}): ModelInfo => ({
   id: 'gpt-5.4',
   model: 'gpt-5.4',
   displayName: 'GPT-5.4',
@@ -68,11 +66,17 @@ it('reports a new thread before the first turn starts, even if the turn never st
   const session = new CodexRuntimeSession({ cwd: '/tmp' }, ctx)
   const opened = vi.fn()
   const unsubscribe = session.onSessionId(opened)
-  const startTurn = vi.fn(async () => { throw Error('interrupted') })
-  Object.assign(session, { client: {
-    startThread: async () => ({ thread: { id: 'native-thread' } }),
-    retainThread: vi.fn(), onNotification: () => () => {}, startTurn,
-  } })
+  const startTurn = vi.fn(async () => {
+    throw Error('interrupted')
+  })
+  Object.assign(session, {
+    client: {
+      startThread: async () => ({ thread: { id: 'native-thread' } }),
+      retainThread: vi.fn(),
+      onNotification: () => () => {},
+      startTurn,
+    },
+  })
   await expect(session.send('hello')[Symbol.asyncIterator]().next()).rejects.toThrow('interrupted')
   expect(opened).toHaveBeenCalledWith('native-thread')
   expect(opened.mock.invocationCallOrder[0]).toBeLessThan(startTurn.mock.invocationCallOrder[0]!)
@@ -107,20 +111,32 @@ describe('Codex permission modes', () => {
     const ctx = createRuntimeContext({ resolveBinary: () => '/mock/codex' })
     ctx.shared('codex:accounts', () => ({ generation: 0, enterTurn: async () => () => {} }))
     const session = new CodexRuntimeSession({ cwd: '/tmp', mode: 'approveForMe', effort: 'high' }, ctx)
-    const startTurn = vi.fn(async () => { throw Error('captured turn') })
+    const startTurn = vi.fn(async () => {
+      throw Error('captured turn')
+    })
     const thread = async () => ({ thread: { id: 't' } })
-    Object.assign(session, { client: { startThread: thread, resumeThread: thread, retainThread: vi.fn(), onNotification: () => () => {}, startTurn } })
+    Object.assign(session, {
+      client: {
+        startThread: thread,
+        resumeThread: thread,
+        retainThread: vi.fn(),
+        onNotification: () => () => {},
+        startTurn,
+      },
+    })
     for (const planMode of [true, false]) {
       const stream = session.send('Draft', { planMode })
       await expect(stream[Symbol.asyncIterator]().next()).rejects.toThrow('captured turn')
-      expect(startTurn).toHaveBeenLastCalledWith(expect.objectContaining({
-        approvalsReviewer: 'auto_review',
-        collaborationMode: expect.objectContaining({
-          mode: planMode ? 'plan' : 'default',
-          settings: expect.objectContaining({ reasoning_effort: 'high' }),
+      expect(startTurn).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          approvalsReviewer: 'auto_review',
+          collaborationMode: expect.objectContaining({
+            mode: planMode ? 'plan' : 'default',
+            settings: expect.objectContaining({ reasoning_effort: 'high' }),
+          }),
+          sandboxPolicy: { type: planMode ? 'readOnly' : 'workspaceWrite' },
         }),
-        sandboxPolicy: { type: planMode ? 'readOnly' : 'workspaceWrite' },
-      }))
+      )
       expect(session.state().currentModeId).toBe('approveForMe')
     }
   })
@@ -138,7 +154,10 @@ describe('Codex permission modes', () => {
 describe('Codex mid-turn switch', () => {
   const liveSession = (status: 'applied' | 'targetUnavailable' = 'applied') => {
     const updateTurnSettings = vi.fn(async () => ({ status }))
-    const session = new CodexRuntimeSession({ cwd: '/tmp' }, createRuntimeContext({ resolveBinary: () => '/mock/codex' }))
+    const session = new CodexRuntimeSession(
+      { cwd: '/tmp' },
+      createRuntimeContext({ resolveBinary: () => '/mock/codex' }),
+    )
     const turn = new SessionImpl({ updateTurnSettings } as unknown as AppServerClient, 'thread-1')
     turn._setTurnId('turn-1')
     ;(session as unknown as { codexSession: SessionImpl }).codexSession = turn
@@ -148,14 +167,24 @@ describe('Codex mid-turn switch', () => {
   it('hands the running turn the new mode reviewer', async () => {
     const { session, updateTurnSettings } = liveSession()
     expect(await session.set({ mode: 'approveForMe' })).toEqual(['mode'])
-    expect(updateTurnSettings).toHaveBeenCalledWith({ threadId: 'thread-1', turnId: 'turn-1', approvalsReviewer: 'auto_review' })
+    expect(updateTurnSettings).toHaveBeenCalledWith({
+      threadId: 'thread-1',
+      turnId: 'turn-1',
+      approvalsReviewer: 'auto_review',
+    })
     expect(session.state().currentModeId).toBe('approveForMe')
   })
 
   it('sends model, effort and fast-mode off along with it', async () => {
     const { session, updateTurnSettings } = liveSession()
     await session.set({ model: 'gpt-5.4', effort: 'xhigh', serviceTier: undefined })
-    expect(updateTurnSettings).toHaveBeenCalledWith({ threadId: 'thread-1', turnId: 'turn-1', model: 'gpt-5.4', effort: 'xhigh', serviceTier: null })
+    expect(updateTurnSettings).toHaveBeenCalledWith({
+      threadId: 'thread-1',
+      turnId: 'turn-1',
+      model: 'gpt-5.4',
+      effort: 'xhigh',
+      serviceTier: null,
+    })
   })
 
   it.each(['max', 'ultra'])('sends the level as the model lists it: %s', async (effort) => {
@@ -205,12 +234,19 @@ describe('Codex app-server config overrides', () => {
 })
 
 it('limits a coordination session even when the worker uses full access', () => {
-  const session = new CodexRuntimeSession({ cwd: '/tmp', coordinationOnly: true, mode: 'fullAccess' },
-    createRuntimeContext({ resolveBinary: () => '/mock/codex' }))
-  const settings = (session as unknown as { buildSettings(): Parameters<typeof buildConfigOverrides>[0] }).buildSettings()
+  const session = new CodexRuntimeSession(
+    { cwd: '/tmp', coordinationOnly: true, mode: 'fullAccess' },
+    createRuntimeContext({ resolveBinary: () => '/mock/codex' }),
+  )
+  const settings = (
+    session as unknown as { buildSettings(): Parameters<typeof buildConfigOverrides>[0] }
+  ).buildSettings()
   expect(settings.sandboxMode).toBe('read-only')
   expect(buildConfigOverrides(settings)).toMatchObject({
-    default_permissions: ':read-only', 'features.shell_tool': false, 'features.unified_exec': false, web_search: 'disabled',
+    default_permissions: ':read-only',
+    'features.shell_tool': false,
+    'features.unified_exec': false,
+    web_search: 'disabled',
   })
 })
 
@@ -218,10 +254,18 @@ describe('Codex writable dirs', () => {
   // Measured with codex-cli 0.162.1 under the `:workspace` permission profile: a write outside
   // cwd is refused ("operation not permitted") without these, and goes through with them.
   it('hands them to the thread as sandbox writable roots and to each turn in its policy', () => {
-    const session = new CodexRuntimeSession({ cwd: '/home/a/ws', writableDirs: ['/home/a'] }, createRuntimeContext({ resolveBinary: () => '/mock/codex' }))
-    const settings = (session as unknown as { buildSettings(): Parameters<typeof buildConfigOverrides>[0] }).buildSettings()
+    const session = new CodexRuntimeSession(
+      { cwd: '/home/a/ws', writableDirs: ['/home/a'] },
+      createRuntimeContext({ resolveBinary: () => '/mock/codex' }),
+    )
+    const settings = (
+      session as unknown as { buildSettings(): Parameters<typeof buildConfigOverrides>[0] }
+    ).buildSettings()
     expect(buildConfigOverrides(settings)).toMatchObject({ 'sandbox_workspace_write.writable_roots': ['/home/a'] })
-    expect(toSandboxPolicy('workspace-write', ['/home/a'])).toEqual({ type: 'workspaceWrite', writableRoots: ['/home/a'] })
+    expect(toSandboxPolicy('workspace-write', ['/home/a'])).toEqual({
+      type: 'workspaceWrite',
+      writableRoots: ['/home/a'],
+    })
   })
 
   it('leaves the policy as it was without any', () => {
@@ -256,7 +300,9 @@ describe('Codex approved MCP servers', () => {
       },
       createRuntimeContext({ resolveBinary: () => '/mock/codex' }),
     )
-    const settings = (session as unknown as { buildSettings(): Parameters<typeof buildConfigOverrides>[0] }).buildSettings()
+    const settings = (
+      session as unknown as { buildSettings(): Parameters<typeof buildConfigOverrides>[0] }
+    ).buildSettings()
     const keys = buildConfigOverrides(settings) ?? {}
     expect(keys['mcp_servers.assistant_heartbeat.default_tools_approval_mode']).toBe('approve')
     // Dotted keys are flat here — check the key list, not a property path.
@@ -266,13 +312,22 @@ describe('Codex approved MCP servers', () => {
 
 describe('Codex MCP status', () => {
   function fixture(resume?: string) {
-    const session = new CodexRuntimeSession({
-      cwd: '/tmp', resume,
-      mcpServers: { browser: { type: 'http', url: 'http://localhost/mcp' } },
-    }, createRuntimeContext({ resolveBinary: () => '/mock/codex' }))
+    const session = new CodexRuntimeSession(
+      {
+        cwd: '/tmp',
+        resume,
+        mcpServers: { browser: { type: 'http', url: 'http://localhost/mcp' } },
+      },
+      createRuntimeContext({ resolveBinary: () => '/mock/codex' }),
+    )
     const internals = session as unknown as {
       getClient(): AppServerClient
-      resolveThreadId(client: AppServerClient, settings: { resume?: string }, instructions: undefined, mode: string): Promise<string>
+      resolveThreadId(
+        client: AppServerClient,
+        settings: { resume?: string },
+        instructions: undefined,
+        mode: string,
+      ): Promise<string>
     }
     const client = internals.getClient()
     const wire = client as unknown as {
@@ -280,9 +335,11 @@ describe('Codex MCP status', () => {
       sendRequest(method: string, params: unknown): Promise<unknown>
       handleNotification(event: { method: string; params: Record<string, unknown> }): void
     }
-    const emit = (threadId: string, name: string, status: string, extra = {}) => wire.handleNotification({
-      method: 'mcpServer/startupStatus/updated', params: { threadId, name, status, ...extra },
-    })
+    const emit = (threadId: string, name: string, status: string, extra = {}) =>
+      wire.handleNotification({
+        method: 'mcpServer/startupStatus/updated',
+        params: { threadId, name, status, ...extra },
+      })
     const attach = () => internals.resolveThreadId(client, { resume }, undefined, 'persistent')
     return { session, client, wire, emit, attach }
   }
@@ -352,14 +409,25 @@ describe('Codex MCP status', () => {
     try {
       await expect(session.native.mcp.listTools?.('browser')).rejects.toThrow('No active Codex thread')
       await attach()
-      rpc.mockResolvedValueOnce({ data: [{
-        name: 'browser',
-        tools: { open: { name: 'open', description: 'Open a page', inputSchema: {} } },
-      }] })
-      await expect(session.native.mcp.listTools?.('browser')).resolves.toEqual([{ name: 'open', description: 'Open a page' }])
-      expect(rpc.mock.lastCall?.slice(0, 2)).toEqual(['mcpServerStatus/list', {
-        threadId: 'thread-1', serverName: 'browser', detail: 'toolsAndAuthOnly',
-      }])
+      rpc.mockResolvedValueOnce({
+        data: [
+          {
+            name: 'browser',
+            tools: { open: { name: 'open', description: 'Open a page', inputSchema: {} } },
+          },
+        ],
+      })
+      await expect(session.native.mcp.listTools?.('browser')).resolves.toEqual([
+        { name: 'open', description: 'Open a page' },
+      ])
+      expect(rpc.mock.lastCall?.slice(0, 2)).toEqual([
+        'mcpServerStatus/list',
+        {
+          threadId: 'thread-1',
+          serverName: 'browser',
+          detail: 'toolsAndAuthOnly',
+        },
+      ])
       rpc.mockResolvedValueOnce({ data: [{ name: 'browser', tools: {}, toolsError: 'Catalog unavailable' }] })
       await expect(session.native.mcp.listTools?.('browser')).rejects.toThrow('Catalog unavailable')
     } finally {
@@ -372,7 +440,10 @@ describe('Codex MCP status', () => {
 
 describe('codex approval options', () => {
   const command = {
-    threadId: 't', turnId: 'u', itemId: 'i', cwd: '/w',
+    threadId: 't',
+    turnId: 'u',
+    itemId: 'i',
+    cwd: '/w',
     command: "/bin/zsh -lc 'curl -sI https://example.com'",
     commandActions: [{ type: 'unknown', command: 'curl -sI https://example.com' }],
   }
@@ -448,7 +519,12 @@ describe('Codex goal pursuit', () => {
       for (const handler of handlers.get(method) ?? []) handler(params)
     }
     let turns = 0
-    const snapshot = (status: 'active' | 'complete') => ({ threadId: 'thread-goal', objective: 'Finish', status, tokensUsed: turns * 100 })
+    const snapshot = (status: 'active' | 'complete') => ({
+      threadId: 'thread-goal',
+      objective: 'Finish',
+      status,
+      tokensUsed: turns * 100,
+    })
     const client = {
       onNotification: (method: string, handler: Handler) => {
         const set = handlers.get(method) ?? new Set<Handler>()
@@ -462,13 +538,21 @@ describe('Codex goal pursuit', () => {
         turns += 1
         // A whole fast turn may arrive before the goal/set promise resumes.
         emit('turn/started', { threadId: 'thread-goal', turn: { id: `turn-${turns}` } })
-        emit('item/agentMessage/delta', { threadId: 'thread-goal', turnId: `turn-${turns}`, itemId: `text-${turns}`, delta: 'Done' })
+        emit('item/agentMessage/delta', {
+          threadId: 'thread-goal',
+          turnId: `turn-${turns}`,
+          itemId: `text-${turns}`,
+          delta: 'Done',
+        })
         emit('turn/completed', { threadId: 'thread-goal', turn: { id: `turn-${turns}`, status: 'completed' } })
         return { goal: snapshot('active') }
       }),
       getGoal: vi.fn(async () => ({ goal: turns < turnCount ? snapshot('active') : null })),
     }
-    const session = new CodexRuntimeSession({ cwd: '/tmp', model: 'gpt-5', effort: 'xhigh' }, createRuntimeContext({ resolveBinary: () => '/mock/codex' }))
+    const session = new CodexRuntimeSession(
+      { cwd: '/tmp', model: 'gpt-5', effort: 'xhigh' },
+      createRuntimeContext({ resolveBinary: () => '/mock/codex' }),
+    )
     const internals = session as unknown as {
       getClient(): typeof client
       resolveThreadId(): Promise<string>
@@ -487,22 +571,35 @@ describe('Codex goal pursuit', () => {
     expect(parts).toContainEqual(expect.objectContaining({ type: 'text-delta', text: 'Done' }))
     expect(parts).toContainEqual({ type: 'message-metadata', metadata: expect.objectContaining({ goal: null }) })
     expect(client.setGoal).toHaveBeenCalledWith(expect.objectContaining({ origin: 'user', objective: 'Finish' }))
-    expect(internals.resolveThreadId).toHaveBeenCalledWith(client, expect.objectContaining({ configOverrides: expect.objectContaining({ model_reasoning_effort: 'xhigh' }) }), undefined, 'persistent', undefined)
+    expect(internals.resolveThreadId).toHaveBeenCalledWith(
+      client,
+      expect.objectContaining({ configOverrides: expect.objectContaining({ model_reasoning_effort: 'xhigh' }) }),
+      undefined,
+      'persistent',
+      undefined,
+    )
     expect([...handlers.values()].every((set) => set.size === 0)).toBe(true)
   })
 
   it('continues beyond 50 turns without inventing a user budget and marks continuations automatic', async () => {
     const { session, client } = harness(51)
-    for await (const _part of session.goal.run('Finish')) { /* drain */ }
+    for await (const _part of session.goal.run('Finish')) {
+      /* drain */
+    }
     expect(client.setGoal).toHaveBeenCalledTimes(51)
-    expect(client.setGoal).toHaveBeenNthCalledWith(2, expect.objectContaining({ origin: 'automatic', objective: undefined }))
+    expect(client.setGoal).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ origin: 'automatic', objective: undefined }),
+    )
   })
 })
 
 describe('Codex steer sent now', () => {
   function busySession() {
     const listeners = new Map<string, Set<(params: unknown) => void>>()
-    const notify = (method: string, params: unknown) => { for (const listener of listeners.get(method) ?? []) listener(params) }
+    const notify = (method: string, params: unknown) => {
+      for (const listener of listeners.get(method) ?? []) listener(params)
+    }
     let turns = 0
     const client = {
       startThread: async () => ({ thread: { id: 't' } }),
@@ -513,27 +610,41 @@ describe('Codex steer sent now', () => {
         listeners.set(method, set.add(listener))
         return () => set.delete(listener)
       },
-      onRequest: () => () => {}, onServerRequest: () => () => {}, readRateLimits: async () => null,
+      onRequest: () => () => {},
+      onServerRequest: () => () => {},
+      readRateLimits: async () => null,
       startTurn: vi.fn(async (_params: { input: unknown }) => ({ turn: { id: `turn-${++turns}` } })),
       steerTurn: vi.fn(async (_params: { clientUserMessageId?: string }) => ({})),
       interruptTurn: vi.fn(async (_params: { turnId: string }) => {}),
     }
-    const complete = (turnId: string, status: string) => notify('turn/completed', { threadId: 't', turn: { id: turnId, status, items: [], error: null } })
+    const complete = (turnId: string, status: string) =>
+      notify('turn/completed', { threadId: 't', turn: { id: turnId, status, items: [], error: null } })
     client.interruptTurn.mockImplementation(async ({ turnId }) => complete(turnId, 'interrupted'))
     const ctx = createRuntimeContext({ resolveBinary: () => '/mock/codex' })
     ctx.shared('codex:accounts', () => ({ generation: 0, enterTurn: async () => () => {} }))
     const session = new CodexRuntimeSession({ cwd: '/tmp' }, ctx)
     Object.assign(session, { client })
     const parts: RuntimeStreamPart[] = []
-    const run = (async () => { for await (const part of session.send('first')) parts.push(part) })()
-    const turnRunning = (count: number) => vi.waitFor(() => {
-      expect(client.startTurn).toHaveBeenCalledTimes(count)
-      expect(listeners.get('turn/completed')?.size).toBeGreaterThan(0)
-    })
+    const run = (async () => {
+      for await (const part of session.send('first')) parts.push(part)
+    })()
+    const turnRunning = (count: number) =>
+      vi.waitFor(() => {
+        expect(client.startTurn).toHaveBeenCalledTimes(count)
+        expect(listeners.get('turn/completed')?.size).toBeGreaterThan(0)
+      })
     const started = (item: Record<string, unknown>) => notify('item/started', { threadId: 't', turnId: 'turn-1', item })
-    const read = (index: number, turnId: string) => notify('item/started', {
-      threadId: 't', turnId, item: { type: 'userMessage', id: 'u', clientId: client.steerTurn.mock.calls[index][0].clientUserMessageId, content: [] },
-    })
+    const read = (index: number, turnId: string) =>
+      notify('item/started', {
+        threadId: 't',
+        turnId,
+        item: {
+          type: 'userMessage',
+          id: 'u',
+          clientId: client.steerTurn.mock.calls[index][0].clientUserMessageId,
+          content: [],
+        },
+      })
     return { session, client, parts, run, complete, turnRunning, read, started }
   }
 
@@ -541,20 +652,24 @@ describe('Codex steer sent now', () => {
     const { session, client, parts, run, complete, turnRunning, started } = busySession()
     await turnRunning(1)
     started({ type: 'commandExecution', id: 'cmd-1', command: 'sleep 20', status: 'inProgress' })
-    await session.steer('one', { id: 'a' }); await session.steer('two', { id: 'b' })
+    await session.steer('one', { id: 'a' })
+    await session.steer('two', { id: 'b' })
     expect(await session.sendSteerNow('b')).toBe(true)
     await turnRunning(2)
     expect(client.interruptTurn).toHaveBeenCalledWith({ threadId: 't', turnId: 'turn-1' })
     expect(JSON.stringify(client.startTurn.mock.calls[1][0].input)).toContain('one\\n\\ntwo')
     expect(await session.sendSteerNow('b')).toBe(false)
-    complete('turn-2', 'completed'); await run
+    complete('turn-2', 'completed')
+    await run
     expect(parts.filter((p) => p.type === 'injected-input')).toEqual([
-      { type: 'injected-input', id: 'a', text: 'one' }, { type: 'injected-input', id: 'b', text: 'two' },
+      { type: 'injected-input', id: 'a', text: 'one' },
+      { type: 'injected-input', id: 'b', text: 'two' },
     ])
     expect(parts.filter((p) => p.type === 'finish')).toHaveLength(1)
     // Codex reports nothing for the tool it was running; the reply goes on, so its card has to end.
-    expect(parts.findIndex((p) => p.type === 'tool-error' && p.toolCallId === 'cmd-1'))
-      .toBeLessThan(parts.findIndex((p) => p.type === 'injected-input'))
+    expect(parts.findIndex((p) => p.type === 'tool-error' && p.toolCallId === 'cmd-1')).toBeLessThan(
+      parts.findIndex((p) => p.type === 'injected-input'),
+    )
     expect(parts.filter((p) => p.type === 'tool-error')).toHaveLength(1)
   })
 
@@ -562,7 +677,10 @@ describe('Codex steer sent now', () => {
     const { session, client, run, complete, turnRunning, read } = busySession()
     await turnRunning(1)
     await session.steer('one', { id: 'a' })
-    client.interruptTurn.mockImplementationOnce(async () => { read(0, 'turn-1'); complete('turn-1', 'completed') })
+    client.interruptTurn.mockImplementationOnce(async () => {
+      read(0, 'turn-1')
+      complete('turn-1', 'completed')
+    })
     expect(await session.sendSteerNow('a')).toBe(true)
     await run
     expect(client.startTurn).toHaveBeenCalledTimes(1)
@@ -574,7 +692,8 @@ describe('Codex steer sent now', () => {
     await session.steer('one', { id: 'a' })
     client.interruptTurn.mockRejectedValueOnce(new Error('closed'))
     await expect(session.sendSteerNow('a')).rejects.toThrow('closed')
-    complete('turn-1', 'completed'); await run
+    complete('turn-1', 'completed')
+    await run
     expect(client.startTurn).toHaveBeenCalledTimes(1)
   })
 })

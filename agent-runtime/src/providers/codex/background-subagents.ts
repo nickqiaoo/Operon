@@ -25,7 +25,12 @@ function isRecord(value: unknown): value is JsonRecord {
 }
 
 export function isSubAgentActivity(item: unknown): item is SubAgentActivityItem {
-  return isRecord(item) && item.type === 'subAgentActivity' && typeof item.id === 'string' && typeof item.agentThreadId === 'string'
+  return (
+    isRecord(item) &&
+    item.type === 'subAgentActivity' &&
+    typeof item.id === 'string' &&
+    typeof item.agentThreadId === 'string'
+  )
 }
 
 /** `/root/run_sleep_ls` → `run sleep ls`: the name the model gave the agent, as a title. */
@@ -183,22 +188,43 @@ function stepOf(item: JsonRecord): CodexSubagentStep | undefined {
   if (!toolName || typeof item.id !== 'string') return undefined
   const type = String(item.type).toLowerCase()
   const input: Record<string, unknown> =
-    type === 'commandexecution' ? { command: item.command, cwd: item.cwd }
-      : type === 'filechange' ? { changes: item.changes }
-        : isRecord(item.arguments) ? item.arguments
-          : type === 'websearch' ? { query: item.query }
+    type === 'commandexecution'
+      ? { command: item.command, cwd: item.cwd }
+      : type === 'filechange'
+        ? { changes: item.changes }
+        : isRecord(item.arguments)
+          ? item.arguments
+          : type === 'websearch'
+            ? { query: item.query }
             : {}
   const status = typeof item.status === 'string' ? item.status : undefined
-  const failed = status === 'failed' || status === 'declined' || (typeof item.exitCode === 'number' && item.exitCode !== 0)
-  const output = typeof item.aggregatedOutput === 'string' ? item.aggregatedOutput
-    : item.result !== undefined && item.result !== null ? item.result
-      : undefined
-  if (status === 'inProgress' || status === undefined && output === undefined) return { toolCallId: item.id, toolName, input, state: 'input-available' }
+  const failed =
+    status === 'failed' || status === 'declined' || (typeof item.exitCode === 'number' && item.exitCode !== 0)
+  const output =
+    typeof item.aggregatedOutput === 'string'
+      ? item.aggregatedOutput
+      : item.result !== undefined && item.result !== null
+        ? item.result
+        : undefined
+  if (status === 'inProgress' || (status === undefined && output === undefined))
+    return { toolCallId: item.id, toolName, input, state: 'input-available' }
   if (failed) {
     const error = item.error ?? output
-    return { toolCallId: item.id, toolName, input, state: 'output-error', errorText: typeof error === 'string' ? error : JSON.stringify(error ?? 'Failed') }
+    return {
+      toolCallId: item.id,
+      toolName,
+      input,
+      state: 'output-error',
+      errorText: typeof error === 'string' ? error : JSON.stringify(error ?? 'Failed'),
+    }
   }
-  return { toolCallId: item.id, toolName, input, state: 'output-available', ...(output !== undefined ? { output } : {}) }
+  return {
+    toolCallId: item.id,
+    toolName,
+    input,
+    state: 'output-available',
+    ...(output !== undefined ? { output } : {}),
+  }
 }
 
 /** A sub-agent thread's steps, from `thread/read` with its turns. */
@@ -222,5 +248,7 @@ export async function readCodexSubagentTranscript(
   const parent = await client.request<ThreadReadResult>('thread/read', { threadId, includeTurns: true })
   const spawn = items(parent).find((item) => isSubAgentActivity(item) && item.id === toolUseId)
   if (!spawn || !isSubAgentActivity(spawn)) return null
-  return codexSubagentTranscriptFrom(await client.request<ThreadReadResult>('thread/read', { threadId: spawn.agentThreadId, includeTurns: true }))
+  return codexSubagentTranscriptFrom(
+    await client.request<ThreadReadResult>('thread/read', { threadId: spawn.agentThreadId, includeTurns: true }),
+  )
 }

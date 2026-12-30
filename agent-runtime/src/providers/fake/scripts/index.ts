@@ -23,14 +23,7 @@ import {
   codexPatchDiff,
   codexPlanSteps,
 } from './codex-style.js'
-import {
-  kimiTextOnly,
-  kimiToolCall,
-  kimiPermission,
-  kimiReasoning,
-  kimiError,
-  kimiMultiTurn,
-} from './kimi-style.js'
+import { kimiTextOnly, kimiToolCall, kimiPermission, kimiReasoning, kimiError, kimiMultiTurn } from './kimi-style.js'
 import {
   opencodeTextOnly,
   opencodeToolCall,
@@ -52,7 +45,7 @@ import { blockingPermission, verbatimEcho, longRunning, toolOutputDenied, compac
 
 const BUILTIN_SCRIPTS: Record<string, FakeScript> = {
   // basics
-  'echo': echoScript,
+  echo: echoScript,
   'split-text': splitTextScript,
   'slow-stream': slowStreamScript,
 
@@ -78,7 +71,6 @@ const BUILTIN_SCRIPTS: Record<string, FakeScript> = {
   'codex-multi-turn': codexMultiTurn,
   'codex-patch-diff': codexPatchDiff,
   'codex-plan-steps': codexPlanSteps,
-
 
   // kimi-style
   'kimi-text-only': kimiTextOnly,

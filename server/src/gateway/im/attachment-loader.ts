@@ -65,9 +65,7 @@ export async function loadInlineImages(
       loaded.push({ attachment: att, data, mimeType })
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
-      console.warn(
-        `[attachment-loader] fetch failed for ${att.name ?? att.url}: ${msg}`,
-      )
+      console.warn(`[attachment-loader] fetch failed for ${att.name ?? att.url}: ${msg}`)
       dropped.push({ attachment: att, reason: 'fetch-failed' })
     }
   }

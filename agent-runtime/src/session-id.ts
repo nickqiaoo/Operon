@@ -4,7 +4,9 @@ export class SessionIdEvents {
 
   readonly subscribe = (listener: (id: string) => void) => {
     this.listeners.add(listener)
-    return () => { this.listeners.delete(listener) }
+    return () => {
+      this.listeners.delete(listener)
+    }
   }
 
   emit(id: string): void {

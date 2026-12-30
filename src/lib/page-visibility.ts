@@ -1,4 +1,4 @@
-import { createContext, useContext } from "react"
+import { createContext, useContext } from 'react'
 
 /**
  * Whether the page this component sits in is the one on screen. The Assistant, Inbox, Board and

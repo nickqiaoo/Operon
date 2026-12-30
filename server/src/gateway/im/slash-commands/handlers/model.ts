@@ -32,10 +32,7 @@ export const modelCommand: SlashCommand = {
       }
       await provider.send(ctx.ref, `✅ Model: ${modelId}`)
     } catch (err) {
-      await provider.sendPlain(
-        ctx.ref,
-        `Failed: ${err instanceof Error ? err.message : 'Unknown'}`,
-      )
+      await provider.sendPlain(ctx.ref, `Failed: ${err instanceof Error ? err.message : 'Unknown'}`)
     }
   },
 }

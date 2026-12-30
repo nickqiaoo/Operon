@@ -4,24 +4,38 @@ const api = 'http://127.0.0.1:' + (process.env.PW_CI_SERVER_PORT ?? 4100) + '/ap
 
 test('Channels, Settings and creation scope a host independently when IDs coincide', async ({ page }) => {
   fakeOnly()
-  const { projects: [repo] } = await (await page.request.get(api + '/projects?include=workspaces')).json()
-  const { channel } = await (await page.request.post(api + '/channels', {
-    data: { projectId: repo.id, name: 'release' },
-  })).json()
+  const {
+    projects: [repo],
+  } = await (await page.request.get(api + '/projects?include=workspaces')).json()
+  const { channel } = await (
+    await page.request.post(api + '/channels', {
+      data: { projectId: repo.id, name: 'release' },
+    })
+  ).json()
   expect(channel.id).toBeTruthy()
   const writes: string[] = []
   let releaseChannels!: () => void
-  const channelsReady = new Promise<void>(resolve => { releaseChannels = resolve })
+  const channelsReady = new Promise<void>((resolve) => {
+    releaseChannels = resolve
+  })
   let releaseProviders!: () => void
-  const providersReady = new Promise<void>(resolve => { releaseProviders = resolve })
+  const providersReady = new Promise<void>((resolve) => {
+    releaseProviders = resolve
+  })
   let attempts = 0
   const air = 'b'.repeat(32)
-  await page.route('**/api/delegations/local/machines', route => route.fulfill({ json: { machines: [
-    { nodeId: 'home', label: 'Home', online: true, current: true },
-    { nodeId: air, label: 'Office', online: true, current: false, paired: true },
-    { nodeId: 'studio', label: 'Studio', online: false, current: false, paired: true },
-  ] } }))
-  await page.route('**/api/remote/' + air + '/**', async route => {
+  await page.route('**/api/delegations/local/machines', (route) =>
+    route.fulfill({
+      json: {
+        machines: [
+          { nodeId: 'home', label: 'Home', online: true, current: true },
+          { nodeId: air, label: 'Office', online: true, current: false, paired: true },
+          { nodeId: 'studio', label: 'Studio', online: false, current: false, paired: true },
+        ],
+      },
+    }),
+  )
+  await page.route('**/api/remote/' + air + '/**', async (route) => {
     const request = route.request()
     const path = new URL(request.url()).pathname.split(air)[1]
     if (request.method() !== 'GET') writes.push(request.method() + ' ' + path)
@@ -30,7 +44,9 @@ test('Channels, Settings and creation scope a host independently when IDs coinci
     if (path === '/provider-configs') {
       await providersReady
       if (++attempts === 1) return route.fulfill({ status: 503, json: { error: 'Temporary failure' } })
-      return route.fulfill({ json: { providers: [{ id: 'anthropic', label: 'Office provider', logo: 'anthropic' }], configs: {} } })
+      return route.fulfill({
+        json: { providers: [{ id: 'anthropic', label: 'Office provider', logo: 'anthropic' }], configs: {} },
+      })
     }
     if (path === '/channels') await channelsReady
     if (path === '/channels') return route.fulfill({ json: { channels: [channel] } })
@@ -47,9 +63,18 @@ test('Channels, Settings and creation scope a host independently when IDs coinci
     if (path.endsWith('/waiting')) return route.fulfill({ json: { waiting: [] } })
     if (path.endsWith('/working')) return route.fulfill({ json: { agentIds: [] } })
     if (path.endsWith('/messages')) {
-      if (request.method() === 'POST') return route.fulfill({ json: {
-        message: { id: 1, channelId: channel.id, senderType: 'human', content: request.postDataJSON().content, createdAt: Date.now() },
-      } })
+      if (request.method() === 'POST')
+        return route.fulfill({
+          json: {
+            message: {
+              id: 1,
+              channelId: channel.id,
+              senderType: 'human',
+              content: request.postDataJSON().content,
+              createdAt: Date.now(),
+            },
+          },
+        })
       return route.fulfill({ json: { messages: [], hasMore: false } })
     }
     return route.fulfill({ status: 404, json: { error: 'unsupported' } })
@@ -136,24 +161,54 @@ test('an older machine can list bots without supporting private chats or project
   })
   expect(local.ok()).toBeTruthy()
   let opens = 0
-  await page.route('**/api/delegations/local/machines', route => route.fulfill({ json: { machines: [
-    { nodeId: 'home', label: 'Mini', online: true, current: true },
-    { nodeId: peer, label: 'Mini', online: true, current: false, paired: true },
-    { nodeId: supported, label: 'Office', online: true, current: false, paired: true },
-  ] } }))
-  await page.route('**/api/remote/' + supported + '/**', route => {
+  await page.route('**/api/delegations/local/machines', (route) =>
+    route.fulfill({
+      json: {
+        machines: [
+          { nodeId: 'home', label: 'Mini', online: true, current: true },
+          { nodeId: peer, label: 'Mini', online: true, current: false, paired: true },
+          { nodeId: supported, label: 'Office', online: true, current: false, paired: true },
+        ],
+      },
+    }),
+  )
+  await page.route('**/api/remote/' + supported + '/**', (route) => {
     const path = new URL(route.request().url()).pathname.split(supported)[1]
-    if (path === '/agents') return route.fulfill({ json: { agents: [
-      { id: 19, name: 'Tess', provider: 'fake', model: 'fake-1', instructions: 'Review', createdAt: Date.now() + 1000 },
-    ] } })
+    if (path === '/agents')
+      return route.fulfill({
+        json: {
+          agents: [
+            {
+              id: 19,
+              name: 'Tess',
+              provider: 'fake',
+              model: 'fake-1',
+              instructions: 'Review',
+              createdAt: Date.now() + 1000,
+            },
+          ],
+        },
+      })
     if (path === '/logical-projects') return route.fulfill({ json: { items: [] } })
     return route.fulfill({ status: 404 })
   })
-  await page.route('**/api/remote/' + peer + '/**', route => {
+  await page.route('**/api/remote/' + peer + '/**', (route) => {
     const path = new URL(route.request().url()).pathname.split(peer)[1]
-    if (path === '/agents') return route.fulfill({ json: { agents: [
-      { id: 19, name: 'Sol', provider: 'fake', model: 'fake-1', instructions: 'Review', createdAt: Date.now() + 2000 },
-    ] } })
+    if (path === '/agents')
+      return route.fulfill({
+        json: {
+          agents: [
+            {
+              id: 19,
+              name: 'Sol',
+              provider: 'fake',
+              model: 'fake-1',
+              instructions: 'Review',
+              createdAt: Date.now() + 2000,
+            },
+          ],
+        },
+      })
     if (path === '/coordinators/open') opens++
     return route.fulfill({ status: 404, contentType: 'text/plain', body: '404 Not Found' })
   })
@@ -166,7 +221,10 @@ test('an older machine can list bots without supporting private chats or project
     range.selectNodeContents(element)
     return range.getBoundingClientRect().left
   }
-  expect(await viewAll.evaluate(textLeft)).toBeCloseTo(await sidebar.getByText('Zed', { exact: true }).evaluate(textLeft), 0)
+  expect(await viewAll.evaluate(textLeft)).toBeCloseTo(
+    await sidebar.getByText('Zed', { exact: true }).evaluate(textLeft),
+    0,
+  )
   await viewAll.click()
   const rows = page.getByTestId('bots-page').locator('[data-testid^="bots-row-"]')
   await expect(rows).toContainText(['Zed', 'Tess', 'Sol'])

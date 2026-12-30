@@ -1,11 +1,11 @@
-import { Bell } from "lucide-react"
-import { useState } from "react"
-import { useIntl } from "react-intl"
-import { MobileSheet } from "@/components/mobile/MobileSheet"
-import { activeAttentionCounts, entryNotificationIds, type ActiveEntry } from "@/lib/active-conversations"
-import { cn } from "@/lib/utils"
-import { useInboxStore } from "@/stores/inbox-store"
-import { InboxPanel, usePhoneFocusEntries } from "./InboxPanel"
+import { Bell } from 'lucide-react'
+import { useState } from 'react'
+import { useIntl } from 'react-intl'
+import { MobileSheet } from '@/components/mobile/MobileSheet'
+import { activeAttentionCounts, entryNotificationIds, type ActiveEntry } from '@/lib/active-conversations'
+import { cn } from '@/lib/utils'
+import { useInboxStore } from '@/stores/inbox-store'
+import { InboxPanel, usePhoneFocusEntries } from './InboxPanel'
 
 /** Go to a row, reading the notice behind it so it leaves the list. */
 export function openFocusEntry(entry: ActiveEntry, onOpen: (entry: ActiveEntry) => void): void {
@@ -59,7 +59,7 @@ interface InboxButtonProps {
 /** The phone's top-bar bell: opens the inbox sheet, badged with what wants the user. */
 export function InboxButton({ onOpen, onOpenSheet, className }: InboxButtonProps) {
   const intl = useIntl()
-  const inboxLabel = intl.formatMessage({ id: "sidebar.inbox", defaultMessage: "Inbox" })
+  const inboxLabel = intl.formatMessage({ id: 'sidebar.inbox', defaultMessage: 'Inbox' })
   const [sheetOpen, setSheetOpen] = useState(false)
   const { needs, done } = useFocusAttention()
 
@@ -71,14 +71,14 @@ export function InboxButton({ onOpen, onOpenSheet, className }: InboxButtonProps
         data-testid="mobile-inbox-button"
         onClick={() => (onOpenSheet ? onOpenSheet() : setSheetOpen(true))}
         className={cn(
-          "no-drag relative flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent-hover hover:text-foreground",
+          'no-drag relative flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent-hover hover:text-foreground',
           className,
         )}
       >
         <Bell className="h-4 w-4" />
         {needs > 0 ? (
           <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent-warm px-1 text-[10px] font-medium leading-none text-white">
-            {needs > 99 ? "99+" : needs}
+            {needs > 99 ? '99+' : needs}
           </span>
         ) : done > 0 ? (
           <span className="absolute right-0.5 top-0.5 size-2 rounded-full bg-tint ring-2 ring-background" />

@@ -77,9 +77,7 @@ export function copilotRuntimeEnv(
   const merged: Record<string, string | undefined> = ctx.env(extra)
   if (!process.versions.electron) return merged
   // Append our flag so any NODE_OPTIONS the caller/host already set is preserved.
-  const nodeOptions = [merged.NODE_OPTIONS, STRIP_ELECTRON_VERSION_NODE_OPTION]
-    .filter(Boolean)
-    .join(' ')
+  const nodeOptions = [merged.NODE_OPTIONS, STRIP_ELECTRON_VERSION_NODE_OPTION].filter(Boolean).join(' ')
   return { ...merged, ELECTRON_RUN_AS_NODE: '1', NODE_OPTIONS: nodeOptions }
 }
 

@@ -75,7 +75,11 @@ export async function readDir(dirPath: string): Promise<FileInfo[]> {
     })
 }
 
-export async function findPaths(rootPath: string, query: string, limit = DEFAULT_PATH_SEARCH_LIMIT): Promise<FileInfo[]> {
+export async function findPaths(
+  rootPath: string,
+  query: string,
+  limit = DEFAULT_PATH_SEARCH_LIMIT,
+): Promise<FileInfo[]> {
   const trimmedQuery = query.trim().toLowerCase()
   if (!trimmedQuery) return []
 
@@ -205,8 +209,7 @@ export async function searchFiles(rootPath: string, query: string, limit = SEARC
     keys: ['name', 'path'],
     limit: Math.max(1, Math.min(limit, SEARCH_FILES_LIMIT)),
     // Among equal matches the shallower file wins: the root README before deploy/README.
-    scoreFn: (r) =>
-      Math.max(r[0]?.score ?? 0, (r[1]?.score ?? 0) * 0.9) - r.obj.path.split('/').length * 0.001,
+    scoreFn: (r) => Math.max(r[0]?.score ?? 0, (r[1]?.score ?? 0) * 0.9) - r.obj.path.split('/').length * 0.001,
   })
   return results.map((r) => r.obj.path)
 }
@@ -235,7 +238,7 @@ export async function readPreviewText(filePath: string, maxBytes?: number): Prom
     const sample = Buffer.alloc(8192)
     const { bytesRead } = await handle.read(sample, 0, sample.length, 0)
     const bytes = sample.subarray(0, bytesRead)
-    if (bytes.some(byte => byte < 8 || (byte > 13 && byte < 32))) return null
+    if (bytes.some((byte) => byte < 8 || (byte > 13 && byte < 32))) return null
     // The prefix may end in the middle of a valid multi-byte character.
     try {
       new TextDecoder('utf-8', { fatal: true }).decode(bytes, { stream: bytesRead === sample.length })

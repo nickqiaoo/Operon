@@ -44,19 +44,32 @@ export class GeminiTransport implements AudioTransport {
       throw Error('Invalid Gemini Live session credential.')
     }
     const ai = new GoogleGenAI({ apiKey: credential.token, apiVersion: 'v1beta' })
-    const transport = this.transport = new InteractionWebRTCTransport({
+    const transport = (this.transport = new InteractionWebRTCTransport({
       mediaStream: mic,
-      onPeerConnection: pc => {
-        if (pc instanceof RTCPeerConnection) pc.addEventListener('track', ({ track }) => {
-          if (track.kind === 'audio') this.host.output(new MediaStream([track]))
-        })
+      onPeerConnection: (pc) => {
+        if (pc instanceof RTCPeerConnection)
+          pc.addEventListener('track', ({ track }) => {
+            if (track.kind === 'audio') this.host.output(new MediaStream([track]))
+          })
       },
-    })
+    }))
     this.startedAt = performance.now()
-    const session = await ai.interactions.connect(credential.interactionId, {
-      transport, api_version: 'v1beta',
-    }, { timeout_ms: 30000 }).catch(() => { throw Error('Could not connect to Gemini Live.') })
-    if (this.closed || this.draining) { void session.cancel().catch(() => transport.close()); return }
+    const session = await ai.interactions
+      .connect(
+        credential.interactionId,
+        {
+          transport,
+          api_version: 'v1beta',
+        },
+        { timeout_ms: 30000 },
+      )
+      .catch(() => {
+        throw Error('Could not connect to Gemini Live.')
+      })
+    if (this.closed || this.draining) {
+      void session.cancel().catch(() => transport.close())
+      return
+    }
     this.session = session
     void this.listen(session)
     for (const update of this.updates.splice(0)) this.update(update)
@@ -160,7 +173,10 @@ export class GeminiTransport implements AudioTransport {
   update(update: VoiceUpdate) {
     if (this.closed || this.draining) return
     const session = this.session
-    if (!session) { this.updates.push(update); return }
+    if (!session) {
+      this.updates.push(update)
+      return
+    }
     const id = update.delegationId
     const lost = () => this.host.fail('Gemini Live connection lost.')
     // Live Interactions has one function_result per call. Keep the tool open during progress.
@@ -171,18 +187,25 @@ export class GeminiTransport implements AudioTransport {
     }
     for (const callId of [...(update.completedIds ?? []), id]) {
       if (!this.active.delete(callId)) continue
-      void session.send({
-        event_type: 'function_result', call_id: callId, name: delegateTool,
-        is_error: update.kind === 'error',
-        result: { output: callId === id ? update.text : 'Included in the latest request.' },
-      }).catch(lost)
+      void session
+        .send({
+          event_type: 'function_result',
+          call_id: callId,
+          name: delegateTool,
+          is_error: update.kind === 'error',
+          result: { output: callId === id ? update.text : 'Included in the latest request.' },
+        })
+        .catch(lost)
     }
   }
 
   drain() {
     if (this.draining || this.closed) return
     this.draining = true
-    if (!this.session) { this.finish(); return }
+    if (!this.session) {
+      this.finish()
+      return
+    }
     // Leave time for the last captions and for the ordered batch to reach Operon.
     this.drainTimer = window.setTimeout(() => this.finish(), 1200)
     void this.session.complete().catch(() => this.finish())

@@ -47,7 +47,8 @@ export function remoteMachineRoutes(upgradeWebSocket: NodeWebSocket['upgradeWebS
       if (error instanceof DelegationHttpError) {
         return new Response(JSON.stringify({ error: error.code ?? error.message, message: error.message }), {
           // A 401 here would read as "this server's token is wrong" to the renderer.
-          status: error.status === 401 ? 403 : error.status, headers: { 'Content-Type': 'application/json' },
+          status: error.status === 401 ? 403 : error.status,
+          headers: { 'Content-Type': 'application/json' },
         })
       }
       if (c.req.raw.signal.aborted) return new Response(null, { status: 499 })
@@ -70,8 +71,16 @@ function relayTerminal(target: string) {
   let send: ((text: string) => void) | null = null
 
   const fail = (ws: WSContext, message: string) => {
-    try { ws.send(JSON.stringify({ type: 'error', message })) } catch { /* closed */ }
-    try { ws.close(1011, message.slice(0, 120)) } catch { /* closed */ }
+    try {
+      ws.send(JSON.stringify({ type: 'error', message }))
+    } catch {
+      /* closed */
+    }
+    try {
+      ws.close(1011, message.slice(0, 120))
+    } catch {
+      /* closed */
+    }
   }
 
   return {
@@ -88,9 +97,17 @@ function relayTerminal(target: string) {
           send = (text) => {
             const seq = sendSeq++
             const frame = {
-              ...seal(utf8(text), socket.keys.request, webSocketFrameAad({
-                direction: 'client-to-server', deviceId: socket.deviceId, keyId: socket.keyId, seq, session: socket.session,
-              })),
+              ...seal(
+                utf8(text),
+                socket.keys.request,
+                webSocketFrameAad({
+                  direction: 'client-to-server',
+                  deviceId: socket.deviceId,
+                  keyId: socket.keyId,
+                  seq,
+                  session: socket.session,
+                }),
+              ),
               seq,
             }
             remote.send(JSON.stringify(frame))
@@ -102,10 +119,17 @@ function relayTerminal(target: string) {
             try {
               const frame = decodeWebSocketFrame(rawText(data))
               if (frame.seq !== receiveSeq) throw new Error('Encrypted terminal frame is out of order')
-              const plaintext = open(frame, socket.keys.response, webSocketFrameAad({
-                direction: 'server-to-client', deviceId: socket.deviceId, keyId: socket.keyId, seq: frame.seq,
-                session: socket.session,
-              }))
+              const plaintext = open(
+                frame,
+                socket.keys.response,
+                webSocketFrameAad({
+                  direction: 'server-to-client',
+                  deviceId: socket.deviceId,
+                  keyId: socket.keyId,
+                  seq: frame.seq,
+                  session: socket.session,
+                }),
+              )
               receiveSeq += 1
               ws.send(new TextDecoder().decode(plaintext))
             } catch (error) {
@@ -114,13 +138,21 @@ function relayTerminal(target: string) {
             }
           })
           remote.on('unexpected-response', (_request, response) => {
-            fail(ws, response.statusCode === 403
-              ? 'The machine is not accepting requests from other machines'
-              : `Could not open the terminal on the machine (HTTP ${response.statusCode})`)
+            fail(
+              ws,
+              response.statusCode === 403
+                ? 'The machine is not accepting requests from other machines'
+                : `Could not open the terminal on the machine (HTTP ${response.statusCode})`,
+            )
           })
           remote.on('error', () => fail(ws, 'The connection to the machine was lost'))
           remote.on('close', () => {
-            if (!closed) try { ws.close() } catch { /* closed */ }
+            if (!closed)
+              try {
+                ws.close()
+              } catch {
+                /* closed */
+              }
           })
         } catch (error) {
           fail(ws, error instanceof Error ? error.message : 'Could not reach the machine')
@@ -130,13 +162,23 @@ function relayTerminal(target: string) {
     onMessage(event: MessageEvent, ws: WSContext) {
       void (async () => {
         const data: unknown = event.data
-        const text = typeof data === 'string' ? data
-          : data instanceof Blob ? await data.text()
-            : data instanceof ArrayBuffer ? new TextDecoder().decode(data)
-              : ArrayBuffer.isView(data) ? Buffer.from(data.buffer, data.byteOffset, data.byteLength).toString('utf8') : ''
+        const text =
+          typeof data === 'string'
+            ? data
+            : data instanceof Blob
+              ? await data.text()
+              : data instanceof ArrayBuffer
+                ? new TextDecoder().decode(data)
+                : ArrayBuffer.isView(data)
+                  ? Buffer.from(data.buffer, data.byteOffset, data.byteLength).toString('utf8')
+                  : ''
         if (!text) return
         if (send && upstream?.readyState === WebSocket.OPEN) {
-          try { send(text) } catch { fail(ws, 'The connection to the machine was lost') }
+          try {
+            send(text)
+          } catch {
+            fail(ws, 'The connection to the machine was lost')
+          }
         } else if (pending.length < 256) {
           pending.push(text)
         }

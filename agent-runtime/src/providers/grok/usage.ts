@@ -69,9 +69,8 @@ export function parseGrokBilling(response: unknown): Omit<AcpAccountUsage, 'fetc
   const period = isRecord(billing.currentPeriod) ? billing.currentPeriod : undefined
   const end = typeof period?.end === 'string' ? Date.parse(period.end) : NaN
   // Grok omits the percentage while /usage shows 0%, even after a small request.
-  const used = billing.creditUsagePercent === undefined && plan && period?.type && end > 0
-    ? 0
-    : billing.creditUsagePercent
+  const used =
+    billing.creditUsagePercent === undefined && plan && period?.type && end > 0 ? 0 : billing.creditUsagePercent
   if (typeof used === 'number' && Number.isFinite(used)) {
     buckets.push({
       group: 'Grok',
@@ -125,7 +124,11 @@ export function createGrokUsage(ctx: RuntimeContext) {
         REQUEST_TIMEOUT_MS,
         'grok initialize',
       )
-      return await withTimeout(connection.agent.request<unknown>('_x.ai/billing', {}), REQUEST_TIMEOUT_MS, 'grok billing')
+      return await withTimeout(
+        connection.agent.request<unknown>('_x.ai/billing', {}),
+        REQUEST_TIMEOUT_MS,
+        'grok billing',
+      )
     } finally {
       void connection.dispose()
     }

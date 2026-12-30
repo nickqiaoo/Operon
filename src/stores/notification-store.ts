@@ -1,5 +1,5 @@
-import { create } from "zustand"
-import { persist } from "zustand/middleware"
+import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
 
 interface NotificationStore {
   enabled: boolean
@@ -21,7 +21,7 @@ export const useNotificationStore = create<NotificationStore>()(
       setNotifyOnApproval: (notifyOnApproval) => set({ notifyOnApproval }),
     }),
     {
-      name: "operon-notifications",
-    }
-  )
+      name: 'operon-notifications',
+    },
+  ),
 )

@@ -22,7 +22,12 @@ interface ViewerReport {
 const viewers = new Map<string, ViewerReport>()
 
 /** Replace what `clientId` has on screen. An empty list clears it. */
-export function setViewedChats(clientId: string, chatIds: readonly number[], now = Date.now(), assistant = false): void {
+export function setViewedChats(
+  clientId: string,
+  chatIds: readonly number[],
+  now = Date.now(),
+  assistant = false,
+): void {
   if (chatIds.length === 0 && !assistant) {
     viewers.delete(clientId)
     return

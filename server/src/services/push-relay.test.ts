@@ -16,12 +16,20 @@ function message(): PushMessage {
 function reply(): PushMessage {
   const chatId = ++sourceSeq
   return {
-    severity: 'info', kind: 'chat_complete', sourceKey: `chat:${chatId}`, chatId, workspaceId: 7,
-    title: 'Private chat', body: 'Private reply',
+    severity: 'info',
+    kind: 'chat_complete',
+    sourceKey: `chat:${chatId}`,
+    chatId,
+    workspaceId: 7,
+    title: 'Private chat',
+    body: 'Private reply',
   }
 }
 
-const pushCases = [{ kind: 'request', create: message }, { kind: 'reply', create: reply }]
+const pushCases = [
+  { kind: 'request', create: message },
+  { kind: 'reply', create: reply },
+]
 
 describe('relayPush desktop presence', () => {
   const fetchMock = vi.fn(async () => new Response(null, { status: 204 }))
@@ -45,9 +53,12 @@ describe('relayPush desktop presence', () => {
     const chat = reply()
     relayPush(chat)
     expect(fetchMock).toHaveBeenCalledOnce()
-    expect(fetchMock).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
-      body: JSON.stringify({ ...chat, title: 'Operon', body: 'Your agent replied.' }),
-    }))
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        body: JSON.stringify({ ...chat, title: 'Operon', body: 'Your agent replied.' }),
+      }),
+    )
   })
 
   it('keeps task completion in the inbox and still delivers proactive bot messages', () => {
@@ -55,7 +66,10 @@ describe('relayPush desktop presence', () => {
     expect(fetchMock).not.toHaveBeenCalled()
     relayPush({ ...message(), severity: 'info', kind: 'bot_message', chatId: 42 })
     expect(fetchMock).toHaveBeenCalledTimes(1)
-    expect(fetchMock).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ body: expect.stringContaining('"chatId":42') }))
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ body: expect.stringContaining('"chatId":42') }),
+    )
   })
 
   it('throttles repeated replies without suppressing an approval for the same chat', () => {

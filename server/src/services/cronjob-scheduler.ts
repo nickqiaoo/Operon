@@ -1,4 +1,10 @@
-import type { CanvasWorkflowStorageAdapter, ChatStorageAdapter, CronjobStorageAdapter, ProjectStorageAdapter, NotificationStorageAdapter } from '../storage/interface.js'
+import type {
+  CanvasWorkflowStorageAdapter,
+  ChatStorageAdapter,
+  CronjobStorageAdapter,
+  ProjectStorageAdapter,
+  NotificationStorageAdapter,
+} from '../storage/interface.js'
 import { computeNextRunAtForJob, executeCronjob, listAllCronjobs, setCronjobNextRunAt } from './cronjob.js'
 
 export interface CronjobSchedulerOptions {
@@ -9,8 +15,12 @@ const TAG = '[CronjobScheduler]'
 const STALE_THRESHOLD_MS = 60 * 60_000 // 1 hour
 
 export function startCronjobScheduler(
-  storage: CronjobStorageAdapter & ChatStorageAdapter & CanvasWorkflowStorageAdapter & ProjectStorageAdapter & NotificationStorageAdapter,
-  options: CronjobSchedulerOptions = {}
+  storage: CronjobStorageAdapter &
+    ChatStorageAdapter &
+    CanvasWorkflowStorageAdapter &
+    ProjectStorageAdapter &
+    NotificationStorageAdapter,
+  options: CronjobSchedulerOptions = {},
 ): () => void {
   const intervalMs = options.intervalMs ?? 10_000
   const running = new Set<number>()
@@ -25,12 +35,14 @@ export function startCronjobScheduler(
       if (job.taskType === 'bot-heartbeat' || job.coordinatorChatId != null) {
         if (job.taskType === 'bot-heartbeat' && job.nextRunAt && job.nextRunAt <= now && storage.coordinators) {
           const store = storage.coordinators
-          void import('./coordinator/heartbeat.js').then(({ runDueHeartbeat }) => runDueHeartbeat(store, job, now))
-            .catch(err => console.error(TAG, 'Heartbeat failed', err))
+          void import('./coordinator/heartbeat.js')
+            .then(({ runDueHeartbeat }) => runDueHeartbeat(store, job, now))
+            .catch((err) => console.error(TAG, 'Heartbeat failed', err))
         } else if (job.taskType === 'chat' && job.nextRunAt && job.nextRunAt <= now && storage.coordinators) {
           const store = storage.coordinators
-          void import('./coordinator/schedules.js').then(({ runBotSchedule }) => runBotSchedule(store, job, now))
-            .catch(err => console.error(TAG, 'Scheduled bot task failed', err))
+          void import('./coordinator/schedules.js')
+            .then(({ runBotSchedule }) => runBotSchedule(store, job, now))
+            .catch((err) => console.error(TAG, 'Scheduled bot task failed', err))
         }
         continue
       }
@@ -42,7 +54,9 @@ export function startCronjobScheduler(
         if (now - nextRunAt > STALE_THRESHOLD_MS) {
           const nextNext = computeNextRunAtForJob({ ...job, lastRunAt: now }, now)
           setCronjobNextRunAt(storage, job.id, nextNext)
-          console.log(`${TAG} Skipping "${job.name}" (${job.id}) - overdue by ${Math.round((now - nextRunAt) / 60_000)}min, next run at ${nextNext ? new Date(nextNext).toISOString() : 'N/A'}`)
+          console.log(
+            `${TAG} Skipping "${job.name}" (${job.id}) - overdue by ${Math.round((now - nextRunAt) / 60_000)}min, next run at ${nextNext ? new Date(nextNext).toISOString() : 'N/A'}`,
+          )
           continue
         }
 
@@ -54,7 +68,9 @@ export function startCronjobScheduler(
         // Immediately compute and persist the next run time before execution
         const nextNext = computeNextRunAtForJob({ ...job, lastRunAt: now }, now)
         setCronjobNextRunAt(storage, job.id, nextNext)
-        console.log(`${TAG} Starting "${job.name}" (${job.id}), next run at ${nextNext ? new Date(nextNext).toISOString() : 'N/A'}`)
+        console.log(
+          `${TAG} Starting "${job.name}" (${job.id}), next run at ${nextNext ? new Date(nextNext).toISOString() : 'N/A'}`,
+        )
 
         running.add(job.id)
 

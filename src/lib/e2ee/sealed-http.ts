@@ -31,14 +31,18 @@ export async function sealHttp(request: Request, pairing: StoredRemotePairing, a
   const hasBody = method !== 'GET' && method !== 'HEAD'
   const plaintext = hasBody ? new Uint8Array(await request.arrayBuffer()) : new Uint8Array()
   const time = Date.now()
-  const envelope = seal(plaintext, keys.request, requestAad({
-    method,
-    apiPath,
-    deviceId: pairing.deviceId,
-    keyId: pairing.keyId,
-    innerContentType,
-    time,
-  }))
+  const envelope = seal(
+    plaintext,
+    keys.request,
+    requestAad({
+      method,
+      apiPath,
+      deviceId: pairing.deviceId,
+      keyId: pairing.keyId,
+      innerContentType,
+      time,
+    }),
+  )
   const context = responseContext({ method, apiPath, requestNonce: envelope.nonce })
   headers.set(E2EE_HEADER, REMOTE_E2EE_VERSION)
   headers.set(E2EE_DEVICE_HEADER, pairing.deviceId)
@@ -70,8 +74,10 @@ export async function sealHttp(request: Request, pairing: StoredRemotePairing, a
   return {
     request: encryptedRequest,
     open(response: Response, onLost?: () => void) {
-      if (response.headers.get(E2EE_HEADER) !== REMOTE_E2EE_VERSION) throw new Error('The machine returned an unencrypted response')
-      if (response.headers.get(E2EE_CONTEXT_HEADER) !== context) throw new Error('Encrypted response does not belong to this request')
+      if (response.headers.get(E2EE_HEADER) !== REMOTE_E2EE_VERSION)
+        throw new Error('The machine returned an unencrypted response')
+      if (response.headers.get(E2EE_CONTEXT_HEADER) !== context)
+        throw new Error('Encrypted response does not belong to this request')
       return decryptResponse(response, keys.response, pairing.deviceId, pairing.keyId, context, onLost)
     },
   }
@@ -79,13 +85,19 @@ export async function sealHttp(request: Request, pairing: StoredRemotePairing, a
 
 /** `onLost`: the body broke off midway (not cancelled by the reader), which says the direct route is gone. */
 function decryptResponse(
-  response: Response, key: Uint8Array, deviceId: string, keyId: string, context: string, onLost?: () => void,
+  response: Response,
+  key: Uint8Array,
+  deviceId: string,
+  keyId: string,
+  context: string,
+  onLost?: () => void,
 ): Response {
   const headers = new Headers(response.headers)
   const framing = headers.get(E2EE_FRAMING_HEADER)
   if (framing !== 'sse' && framing !== 'ndjson') throw new Error('Invalid encrypted response framing')
   const innerContentType = headers.get(E2EE_INNER_CONTENT_TYPE_HEADER)
-  for (const name of [E2EE_HEADER, E2EE_CONTEXT_HEADER, E2EE_FRAMING_HEADER, E2EE_INNER_CONTENT_TYPE_HEADER]) headers.delete(name)
+  for (const name of [E2EE_HEADER, E2EE_CONTEXT_HEADER, E2EE_FRAMING_HEADER, E2EE_INNER_CONTENT_TYPE_HEADER])
+    headers.delete(name)
   if (innerContentType) headers.set('content-type', innerContentType)
   else headers.delete('content-type')
   headers.delete('content-length')
@@ -105,16 +117,20 @@ function decryptResponse(
           if (record !== null) {
             const frame = decodeStreamFrame(record)
             if (frame.seq !== expectedSeq) throw new Error('Encrypted response frame is out of order')
-            const plaintext = open(frame, key, responseFrameAad({
-              deviceId,
-              keyId,
-              context,
-              status: response.status,
-              framing,
-              innerContentType: innerContentType ?? '',
-              seq: frame.seq,
-              final: frame.final,
-            }))
+            const plaintext = open(
+              frame,
+              key,
+              responseFrameAad({
+                deviceId,
+                keyId,
+                context,
+                status: response.status,
+                framing,
+                innerContentType: innerContentType ?? '',
+                seq: frame.seq,
+                final: frame.final,
+              }),
+            )
             expectedSeq += 1
             sawFinal = frame.final
             if (plaintext.length > 0) controller.enqueue(plaintext)

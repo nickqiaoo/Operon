@@ -3,7 +3,8 @@ import { test, expect, fakeOnly } from '../ci-fixtures'
 const SERVER = `http://127.0.0.1:${process.env.PW_CI_SERVER_PORT ?? 4100}`
 const TITLE = 'Steer with image'
 /** 1×1 PNG, so the card has a real image to preview. */
-const PIXEL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+const PIXEL =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
 
 const messages = [
   { id: 'turn-1', role: 'user', parts: [{ type: 'text', text: 'Start the release' }] },

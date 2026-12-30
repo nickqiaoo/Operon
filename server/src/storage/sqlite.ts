@@ -1,8 +1,21 @@
-import { isResetCommand, mentionedMembers, ensureChannelSession, ensureThreadChat, wakeTargets } from '../services/channel/stream-targets.js'
+import {
+  isResetCommand,
+  mentionedMembers,
+  ensureChannelSession,
+  ensureThreadChat,
+  wakeTargets,
+} from '../services/channel/stream-targets.js'
 import { isBotAvatarId } from '../../../shared/bot-avatars.js'
 import { AgentInbox } from './agent-inbox.js'
 import { CoordinatorStore, CoordinatorError } from './coordinators.js'
-import { CHAT_SEARCH_VERSION, INDEXED_PART_TYPES, SEARCH_FIELDS_SQL, searchChats, toSearchText, type ChatSearchResult } from './chat-search.js'
+import {
+  CHAT_SEARCH_VERSION,
+  INDEXED_PART_TYPES,
+  SEARCH_FIELDS_SQL,
+  searchChats,
+  toSearchText,
+  type ChatSearchResult,
+} from './chat-search.js'
 import { broadcastTask } from '../services/task-events.js'
 import { emitChannelEvent, emitProjectTreeEvent, workingAgentIds } from '../services/channel-bus.js'
 import fs from 'fs'
@@ -50,11 +63,7 @@ import type {
   UpdateScopedChatInput,
   UpsertScopedChatInput,
 } from '../types/scoped-chat.js'
-import type {
-  CreateMobilePairingInput,
-  MobilePairingRow,
-  MobilePairingStatus,
-} from '../types/mobile.js'
+import type { CreateMobilePairingInput, MobilePairingRow, MobilePairingStatus } from '../types/mobile.js'
 import type {
   ChatExtractionCandidate,
   CreateMemoryMaintenanceRunInput,
@@ -83,7 +92,13 @@ import type {
   NodeResultUpdate,
   UpdateCanvasWorkflowInput,
 } from '../types/canvas-workflow.js'
-import type { Project, Workspace, CreateProjectInput, CreateWorkspaceInput, WorkspaceNameSource } from '../types/project.js'
+import type {
+  Project,
+  Workspace,
+  CreateProjectInput,
+  CreateWorkspaceInput,
+  WorkspaceNameSource,
+} from '../types/project.js'
 import type {
   Agent,
   Channel,
@@ -130,7 +145,19 @@ import type {
   UnreadCounts,
 } from '../types/notification.js'
 import { runMigrations } from './migrate.js'
-import { isSpecStage, type CreateSpecRunInput, type SpecRun, type SpecRunConfig, type SpecProgress, type SpecRuling, type SpecStage, type SpecSwitchProposal, type SpecTicketBuild, type SpecTicketState, type UpdateSpecRunInput } from '../types/spec.js'
+import {
+  isSpecStage,
+  type CreateSpecRunInput,
+  type SpecRun,
+  type SpecRunConfig,
+  type SpecProgress,
+  type SpecRuling,
+  type SpecStage,
+  type SpecSwitchProposal,
+  type SpecTicketBuild,
+  type SpecTicketState,
+  type UpdateSpecRunInput,
+} from '../types/spec.js'
 
 /**
  * A task row plus the stage of its spec run, if it has one. Every query that
@@ -140,7 +167,7 @@ import { isSpecStage, type CreateSpecRunInput, type SpecRun, type SpecRunConfig,
 const TASK_COLUMNS =
   't.*, (SELECT sr.stage FROM spec_runs sr WHERE sr.task_id = t.id) AS spec_stage' +
   // A spec parent's build, counted for its card; a ticket's own place in its parent's build.
-  ", (SELECT json_array(" +
+  ', (SELECT json_array(' +
   "(SELECT count(*) FROM json_each(sr.build) WHERE json_extract(value, '$.state') = 'merged'), " +
   'json_array_length(sr.build), ' +
   "(SELECT count(*) FROM json_each(sr.build) WHERE json_extract(value, '$.state') = 'blocked')" +
@@ -243,7 +270,7 @@ function prepareChatStatements(db: Database.Database) {
     `),
     selectMessage: db.prepare('SELECT id FROM chat_messages WHERE chat_id = ? AND uid = ?'),
     selectLastMessage: db.prepare(
-      'SELECT id, uid, message_index FROM chat_messages WHERE chat_id = ? ORDER BY message_index DESC LIMIT 1'
+      'SELECT id, uid, message_index FROM chat_messages WHERE chat_id = ? ORDER BY message_index DESC LIMIT 1',
     ),
     insertMessage: db.prepare('INSERT INTO chat_messages (chat_id, uid, message_index, head) VALUES (?, ?, ?, ?)'),
     deleteMessage: db.prepare('DELETE FROM chat_messages WHERE id = ?'),
@@ -254,8 +281,12 @@ function prepareChatStatements(db: Database.Database) {
       ON CONFLICT (message_id, idx) DO UPDATE SET payload = excluded.payload RETURNING id
     `),
     deleteIndex: db.prepare('DELETE FROM chat_search WHERE rowid=?'),
-    insertIndex: db.prepare('INSERT OR REPLACE INTO chat_search(rowid,text,chat_id,message_id,role,kind) VALUES (?,?,?,?,?,?)'),
-    truncateIndex: db.prepare('DELETE FROM chat_search WHERE rowid IN (SELECT id FROM chat_message_parts WHERE message_id=? AND idx>=?)'),
+    insertIndex: db.prepare(
+      'INSERT OR REPLACE INTO chat_search(rowid,text,chat_id,message_id,role,kind) VALUES (?,?,?,?,?,?)',
+    ),
+    truncateIndex: db.prepare(
+      'DELETE FROM chat_search WHERE rowid IN (SELECT id FROM chat_message_parts WHERE message_id=? AND idx>=?)',
+    ),
     deletePartsFrom: db.prepare('DELETE FROM chat_message_parts WHERE message_id = ? AND idx >= ?'),
   }
 }
@@ -352,9 +383,23 @@ interface WorkflowRunIndexDbRow {
   ended_at: number | null
 }
 
-
 export class SqliteStorage
-  implements StorageAdapter, ChatStorageAdapter, CronjobStorageAdapter, CheckpointStorageAdapter, CanvasWorkflowStorageAdapter, ProjectStorageAdapter, ChannelStorageAdapter, TaskStorageAdapter, NotificationStorageAdapter, IMStorageAdapter, ScopedChatStorageAdapter, MemoryMaintenanceStorageAdapter, MobilePairingStorageAdapter, MachinePeerStorageAdapter {
+  implements
+    StorageAdapter,
+    ChatStorageAdapter,
+    CronjobStorageAdapter,
+    CheckpointStorageAdapter,
+    CanvasWorkflowStorageAdapter,
+    ProjectStorageAdapter,
+    ChannelStorageAdapter,
+    TaskStorageAdapter,
+    NotificationStorageAdapter,
+    IMStorageAdapter,
+    ScopedChatStorageAdapter,
+    MemoryMaintenanceStorageAdapter,
+    MobilePairingStorageAdapter,
+    MachinePeerStorageAdapter
+{
   readonly coordinators: CoordinatorStore
   private db: Database.Database
   private readonly taskChangeListeners = new Set<TaskChangeListener>()
@@ -400,21 +445,11 @@ export class SqliteStorage
    * the rows a user abandons by quitting from accumulating forever.
    */
   private discardStaleSideChats(): void {
-    const result = this.db
-      .prepare("DELETE FROM chats WHERE tp = 'side'")
-      .run()
+    const result = this.db.prepare("DELETE FROM chats WHERE tp = 'side'").run()
     if (result.changes > 0) {
       // Messages are keyed by chat_id with no foreign keys, so they go separately.
-      this.db
-        .prepare(
-          "DELETE FROM chat_messages WHERE chat_id NOT IN (SELECT id FROM chats)",
-        )
-        .run()
-      this.db
-        .prepare(
-          "DELETE FROM chat_message_parts WHERE message_id NOT IN (SELECT id FROM chat_messages)",
-        )
-        .run()
+      this.db.prepare('DELETE FROM chat_messages WHERE chat_id NOT IN (SELECT id FROM chats)').run()
+      this.db.prepare('DELETE FROM chat_message_parts WHERE message_id NOT IN (SELECT id FROM chat_messages)').run()
       this.db.prepare('DELETE FROM checkpoints WHERE chat_id NOT IN (SELECT id FROM chats)').run()
       this.db.prepare('DELETE FROM turn_file_changes WHERE chat_id NOT IN (SELECT id FROM chats)').run()
     }
@@ -436,7 +471,7 @@ export class SqliteStorage
   private rebuildChatSearch(): void {
     const BATCH = 256
     this.db.exec('DELETE FROM chat_search')
-    const types = INDEXED_PART_TYPES.map(type => `'${type}'`).join(',')
+    const types = INDEXED_PART_TYPES.map((type) => `'${type}'`).join(',')
     const batch = this.db.prepare(`
       SELECT p.id, ${SEARCH_FIELDS_SQL} AS fields, m.chat_id, m.uid, m.head ->> '$.role' AS role
       FROM chat_message_parts p JOIN chat_messages m ON m.id = p.message_id
@@ -445,7 +480,13 @@ export class SqliteStorage
     const lastId = this.db.prepare('SELECT coalesce(max(id), 0) FROM chat_message_parts').pluck().get() as number
     let cursor = 0
     const runBatch = this.db.transaction(() => {
-      const rows = batch.all(cursor, lastId) as { id: number; fields: string; chat_id: number; uid: string; role: string | null }[]
+      const rows = batch.all(cursor, lastId) as {
+        id: number
+        fields: string
+        chat_id: number
+        uid: string
+        role: string | null
+      }[]
       for (const row of rows) {
         const entry = toSearchText(JSON.parse(row.fields))
         if (entry) this.chatSt.insertIndex.run(row.id, entry.text, row.chat_id, row.uid, row.role, entry.kind)
@@ -476,9 +517,7 @@ export class SqliteStorage
   // ---- KV Storage ----
 
   get<T = unknown>(key: string): T | undefined {
-    const row = this.db.prepare('SELECT value FROM kv WHERE key = ?').get(key) as
-      | { value: string }
-      | undefined
+    const row = this.db.prepare('SELECT value FROM kv WHERE key = ?').get(key) as { value: string } | undefined
     if (!row) return undefined
     try {
       return JSON.parse(row.value) as T
@@ -518,7 +557,7 @@ export class SqliteStorage
   setAll<T = unknown>(data: T): void {
     const record = data as Record<string, unknown>
     const upsert = this.db.prepare(
-      'INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'
+      'INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
     )
     const run = this.db.transaction((entries: Array<[string, unknown]>) => {
       for (const [key, value] of entries) {
@@ -534,7 +573,7 @@ export class SqliteStorage
       return rows.map((r) => r.key)
     }
     const rows = this.db
-      .prepare('SELECT key FROM kv WHERE key LIKE ? ESCAPE \'\\\'')
+      .prepare("SELECT key FROM kv WHERE key LIKE ? ESCAPE '\\'")
       .all(escapeLike(prefix) + '%') as Array<{ key: string }>
     return rows.map((r) => r.key)
   }
@@ -557,23 +596,28 @@ export class SqliteStorage
 
   // Read only call records. Regular turns should never load all tool output to find pending voice context.
   getVoiceCalls(chatId: number): unknown[] {
-    const rows = this.db.prepare(
-      `SELECT m.id, m.message_index, m.head FROM chat_messages m
+    const rows = this.db
+      .prepare(
+        `SELECT m.id, m.message_index, m.head FROM chat_messages m
        JOIN chat_message_parts p ON p.message_id = m.id AND p.idx = 0
        WHERE m.chat_id = ? AND m.uid GLOB 'voice-call-*'
        AND json_array_length(p.payload, '$.data.leftover') > 0 AND json_extract(p.payload, '$.data.carriedInto') IS NULL
-       ORDER BY m.message_index`
-    ).all(chatId) as MessageHeadRow[]
+       ORDER BY m.message_index`,
+      )
+      .all(chatId) as MessageHeadRow[]
     return this.assembleMessages(rows)
   }
 
-  getChatMessages(chatId: number, opts?: { before?: number; limit?: number }): { messages: unknown[]; total: number; hasMore: boolean; nextCursor?: number } | undefined {
+  getChatMessages(
+    chatId: number,
+    opts?: { before?: number; limit?: number },
+  ): { messages: unknown[]; total: number; hasMore: boolean; nextCursor?: number } | undefined {
     const exists = this.db.prepare('SELECT 1 FROM chats WHERE id = ?').get(chatId)
     if (!exists) return undefined
 
-    const totalRow = this.db
-      .prepare('SELECT COUNT(*) as count FROM chat_messages WHERE chat_id = ?')
-      .get(chatId) as { count: number }
+    const totalRow = this.db.prepare('SELECT COUNT(*) as count FROM chat_messages WHERE chat_id = ?').get(chatId) as {
+      count: number
+    }
     const total = totalRow.count
 
     const limit = opts?.limit ?? 50
@@ -581,11 +625,15 @@ export class SqliteStorage
     let messageRows: MessageHeadRow[]
     if (opts?.before !== undefined) {
       messageRows = this.db
-        .prepare('SELECT id, message_index, head FROM chat_messages WHERE chat_id = ? AND message_index < ? ORDER BY message_index DESC LIMIT ?')
+        .prepare(
+          'SELECT id, message_index, head FROM chat_messages WHERE chat_id = ? AND message_index < ? ORDER BY message_index DESC LIMIT ?',
+        )
         .all(chatId, opts.before, fetchLimit) as MessageHeadRow[]
     } else {
       messageRows = this.db
-        .prepare('SELECT id, message_index, head FROM chat_messages WHERE chat_id = ? ORDER BY message_index DESC LIMIT ?')
+        .prepare(
+          'SELECT id, message_index, head FROM chat_messages WHERE chat_id = ? ORDER BY message_index DESC LIMIT ?',
+        )
         .all(chatId, fetchLimit) as MessageHeadRow[]
     }
 
@@ -602,7 +650,7 @@ export class SqliteStorage
     if (rows.length === 0) return []
     const partRows = this.db
       .prepare(
-        'SELECT message_id, payload FROM chat_message_parts WHERE message_id IN (SELECT value FROM json_each(?)) ORDER BY message_id, idx'
+        'SELECT message_id, payload FROM chat_message_parts WHERE message_id IN (SELECT value FROM json_each(?)) ORDER BY message_id, idx',
       )
       .all(JSON.stringify(rows.map((row) => row.id))) as Array<{ message_id: number; payload: string }>
     const partsByMessage = new Map<number, unknown[]>()
@@ -619,7 +667,9 @@ export class SqliteStorage
 
   getChatMeta(chatId: number): ChatMeta | undefined {
     const row = this.db
-      .prepare('SELECT id, tp, title, workspace_id, model, provider_id, session_id, thinking_level, updated_at, metadata, actor_agent_id FROM chats WHERE id = ?')
+      .prepare(
+        'SELECT id, tp, title, workspace_id, model, provider_id, session_id, thinking_level, updated_at, metadata, actor_agent_id FROM chats WHERE id = ?',
+      )
       .get(chatId) as ChatRow | undefined
     if (!row) return undefined
 
@@ -689,7 +739,8 @@ export class SqliteStorage
 
   switchChatAgent(chatId: number, providerId: string, model: string | undefined): void {
     this.db.transaction(() => {
-      this.db.prepare('UPDATE chats SET provider_id = ?, model = ?, thinking_level = NULL WHERE id = ?')
+      this.db
+        .prepare('UPDATE chats SET provider_id = ?, model = ?, thinking_level = NULL WHERE id = ?')
         .run(providerId, model ?? null, chatId)
       const metadata = this.getChatMeta(chatId)?.metadata
       if (metadata?.modeId !== undefined) {
@@ -760,30 +811,32 @@ export class SqliteStorage
   // Session-id capture and metadata bookkeeping (mobile stream status, mode
   // switches) are neither, so they deliberately leave the column alone.
   updateChatSessionId(chatId: number, sessionId: string): void {
-    this.db.prepare('UPDATE chats SET session_id = ? WHERE id = ?')
-      .run(sessionId, chatId)
+    this.db.prepare('UPDATE chats SET session_id = ? WHERE id = ?').run(sessionId, chatId)
   }
 
   findChatBySessionId(sessionId: string): (import('../types/chat.js').ChatMeta & { id: number }) | undefined {
-    const row = this.db
-      .prepare('SELECT id FROM chats WHERE session_id = ? ORDER BY id DESC LIMIT 1')
-      .get(sessionId) as { id: number } | undefined
+    const row = this.db.prepare('SELECT id FROM chats WHERE session_id = ? ORDER BY id DESC LIMIT 1').get(sessionId) as
+      { id: number } | undefined
     if (!row) return undefined
     const meta = this.getChatMeta(row.id)
     return meta ? { ...meta, id: row.id } : undefined
   }
 
   updateChatMetadata(chatId: number, metadata: import('../types/chat.js').ChatMetadata): void {
-    this.db.prepare('UPDATE chats SET metadata = ? WHERE id = ?')
-      .run(JSON.stringify(metadata), chatId)
+    this.db.prepare('UPDATE chats SET metadata = ? WHERE id = ?').run(JSON.stringify(metadata), chatId)
   }
 
   listReviewChats(): import('@shared/code-review').ReviewChat[] {
-    const rows = this.db.prepare(
-      "SELECT id, title, provider_id, json_extract(metadata, '$.codeReview.url') AS url FROM chats WHERE tp = 'review' ORDER BY id",
-    ).all() as { id: number; title: string; provider_id: string | null; url: string | null }[]
-    return rows.flatMap((row) => row.url
-      ? [{ url: row.url, chatId: row.id, title: row.title, ...(row.provider_id && { providerId: row.provider_id }) }] : [])
+    const rows = this.db
+      .prepare(
+        "SELECT id, title, provider_id, json_extract(metadata, '$.codeReview.url') AS url FROM chats WHERE tp = 'review' ORDER BY id",
+      )
+      .all() as { id: number; title: string; provider_id: string | null; url: string | null }[]
+    return rows.flatMap((row) =>
+      row.url
+        ? [{ url: row.url, chatId: row.id, title: row.title, ...(row.provider_id && { providerId: row.provider_id }) }]
+        : [],
+    )
   }
 
   // --- Workflow event log (0038) ---------------------------------------------
@@ -793,9 +846,7 @@ export class SqliteStorage
 
   appendWorkflowEvents(rows: import('./interface.js').WorkflowEventInput[]): number {
     if (rows.length === 0) return this.lastWorkflowEventId()
-    const insert = this.db.prepare(
-      'INSERT INTO workflow_events (run_id, ts, kind, data) VALUES (?, ?, ?, ?)',
-    )
+    const insert = this.db.prepare('INSERT INTO workflow_events (run_id, ts, kind, data) VALUES (?, ?, ?, ?)')
     // One transaction: a batch of chunks (or a settle plus its trailing events)
     // must never be half-visible to a reader folding a view.
     const runAll = this.db.transaction((batch: import('./interface.js').WorkflowEventInput[]) => {
@@ -878,9 +929,7 @@ export class SqliteStorage
   }
 
   lastWorkflowEventId(): number {
-    const row = this.db.prepare('SELECT MAX(id) AS id FROM workflow_events').get() as
-      | { id: number | null }
-      | undefined
+    const row = this.db.prepare('SELECT MAX(id) AS id FROM workflow_events').get() as { id: number | null } | undefined
     return row?.id ?? 0
   }
 
@@ -897,20 +946,10 @@ export class SqliteStorage
            ended_at = excluded.ended_at,
            sort_at = excluded.sort_at`,
       )
-      .run(
-        row.runId,
-        row.chatId,
-        row.name,
-        row.status,
-        row.startedAt,
-        row.endedAt,
-        row.endedAt ?? row.startedAt,
-      )
+      .run(row.runId, row.chatId, row.name, row.status, row.startedAt, row.endedAt, row.endedAt ?? row.startedAt)
   }
 
-  private mapWorkflowRunIndexRow(
-    row: WorkflowRunIndexDbRow,
-  ): import('./interface.js').WorkflowRunIndexRow {
+  private mapWorkflowRunIndexRow(row: WorkflowRunIndexDbRow): import('./interface.js').WorkflowRunIndexRow {
     return {
       runId: row.run_id,
       chatId: row.chat_id,
@@ -942,9 +981,9 @@ export class SqliteStorage
   }
 
   listRunningWorkflowRunIds(): string[] {
-    const rows = this.db
-      .prepare("SELECT run_id FROM workflow_run_index WHERE status = 'running'")
-      .all() as { run_id: string }[]
+    const rows = this.db.prepare("SELECT run_id FROM workflow_run_index WHERE status = 'running'").all() as {
+      run_id: string
+    }[]
     return rows.map((row) => row.run_id)
   }
 
@@ -953,7 +992,11 @@ export class SqliteStorage
     const task = this.taskGetByConversation(chatId)
     const removed = this.db.transaction(() => {
       const link = this.coordinators.removeChatLinks(chatId)
-      this.db.prepare('DELETE FROM chat_search WHERE rowid IN (SELECT p.id FROM chat_message_parts p JOIN chat_messages m ON m.id=p.message_id WHERE m.chat_id=?)').run(chatId)
+      this.db
+        .prepare(
+          'DELETE FROM chat_search WHERE rowid IN (SELECT p.id FROM chat_message_parts p JOIN chat_messages m ON m.id=p.message_id WHERE m.chat_id=?)',
+        )
+        .run(chatId)
       this.db
         .prepare('DELETE FROM chat_message_parts WHERE message_id IN (SELECT id FROM chat_messages WHERE chat_id = ?)')
         .run(chatId)
@@ -966,7 +1009,11 @@ export class SqliteStorage
     // The task this conversation worked on has nobody on it any more.
     if (task) {
       const open = task.status === 'in_progress' || task.status === 'needs_input'
-      this.taskUpdate(task.id, { executionChatId: null, ...(open && { status: 'todo' as const }) }, { type: 'system', name: 'system' })
+      this.taskUpdate(
+        task.id,
+        { executionChatId: null, ...(open && { status: 'todo' as const }) },
+        { type: 'system', name: 'system' },
+      )
       broadcastTask(this, task.id)
     }
   }
@@ -982,7 +1029,9 @@ export class SqliteStorage
       params.push(query.workspaceId)
     }
     if (query?.tp !== undefined && query.withRemoteAgents) {
-      whereClauses.push("(tp = ? OR (tp = 'subagent' AND json_extract(metadata, '$.externalAgent.remoteParent') IS NOT NULL))")
+      whereClauses.push(
+        "(tp = ? OR (tp = 'subagent' AND json_extract(metadata, '$.externalAgent.remoteParent') IS NOT NULL))",
+      )
       params.push(query.tp)
     } else if (query?.tp !== undefined) {
       whereClauses.push('tp = ?')
@@ -992,9 +1041,11 @@ export class SqliteStorage
       // the global list, where large runs would bury ordinary conversations.
       // Side chats remain reachable only through their owning tab, and a review
       // only through its pull request.
-      whereClauses.push(query?.workspaceId !== undefined
-        ? "tp NOT IN ('side', 'review')"
-        : "tp NOT IN ('side', 'review', 'workflow-agent')")
+      whereClauses.push(
+        query?.workspaceId !== undefined
+          ? "tp NOT IN ('side', 'review')"
+          : "tp NOT IN ('side', 'review', 'workflow-agent')",
+      )
     }
 
     if (query?.before) {
@@ -1020,7 +1071,8 @@ export class SqliteStorage
 
     // Walk the message/part indexes backwards and look up finished text by
     // rowid. This skips tool payloads and never loads a transcript into JS.
-    const preview = query?.preview ? `, (
+    const preview = query?.preview
+      ? `, (
       SELECT substr(s.text, 1, 160)
       FROM chat_messages m
       JOIN chat_message_parts p ON p.message_id = m.id
@@ -1028,7 +1080,8 @@ export class SqliteStorage
       WHERE m.chat_id = chats.id AND s.kind = 'text' AND s.role IN ('user', 'assistant')
       ORDER BY m.message_index DESC, p.idx DESC
       LIMIT 1
-    ) AS preview` : ''
+    ) AS preview`
+      : ''
     const sql = `
       SELECT id, tp, title, model, provider_id, session_id, thinking_level, updated_at, metadata, workspace_id, actor_agent_id${preview}
       FROM chats
@@ -1057,7 +1110,8 @@ export class SqliteStorage
 
   listCronjobs(): CronjobTask[] {
     const rows = this.db
-      .prepare(`
+      .prepare(
+        `
         SELECT
           id, name, enabled, task_type, coordinator_chat_id, canvas_workflow_id,
           workspace_id,
@@ -1068,14 +1122,16 @@ export class SqliteStorage
           last_result_finished_at, last_result_duration_ms
         FROM cronjobs
         ORDER BY updated_at DESC
-      `)
+      `,
+      )
       .all() as CronjobRow[]
     return rows.map((row) => rowToCronjobTask(row))
   }
 
   getCronjobById(id: number): CronjobTask | undefined {
     const row = this.db
-      .prepare(`
+      .prepare(
+        `
         SELECT
           id, name, enabled, task_type, coordinator_chat_id, canvas_workflow_id,
           workspace_id,
@@ -1086,7 +1142,8 @@ export class SqliteStorage
           last_result_finished_at, last_result_duration_ms
         FROM cronjobs
         WHERE id = ?
-      `)
+      `,
+      )
       .get(id) as CronjobRow | undefined
     return row ? rowToCronjobTask(row) : undefined
   }
@@ -1097,7 +1154,8 @@ export class SqliteStorage
 
     if (job.id <= 0) {
       const result = this.db
-        .prepare(`
+        .prepare(
+          `
           INSERT INTO cronjobs (
             name, enabled, task_type, coordinator_chat_id, canvas_workflow_id,
             workspace_id,
@@ -1108,7 +1166,8 @@ export class SqliteStorage
             last_result_finished_at, last_result_duration_ms
           )
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `)
+        `,
+        )
         .run(
           job.name,
           job.enabled ? 1 : 0,
@@ -1134,14 +1193,15 @@ export class SqliteStorage
           lastResult?.output ?? null,
           lastResult?.error ?? null,
           lastResult?.finishedAt ?? null,
-          lastResult?.durationMs ?? null
+          lastResult?.durationMs ?? null,
         )
       job.id = Number(result.lastInsertRowid)
       return
     }
 
     this.db
-      .prepare(`
+      .prepare(
+        `
         INSERT INTO cronjobs (
           id, name, enabled, task_type, coordinator_chat_id, canvas_workflow_id,
           workspace_id,
@@ -1178,7 +1238,8 @@ export class SqliteStorage
           last_result_error = excluded.last_result_error,
           last_result_finished_at = excluded.last_result_finished_at,
           last_result_duration_ms = excluded.last_result_duration_ms
-      `)
+      `,
+      )
       .run(
         job.id,
         job.name,
@@ -1205,7 +1266,7 @@ export class SqliteStorage
         lastResult?.output ?? null,
         lastResult?.error ?? null,
         lastResult?.finishedAt ?? null,
-        lastResult?.durationMs ?? null
+        lastResult?.durationMs ?? null,
       )
   }
 
@@ -1216,12 +1277,14 @@ export class SqliteStorage
 
   listCronjobRuns(jobId: number): CronjobExecutionHistoryItem[] {
     const rows = this.db
-      .prepare(`
+      .prepare(
+        `
         SELECT id, chat_id, cronjob_id, timestamp, title, status, provider_id, model
         FROM cronjob_runs
         WHERE cronjob_id = ?
         ORDER BY timestamp DESC
-      `)
+      `,
+      )
       .all(jobId) as CronjobRunRow[]
 
     return rows.map((row) => ({
@@ -1237,7 +1300,8 @@ export class SqliteStorage
 
   addCronjobRun(entry: CronjobExecutionHistoryItem): void {
     this.db
-      .prepare(`
+      .prepare(
+        `
         INSERT INTO cronjob_runs (chat_id, cronjob_id, timestamp, title, status, provider_id, model)
         VALUES (?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(chat_id) DO UPDATE SET
@@ -1247,7 +1311,8 @@ export class SqliteStorage
           status = excluded.status,
           provider_id = excluded.provider_id,
           model = excluded.model
-      `)
+      `,
+      )
       .run(
         entry.chatId ?? null,
         entry.jobId,
@@ -1255,7 +1320,7 @@ export class SqliteStorage
         entry.title,
         entry.status,
         entry.providerId ?? null,
-        entry.model ?? null
+        entry.model ?? null,
       )
   }
 
@@ -1264,25 +1329,23 @@ export class SqliteStorage
   getMemoryMaintenanceConfig(): MemoryMaintenanceConfig {
     const row = this.db
       .prepare(
-        'SELECT enabled, schedule_time, provider_id, model_id, layer1_enabled, max_sessions_per_run, updated_at FROM memory_maintenance_config WHERE id = 1'
+        'SELECT enabled, schedule_time, provider_id, model_id, layer1_enabled, max_sessions_per_run, updated_at FROM memory_maintenance_config WHERE id = 1',
       )
       .get() as
       | {
-        enabled: number
-        schedule_time: string
-        provider_id: string | null
-        model_id: string | null
-        layer1_enabled: number
-        max_sessions_per_run: number
-        updated_at: number
-      }
+          enabled: number
+          schedule_time: string
+          provider_id: string | null
+          model_id: string | null
+          layer1_enabled: number
+          max_sessions_per_run: number
+          updated_at: number
+        }
       | undefined
 
     if (!row) {
       const now = Date.now()
-      this.db
-        .prepare('INSERT INTO memory_maintenance_config (id, updated_at) VALUES (1, ?)')
-        .run(now)
+      this.db.prepare('INSERT INTO memory_maintenance_config (id, updated_at) VALUES (1, ?)').run(now)
       return {
         enabled: true,
         scheduleTime: '04:00',
@@ -1312,7 +1375,7 @@ export class SqliteStorage
         `UPDATE memory_maintenance_config SET
           enabled = ?, schedule_time = ?, provider_id = ?, model_id = ?,
           layer1_enabled = ?, max_sessions_per_run = ?, updated_at = ?
-        WHERE id = 1`
+        WHERE id = 1`,
       )
       .run(
         merged.enabled ? 1 : 0,
@@ -1321,7 +1384,7 @@ export class SqliteStorage
         merged.modelId ?? null,
         merged.layer1Enabled ? 1 : 0,
         merged.maxSessionsPerRun,
-        now
+        now,
       )
     return { ...merged, updatedAt: now }
   }
@@ -1364,7 +1427,7 @@ export class SqliteStorage
           SELECT 1 FROM chat_messages m
           WHERE m.chat_id = c.id
             AND (c.last_extracted_message_index IS NULL OR m.message_index > c.last_extracted_message_index)
-        )`
+        )`,
       )
     }
     params.push(opts.limit)
@@ -1380,19 +1443,19 @@ export class SqliteStorage
          LEFT JOIN projects p ON p.id = w.project_id
          WHERE ${clauses.join(' AND ')}
          ORDER BY c.updated_at DESC
-         LIMIT ?`
+         LIMIT ?`,
       )
       .all(...params) as Array<{
-        id: number
-        title: string
-        provider_id: string | null
-        updated_at: number
-        last_extracted_message_index: number | null
-        total_messages: number
-        max_index: number | null
-        workspace_path: string | null
-        project_name: string | null
-      }>
+      id: number
+      title: string
+      provider_id: string | null
+      updated_at: number
+      last_extracted_message_index: number | null
+      total_messages: number
+      max_index: number | null
+      workspace_path: string | null
+      project_name: string | null
+    }>
 
     return rows.map((row) => ({
       chatId: row.id,
@@ -1407,17 +1470,18 @@ export class SqliteStorage
   }
 
   setChatLastExtractedMessageIndex(chatId: number, messageIndex: number): void {
-    this.db
-      .prepare('UPDATE chats SET last_extracted_message_index = ? WHERE id = ?')
-      .run(messageIndex, chatId)
+    this.db.prepare('UPDATE chats SET last_extracted_message_index = ? WHERE id = ?').run(messageIndex, chatId)
   }
 
-  getChatMessagesWithIndex(chatId: number, opts: { afterIndex: number | null; limit?: number }): import('./interface.js').ChatMessageRow[] {
+  getChatMessagesWithIndex(
+    chatId: number,
+    opts: { afterIndex: number | null; limit?: number },
+  ): import('./interface.js').ChatMessageRow[] {
     const limit = opts.limit ?? 2000
     const afterIndex = opts.afterIndex ?? -1
     const rows = this.db
       .prepare(
-        'SELECT id, message_index, head FROM chat_messages WHERE chat_id = ? AND message_index > ? ORDER BY message_index ASC LIMIT ?'
+        'SELECT id, message_index, head FROM chat_messages WHERE chat_id = ? AND message_index > ? ORDER BY message_index ASC LIMIT ?',
       )
       .all(chatId, afterIndex, limit) as Array<MessageHeadRow & { message_index: number }>
 
@@ -1433,7 +1497,7 @@ export class SqliteStorage
       .prepare(
         `INSERT INTO memory_maintenance_runs
           (started_at, layer, provider_id, model_id, status, trigger)
-         VALUES (?, ?, ?, ?, 'running', ?)`
+         VALUES (?, ?, ?, ?, 'running', ?)`,
       )
       .run(input.startedAt, input.layer, input.providerId ?? null, input.modelId ?? null, input.trigger)
 
@@ -1481,7 +1545,7 @@ export class SqliteStorage
       .prepare(
         `UPDATE memory_maintenance_runs
             SET status = 'aborted', finished_at = ?, error = COALESCE(error, 'Interrupted: the server stopped during the run')
-          WHERE status = 'running'`
+          WHERE status = 'running'`,
       )
       .run(Date.now()).changes
   }
@@ -1494,22 +1558,22 @@ export class SqliteStorage
                 status, trigger, error
          FROM memory_maintenance_runs
          ORDER BY started_at DESC
-         LIMIT ?`
+         LIMIT ?`,
       )
       .all(limit) as Array<{
-        id: number
-        started_at: number
-        finished_at: number | null
-        layer: string
-        provider_id: string | null
-        model_id: string | null
-        sessions_processed: number
-        chunks_processed: number
-        memories_written: number
-        status: string
-        trigger: string
-        error: string | null
-      }>
+      id: number
+      started_at: number
+      finished_at: number | null
+      layer: string
+      provider_id: string | null
+      model_id: string | null
+      sessions_processed: number
+      chunks_processed: number
+      memories_written: number
+      status: string
+      trigger: string
+      error: string | null
+    }>
 
     return rows.map((row) => ({
       id: row.id,
@@ -1534,7 +1598,8 @@ export class SqliteStorage
     // recorded end snapshot and overlap verdict no longer describe it — write
     // them back as given.
     this.db
-      .prepare(`
+      .prepare(
+        `
         INSERT INTO checkpoints (chat_id, message_uid, snapshot_id, end_snapshot_id, overlapped, tracked, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(chat_id, message_uid) DO UPDATE SET
@@ -1543,7 +1608,8 @@ export class SqliteStorage
           overlapped = excluded.overlapped,
           tracked = excluded.tracked,
           created_at = excluded.created_at
-      `)
+      `,
+      )
       .run(
         chatId,
         messageUid,
@@ -1563,7 +1629,9 @@ export class SqliteStorage
 
   getCheckpoint(chatId: number, messageUid: string): CheckpointRecord | undefined {
     const row = this.db
-      .prepare('SELECT snapshot_id, end_snapshot_id, overlapped, tracked, created_at FROM checkpoints WHERE chat_id = ? AND message_uid = ?')
+      .prepare(
+        'SELECT snapshot_id, end_snapshot_id, overlapped, tracked, created_at FROM checkpoints WHERE chat_id = ? AND message_uid = ?',
+      )
       .get(chatId, messageUid) as Omit<CheckpointRow, 'message_uid'> | undefined
     if (!row) return undefined
     return {
@@ -1577,7 +1645,9 @@ export class SqliteStorage
 
   listCheckpoints(chatId: number): Record<string, CheckpointRecord> {
     const rows = this.db
-      .prepare('SELECT message_uid, snapshot_id, end_snapshot_id, overlapped, tracked, created_at FROM checkpoints WHERE chat_id = ? ORDER BY created_at DESC')
+      .prepare(
+        'SELECT message_uid, snapshot_id, end_snapshot_id, overlapped, tracked, created_at FROM checkpoints WHERE chat_id = ? ORDER BY created_at DESC',
+      )
       .all(chatId) as CheckpointRow[]
     const result: Record<string, CheckpointRecord> = {}
     for (const row of rows) {
@@ -1607,9 +1677,16 @@ export class SqliteStorage
     this.db.transaction(() => {
       for (const { path, before, after, doubt, source } of changes) {
         insert.run(
-          chatId, messageUid, path,
-          before?.blob ?? null, before?.mode ?? null, after?.blob ?? null, after?.mode ?? null,
-          doubt ?? null, source, now,
+          chatId,
+          messageUid,
+          path,
+          before?.blob ?? null,
+          before?.mode ?? null,
+          after?.blob ?? null,
+          after?.mode ?? null,
+          doubt ?? null,
+          source,
+          now,
         )
       }
     })()
@@ -1651,23 +1728,40 @@ export class SqliteStorage
 
   createCanvasWorkflow(input: CreateCanvasWorkflowInput): CanvasWorkflow {
     const now = Date.now()
-    const result = this.db.prepare(`
+    const result = this.db
+      .prepare(
+        `
       INSERT INTO canvas_workflows (name, description, workspace_id, nodes, edges, settings, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
-      input.name, input.description ?? null, input.workspaceId ?? null,
-      JSON.stringify(input.nodes), JSON.stringify(input.edges),
-      input.settings ? JSON.stringify(input.settings) : null, now, now,
-    )
+    `,
+      )
+      .run(
+        input.name,
+        input.description ?? null,
+        input.workspaceId ?? null,
+        JSON.stringify(input.nodes),
+        JSON.stringify(input.edges),
+        input.settings ? JSON.stringify(input.settings) : null,
+        now,
+        now,
+      )
     const id = Number(result.lastInsertRowid)
     return {
-      id, name: input.name, description: input.description, workspaceId: input.workspaceId,
-      nodes: input.nodes, edges: input.edges, settings: input.settings, createdAt: now, updatedAt: now,
+      id,
+      name: input.name,
+      description: input.description,
+      workspaceId: input.workspaceId,
+      nodes: input.nodes,
+      edges: input.edges,
+      settings: input.settings,
+      createdAt: now,
+      updatedAt: now,
     }
   }
 
   getCanvasWorkflow(id: number): CanvasWorkflow | null {
-    const row = this.db.prepare('SELECT * FROM canvas_workflows WHERE id = ?').get(id) as Record<string, unknown> | undefined
+    const row = this.db.prepare('SELECT * FROM canvas_workflows WHERE id = ?').get(id) as
+      Record<string, unknown> | undefined
     if (!row) return null
     return rowToCanvasWorkflow(row)
   }
@@ -1694,9 +1788,9 @@ export class SqliteStorage
     `
     let rows: Array<Record<string, unknown>>
     if (workspaceId !== undefined) {
-      rows = this.db.prepare(
-        `${select} WHERE w.workspace_id = ? OR w.workspace_id IS NULL ORDER BY w.created_at DESC`
-      ).all(workspaceId) as Array<Record<string, unknown>>
+      rows = this.db
+        .prepare(`${select} WHERE w.workspace_id = ? OR w.workspace_id IS NULL ORDER BY w.created_at DESC`)
+        .all(workspaceId) as Array<Record<string, unknown>>
     } else {
       rows = this.db.prepare(`${select} ORDER BY w.created_at DESC`).all() as Array<Record<string, unknown>>
     }
@@ -1717,11 +1811,26 @@ export class SqliteStorage
   updateCanvasWorkflow(id: number, updates: UpdateCanvasWorkflowInput): void {
     const fields: string[] = []
     const values: unknown[] = []
-    if (updates.name !== undefined) { fields.push('name = ?'); values.push(updates.name) }
-    if (updates.description !== undefined) { fields.push('description = ?'); values.push(updates.description) }
-    if (updates.nodes !== undefined) { fields.push('nodes = ?'); values.push(JSON.stringify(updates.nodes)) }
-    if (updates.edges !== undefined) { fields.push('edges = ?'); values.push(JSON.stringify(updates.edges)) }
-    if (updates.settings !== undefined) { fields.push('settings = ?'); values.push(JSON.stringify(updates.settings)) }
+    if (updates.name !== undefined) {
+      fields.push('name = ?')
+      values.push(updates.name)
+    }
+    if (updates.description !== undefined) {
+      fields.push('description = ?')
+      values.push(updates.description)
+    }
+    if (updates.nodes !== undefined) {
+      fields.push('nodes = ?')
+      values.push(JSON.stringify(updates.nodes))
+    }
+    if (updates.edges !== undefined) {
+      fields.push('edges = ?')
+      values.push(JSON.stringify(updates.edges))
+    }
+    if (updates.settings !== undefined) {
+      fields.push('settings = ?')
+      values.push(JSON.stringify(updates.settings))
+    }
     fields.push('updated_at = ?')
     values.push(Date.now())
     values.push(id)
@@ -1733,21 +1842,28 @@ export class SqliteStorage
   }
 
   createCanvasRun(workflowId: number, options?: CreateCanvasRunOptions): number {
-    const result = this.db.prepare(
-      `INSERT INTO canvas_workflow_runs (workflow_id, status, started_at, parent_run_id, iteration, trigger)
-       VALUES (?, 'running', ?, ?, ?, ?)`
-    ).run(workflowId, Date.now(), options?.parentRunId ?? null, options?.iteration ?? null, options?.trigger ?? null)
+    const result = this.db
+      .prepare(
+        `INSERT INTO canvas_workflow_runs (workflow_id, status, started_at, parent_run_id, iteration, trigger)
+       VALUES (?, 'running', ?, ?, ?, ?)`,
+      )
+      .run(workflowId, Date.now(), options?.parentRunId ?? null, options?.iteration ?? null, options?.trigger ?? null)
     return Number(result.lastInsertRowid)
   }
 
-  updateCanvasRunStatus(runId: number, status: 'success' | 'error', data?: { outputs?: Record<string, string>; error?: string }): void {
-    this.db.prepare(
-      'UPDATE canvas_workflow_runs SET status = ?, finished_at = ?, outputs = ?, error = ? WHERE id = ?'
-    ).run(status, Date.now(), data?.outputs ? JSON.stringify(data.outputs) : null, data?.error ?? null, runId)
+  updateCanvasRunStatus(
+    runId: number,
+    status: 'success' | 'error',
+    data?: { outputs?: Record<string, string>; error?: string },
+  ): void {
+    this.db
+      .prepare('UPDATE canvas_workflow_runs SET status = ?, finished_at = ?, outputs = ?, error = ? WHERE id = ?')
+      .run(status, Date.now(), data?.outputs ? JSON.stringify(data.outputs) : null, data?.error ?? null, runId)
   }
 
   getCanvasRun(runId: number): CanvasWorkflowRun | null {
-    const run = this.db.prepare('SELECT * FROM canvas_workflow_runs WHERE id = ?').get(runId) as Record<string, unknown> | undefined
+    const run = this.db.prepare('SELECT * FROM canvas_workflow_runs WHERE id = ?').get(runId) as
+      Record<string, unknown> | undefined
     if (!run) return null
     const nodeResults = this.getCanvasNodeResults(runId)
     return {
@@ -1766,10 +1882,12 @@ export class SqliteStorage
   }
 
   listCanvasRuns(workflowId: number, limit: number = 20): CanvasWorkflowRun[] {
-    const rows = this.db.prepare(
-      'SELECT id FROM canvas_workflow_runs WHERE workflow_id = ? AND parent_run_id IS NULL ORDER BY started_at DESC LIMIT ?'
-    ).all(workflowId, limit) as Array<{ id: number }>
-    return rows.map(row => this.getCanvasRun(row.id)!).filter(Boolean)
+    const rows = this.db
+      .prepare(
+        'SELECT id FROM canvas_workflow_runs WHERE workflow_id = ? AND parent_run_id IS NULL ORDER BY started_at DESC LIMIT ?',
+      )
+      .all(workflowId, limit) as Array<{ id: number }>
+    return rows.map((row) => this.getCanvasRun(row.id)!).filter(Boolean)
   }
 
   listRecentCanvasRuns(limit: number) {
@@ -1781,14 +1899,16 @@ export class SqliteStorage
   }
 
   listCanvasChildRuns(parentRunId: number): CanvasWorkflowRun[] {
-    const rows = this.db.prepare(
-      'SELECT id FROM canvas_workflow_runs WHERE parent_run_id = ? ORDER BY iteration ASC, id ASC'
-    ).all(parentRunId) as Array<{ id: number }>
-    return rows.map(row => this.getCanvasRun(row.id)!).filter(Boolean)
+    const rows = this.db
+      .prepare('SELECT id FROM canvas_workflow_runs WHERE parent_run_id = ? ORDER BY iteration ASC, id ASC')
+      .all(parentRunId) as Array<{ id: number }>
+    return rows.map((row) => this.getCanvasRun(row.id)!).filter(Boolean)
   }
 
   updateCanvasNodeResult(runId: number, nodeId: string, result: NodeResultUpdate): void {
-    this.db.prepare(`
+    this.db
+      .prepare(
+        `
       INSERT INTO canvas_node_results (run_id, node_id, status, output, error, started_at, finished_at)
       VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(run_id, node_id) DO UPDATE SET
@@ -1797,12 +1917,24 @@ export class SqliteStorage
         error = COALESCE(excluded.error, canvas_node_results.error),
         started_at = COALESCE(excluded.started_at, canvas_node_results.started_at),
         finished_at = excluded.finished_at
-    `).run(runId, nodeId, result.status, result.output ?? null, result.error ?? null, result.startedAt ?? null, result.finishedAt ?? null)
+    `,
+      )
+      .run(
+        runId,
+        nodeId,
+        result.status,
+        result.output ?? null,
+        result.error ?? null,
+        result.startedAt ?? null,
+        result.finishedAt ?? null,
+      )
   }
 
   getCanvasNodeResults(runId: number): NodeResult[] {
-    const rows = this.db.prepare('SELECT * FROM canvas_node_results WHERE run_id = ?').all(runId) as Array<Record<string, unknown>>
-    return rows.map(row => ({
+    const rows = this.db.prepare('SELECT * FROM canvas_node_results WHERE run_id = ?').all(runId) as Array<
+      Record<string, unknown>
+    >
+    return rows.map((row) => ({
       nodeId: row.node_id as string,
       status: row.status as NodeResult['status'],
       output: (row.output as string) || undefined,
@@ -1816,9 +1948,9 @@ export class SqliteStorage
 
   createProject(input: CreateProjectInput): Project {
     const now = Date.now()
-    const result = this.db.prepare(
-      'INSERT INTO projects (name, root_path, created_at, updated_at) VALUES (?, ?, ?, ?)'
-    ).run(input.name, input.rootPath, now, now)
+    const result = this.db
+      .prepare('INSERT INTO projects (name, root_path, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run(input.name, input.rootPath, now, now)
     return {
       id: Number(result.lastInsertRowid),
       name: input.name,
@@ -1829,14 +1961,19 @@ export class SqliteStorage
     }
   }
 
-  importProjectWorkspace(projectInput: CreateProjectInput, workspaceInput: CreateWorkspaceInput): { project: Project; workspace: Workspace } {
+  importProjectWorkspace(
+    projectInput: CreateProjectInput,
+    workspaceInput: CreateWorkspaceInput,
+  ): { project: Project; workspace: Workspace } {
     return this.transaction(() => {
       const rootPath = resolve(projectInput.rootPath)
       const worktreePath = resolve(workspaceInput.worktreePath)
-      const project = this.listProjects().find((entry) => resolve(entry.rootPath) === rootPath)
-        ?? this.createProject({ ...projectInput, rootPath })
-      const workspace = this.listWorkspaces(project.id).find((entry) => resolve(entry.worktreePath) === worktreePath)
-        ?? this.createWorkspace(project.id, { ...workspaceInput, worktreePath })
+      const project =
+        this.listProjects().find((entry) => resolve(entry.rootPath) === rootPath) ??
+        this.createProject({ ...projectInput, rootPath })
+      const workspace =
+        this.listWorkspaces(project.id).find((entry) => resolve(entry.worktreePath) === worktreePath) ??
+        this.createWorkspace(project.id, { ...workspaceInput, worktreePath })
       return { project, workspace }
     })
   }
@@ -1847,9 +1984,9 @@ export class SqliteStorage
   }
 
   listProjects(): Project[] {
-    const rows = this.db.prepare(
-      'SELECT * FROM projects ORDER BY pinned_at IS NULL, pinned_at ASC, updated_at DESC'
-    ).all() as Array<Record<string, unknown>>
+    const rows = this.db
+      .prepare('SELECT * FROM projects ORDER BY pinned_at IS NULL, pinned_at ASC, updated_at DESC')
+      .all() as Array<Record<string, unknown>>
     return rows.map(rowToProject)
   }
 
@@ -1864,16 +2001,28 @@ export class SqliteStorage
   }
 
   deleteProject(id: number): void {
-    if (this.listWorkspaces(id).some(w => this.coordinators.usesWorkspace(w.id))) throw new CoordinatorError('workspace_in_use')
+    if (this.listWorkspaces(id).some((w) => this.coordinators.usesWorkspace(w.id)))
+      throw new CoordinatorError('workspace_in_use')
     this.db.prepare('DELETE FROM workspaces WHERE project_id = ?').run(id)
     this.db.prepare('DELETE FROM projects WHERE id = ?').run(id)
   }
 
   createWorkspace(projectId: number, input: CreateWorkspaceInput): Workspace {
     const now = Date.now()
-    const result = this.db.prepare(
-      'INSERT INTO workspaces (project_id, name, branch_name, worktree_path, origin_chat_id, name_source, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
-    ).run(projectId, input.name, input.branchName, input.worktreePath, input.originChatId ?? null, input.nameSource ?? 'user', now, now)
+    const result = this.db
+      .prepare(
+        'INSERT INTO workspaces (project_id, name, branch_name, worktree_path, origin_chat_id, name_source, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      )
+      .run(
+        projectId,
+        input.name,
+        input.branchName,
+        input.worktreePath,
+        input.originChatId ?? null,
+        input.nameSource ?? 'user',
+        now,
+        now,
+      )
     emitProjectTreeEvent({ type: 'tree_changed', projectId })
     return {
       id: Number(result.lastInsertRowid),
@@ -1895,23 +2044,29 @@ export class SqliteStorage
 
   getWorkspaceByPath(worktreePath: string): Workspace | null {
     const trimmed = worktreePath.replace(/[\\/]+$/, '')
-    const row = this.db.prepare('SELECT * FROM workspaces WHERE worktree_path IN (?, ?) ORDER BY id LIMIT 1')
+    const row = this.db
+      .prepare('SELECT * FROM workspaces WHERE worktree_path IN (?, ?) ORDER BY id LIMIT 1')
       .get(trimmed, `${trimmed}/`) as Record<string, unknown> | undefined
     return row ? rowToWorkspace(row) : null
   }
 
   replacePlaceholderWorkspaceName(id: number, name: string, branchName: string): boolean {
-    const result = this.db.prepare(
-      "UPDATE workspaces SET name = ?, branch_name = ?, name_source = 'auto', updated_at = ? WHERE id = ? AND name_source = 'placeholder'"
-    ).run(name, branchName, Date.now(), id)
+    const result = this.db
+      .prepare(
+        "UPDATE workspaces SET name = ?, branch_name = ?, name_source = 'auto', updated_at = ? WHERE id = ? AND name_source = 'placeholder'",
+      )
+      .run(name, branchName, Date.now(), id)
     if (result.changes === 0) return false
-    const row = this.db.prepare('SELECT project_id FROM workspaces WHERE id = ?').get(id) as { project_id: number } | undefined
+    const row = this.db.prepare('SELECT project_id FROM workspaces WHERE id = ?').get(id) as
+      { project_id: number } | undefined
     if (row) emitProjectTreeEvent({ type: 'tree_changed', projectId: row.project_id })
     return true
   }
 
   listWorkspaces(projectId: number): Workspace[] {
-    const rows = this.db.prepare('SELECT * FROM workspaces WHERE project_id = ? ORDER BY created_at ASC').all(projectId) as Array<Record<string, unknown>>
+    const rows = this.db
+      .prepare('SELECT * FROM workspaces WHERE project_id = ? ORDER BY created_at ASC')
+      .all(projectId) as Array<Record<string, unknown>>
     return rows.map(rowToWorkspace)
   }
 
@@ -1921,7 +2076,8 @@ export class SqliteStorage
 
   deleteWorkspace(id: number): void {
     if (this.coordinators.usesWorkspace(id)) throw new CoordinatorError('workspace_in_use')
-    const row = this.db.prepare('SELECT project_id FROM workspaces WHERE id = ?').get(id) as { project_id: number } | undefined
+    const row = this.db.prepare('SELECT project_id FROM workspaces WHERE id = ?').get(id) as
+      { project_id: number } | undefined
     this.db.prepare('DELETE FROM workspaces WHERE id = ?').run(id)
     if (row) emitProjectTreeEvent({ type: 'tree_changed', projectId: row.project_id })
   }
@@ -1986,11 +2142,26 @@ export class SqliteStorage
     // turn (chat-flow.ts). Private workers keep the provider they started with.
     const fields: string[] = []
     const values: unknown[] = []
-    if (updates.name !== undefined) { fields.push('name = ?'); values.push(updates.name) }
-    if (updates.provider !== undefined) { fields.push('provider = ?'); values.push(updates.provider) }
-    if (updates.avatarId !== undefined) { fields.push('avatar_id = ?'); values.push(updates.avatarId) }
-    if (updates.model !== undefined) { fields.push('model = ?'); values.push(updates.model) }
-    if (updates.instructions !== undefined) { fields.push('instructions = ?'); values.push(updates.instructions) }
+    if (updates.name !== undefined) {
+      fields.push('name = ?')
+      values.push(updates.name)
+    }
+    if (updates.provider !== undefined) {
+      fields.push('provider = ?')
+      values.push(updates.provider)
+    }
+    if (updates.avatarId !== undefined) {
+      fields.push('avatar_id = ?')
+      values.push(updates.avatarId)
+    }
+    if (updates.model !== undefined) {
+      fields.push('model = ?')
+      values.push(updates.model)
+    }
+    if (updates.instructions !== undefined) {
+      fields.push('instructions = ?')
+      values.push(updates.instructions)
+    }
     if (updates.permissionMode !== undefined) {
       fields.push('permission_mode = ?')
       values.push(updates.permissionMode)
@@ -2016,9 +2187,10 @@ export class SqliteStorage
   }
 
   deleteAgent(id: number): void {
-    if (this.coordinators.usesBot(id)) throw new CoordinatorError('bot_in_use', 409, 'This bot has a private conversation or assigned threads.')
+    if (this.coordinators.usesBot(id))
+      throw new CoordinatorError('bot_in_use', 409, 'This bot has a private conversation or assigned threads.')
     this.db.transaction(() => {
-      for (const chat of this.listScopedChats({agentId:id})) this.closeScopedChat(chat.id)
+      for (const chat of this.listScopedChats({ agentId: id })) this.closeScopedChat(chat.id)
       this.db.prepare('DELETE FROM channel_members WHERE agent_id=?').run(id)
       this.db.prepare('UPDATE channel_threads SET owner_agent_id=NULL WHERE owner_agent_id=?').run(id)
       this.db.prepare('DELETE FROM agents WHERE id = ?').run(id)
@@ -2031,15 +2203,14 @@ export class SqliteStorage
   createChannel(input: CreateChannelInput): Channel {
     const now = Date.now()
     const result = this.db
-      .prepare(
-        'INSERT INTO channels (project_id, name, description, created_at) VALUES (?, ?, ?, ?)',
-      )
+      .prepare('INSERT INTO channels (project_id, name, description, created_at) VALUES (?, ?, ?, ?)')
       .run(input.projectId ?? null, input.name, input.description ?? '', now)
     return this.getChannel(result.lastInsertRowid as number)!
   }
 
   getChannel(id: number): Channel | null {
-    const row = this.db.prepare('SELECT * FROM channels WHERE id = ? AND archived_at IS NULL').get(id) as Record<string, unknown> | undefined
+    const row = this.db.prepare('SELECT * FROM channels WHERE id = ? AND archived_at IS NULL').get(id) as
+      Record<string, unknown> | undefined
     if (!row) return null
     return {
       id: row.id as number,
@@ -2051,11 +2222,13 @@ export class SqliteStorage
   }
 
   listChannels(projectId?: number | null, archived = false): Channel[] {
-    const rows = this.db.prepare(
-      `SELECT * FROM channels WHERE (archived_at IS NOT NULL) = ?
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM channels WHERE (archived_at IS NOT NULL) = ?
        AND (? OR project_id IS ?) ORDER BY created_at ASC`,
-    ).all(Number(archived), Number(projectId === undefined), projectId ?? null) as Array<Record<string, unknown>>
-    return rows.map(row => ({
+      )
+      .all(Number(archived), Number(projectId === undefined), projectId ?? null) as Array<Record<string, unknown>>
+    return rows.map((row) => ({
       id: row.id as number,
       projectId: row.project_id as number | null,
       name: row.name as string,
@@ -2065,8 +2238,10 @@ export class SqliteStorage
   }
 
   setChannelArchived(id: number, archived: boolean): boolean {
-    return this.db.prepare('UPDATE channels SET archived_at = ? WHERE id = ?')
-      .run(archived ? Date.now() : null, id).changes > 0
+    return (
+      this.db.prepare('UPDATE channels SET archived_at = ? WHERE id = ?').run(archived ? Date.now() : null, id)
+        .changes > 0
+    )
   }
 
   // ---- Channel: Members ----
@@ -2097,21 +2272,26 @@ export class SqliteStorage
   }
 
   removeMember(channelId: number, agentId: number): void {
-    this.db.transaction(() => {
-      this.db.prepare('DELETE FROM channel_members WHERE channel_id=? AND agent_id=?').run(channelId,agentId)
-      for (const chat of this.listScopedChats({agentId})) {
-        if ((chat.scopeKind === 'app' && chat.scopeKey === String(channelId)) ||
-          (chat.scopeKind === 'thread' && this.getThread(Number(chat.scopeKey))?.channelId === channelId)) this.closeScopedChat(chat.id)
-      }
-      this.releaseThreadsOwnedBy(channelId,agentId)
-    }).immediate()
+    this.db
+      .transaction(() => {
+        this.db.prepare('DELETE FROM channel_members WHERE channel_id=? AND agent_id=?').run(channelId, agentId)
+        for (const chat of this.listScopedChats({ agentId })) {
+          if (
+            (chat.scopeKind === 'app' && chat.scopeKey === String(channelId)) ||
+            (chat.scopeKind === 'thread' && this.getThread(Number(chat.scopeKey))?.channelId === channelId)
+          )
+            this.closeScopedChat(chat.id)
+        }
+        this.releaseThreadsOwnedBy(channelId, agentId)
+      })
+      .immediate()
   }
 
   listMembers(channelId: number): ChannelMember[] {
     const rows = this.db
       .prepare('SELECT * FROM channel_members WHERE channel_id = ? ORDER BY joined_at ASC')
       .all(channelId) as Array<Record<string, unknown>>
-    return rows.map(row => ({
+    return rows.map((row) => ({
       id: row.id as number,
       channelId: row.channel_id as number,
       agentId: row.agent_id as number,
@@ -2122,18 +2302,20 @@ export class SqliteStorage
   // ---- Channel: Messages ----
 
   createMessage(input: CreateMessageInput, purpose: 'post' | 'thread-brief' = 'post'): ChannelMessage {
-    return this.db.transaction(() => {
-      const message = this.insertChannelMessage(input)
-      this.routeStream(message, purpose)
-      return message
-    }).immediate()
+    return this.db
+      .transaction(() => {
+        const message = this.insertChannelMessage(input)
+        this.routeStream(message, purpose)
+        return message
+      })
+      .immediate()
   }
 
   private insertChannelMessage(input: CreateMessageInput): ChannelMessage {
     const now = Date.now()
     const result = this.db
       .prepare(
-        'INSERT INTO channel_messages (channel_id, thread_root_id, sender_type, sender_id, sender_name, content, sender_chat_id, attachments, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        'INSERT INTO channel_messages (channel_id, thread_root_id, sender_type, sender_id, sender_name, content, sender_chat_id, attachments, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
       )
       .run(
         input.channelId,
@@ -2144,15 +2326,13 @@ export class SqliteStorage
         input.content,
         input.senderChatId ?? null,
         input.attachments && input.attachments.length > 0 ? JSON.stringify(input.attachments) : null,
-        now
+        now,
       )
     const id = result.lastInsertRowid as number
     // Update thread root reply_count and last_reply_at if this is a reply
     if (input.threadRootId) {
       this.db
-        .prepare(
-          'UPDATE channel_messages SET reply_count = reply_count + 1, last_reply_at = ? WHERE id = ?'
-        )
+        .prepare('UPDATE channel_messages SET reply_count = reply_count + 1, last_reply_at = ? WHERE id = ?')
         .run(now, input.threadRootId)
       this.db
         .prepare('UPDATE channel_threads SET updated_at = ? WHERE root_message_id = ?')
@@ -2191,21 +2371,24 @@ export class SqliteStorage
     }
   }
 
-  listMessages(channelId: number, opts?: { before?: number; limit?: number }): { messages: ChannelMessage[]; hasMore: boolean } {
+  listMessages(
+    channelId: number,
+    opts?: { before?: number; limit?: number },
+  ): { messages: ChannelMessage[]; hasMore: boolean } {
     const limit = opts?.limit ?? 50
     const fetchLimit = limit + 1 // fetch one extra to determine hasMore
     let rows: Array<Record<string, unknown>>
     if (opts?.before) {
       rows = this.db
         .prepare(
-          'SELECT * FROM channel_messages WHERE channel_id = ? AND thread_root_id IS NULL AND id < ? ORDER BY id DESC LIMIT ?'
+          'SELECT * FROM channel_messages WHERE channel_id = ? AND thread_root_id IS NULL AND id < ? ORDER BY id DESC LIMIT ?',
         )
         .all(channelId, opts.before, fetchLimit) as Array<Record<string, unknown>>
     } else {
       // No cursor: fetch the latest N messages
       rows = this.db
         .prepare(
-          'SELECT * FROM channel_messages WHERE channel_id = ? AND thread_root_id IS NULL ORDER BY id DESC LIMIT ?'
+          'SELECT * FROM channel_messages WHERE channel_id = ? AND thread_root_id IS NULL ORDER BY id DESC LIMIT ?',
         )
         .all(channelId, fetchLimit) as Array<Record<string, unknown>>
     }
@@ -2213,20 +2396,19 @@ export class SqliteStorage
     if (hasMore) rows = rows.slice(0, limit)
     // Reverse to get ascending order for display
     rows.reverse()
-    return { messages: rows.map(row => this.rowToChannelMessage(row)), hasMore }
+    return { messages: rows.map((row) => this.rowToChannelMessage(row)), hasMore }
   }
 
   listThreadReplies(threadRootId: number): ChannelMessage[] {
     const rows = this.db
       .prepare('SELECT * FROM channel_messages WHERE thread_root_id = ? ORDER BY id ASC')
       .all(threadRootId) as Array<Record<string, unknown>>
-    return rows.map(row => this.rowToChannelMessage(row))
+    return rows.map((row) => this.rowToChannelMessage(row))
   }
 
   getChannelMessage(id: number): ChannelMessage | null {
-    const row = this.db
-      .prepare('SELECT * FROM channel_messages WHERE id = ?')
-      .get(id) as Record<string, unknown> | undefined
+    const row = this.db.prepare('SELECT * FROM channel_messages WHERE id = ?').get(id) as
+      Record<string, unknown> | undefined
     return row ? this.rowToChannelMessage(row) : null
   }
 
@@ -2249,15 +2431,16 @@ export class SqliteStorage
   }
 
   getThread(rootMessageId: number): ChannelThread | null {
-    const row = this.db
-      .prepare('SELECT * FROM channel_threads WHERE root_message_id = ?')
-      .get(rootMessageId) as Record<string, unknown> | undefined
+    const row = this.db.prepare('SELECT * FROM channel_threads WHERE root_message_id = ?').get(rootMessageId) as
+      Record<string, unknown> | undefined
     return row ? this.rowToChannelThread(row) : null
   }
 
   listThreads(channelId: number, opts?: { limit?: number }): ChannelThread[] {
     const rows = this.db
-      .prepare('SELECT * FROM channel_threads WHERE channel_id = ? ORDER BY updated_at DESC, root_message_id DESC LIMIT ?')
+      .prepare(
+        'SELECT * FROM channel_threads WHERE channel_id = ? ORDER BY updated_at DESC, root_message_id DESC LIMIT ?',
+      )
       .all(channelId, opts?.limit ?? 200) as Array<Record<string, unknown>>
     return rows.map((row) => this.rowToChannelThread(row))
   }
@@ -2276,23 +2459,46 @@ export class SqliteStorage
            (root_message_id, channel_id, owner_agent_id, status, summary, created_by_type, created_by_id, created_at, updated_at)
          VALUES (?, ?, ?, 'open', '', ?, ?, ?, ?)`,
       )
-      .run(input.rootMessageId, input.channelId, input.ownerAgentId, input.createdByType, input.createdById ?? null, now, now)
+      .run(
+        input.rootMessageId,
+        input.channelId,
+        input.ownerAgentId,
+        input.createdByType,
+        input.createdById ?? null,
+        now,
+        now,
+      )
     return this.getThread(input.rootMessageId)!
   }
 
   claimThread(rootMessageId: number, agentId: number): ChannelThread | null {
-    return this.db.transaction(() => {
-      this.db.prepare('UPDATE channel_threads SET owner_agent_id=?,updated_at=? WHERE root_message_id=? AND owner_agent_id IS NULL')
-        .run(agentId,Date.now(),rootMessageId)
-      this.db.prepare(`UPDATE agent_inbox SET state='cancelled',reason='thread_claimed',updated_at=?
-        WHERE thread_root=? AND routed_as='ownerless' AND state='pending'`).run(Date.now(),rootMessageId)
-      return this.getThread(rootMessageId)
-    }).immediate()
+    return this.db
+      .transaction(() => {
+        this.db
+          .prepare(
+            'UPDATE channel_threads SET owner_agent_id=?,updated_at=? WHERE root_message_id=? AND owner_agent_id IS NULL',
+          )
+          .run(agentId, Date.now(), rootMessageId)
+        this.db
+          .prepare(
+            `UPDATE agent_inbox SET state='cancelled',reason='thread_claimed',updated_at=?
+        WHERE thread_root=? AND routed_as='ownerless' AND state='pending'`,
+          )
+          .run(Date.now(), rootMessageId)
+        return this.getThread(rootMessageId)
+      })
+      .immediate()
   }
 
   updateThread(
     rootMessageId: number,
-    updates: { separateDirectory?: boolean; workspaceId?: number; status?: ChannelThreadStatus; summary?: string; ownerAgentId?: number | null },
+    updates: {
+      separateDirectory?: boolean
+      workspaceId?: number
+      status?: ChannelThreadStatus
+      summary?: string
+      ownerAgentId?: number | null
+    },
   ): ChannelThread | null {
     const sets: string[] = []
     const values: unknown[] = []
@@ -2328,7 +2534,9 @@ export class SqliteStorage
 
   releaseThreadsOwnedBy(channelId: number, agentId: number): void {
     this.db
-      .prepare('UPDATE channel_threads SET owner_agent_id = NULL, updated_at = ? WHERE channel_id = ? AND owner_agent_id = ?')
+      .prepare(
+        'UPDATE channel_threads SET owner_agent_id = NULL, updated_at = ? WHERE channel_id = ? AND owner_agent_id = ?',
+      )
       .run(Date.now(), channelId, agentId)
   }
 
@@ -2389,8 +2597,7 @@ export class SqliteStorage
 
   taskGet(id: number): Task | null {
     const row = this.db.prepare(`SELECT ${TASK_COLUMNS} FROM tasks t WHERE t.id = ?`).get(id) as
-      | Record<string, unknown>
-      | undefined
+      Record<string, unknown> | undefined
     return row ? this.rowToTask(row) : null
   }
 
@@ -2410,15 +2617,19 @@ export class SqliteStorage
   taskGetByWorkspace(workspaceId: number): Task | null {
     const row = this.db
       // A shared-mode task runs in a workspace it does not own (the project's main one, say).
-      .prepare(`SELECT ${TASK_COLUMNS} FROM tasks t WHERE t.workspace_id = ? AND t.workspace_mode IS NOT 'shared' ORDER BY t.id DESC LIMIT 1`)
+      .prepare(
+        `SELECT ${TASK_COLUMNS} FROM tasks t WHERE t.workspace_id = ? AND t.workspace_mode IS NOT 'shared' ORDER BY t.id DESC LIMIT 1`,
+      )
       .get(workspaceId) as Record<string, unknown> | undefined
     return row ? this.rowToTask(row) : null
   }
 
   taskGetByConversation(chatId: number): Task | null {
     const row = this.db
-      .prepare(`SELECT ${TASK_COLUMNS} FROM tasks t JOIN chats c ON c.id = t.execution_chat_id
-        WHERE t.execution_chat_id = ? AND c.scope_kind IS NULL LIMIT 1`)
+      .prepare(
+        `SELECT ${TASK_COLUMNS} FROM tasks t JOIN chats c ON c.id = t.execution_chat_id
+        WHERE t.execution_chat_id = ? AND c.scope_kind IS NULL LIMIT 1`,
+      )
       .get(chatId) as Record<string, unknown> | undefined
     return row ? this.rowToTask(row) : null
   }
@@ -2492,19 +2703,26 @@ export class SqliteStorage
     }
     if (updates.description !== undefined) set('description', updates.description)
     if (updates.workspaceMode !== undefined) set('workspace_mode', updates.workspaceMode === 'shared' ? 'shared' : null)
-    if (updates.attachments !== undefined) set('attachments', updates.attachments.length ? JSON.stringify(updates.attachments) : null)
+    if (updates.attachments !== undefined)
+      set('attachments', updates.attachments.length ? JSON.stringify(updates.attachments) : null)
     if (updates.status !== undefined) set('status', updates.status)
     if (updates.priority !== undefined) set('priority', updates.priority)
     if (updates.assignedAgentId !== undefined) set('assigned_agent_id', updates.assignedAgentId)
     if (updates.parentTaskId !== undefined) set('parent_task_id', updates.parentTaskId)
     if (updates.branchName !== undefined) set('branch_name', updates.branchName)
     if (updates.workspaceId !== undefined) set('workspace_id', updates.workspaceId)
-    const reassign = updates.assignedAgentId !== undefined && updates.assignedAgentId !== before.assignedAgentId
-      && (before.executionChatId == null || this.getScopedChat(before.executionChatId)?.agentId !== updates.assignedAgentId)
-      && !(before.specStage && updates.assignedAgentId == null && updates.executionChatId === undefined)
+    const reassign =
+      updates.assignedAgentId !== undefined &&
+      updates.assignedAgentId !== before.assignedAgentId &&
+      (before.executionChatId == null ||
+        this.getScopedChat(before.executionChatId)?.agentId !== updates.assignedAgentId) &&
+      !(before.specStage && updates.assignedAgentId == null && updates.executionChatId === undefined)
     if (updates.executionChatId !== undefined || reassign) set('execution_chat_id', updates.executionChatId ?? null)
     const tx = this.db.transaction(() => {
-      if (before.executionChatId != null && (reassign || (updates.executionChatId !== undefined && updates.executionChatId !== before.executionChatId))) {
+      if (
+        before.executionChatId != null &&
+        (reassign || (updates.executionChatId !== undefined && updates.executionChatId !== before.executionChatId))
+      ) {
         this.closeScopedChat(before.executionChatId)
       }
       this.db.prepare(`UPDATE tasks SET ${fields.join(', ')} WHERE id = ?`).run(...values, id)
@@ -2524,10 +2742,7 @@ export class SqliteStorage
             now,
           )
         }
-        if (
-          updates.assignedAgentId !== undefined &&
-          updates.assignedAgentId !== before.assignedAgentId
-        ) {
+        if (updates.assignedAgentId !== undefined && updates.assignedAgentId !== before.assignedAgentId) {
           this.appendActivityInternal(
             id,
             {
@@ -2590,9 +2805,9 @@ export class SqliteStorage
         )
         SELECT id FROM tasks WHERE id IN (SELECT id FROM subtree)`
       const targets = archived
-        ? this.db.prepare(`${subtree} AND archived_at IS NULL`).all(id) as Array<{ id: number }>
+        ? (this.db.prepare(`${subtree} AND archived_at IS NULL`).all(id) as Array<{ id: number }>)
         : before.archivedAt != null
-          ? this.db.prepare(`${subtree} AND archived_at = ?`).all(id, before.archivedAt) as Array<{ id: number }>
+          ? (this.db.prepare(`${subtree} AND archived_at = ?`).all(id, before.archivedAt) as Array<{ id: number }>)
           : []
       const update = this.db.prepare('UPDATE tasks SET archived_at = ?, updated_at = ? WHERE id = ?')
       for (const target of targets) {
@@ -2633,13 +2848,16 @@ export class SqliteStorage
   }
 
   taskGetActivity(taskId: number, activityId: number): TaskActivity | null {
-    const row = this.db
-      .prepare('SELECT * FROM task_activity WHERE task_id = ? AND id = ?')
-      .get(taskId, activityId) as Record<string, unknown> | undefined
+    const row = this.db.prepare('SELECT * FROM task_activity WHERE task_id = ? AND id = ?').get(taskId, activityId) as
+      Record<string, unknown> | undefined
     return row ? this.rowToActivity(row) : null
   }
 
-  taskUpdateActivityMeta(taskId: number, activityId: number, meta: Record<string, unknown> | null): TaskActivity | null {
+  taskUpdateActivityMeta(
+    taskId: number,
+    activityId: number,
+    meta: Record<string, unknown> | null,
+  ): TaskActivity | null {
     this.db
       .prepare('UPDATE task_activity SET meta = ? WHERE task_id = ? AND id = ?')
       .run(meta ? JSON.stringify(meta) : null, taskId, activityId)
@@ -2697,15 +2915,17 @@ export class SqliteStorage
         input.meta != null ? JSON.stringify(input.meta) : null,
         Date.now(),
       )
-    return this.taskSurfaceFind(input.kind, input.externalId) ?? {
-      id: res.lastInsertRowid as number,
-      taskId: input.taskId,
-      kind: input.kind,
-      externalId: input.externalId,
-      url: input.url ?? null,
-      meta: input.meta ?? null,
-      createdAt: Date.now(),
-    }
+    return (
+      this.taskSurfaceFind(input.kind, input.externalId) ?? {
+        id: res.lastInsertRowid as number,
+        taskId: input.taskId,
+        kind: input.kind,
+        externalId: input.externalId,
+        url: input.url ?? null,
+        meta: input.meta ?? null,
+        createdAt: Date.now(),
+      }
+    )
   }
 
   taskSurfaceDelete(id: number): void {
@@ -2747,9 +2967,8 @@ export class SqliteStorage
   }
 
   surfacePendingGet(approvalId: string): SurfacePending | null {
-    const row = this.db
-      .prepare('SELECT * FROM surface_pending WHERE approval_id = ?')
-      .get(approvalId) as Record<string, unknown> | undefined
+    const row = this.db.prepare('SELECT * FROM surface_pending WHERE approval_id = ?').get(approvalId) as
+      Record<string, unknown> | undefined
     return row ? this.rowToPending(row) : null
   }
 
@@ -2788,9 +3007,7 @@ export class SqliteStorage
     const now = Date.now()
     const color = input.color ?? '#888888'
     const res = this.db
-      .prepare(
-        'INSERT INTO task_label_defs (project_id, name, color, created_at) VALUES (?, ?, ?, ?)',
-      )
+      .prepare('INSERT INTO task_label_defs (project_id, name, color, created_at) VALUES (?, ?, ?, ?)')
       .run(input.projectId, input.name, color, now)
     return {
       id: res.lastInsertRowid as number,
@@ -2815,7 +3032,10 @@ export class SqliteStorage
   // ---- OperonSpec runs ----
 
   specArtifactsRead(taskId: number): Record<string, string> {
-    const rows = this.db.prepare('SELECT path, content FROM spec_artifacts WHERE task_id = ?').all(taskId) as { path: string; content: string }[]
+    const rows = this.db.prepare('SELECT path, content FROM spec_artifacts WHERE task_id = ?').all(taskId) as {
+      path: string
+      content: string
+    }[]
     return Object.fromEntries(rows.map((row) => [row.path, row.content]))
   }
 
@@ -2834,8 +3054,7 @@ export class SqliteStorage
 
   specRunGet(taskId: number): SpecRun | null {
     const row = this.db.prepare('SELECT * FROM spec_runs WHERE task_id = ?').get(taskId) as
-      | Record<string, unknown>
-      | undefined
+      Record<string, unknown> | undefined
     return row ? this.rowToSpecRun(row) : null
   }
 
@@ -2850,21 +3069,41 @@ export class SqliteStorage
   specRunUpdate(taskId: number, updates: UpdateSpecRunInput): SpecRun | null {
     const sets: string[] = ['updated_at = ?']
     const values: unknown[] = [Date.now()]
-    if (updates.stage !== undefined) { sets.push('stage = ?'); values.push(updates.stage) }
-    if (updates.config !== undefined) { sets.push('config = ?'); values.push(JSON.stringify(updates.config)) }
-    if (updates.designSha !== undefined) { sets.push('design_sha = ?'); values.push(updates.designSha) }
+    if (updates.stage !== undefined) {
+      sets.push('stage = ?')
+      values.push(updates.stage)
+    }
+    if (updates.config !== undefined) {
+      sets.push('config = ?')
+      values.push(JSON.stringify(updates.config))
+    }
+    if (updates.designSha !== undefined) {
+      sets.push('design_sha = ?')
+      values.push(updates.designSha)
+    }
     if (updates.workflowRunId !== undefined) {
       sets.push('workflow_run_id = ?')
       values.push(updates.workflowRunId)
       // A new run joins the spec's history rather than replacing it.
       if (updates.workflowRunId !== null) {
-        sets.push("run_ids = CASE WHEN EXISTS (SELECT 1 FROM json_each(run_ids) WHERE value = ?) THEN run_ids ELSE json_insert(run_ids, '$[#]', ?) END")
+        sets.push(
+          "run_ids = CASE WHEN EXISTS (SELECT 1 FROM json_each(run_ids) WHERE value = ?) THEN run_ids ELSE json_insert(run_ids, '$[#]', ?) END",
+        )
         values.push(updates.workflowRunId, updates.workflowRunId)
       }
     }
-    if (updates.build !== undefined) { sets.push('build = ?'); values.push(JSON.stringify(updates.build)) }
-    if (updates.rulings !== undefined) { sets.push('rulings = ?'); values.push(JSON.stringify(updates.rulings)) }
-    if (updates.error !== undefined) { sets.push('error = ?'); values.push(updates.error) }
+    if (updates.build !== undefined) {
+      sets.push('build = ?')
+      values.push(JSON.stringify(updates.build))
+    }
+    if (updates.rulings !== undefined) {
+      sets.push('rulings = ?')
+      values.push(JSON.stringify(updates.rulings))
+    }
+    if (updates.error !== undefined) {
+      sets.push('error = ?')
+      values.push(updates.error)
+    }
     if (updates.proposal !== undefined) {
       sets.push('proposal = ?')
       values.push(updates.proposal === null ? null : JSON.stringify(updates.proposal))
@@ -2927,11 +3166,7 @@ export class SqliteStorage
     return map
   }
 
-  private appendActivityInternal(
-    taskId: number,
-    entry: TaskActivityInput,
-    now: number,
-  ): TaskActivity {
+  private appendActivityInternal(taskId: number, entry: TaskActivityInput, now: number): TaskActivity {
     const res = this.db
       .prepare(
         `INSERT INTO task_activity (task_id, kind, actor_type, actor_id, actor_name, body, meta, created_at)
@@ -3018,8 +3253,7 @@ export class SqliteStorage
 
   notificationGet(id: number): Notification | null {
     const row = this.db.prepare('SELECT * FROM notifications WHERE id = ?').get(id) as
-      | Record<string, unknown>
-      | undefined
+      Record<string, unknown> | undefined
     return row ? this.rowToNotification(row) : null
   }
 
@@ -3049,10 +3283,14 @@ export class SqliteStorage
     const now = Date.now()
     if (ids === 'all') {
       const unread = this.db
-        .prepare("SELECT id FROM notifications WHERE read_at IS NULL AND archived_at IS NULL AND kind NOT IN ('assistant_message', 'assistant_approval')")
+        .prepare(
+          "SELECT id FROM notifications WHERE read_at IS NULL AND archived_at IS NULL AND kind NOT IN ('assistant_message', 'assistant_approval')",
+        )
         .all() as { id: number }[]
       this.db
-        .prepare("UPDATE notifications SET read_at = ? WHERE read_at IS NULL AND archived_at IS NULL AND kind NOT IN ('assistant_message', 'assistant_approval')")
+        .prepare(
+          "UPDATE notifications SET read_at = ? WHERE read_at IS NULL AND archived_at IS NULL AND kind NOT IN ('assistant_message', 'assistant_approval')",
+        )
         .run(now)
       return unread.map((r) => r.id)
     }
@@ -3070,15 +3308,19 @@ export class SqliteStorage
     // A task's row is settled by its own source only: after a restart a task can
     // still be waiting on the human (its agent asked in a comment), a chat cannot.
     const kinds = sourceKey == null ? "kind = 'chat_needs_input'" : "kind IN ('chat_needs_input', 'task_needs_input')"
-    const clauses = [kinds, 'archived_at IS NULL', markRead ? "(severity = 'action' OR read_at IS NULL)" : "severity = 'action'"]
+    const clauses = [
+      kinds,
+      'archived_at IS NULL',
+      markRead ? "(severity = 'action' OR read_at IS NULL)" : "severity = 'action'",
+    ]
     const params: unknown[] = []
     if (sourceKey != null) {
       clauses.push('source_key = ?')
       params.push(sourceKey)
     }
-    const rows = this.db
-      .prepare(`SELECT id FROM notifications WHERE ${clauses.join(' AND ')}`)
-      .all(...params) as { id: number }[]
+    const rows = this.db.prepare(`SELECT id FROM notifications WHERE ${clauses.join(' AND ')}`).all(...params) as {
+      id: number
+    }[]
     if (rows.length === 0) return []
     const stmt = this.db.prepare(
       markRead
@@ -3128,15 +3370,11 @@ export class SqliteStorage
   notificationArchive(ids: number[] | 'all'): number[] {
     const now = Date.now()
     if (ids === 'all') {
-      const live = this.db
-        .prepare('SELECT id FROM notifications WHERE archived_at IS NULL')
-        .all() as { id: number }[]
+      const live = this.db.prepare('SELECT id FROM notifications WHERE archived_at IS NULL').all() as { id: number }[]
       this.db.prepare('UPDATE notifications SET archived_at = ? WHERE archived_at IS NULL').run(now)
       return live.map((r) => r.id)
     }
-    const stmt = this.db.prepare(
-      'UPDATE notifications SET archived_at = ? WHERE id = ? AND archived_at IS NULL',
-    )
+    const stmt = this.db.prepare('UPDATE notifications SET archived_at = ? WHERE id = ? AND archived_at IS NULL')
     const changed: number[] = []
     for (const id of ids) {
       if (stmt.run(now, id).changes > 0) changed.push(id)
@@ -3157,14 +3395,18 @@ export class SqliteStorage
   }
 
   notificationUnreadCounts(): UnreadCounts {
-    return this.db.prepare(`
+    return this.db
+      .prepare(
+        `
       SELECT
         COUNT(CASE WHEN kind NOT IN ('assistant_message', 'assistant_approval') THEN 1 END) AS total,
         COUNT(CASE WHEN kind NOT IN ('assistant_message', 'assistant_approval') AND severity = 'action' THEN 1 END) AS action,
         COUNT(CASE WHEN kind IN ('assistant_message', 'assistant_approval') THEN 1 END) AS assistantTotal,
         COUNT(CASE WHEN kind IN ('assistant_message', 'assistant_approval') AND severity = 'action' THEN 1 END) AS assistantAction
       FROM notifications WHERE read_at IS NULL AND archived_at IS NULL
-    `).get() as UnreadCounts
+    `,
+      )
+      .get() as UnreadCounts
   }
 
   private rowToNotification(row: Record<string, unknown>): Notification {
@@ -3192,16 +3434,20 @@ export class SqliteStorage
     const assignedAgent = row.assigned_agent_id != null ? this.getAgent(row.assigned_agent_id as number) : null
     // A coordinator can be idle while its tickets are working. Prefer its own
     // active session, then an active child; never use project-wide agent status.
-    const activeChild = isSpecStage(row.spec_stage) && binding?.status !== 'active'
-      ? this.db.prepare(`SELECT b.id FROM tasks t JOIN chats b ON b.id = t.execution_chat_id
+    const activeChild =
+      isSpecStage(row.spec_stage) && binding?.status !== 'active'
+        ? (this.db
+            .prepare(
+              `SELECT b.id FROM tasks t JOIN chats b ON b.id = t.execution_chat_id
           WHERE t.parent_task_id = ? AND t.status NOT IN ('done', 'cancelled') AND b.scope_status = 'active' AND b.scope_closed_at IS NULL
-          ORDER BY t.number LIMIT 1`).get(row.id) as { id: number } | undefined
-      : undefined
+          ORDER BY t.number LIMIT 1`,
+            )
+            .get(row.id) as { id: number } | undefined)
+        : undefined
     const execution = activeChild ? this.getScopedChat(activeChild.id) : binding
     const executionAgent = execution ? this.getAgent(execution.agentId) : null
-    const summary = (agent: typeof assignedAgent) => agent
-      ? { id: agent.id, name: agent.name, provider: agent.provider, model: agent.model }
-      : null
+    const summary = (agent: typeof assignedAgent) =>
+      agent ? { id: agent.id, name: agent.name, provider: agent.provider, model: agent.model } : null
     return {
       assignedAgent: summary(assignedAgent),
       executionStatus: execution?.status ?? null,
@@ -3267,13 +3513,15 @@ export class SqliteStorage
     if (message.senderType === 'system' || (message.senderType === 'human' && isResetCommand(message.content))) return
     const channel = this.getChannel(message.channelId)
     if (!channel) throw new Error('Channel not found')
-    const members = this.listMembers(channel.id).map(m => m.agentId)
+    const members = this.listMembers(channel.id).map((m) => m.agentId)
     // open_thread names its assignee explicitly. References in the brief
     // must not invite additional agents into the thread.
-    const mentions = purpose === 'post' && message.content.includes('@')
-      ? mentionedMembers(this, channel.id, message.content)
-        .map(a => a.id).filter(id => message.senderType !== 'agent' || id !== message.senderId)
-      : []
+    const mentions =
+      purpose === 'post' && message.content.includes('@')
+        ? mentionedMembers(this, channel.id, message.content)
+            .map((a) => a.id)
+            .filter((id) => message.senderType !== 'agent' || id !== message.senderId)
+        : []
     const root = message.threadRootId
     let ownerId: number | null = null
     let route = 'channel'
@@ -3286,7 +3534,7 @@ export class SqliteStorage
       }
       if (thread) {
         ownerId = thread.ownerAgentId
-        const participants = new Set(this.listChatsInScope('thread', String(root)).map(c => c.agentId))
+        const participants = new Set(this.listChatsInScope('thread', String(root)).map((c) => c.agentId))
         // Posting details under one's own answer does not start a thread
         // session. An explicit brief or an incoming reply does.
         const ownerPosting = message.senderType === 'agent' && message.senderId === thread.ownerAgentId
@@ -3301,36 +3549,55 @@ export class SqliteStorage
       route = targets.length || thread?.ownerAgentId != null ? 'thread' : 'ownerless'
     }
     if (route !== 'thread') {
-      const current = new Map(this.listChatsInScope('app', String(channel.id)).map(chat => [chat.agentId, chat]))
-      targets = members.map(id => current.get(id) ?? ensureChannelSession(this, channel, id))
+      const current = new Map(this.listChatsInScope('app', String(channel.id)).map((chat) => [chat.agentId, chat]))
+      targets = members.map((id) => current.get(id) ?? ensureChannelSession(this, channel, id))
     }
     const wake = wakeTargets(message, mentions, ownerId, purpose)
-    const forwarded = route === 'thread' && message.senderChatId != null
-      && this.getScopedChat(message.senderChatId)?.scopeKind === 'app'
+    const forwarded =
+      route === 'thread' &&
+      message.senderChatId != null &&
+      this.getScopedChat(message.senderChatId)?.scopeKind === 'app'
     const put = this.db.prepare(`INSERT INTO agent_inbox
       (recipient_chat_id,event_key,policy,message_id,thread_root,routed_as,priority,defer_until_next_turn,created_at,updated_at)
       VALUES(?,?,'stream',?,?,?,?,?,?,?)`)
     for (const chat of targets) {
-      if (message.senderChatId != null ? message.senderChatId === chat.id :
-        message.senderType === 'agent' && message.senderId === chat.agentId) continue
+      if (
+        message.senderChatId != null
+          ? message.senderChatId === chat.id
+          : message.senderType === 'agent' && message.senderId === chat.agentId
+      )
+        continue
       const deferUntilNextTurn = wake != null && !wake.has(chat.agentId)
       const important = message.senderType === 'human' || mentions.includes(chat.agentId) || forwarded
-      put.run(chat.id, 'stream/' + message.id, message.id, root, route,
-        Number(important), Number(deferUntilNextTurn), message.createdAt, message.createdAt)
+      put.run(
+        chat.id,
+        'stream/' + message.id,
+        message.id,
+        root,
+        route,
+        Number(important),
+        Number(deferUntilNextTurn),
+        message.createdAt,
+        message.createdAt,
+      )
     }
   }
 
   private pendingStream(agentId: number, kind: 'app' | 'thread', key: number): ChannelMessage[] {
     const chat = this.findScopedChat(kind, String(key), agentId)
     if (!chat) return []
-    const rows = this.db.prepare(`SELECT m.*,i.priority,i.defer_until_next_turn FROM agent_inbox i
+    const rows = this.db
+      .prepare(
+        `SELECT m.*,i.priority,i.defer_until_next_turn FROM agent_inbox i
       JOIN channel_messages m ON m.id=i.message_id
       JOIN channel_members cm ON cm.channel_id=m.channel_id AND cm.agent_id=?
       LEFT JOIN channel_threads t ON t.root_message_id=i.thread_root
       WHERE i.recipient_chat_id=? AND i.policy='stream' AND i.state='pending'
         AND (i.routed_as!='ownerless' OR t.owner_agent_id IS NULL)
-      ORDER BY m.id`).all(agentId,chat.id) as Record<string, unknown>[]
-    return rows.map(row => ({
+      ORDER BY m.id`,
+      )
+      .all(agentId, chat.id) as Record<string, unknown>[]
+    return rows.map((row) => ({
       ...this.rowToChannelMessage(row),
       important: !!row.priority,
       deferUntilNextTurn: !!row.defer_until_next_turn,
@@ -3338,47 +3605,62 @@ export class SqliteStorage
   }
 
   getUnreadChannelMessages(agentId: number, channelId: number): ChannelMessage[] {
-    return this.pendingStream(agentId,'app',channelId)
+    return this.pendingStream(agentId, 'app', channelId)
   }
 
   getUnreadThreadMessages(agentId: number, rootMessageId: number): ChannelMessage[] {
-    return this.pendingStream(agentId,'thread',rootMessageId)
+    return this.pendingStream(agentId, 'thread', rootMessageId)
   }
 
   settleStream(chatId: number, ids: number[], reason = 'read'): void {
     if (!ids.length) return
-    this.db.prepare(`UPDATE agent_inbox SET state='done',reason=?,updated_at=?
+    this.db
+      .prepare(
+        `UPDATE agent_inbox SET state='done',reason=?,updated_at=?
       WHERE recipient_chat_id=? AND policy='stream' AND state='pending'
-      AND message_id IN (SELECT value FROM json_each(?))`).run(reason,Date.now(),chatId,JSON.stringify(ids))
+      AND message_id IN (SELECT value FROM json_each(?))`,
+      )
+      .run(reason, Date.now(), chatId, JSON.stringify(ids))
   }
 
   hasWakeMessage(chatId: number, messageId: number): boolean {
-    return !!this.db.prepare(`SELECT 1 FROM agent_inbox WHERE recipient_node='' AND recipient_chat_id=?
-      AND event_key=? AND state='pending' AND policy='stream' AND defer_until_next_turn=0`).get(chatId,'stream/'+messageId)
+    return !!this.db
+      .prepare(
+        `SELECT 1 FROM agent_inbox WHERE recipient_node='' AND recipient_chat_id=?
+      AND event_key=? AND state='pending' AND policy='stream' AND defer_until_next_turn=0`,
+      )
+      .get(chatId, 'stream/' + messageId)
   }
 
   beginStream(chatId: number, ids: number[], claim: string): void {
     if (!ids.length) return
-    this.db.transaction(() => {
-      const now = Date.now()
-      const result = this.db.prepare(`UPDATE agent_inbox SET state='claimed',claim_id=?,send_started_at=?,updated_at=?
+    this.db
+      .transaction(() => {
+        const now = Date.now()
+        const result = this.db
+          .prepare(
+            `UPDATE agent_inbox SET state='claimed',claim_id=?,send_started_at=?,updated_at=?
         WHERE recipient_chat_id=? AND policy='stream' AND state='pending'
         AND message_id IN (SELECT value FROM json_each(?))
         AND EXISTS(SELECT 1 FROM chats c JOIN channel_members cm ON cm.agent_id=c.actor_agent_id
           JOIN channel_messages m ON m.channel_id=cm.channel_id WHERE c.id=? AND c.scope_closed_at IS NULL
           AND m.id=agent_inbox.message_id)
         AND (routed_as!='ownerless' OR NOT EXISTS(SELECT 1 FROM channel_threads t
-          WHERE t.root_message_id=agent_inbox.thread_root AND t.owner_agent_id IS NOT NULL))`)
-        .run(claim,now,now,chatId,JSON.stringify(ids),chatId)
-      if (result.changes !== ids.length) throw new Error('Channel delivery superseded')
-    }).immediate()
+          WHERE t.root_message_id=agent_inbox.thread_root AND t.owner_agent_id IS NOT NULL))`,
+          )
+          .run(claim, now, now, chatId, JSON.stringify(ids), chatId)
+        if (result.changes !== ids.length) throw new Error('Channel delivery superseded')
+      })
+      .immediate()
   }
 
   finishStream(chatId: number, claim: string, omitted: number[], success: boolean): void {
-    this.db.transaction(() => {
-      const settled = new AgentInbox(this.db).settle('stream',chatId,claim,success ? 'done' : 'uncertain')
-      if (settled && success) this.settleStream(chatId, omitted, 'omitted')
-    }).immediate()
+    this.db
+      .transaction(() => {
+        const settled = new AgentInbox(this.db).settle('stream', chatId, claim, success ? 'done' : 'uncertain')
+        if (settled && success) this.settleStream(chatId, omitted, 'omitted')
+      })
+      .immediate()
   }
 
   // ---- Channel: the person's unread (cursors on channels / root messages) ----
@@ -3470,7 +3752,7 @@ export class SqliteStorage
       `INSERT INTO im_providers (
          source, instance_id, agent_id, self_user_id, self_bot_id,
          display_name, credentials_json, config_json, enabled, created_at, updated_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     const res = stmt.run(
       input.source,
@@ -3493,8 +3775,7 @@ export class SqliteStorage
 
   getIMProvider(id: number): IMProviderRecord | null {
     const row = this.db.prepare('SELECT * FROM im_providers WHERE id = ?').get(id) as
-      | Record<string, unknown>
-      | undefined
+      Record<string, unknown> | undefined
     return row ? this.rowToIMProvider(row) : null
   }
 
@@ -3517,9 +3798,9 @@ export class SqliteStorage
       params.push(filter.enabled ? 1 : 0)
     }
     const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : ''
-    const rows = this.db
-      .prepare(`SELECT * FROM im_providers ${where} ORDER BY id ASC`)
-      .all(...params) as Array<Record<string, unknown>>
+    const rows = this.db.prepare(`SELECT * FROM im_providers ${where} ORDER BY id ASC`).all(...params) as Array<
+      Record<string, unknown>
+    >
     return rows.map((r) => this.rowToIMProvider(r))
   }
 
@@ -3553,7 +3834,13 @@ export class SqliteStorage
   listIMMessages(
     source: IMSource,
     sourceChannel: string,
-    opts: { afterId?: number; beforeId?: number; limit?: number; recipientAgentId?: number; providerInstanceId?: number } = {},
+    opts: {
+      afterId?: number
+      beforeId?: number
+      limit?: number
+      recipientAgentId?: number
+      providerInstanceId?: number
+    } = {},
   ): IMMessageRow[] {
     const clauses = ['source = ?', 'source_channel = ?']
     const params: unknown[] = [source, sourceChannel]
@@ -3576,9 +3863,7 @@ export class SqliteStorage
     const limit = Math.max(1, Math.min(opts.limit ?? 500, 2000))
     params.push(limit)
     const rows = this.db
-      .prepare(
-        `SELECT * FROM im_messages WHERE ${clauses.join(' AND ')} ORDER BY id ASC LIMIT ?`
-      )
+      .prepare(`SELECT * FROM im_messages WHERE ${clauses.join(' AND ')} ORDER BY id ASC LIMIT ?`)
       .all(...params) as Array<Record<string, unknown>>
     return rows.map((r) => this.rowToIMMessage(r))
   }
@@ -3593,7 +3878,7 @@ export class SqliteStorage
          VALUES (?, ?, ?, ?, ?)
          ON CONFLICT(source, external_id) DO UPDATE SET
            chat_id    = excluded.chat_id,
-           updated_at = excluded.updated_at`
+           updated_at = excluded.updated_at`,
       )
       .run(input.source, input.externalId, input.chatId, now, now)
     const row = this.getIMInteractiveChat(input.source, input.externalId)
@@ -3609,16 +3894,13 @@ export class SqliteStorage
   }
 
   getIMInteractiveChatByChatId(chatId: number): IMInteractiveChat | null {
-    const row = this.db
-      .prepare('SELECT * FROM im_chat_selections WHERE chat_id = ?')
-      .get(chatId) as Record<string, unknown> | undefined
+    const row = this.db.prepare('SELECT * FROM im_chat_selections WHERE chat_id = ?').get(chatId) as
+      Record<string, unknown> | undefined
     return row ? this.rowToIMInteractiveChat(row) : null
   }
 
   deleteIMInteractiveChat(source: IMSource, externalId: string): void {
-    this.db
-      .prepare('DELETE FROM im_chat_selections WHERE source = ? AND external_id = ?')
-      .run(source, externalId)
+    this.db.prepare('DELETE FROM im_chat_selections WHERE source = ? AND external_id = ?').run(source, externalId)
   }
 
   listIMInteractiveChatsBySource(source: IMSource): IMInteractiveChat[] {
@@ -3661,21 +3943,33 @@ export class SqliteStorage
   // ---- ScopedChatStorageAdapter ----
 
   ensureScopedChat(input: UpsertScopedChatInput): ScopedChat {
-    return this.db.transaction(() => {
-      const existing = this.findScopedChat(input.scopeKind, input.scopeKey, input.agentId, input.imProviderInstanceId ?? null)
-      if (existing) {
-        this.updateScopedChat(existing.id, input)
-        return this.getScopedChat(existing.id)!
-      }
-      const { agentId, scopeKind, scopeKey, workspaceId, status, firstStartedAt, ...details } = input
-      const now = Date.now()
-      const data = JSON.stringify({ ...details, createdAt: now })
-      const values = [agentId, scopeKind, scopeKey, workspaceId ?? null, status ?? 'offline', data]
-      const id = Number(this.db.prepare(`INSERT INTO chats(actor_agent_id,scope_kind,scope_key,
-        workspace_id,scope_status,scope_data,title,first_started_at) VALUES(?,?,?,?,?,?,?,?)`)
-        .run(...values, input.scopeDisplayName ?? 'Chat', firstStartedAt ?? null).lastInsertRowid)
-      return this.getScopedChat(id)!
-    }).immediate()
+    return this.db
+      .transaction(() => {
+        const existing = this.findScopedChat(
+          input.scopeKind,
+          input.scopeKey,
+          input.agentId,
+          input.imProviderInstanceId ?? null,
+        )
+        if (existing) {
+          this.updateScopedChat(existing.id, input)
+          return this.getScopedChat(existing.id)!
+        }
+        const { agentId, scopeKind, scopeKey, workspaceId, status, firstStartedAt, ...details } = input
+        const now = Date.now()
+        const data = JSON.stringify({ ...details, createdAt: now })
+        const values = [agentId, scopeKind, scopeKey, workspaceId ?? null, status ?? 'offline', data]
+        const id = Number(
+          this.db
+            .prepare(
+              `INSERT INTO chats(actor_agent_id,scope_kind,scope_key,
+        workspace_id,scope_status,scope_data,title,first_started_at) VALUES(?,?,?,?,?,?,?,?)`,
+            )
+            .run(...values, input.scopeDisplayName ?? 'Chat', firstStartedAt ?? null).lastInsertRowid,
+        )
+        return this.getScopedChat(id)!
+      })
+      .immediate()
   }
 
   updateScopedChat(id: number, updates: UpdateScopedChatInput): void {
@@ -3685,14 +3979,25 @@ export class SqliteStorage
     const { workspaceId, status, firstStartedAt } = updates
     if (updates.imProviderInstanceId !== undefined && updates.imProviderInstanceId !== current.imProviderInstanceId)
       throw new Error('Chat installation is immutable')
-    const details = { scopeDisplayName: updates.scopeDisplayName, projectId: updates.projectId,
-      metadata: updates.metadata, agentSessionId: updates.agentSessionId }
-    this.db.prepare(`UPDATE chats SET scope_data=json_patch(scope_data,?),
+    const details = {
+      scopeDisplayName: updates.scopeDisplayName,
+      projectId: updates.projectId,
+      metadata: updates.metadata,
+      agentSessionId: updates.agentSessionId,
+    }
+    this.db
+      .prepare(
+        `UPDATE chats SET scope_data=json_patch(scope_data,?),
       scope_status=?,workspace_id=?,first_started_at=coalesce(first_started_at,?)
-      WHERE id=? AND scope_closed_at IS NULL`)
-      .run(JSON.stringify(details), status ?? current.status,
+      WHERE id=? AND scope_closed_at IS NULL`,
+      )
+      .run(
+        JSON.stringify(details),
+        status ?? current.status,
         workspaceId === undefined ? current.workspaceId : workspaceId,
-        firstStartedAt ?? null, id)
+        firstStartedAt ?? null,
+        id,
+      )
     // Push persisted session transitions to the board, including the owning Spec.
     if ('status' in updates) {
       const binding = this.getScopedChat(id)
@@ -3726,29 +4031,48 @@ export class SqliteStorage
   }
 
   rotateChat(id: number, replace: boolean, waitingForStop?: number[]): number | null {
-    return this.db.transaction(() => {
-      const old = this.getScopedChat(id)
-      if (!old) return null
-      const now = Date.now()
-      this.db.prepare("UPDATE chats SET scope_closed_at=?,scope_status='offline' WHERE id=?").run(now, id)
-      const next = replace ? this.ensureScopedChat({
-        agentId: old.agentId, scopeKey: old.scopeKey, scopeKind: old.scopeKind,
-        scopeDisplayName: old.scopeDisplayName, channelKind: old.channelKind,
-        workspaceId: old.workspaceId, projectId: old.projectId, agentSessionId: old.agentSessionId,
-        imProviderInstanceId: old.imProviderInstanceId,
-        metadata: { ...(old.scopeKind === 'app' || old.scopeKind === 'thread' ? {} : old.metadata),
-          ...(waitingForStop && {waitingForStop}) },
-      }).id : null
-      if (next) {
-        this.db.prepare(`UPDATE agent_inbox SET recipient_chat_id=?,claim_id=NULL,state='pending',updated_at=?
+    return this.db
+      .transaction(() => {
+        const old = this.getScopedChat(id)
+        if (!old) return null
+        const now = Date.now()
+        this.db.prepare("UPDATE chats SET scope_closed_at=?,scope_status='offline' WHERE id=?").run(now, id)
+        const next = replace
+          ? this.ensureScopedChat({
+              agentId: old.agentId,
+              scopeKey: old.scopeKey,
+              scopeKind: old.scopeKind,
+              scopeDisplayName: old.scopeDisplayName,
+              channelKind: old.channelKind,
+              workspaceId: old.workspaceId,
+              projectId: old.projectId,
+              agentSessionId: old.agentSessionId,
+              imProviderInstanceId: old.imProviderInstanceId,
+              metadata: {
+                ...(old.scopeKind === 'app' || old.scopeKind === 'thread' ? {} : old.metadata),
+                ...(waitingForStop && { waitingForStop }),
+              },
+            }).id
+          : null
+        if (next) {
+          this.db
+            .prepare(
+              `UPDATE agent_inbox SET recipient_chat_id=?,claim_id=NULL,state='pending',updated_at=?
           WHERE recipient_chat_id=? AND policy='stream'
-          AND (state='pending' OR (state='claimed' AND send_started_at IS NULL))`).run(next, now, id)
-      }
-      this.db.prepare(`UPDATE agent_inbox SET state='cancelled',reason='recipient_closed',payload=NULL,updated_at=?
-        WHERE recipient_chat_id=? AND (state='pending' OR (state='claimed' AND send_started_at IS NULL))`).run(now,id)
-      this.db.prepare('UPDATE tasks SET execution_chat_id=? WHERE execution_chat_id=?').run(next,id)
-      return next
-    }).immediate()
+          AND (state='pending' OR (state='claimed' AND send_started_at IS NULL))`,
+            )
+            .run(next, now, id)
+        }
+        this.db
+          .prepare(
+            `UPDATE agent_inbox SET state='cancelled',reason='recipient_closed',payload=NULL,updated_at=?
+        WHERE recipient_chat_id=? AND (state='pending' OR (state='claimed' AND send_started_at IS NULL))`,
+          )
+          .run(now, id)
+        this.db.prepare('UPDATE tasks SET execution_chat_id=? WHERE execution_chat_id=?').run(next, id)
+        return next
+      })
+      .immediate()
   }
 
   getScopedChat(id: number): ScopedChat | null {
@@ -3756,41 +4080,56 @@ export class SqliteStorage
     return chat?.closedAt == null ? chat : null
   }
 
-  findScopedChat(scopeKind: ChatScopeKind, scopeKey: string, agentId: number, instance?: number | null): ScopedChat | null {
-    const rows = this.db.prepare(`SELECT * FROM chats WHERE scope_closed_at IS NULL
+  findScopedChat(
+    scopeKind: ChatScopeKind,
+    scopeKey: string,
+    agentId: number,
+    instance?: number | null,
+  ): ScopedChat | null {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM chats WHERE scope_closed_at IS NULL
       AND scope_kind=? AND scope_key=? AND actor_agent_id=?
-      AND (? OR json_extract(scope_data,'$.imProviderInstanceId') IS ?)`)
-      .all(scopeKind,scopeKey,agentId,Number(instance === undefined),instance ?? null) as Record<string, unknown>[]
+      AND (? OR json_extract(scope_data,'$.imProviderInstanceId') IS ?)`,
+      )
+      .all(scopeKind, scopeKey, agentId, Number(instance === undefined), instance ?? null) as Record<string, unknown>[]
     return rows.length === 1 ? this.rowToScopedChat(rows[0]) : null
   }
 
   getChatScope(id: number): ScopedChat | null {
-    const row = this.db.prepare('SELECT * FROM chats WHERE id=? AND scope_kind IS NOT NULL')
-      .get(id) as Record<string, unknown> | undefined
+    const row = this.db.prepare('SELECT * FROM chats WHERE id=? AND scope_kind IS NOT NULL').get(id) as
+      Record<string, unknown> | undefined
     return row ? this.rowToScopedChat(row) : null
   }
 
   listScopedChats(query: ListScopedChatsQuery): ScopedChat[] {
-    const clauses = ['scope_closed_at IS NULL','scope_kind IS NOT NULL']
+    const clauses = ['scope_closed_at IS NULL', 'scope_kind IS NOT NULL']
     const params: unknown[] = []
     for (const [field, value] of [
-      ['actor_agent_id',query.agentId],['scope_kind',query.scopeKind],['scope_status',query.status],
-      ["json_extract(scope_data,'$.projectId')",query.projectId],
-      ["json_extract(scope_data,'$.imProviderInstanceId')",query.imProviderInstanceId],
+      ['actor_agent_id', query.agentId],
+      ['scope_kind', query.scopeKind],
+      ['scope_status', query.status],
+      ["json_extract(scope_data,'$.projectId')", query.projectId],
+      ["json_extract(scope_data,'$.imProviderInstanceId')", query.imProviderInstanceId],
     ] as const) {
       if (value === undefined) continue
-      clauses.push(field+' IS ?')
+      clauses.push(field + ' IS ?')
       params.push(value)
     }
-    const rows = this.db.prepare(`SELECT * FROM chats WHERE ${clauses.join(' AND ')} ORDER BY id`)
+    const rows = this.db
+      .prepare(`SELECT * FROM chats WHERE ${clauses.join(' AND ')} ORDER BY id`)
       .all(...params) as Record<string, unknown>[]
-    return rows.map(row => this.rowToScopedChat(row))
+    return rows.map((row) => this.rowToScopedChat(row))
   }
 
   listChatsInScope(scopeKind: ChatScopeKind, scopeKey: string): ScopedChat[] {
-    const rows = this.db.prepare(`SELECT * FROM chats WHERE scope_kind=? AND scope_key=?
-      AND scope_closed_at IS NULL ORDER BY id`).all(scopeKind,scopeKey) as Record<string, unknown>[]
-    return rows.map(row => this.rowToScopedChat(row))
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM chats WHERE scope_kind=? AND scope_key=?
+      AND scope_closed_at IS NULL ORDER BY id`,
+      )
+      .all(scopeKind, scopeKey) as Record<string, unknown>[]
+    return rows.map((row) => this.rowToScopedChat(row))
   }
 
   // ---- Row mappers ----
@@ -3798,15 +4137,22 @@ export class SqliteStorage
   private rowToScopedChat(row: Record<string, unknown>): ScopedChat {
     const data = JSON.parse(String(row.scope_data)) as Partial<ScopedChat>
     return {
-      id: Number(row.id), agentId: Number(row.actor_agent_id),
-      scopeKind: row.scope_kind as ChatScopeKind, scopeKey: String(row.scope_key),
-      scopeDisplayName: data.scopeDisplayName ?? null, channelKind: data.channelKind ?? 'channel',
-      projectId: data.projectId ?? null, workspaceId: row.workspace_id as number | null,
+      id: Number(row.id),
+      agentId: Number(row.actor_agent_id),
+      scopeKind: row.scope_kind as ChatScopeKind,
+      scopeKey: String(row.scope_key),
+      scopeDisplayName: data.scopeDisplayName ?? null,
+      channelKind: data.channelKind ?? 'channel',
+      projectId: data.projectId ?? null,
+      workspaceId: row.workspace_id as number | null,
       closedAt: row.scope_closed_at as number | null,
       firstStartedAt: row.first_started_at as number | null,
       status: row.scope_status as ScopedChatStatus,
-      imProviderInstanceId: data.imProviderInstanceId ?? null, agentSessionId: data.agentSessionId ?? null,
-      metadata: data.metadata ?? null, createdAt: data.createdAt ?? Number(row.updated_at), updatedAt: Number(row.updated_at),
+      imProviderInstanceId: data.imProviderInstanceId ?? null,
+      agentSessionId: data.agentSessionId ?? null,
+      metadata: data.metadata ?? null,
+      createdAt: data.createdAt ?? Number(row.updated_at),
+      updatedAt: Number(row.updated_at),
     }
   }
 
@@ -3850,7 +4196,7 @@ export class SqliteStorage
            status = excluded.status,
            confirmed_at = excluded.confirmed_at,
            revoked_at = NULL,
-           last_seen_at = NULL`
+           last_seen_at = NULL`,
       )
       .run(
         input.desktopId,
@@ -3861,13 +4207,11 @@ export class SqliteStorage
         input.pairingNonce,
         input.status,
         now,
-        confirmedAt
+        confirmedAt,
       )
-      void result
+    void result
     const row = this.db
-      .prepare(
-        'SELECT * FROM chat_mobile_pairings WHERE desktop_id = ? AND mobile_device_id = ?'
-      )
+      .prepare('SELECT * FROM chat_mobile_pairings WHERE desktop_id = ? AND mobile_device_id = ?')
       .get(input.desktopId, input.mobileDeviceId) as Record<string, unknown>
     return rowToMobilePairing(row)
   }
@@ -3891,7 +4235,7 @@ export class SqliteStorage
       .prepare(
         `SELECT * FROM chat_mobile_pairings
          WHERE desktop_id = ? AND status != 'revoked'
-         ORDER BY created_at DESC`
+         ORDER BY created_at DESC`,
       )
       .all(desktopId) as Array<Record<string, unknown>>
     return rows.map(rowToMobilePairing)
@@ -3905,7 +4249,7 @@ export class SqliteStorage
       .prepare(
         `UPDATE chat_mobile_pairings
          SET status = 'confirmed', confirmed_at = ?
-         WHERE id = ?`
+         WHERE id = ?`,
       )
       .run(confirmedAt, current.id)
     return this.getMobilePairingByDevice(current.desktopId, current.mobileDeviceId)
@@ -3913,20 +4257,14 @@ export class SqliteStorage
 
   setMobilePairingStatus(id: number, status: MobilePairingStatus, ts: number): void {
     if (status === 'revoked') {
-      this.db
-        .prepare('UPDATE chat_mobile_pairings SET status = ?, revoked_at = ? WHERE id = ?')
-        .run(status, ts, id)
+      this.db.prepare('UPDATE chat_mobile_pairings SET status = ?, revoked_at = ? WHERE id = ?').run(status, ts, id)
       return
     }
     if (status === 'confirmed') {
-      this.db
-        .prepare('UPDATE chat_mobile_pairings SET status = ?, confirmed_at = ? WHERE id = ?')
-        .run(status, ts, id)
+      this.db.prepare('UPDATE chat_mobile_pairings SET status = ?, confirmed_at = ? WHERE id = ?').run(status, ts, id)
       return
     }
-    this.db
-      .prepare('UPDATE chat_mobile_pairings SET status = ? WHERE id = ?')
-      .run(status, id)
+    this.db.prepare('UPDATE chat_mobile_pairings SET status = ? WHERE id = ?').run(status, id)
   }
 
   touchMobilePairingLastSeen(desktopId: string, mobileDeviceId: string, ts: number): void {
@@ -3934,7 +4272,7 @@ export class SqliteStorage
       .prepare(
         `UPDATE chat_mobile_pairings
          SET last_seen_at = ?
-         WHERE desktop_id = ? AND mobile_device_id = ?`
+         WHERE desktop_id = ? AND mobile_device_id = ?`,
       )
       .run(ts, desktopId, mobileDeviceId)
   }
@@ -3942,12 +4280,15 @@ export class SqliteStorage
   // ---- Machine peers ----
 
   getMachinePeer(nodeId: string): MachinePeerRow | null {
-    const row = this.db.prepare('SELECT * FROM machine_peers WHERE node_id = ?').get(nodeId) as Record<string, unknown> | undefined
+    const row = this.db.prepare('SELECT * FROM machine_peers WHERE node_id = ?').get(nodeId) as
+      Record<string, unknown> | undefined
     return row ? rowToMachinePeer(row) : null
   }
 
   listMachinePeers(): MachinePeerRow[] {
-    const rows = this.db.prepare('SELECT * FROM machine_peers ORDER BY changed_at DESC').all() as Array<Record<string, unknown>>
+    const rows = this.db.prepare('SELECT * FROM machine_peers ORDER BY changed_at DESC').all() as Array<
+      Record<string, unknown>
+    >
     return rows.map(rowToMachinePeer)
   }
 
@@ -3964,7 +4305,7 @@ export class SqliteStorage
            status = excluded.status,
            source = excluded.source,
            introduced_by = excluded.introduced_by,
-           changed_at = excluded.changed_at`
+           changed_at = excluded.changed_at`,
       )
       .run(
         input.nodeId,
@@ -4110,15 +4451,14 @@ function toCronjobScheduleSql(schedule: CronjobSchedule): CronjobScheduleSqlValu
       schedule.intervalMinutes != null && Number.isFinite(schedule.intervalMinutes)
         ? Math.max(1, Math.floor(schedule.intervalMinutes))
         : null,
-    endTime: schedule.intervalMinutes != null ? schedule.endTime ?? '23:59' : null,
+    endTime: schedule.intervalMinutes != null ? (schedule.endTime ?? '23:59') : null,
   }
 }
 
 function rowToCronjobTask(row: CronjobRow): CronjobTask {
   const schedule = toCronjobSchedule(row)
   const status = toCronjobResultStatus(row.last_result_status)
-  const hasLastResult =
-    status !== null && row.last_result_finished_at !== null && row.last_result_duration_ms !== null
+  const hasLastResult = status !== null && row.last_result_finished_at !== null && row.last_result_duration_ms !== null
 
   let lastResult: CronjobRunResult | undefined
   if (hasLastResult) {
@@ -4132,7 +4472,9 @@ function rowToCronjobTask(row: CronjobRow): CronjobTask {
   }
 
   const taskType: CronjobTask['taskType'] =
-    row.task_type === 'canvas-workflow' || row.task_type === 'assistant' || row.task_type === 'bot-heartbeat' ? row.task_type : 'chat'
+    row.task_type === 'canvas-workflow' || row.task_type === 'assistant' || row.task_type === 'bot-heartbeat'
+      ? row.task_type
+      : 'chat'
 
   return {
     id: row.id,

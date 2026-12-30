@@ -1,6 +1,6 @@
-import { useCallback, useSyncExternalStore } from "react"
-import { useIntl } from "react-intl"
-import { formatRelativeTime } from "@/lib/format"
+import { useCallback, useSyncExternalStore } from 'react'
+import { useIntl } from 'react-intl'
+import { formatRelativeTime } from '@/lib/format'
 
 const MINUTE = 60_000
 const listeners = new Set<() => void>()

@@ -16,7 +16,11 @@ const ctx = createRuntimeContext()
  * the choice between load and new, not the stdio transport.
  */
 const acquireAcpConnection = vi.hoisted(() => vi.fn())
-vi.mock('./connection-registry.js', () => ({ acquireAcpConnection, disposeAllAcpConnections: vi.fn(), isRetiredConnection: () => false }))
+vi.mock('./connection-registry.js', () => ({
+  acquireAcpConnection,
+  disposeAllAcpConnections: vi.fn(),
+  isRetiredConnection: () => false,
+}))
 
 const { AcpRuntimeSession } = await import('./session.js')
 
@@ -168,7 +172,9 @@ describe('AcpRuntimeSession session/load', () => {
   it('reconnects and resumes after the shared agent process exits', async () => {
     const harness = mockConnection({ canLoad: true })
     const session = await connect({ resume: 'stored-session' })
-    const { onExit } = (harness.registerSession.mock.calls as unknown as Array<[string, { onExit(error?: Error): void }]>)[0][1]
+    const { onExit } = (
+      harness.registerSession.mock.calls as unknown as Array<[string, { onExit(error?: Error): void }]>
+    )[0][1]
 
     onExit(new Error('agent crashed'))
     await (session as unknown as { ensureConnected(): Promise<void> }).ensureConnected()

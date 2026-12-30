@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useEffectEvent, useState } from 'react'
+import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query'
 import { useIntl, FormattedMessage } from 'react-intl'
 import { toast, Toaster } from 'sonner'
 import { KeyRound, Loader2, Monitor, LogOut, RefreshCw, Github } from 'lucide-react'
@@ -44,6 +44,7 @@ import { nodeRequiresPairing } from '@/lib/e2ee/node-mode'
 import { SecurePairingCard } from './SecurePairingCard'
 import { E2EE_PAIRING_REQUIRED_EVENT } from '@/lib/e2ee/secure-fetch'
 import { useDirectInfoSync } from '@/lib/remote-route-queries'
+import { useReadEachRender } from '@/hooks/useReadEachRender'
 import { isAccountless, listLocalMachines, setAccountless } from '@/lib/remote-route'
 
 type Phase = 'loading' | 'login' | 'picker' | 'pairing' | 'ready'
@@ -84,10 +85,10 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deletingAccount, setDeletingAccount] = useState(false)
   const theme = useThemeStore((s) => s.theme)
-  // Read once per render rather than held in state: it is written before the
-  // browser leaves for the provider, so by the time this component can render a
-  // picker it can no longer change.
-  const signedInWith = getAuthProvider()
+  // Not held in state: each changes only together with `phase`.
+  const signedInWith = useReadEachRender(getAuthProvider)
+  const accountless = useReadEachRender(isAccountless)
+  const machineLabel = useReadEachRender(getSelectedNodeLabel)
 
   // Reloading to switch machines replaces the web document, but the native
   // bars survive it. Leave them in place across the phone startup handoff.
@@ -117,10 +118,17 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
     const onNodeOffline = () => {
       toast.error(intl.formatMessage({ id: 'web.auth.nodeOffline.title', defaultMessage: 'Machine offline' }), {
         id: 'operon-node-offline',
-        description: intl.formatMessage({
-          id: 'web.auth.nodeOffline.reconnect',
-          defaultMessage: 'Open operon on {name}, or reconnect to continue on another machine.',
-        }, { name: getSelectedNodeLabel() ?? intl.formatMessage({ id: 'web.auth.machineFallback', defaultMessage: 'machine' }) }),
+        description: intl.formatMessage(
+          {
+            id: 'web.auth.nodeOffline.reconnect',
+            defaultMessage: 'Open operon on {name}, or reconnect to continue on another machine.',
+          },
+          {
+            name:
+              getSelectedNodeLabel() ??
+              intl.formatMessage({ id: 'web.auth.machineFallback', defaultMessage: 'machine' }),
+          },
+        ),
         action: {
           label: intl.formatMessage({ id: 'web.auth.nodeOffline.reconnectAction', defaultMessage: 'Reconnect' }),
           onClick: () => window.location.reload(),
@@ -154,82 +162,6 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
     syncAnalyticsIdentity(phase === 'login' ? null : getUserId())
   }, [phase])
 
-  useEffect(() => {
-    const boot = async () => {
-      if (isCallbackRoute()) {
-        const result = await handleCallback()
-        if (!result.ok) {
-          // Previously this bounced to the login page with no explanation, which
-          // read as "GitHub login just doesn't work" — most often it's a PKCE
-          // verifier lost when an installed PWA handed the sign-in to Safari.
-          toast.error(
-            intl.formatMessage({ id: 'web.auth.signInFailed', defaultMessage: "Couldn't complete sign-in" }),
-            {
-              id: 'operon-signin-failed',
-              description:
-                result.reason ??
-                intl.formatMessage({
-                  id: 'web.auth.signInFailed.desc',
-                  defaultMessage: 'Try signing in again.',
-                }),
-            }
-          )
-          return setPhase('login')
-        }
-      }
-      // Do not hold the last paired desktop behind a token refresh or a cloud directory lookup.
-      if (!isAccountless()) {
-        const local = await preferredLanMachine()
-        if (local) {
-          attachTransport(local)
-          return setPhase('ready')
-        }
-        if (!await ensureAccessToken()) {
-          const offline = await preferredLanMachine(true)
-          if (!offline) return setPhase('login')
-          attachTransport(offline)
-          return setPhase('ready')
-        }
-      }
-      await enterApp()
-    }
-    void boot()
-    // `intl` is stable for the life of the provider; boot must run exactly once
-    // or a re-run would replay an already-consumed OAuth code.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  // Native sign-in doesn't come back as a navigation — iOS hands the app a
-  // `operon://auth/callback` URL while this component stays mounted, so the
-  // gate has to advance from an event instead of from `boot()`. No-op on web.
-  // The code exchange and the machine list can each take a network round trip
-  // after the sheet closes; show the loading card for that instead of leaving
-  // the login page sitting there as if nothing happened.
-  useEffect(() => {
-    return installNativeAuthListener(
-      (result) => {
-        void advanceAfterSignIn(result)
-      },
-      () => setPhase('loading')
-    )
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  // Shared by every sign-in that completes without a page navigation: the
-  // native deep link above, and the review password form. `boot()` handles the
-  // browser's own `/auth/callback` arrival instead, because that one does
-  // navigate.
-  const advanceAfterSignIn = async (result: CallbackResult) => {
-    if (!result.ok) {
-      toast.error(
-        intl.formatMessage({ id: 'web.auth.signInFailed', defaultMessage: "Couldn't complete sign-in" }),
-        { id: 'operon-signin-failed', description: result.reason }
-      )
-      return setPhase('login')
-    }
-    await enterApp()
-  }
-
   const attachTransport = (machine: Pick<WebNode, 'nodeId' | 'label'>) => {
     const previous = getSelectedNodeId()
     setDocumentNode(machine)
@@ -239,22 +171,92 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
   }
 
   const enterApp = async () => {
-    try {
-      const available = await webMachines()
-      setNodes(available)
-      const transport = await bootstrapTransport(available, getSelectedNodeId())
-      if (transport) {
-        attachTransport(transport)
-        return setPhase('ready')
-      }
-    } catch (error) {
-      setNodesError(String(error))
-    }
+    const connected = await webMachines()
+      .then(async (available) => {
+        setNodes(available)
+        const transport = await bootstrapTransport(available, getSelectedNodeId())
+        if (transport) attachTransport(transport)
+        return !!transport
+      })
+      .catch((error: unknown) => {
+        setNodesError(String(error))
+        return false
+      })
     // First pairing or recovery when no authorized machine is reachable.
-    setPhase('picker')
+    setPhase(connected ? 'ready' : 'picker')
   }
 
-  const loadNodes = async () => {
+  // Shared by every sign-in that completes without a page navigation: the
+  // native deep link below, and the review password form. `boot()` handles the
+  // browser's own `/auth/callback` arrival instead, because that one does
+  // navigate.
+  const advanceAfterSignIn = async (result: CallbackResult) => {
+    if (!result.ok) {
+      toast.error(intl.formatMessage({ id: 'web.auth.signInFailed', defaultMessage: "Couldn't complete sign-in" }), {
+        id: 'operon-signin-failed',
+        description: result.reason,
+      })
+      return setPhase('login')
+    }
+    await enterApp()
+  }
+
+  /** `signIn`: how the sign-in this page load came back from went, if it did. */
+  const boot = useEffectEvent(async (signIn: CallbackResult | null) => {
+    if (signIn && !signIn.ok) {
+      // Previously this bounced to the login page with no explanation, which
+      // read as "GitHub login just doesn't work" — most often it's a PKCE
+      // verifier lost when an installed PWA handed the sign-in to Safari.
+      toast.error(intl.formatMessage({ id: 'web.auth.signInFailed', defaultMessage: "Couldn't complete sign-in" }), {
+        id: 'operon-signin-failed',
+        description:
+          signIn.reason ??
+          intl.formatMessage({
+            id: 'web.auth.signInFailed.desc',
+            defaultMessage: 'Try signing in again.',
+          }),
+      })
+      return setPhase('login')
+    }
+    // Do not hold the last paired desktop behind a token refresh or a cloud directory lookup.
+    if (!isAccountless()) {
+      const local = await preferredLanMachine()
+      if (local) {
+        attachTransport(local)
+        return setPhase('ready')
+      }
+      if (!(await ensureAccessToken())) {
+        const offline = await preferredLanMachine(true)
+        if (!offline) return setPhase('login')
+        attachTransport(offline)
+        return setPhase('ready')
+      }
+    }
+    await enterApp()
+  })
+  // Exactly once: a re-run would replay an already-consumed OAuth code.
+  useEffect(() => {
+    const signIn = isCallbackRoute() ? handleCallback() : Promise.resolve(null)
+    void signIn.then((result) => boot(result))
+  }, [])
+
+  // Native sign-in doesn't come back as a navigation — iOS hands the app a
+  // `operon://auth/callback` URL while this component stays mounted, so the
+  // gate has to advance from an event instead of from `boot()`. No-op on web.
+  // The code exchange and the machine list can each take a network round trip
+  // after the sheet closes; show the loading card for that instead of leaving
+  // the login page sitting there as if nothing happened.
+  const onNativeSignIn = useEffectEvent((result: CallbackResult) => {
+    void advanceAfterSignIn(result)
+  })
+  useEffect(() => {
+    return installNativeAuthListener(
+      (result) => onNativeSignIn(result),
+      () => setPhase('loading'),
+    )
+  }, [])
+
+  const loadNodes = () => {
     setLoadingNodes(true)
     setNodesError(null)
     if (isAccountless()) {
@@ -263,18 +265,15 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
       setLoadingNodes(false)
       return
     }
-    try {
-      // Revoked nodes are dropped rather than listed as unpickable: signing a
-      // machine out is meant to remove it, and a row that can only be looked at
-      // reads as an error. They stay in the broker's response for
-      // MobileMoreScreen, which has to tell a user their *selected* machine was
-      // revoked.
-      setNodes(await webMachines())
-    } catch (error) {
-      setNodesError(error instanceof Error ? error.message : String(error))
-    } finally {
-      setLoadingNodes(false)
-    }
+    // Revoked nodes are dropped rather than listed as unpickable: signing a
+    // machine out is meant to remove it, and a row that can only be looked at
+    // reads as an error. They stay in the broker's response for
+    // MobileMoreScreen, which has to tell a user their *selected* machine was
+    // revoked.
+    webMachines()
+      .then(setNodes)
+      .catch((error: unknown) => setNodesError(error instanceof Error ? error.message : String(error)))
+      .finally(() => setLoadingNodes(false))
   }
 
   const pick = async (n: WebNode) => {
@@ -310,7 +309,7 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
       intl.formatMessage({
         id: 'web.auth.deleteAccount.failed',
         defaultMessage: "Couldn't delete your account. Try again.",
-      })
+      }),
     )
   }
 
@@ -321,16 +320,18 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
     resetNodeScopedCaches()
     setNodes([])
     setPhase('picker')
-    void loadNodes()
+    loadNodes()
   }
 
   if (phase === 'ready') {
     return (
-      <MachineActionsContext.Provider value={{
-        label: getSelectedNodeLabel() ?? intl.formatMessage({ id: 'web.auth.machineFallback', defaultMessage: 'machine' }),
-        onSignOut: logout,
-        onPairMachine: setPairingOther,
-      }}>
+      <MachineActionsContext.Provider
+        value={{
+          label: machineLabel ?? intl.formatMessage({ id: 'web.auth.machineFallback', defaultMessage: 'machine' }),
+          onSignOut: logout,
+          onPairMachine: setPairingOther,
+        }}
+      >
         <MachineSync />
         {children}
         {pairingOther && (
@@ -407,7 +408,12 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
   // Let the phone navigate while we establish routing. Keep machine-scoped
   // stores, streams and conversation data unmounted until the transport is ready.
   if (mobile && phase === 'loading') {
-    return <>{gateToaster}<MobileStartup /></>
+    return (
+      <>
+        {gateToaster}
+        <MobileStartup />
+      </>
+    )
   }
 
   return (
@@ -445,21 +451,29 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
                   {intl.formatMessage({ id: 'web.auth.loadingMachines', defaultMessage: 'Loading machines…' })}
                 </div>
               ) : nodesError ? (
-                <div role="alert" className="space-y-2 rounded-lg border border-border/50 p-4 text-xs text-muted-foreground">
-                  <p className="font-medium text-foreground"><FormattedMessage id="web.machines.loadFailed" defaultMessage="Couldn't load machines" /></p>
+                <div
+                  role="alert"
+                  className="space-y-2 rounded-lg border border-border/50 p-4 text-xs text-muted-foreground"
+                >
+                  <p className="font-medium text-foreground">
+                    <FormattedMessage id="web.machines.loadFailed" defaultMessage="Couldn't load machines" />
+                  </p>
                   <p>{nodesError}</p>
                 </div>
-              ) : nodes.length === 0 && isAccountless() ? (
+              ) : nodes.length === 0 && accountless ? (
                 <div className="space-y-2 rounded-lg border border-dashed border-border/50 p-4 text-xs text-muted-foreground">
                   <p>
-                    {isNativeApp() ? intl.formatMessage({
-                      id: 'web.auth.accountless.localSetup',
-                      defaultMessage: 'On your computer, open Settings → Remote. Turn on Local Network or Tailscale, then select Pair device. Scan the code here.',
-                    }) : intl.formatMessage({
-                      id: 'web.auth.accountless.empty',
-                      defaultMessage:
-                        'No machines yet. Turn on Tailscale on this device and on your computer. On the computer, open Settings → Remote, enable Direct connections (Tailscale), then show a pairing code and scan it here.',
-                    })}
+                    {isNativeApp()
+                      ? intl.formatMessage({
+                          id: 'web.auth.accountless.localSetup',
+                          defaultMessage:
+                            'On your computer, open Settings → Remote. Turn on Local Network or Tailscale, then select Pair device. Scan the code here.',
+                        })
+                      : intl.formatMessage({
+                          id: 'web.auth.accountless.empty',
+                          defaultMessage:
+                            'No machines yet. Turn on Tailscale on this device and on your computer. On the computer, open Settings → Remote, enable Direct connections (Tailscale), then show a pairing code and scan it here.',
+                        })}
                   </p>
                 </div>
               ) : nodes.length === 0 ? (
@@ -506,30 +520,38 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
                       <Monitor className="h-4 w-4 shrink-0 text-muted-foreground" />
                       <span className="flex-1 truncate text-sm">{n.label || n.nodeId.slice(0, 8)}</span>
                       <span className={`text-xs ${n.online ? 'text-status-ok' : 'text-muted-foreground'}`}>
-                        {isAccountless()
+                        {accountless
                           ? intl.formatMessage({ id: 'web.auth.accountless.direct', defaultMessage: 'Direct' })
                           : n.online
-                          ? intl.formatMessage({ id: 'web.auth.status.online', defaultMessage: 'online' })
-                          : intl.formatMessage({ id: 'web.auth.status.offline', defaultMessage: 'offline' })}
+                            ? intl.formatMessage({ id: 'web.auth.status.online', defaultMessage: 'online' })
+                            : intl.formatMessage({ id: 'web.auth.status.offline', defaultMessage: 'offline' })}
                       </span>
                     </button>
                   ))}
                 </div>
               )}
-              {isAccountless() && (
+              {accountless && (
                 <Button size="sm" variant="secondary" className="h-8 w-full gap-1.5" onClick={pairNewMachine}>
                   <KeyRound className="h-3.5 w-3.5" />
                   {intl.formatMessage({ id: 'web.auth.accountless.pair', defaultMessage: 'Pair a machine' })}
                 </Button>
               )}
               <div className="flex items-center justify-between pt-1">
-                <Button size="sm" variant="ghost" className="h-7 gap-1.5 text-xs" disabled={loadingNodes} onClick={() => void loadNodes()}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 gap-1.5 text-xs"
+                  disabled={loadingNodes}
+                  onClick={() => loadNodes()}
+                >
                   <RefreshCw className="h-3.5 w-3.5" />
-                  {nodesError ? intl.formatMessage({ id: 'common.retry', defaultMessage: 'Retry' }) : intl.formatMessage({ id: 'web.auth.refresh', defaultMessage: 'Refresh' })}
+                  {nodesError
+                    ? intl.formatMessage({ id: 'common.retry', defaultMessage: 'Retry' })
+                    : intl.formatMessage({ id: 'web.auth.refresh', defaultMessage: 'Refresh' })}
                 </Button>
                 <Button size="sm" variant="ghost" className="h-7 gap-1.5 text-xs" onClick={() => logout()}>
                   <LogOut className="h-3.5 w-3.5" />
-                  {isAccountless()
+                  {accountless
                     ? intl.formatMessage({ id: 'web.auth.accountless.leave', defaultMessage: 'Use an account instead' })
                     : intl.formatMessage({ id: 'web.auth.signOut', defaultMessage: 'Sign out' })}
                 </Button>
@@ -544,7 +566,7 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
                 wording, one confirmation step, kept visually quiet so it doesn't
                 compete with picking a machine.
               */}
-              {isAccountless() ? null : confirmDelete ? (
+              {accountless ? null : confirmDelete ? (
                 <div className="space-y-2 rounded-lg border border-border/40 bg-muted/10 p-3">
                   <p className="text-xs leading-relaxed text-muted-foreground">
                     {intl.formatMessage({
@@ -835,16 +857,21 @@ function AccountlessLink({ onClick }: { onClick: () => void }) {
       >
         {isNativeApp()
           ? intl.formatMessage({ id: 'web.auth.accountless.startLocal', defaultMessage: 'Use without an account' })
-          : intl.formatMessage({ id: 'web.auth.accountless.start', defaultMessage: 'Use without an account (Tailscale)' })}
+          : intl.formatMessage({
+              id: 'web.auth.accountless.start',
+              defaultMessage: 'Use without an account (Tailscale)',
+            })}
       </button>
       <p className="text-[11px] leading-relaxed text-muted-foreground">
-        {isNativeApp() ? intl.formatMessage({
-          id: 'web.auth.accountless.localHint',
-          defaultMessage: 'Connect directly over Wi-Fi or Tailscale. No push notifications.',
-        }) : intl.formatMessage({
-          id: 'web.auth.accountless.hint',
-          defaultMessage: 'Connect to your machines over your own Tailscale network. No notifications.',
-        })}
+        {isNativeApp()
+          ? intl.formatMessage({
+              id: 'web.auth.accountless.localHint',
+              defaultMessage: 'Connect directly over Wi-Fi or Tailscale. No push notifications.',
+            })
+          : intl.formatMessage({
+              id: 'web.auth.accountless.hint',
+              defaultMessage: 'Connect to your machines over your own Tailscale network. No notifications.',
+            })}
       </p>
     </div>
   )
@@ -875,17 +902,13 @@ function ReviewerSignIn({
   const [open, setOpen] = useState(false)
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
-  const [busy, setBusy] = useState(false)
 
-  const submit = async (e: React.FormEvent) => {
+  const { mutate: signIn, isPending: busy } = useMutation({
+    mutationFn: async () => onSignedIn(await reviewerLogin(username, password)),
+  })
+  const submit = (e: React.FormEvent) => {
     e.preventDefault()
-    if (busy || !username || !password) return
-    setBusy(true)
-    try {
-      await onSignedIn(await reviewerLogin(username, password))
-    } finally {
-      setBusy(false)
-    }
+    if (!busy && username && password) signIn()
   }
 
   if (!open) {
@@ -905,7 +928,7 @@ function ReviewerSignIn({
   }
 
   return (
-    <form onSubmit={(e) => void submit(e)} className="space-y-2 rounded-lg border border-border/40 bg-muted/10 p-3">
+    <form onSubmit={submit} className="space-y-2 rounded-lg border border-border/40 bg-muted/10 p-3">
       <p className="text-xs text-muted-foreground">
         {intl.formatMessage({
           id: 'web.auth.login.reviewerHint',
@@ -928,7 +951,13 @@ function ReviewerSignIn({
         autoComplete="current-password"
       />
       <div className="flex items-center gap-2">
-        <Button type="submit" size="sm" variant="secondary" className="h-8 gap-1.5" disabled={busy || !username || !password}>
+        <Button
+          type="submit"
+          size="sm"
+          variant="secondary"
+          className="h-8 gap-1.5"
+          disabled={busy || !username || !password}
+        >
           {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
           {intl.formatMessage({ id: 'web.auth.login.signIn', defaultMessage: 'Sign in' })}
         </Button>
@@ -954,10 +983,10 @@ function MachineSync() {
   const client = useQueryClient()
   const { data } = useQuery({ ...delegationMachinesQuery(), refetchInterval: 30_000 })
   const machines = data?.machines ?? []
-  const online = machines.filter(machine => machine.online)
+  const online = machines.filter((machine) => machine.online)
   useQuery({
-    queryKey: ['device-introductions', getSelectedNodeId(), online.map(m => [m.nodeId, m.paired])],
-    enabled: online.length > 0 && (isAccountless() || online.some(m => m.paired === false)),
+    queryKey: ['device-introductions', getSelectedNodeId(), online.map((m) => [m.nodeId, m.paired])],
+    enabled: online.length > 0 && (isAccountless() || online.some((m) => m.paired === false)),
     queryFn: async ({ signal }) => {
       const changed = await syncDevicePairings(online, signal)
       if (changed) void client.invalidateQueries({ queryKey: delegationKeys.machines() })

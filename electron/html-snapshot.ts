@@ -1,7 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { BrowserWindow, session as electronSession, type Session } from 'electron'
 import { HTML_RENDER_CDN_ORIGINS, HTML_RENDER_CSP, HTML_RENDER_FONT_ORIGINS } from '@shared/html-render'
-import { setHtmlSnapshotter, type HtmlSnapshot, type HtmlSnapshotInput } from '../server/src/services/visual/html-snapshot.js'
+import {
+  setHtmlSnapshotter,
+  type HtmlSnapshot,
+  type HtmlSnapshotInput,
+} from '../server/src/services/visual/html-snapshot.js'
 
 /**
  * html_preview's renderer: an offscreen window per preview, destroyed after the
@@ -40,7 +44,10 @@ function getPreviewSession(): Session {
     const html = pages.get(new URL(request.url).hostname)
     if (html === undefined) return new Response('Not found', { status: 404 })
     return new Response(html, {
-      headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': `sandbox allow-scripts; ${HTML_RENDER_CSP}` },
+      headers: {
+        'content-type': 'text/html; charset=utf-8',
+        'content-security-policy': `sandbox allow-scripts; ${HTML_RENDER_CSP}`,
+      },
     })
   })
   ses.webRequest.onBeforeRequest((details, callback) => {
@@ -143,19 +150,22 @@ async function snapshot(input: HtmlSnapshotInput): Promise<HtmlSnapshot> {
     lastFrame = image
     onFrame?.()
   })
-  const nextFrame = () => new Promise<void>((resolve) => {
-    onFrame = () => {
-      onFrame = null
-      resolve()
-    }
-    contents.invalidate()
-  })
+  const nextFrame = () =>
+    new Promise<void>((resolve) => {
+      onFrame = () => {
+        onFrame = null
+        resolve()
+      }
+      contents.invalidate()
+    })
   try {
     // A page that navigates itself while loading aborts the load; what it had
     // drawn by then is still worth a look.
-    await withTimeout(win.loadURL(`${SCHEME}://${id}/`), LOAD_TIMEOUT_MS, 'Loading the page').catch((error: unknown) => {
-      if (!blockedNavigation) throw error
-    })
+    await withTimeout(win.loadURL(`${SCHEME}://${id}/`), LOAD_TIMEOUT_MS, 'Loading the page').catch(
+      (error: unknown) => {
+        if (!blockedNavigation) throw error
+      },
+    )
     await withTimeout(
       contents.executeJavaScript(
         `(document.readyState === 'complete' ? Promise.resolve() : new Promise((r) => addEventListener('load', r, { once: true })))
@@ -164,7 +174,11 @@ async function snapshot(input: HtmlSnapshotInput): Promise<HtmlSnapshot> {
       LOAD_TIMEOUT_MS,
       'Waiting for the page to settle',
     )
-    if (blockedNavigation) note('warning', `Blocked navigation to ${blockedNavigation}: the page must not navigate away; links open from the chat.`)
+    if (blockedNavigation)
+      note(
+        'warning',
+        `Blocked navigation to ${blockedNavigation}: the page must not navigate away; links open from the chat.`,
+      )
     const contentHeight = Number(await contents.executeJavaScript(CONTENT_HEIGHT)) || 1
     await withTimeout(nextFrame(), LOAD_TIMEOUT_MS, 'Painting the page')
     const frame = lastFrame as Electron.NativeImage | null

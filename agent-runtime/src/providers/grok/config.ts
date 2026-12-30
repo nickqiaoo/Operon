@@ -1,7 +1,14 @@
 import type * as acp from '@agentclientprotocol/sdk/unstable'
 import type { DetailedContextUsage, DetailedContextUsageCategory, Model } from '../../types.js'
 import { RuntimeInjectionUnavailableError } from '../../types.js'
-import type { AcpDiscoveryContext, AcpModelDiscovery, AcpProviderConfig, AcpRetryState, AcpSteering, AcpUsage } from '../acp/index.js'
+import type {
+  AcpDiscoveryContext,
+  AcpModelDiscovery,
+  AcpProviderConfig,
+  AcpRetryState,
+  AcpSteering,
+  AcpUsage,
+} from '../acp/index.js'
 
 /**
  * Grok's own current model, as advertised by the `initialize` handshake.
@@ -32,9 +39,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function extractGrokModels(ctx: AcpDiscoveryContext, preferredModelId?: string): AcpModelDiscovery {
   const initialize = ctx.initialize
   const modelState = ctx.session?.models ?? (isRecord(initialize?._meta) ? initialize._meta.modelState : undefined)
-  const available = isRecord(modelState) && Array.isArray(modelState.availableModels)
-    ? modelState.availableModels
-    : []
+  const available = isRecord(modelState) && Array.isArray(modelState.availableModels) ? modelState.availableModels : []
 
   const models: Model[] = available
     .map((entry): Model | null => {
@@ -44,9 +49,10 @@ function extractGrokModels(ctx: AcpDiscoveryContext, preferredModelId?: string):
       const entryMeta = isRecord(entry._meta) ? entry._meta : undefined
       const contextWindow = num(entryMeta?.totalContextTokens)
       const efforts = Array.isArray(entryMeta?.reasoningEfforts)
-        ? entryMeta.reasoningEfforts.filter(isRecord).map((effort) => effort.value).filter(
-            (value): value is string => typeof value === 'string',
-          )
+        ? entryMeta.reasoningEfforts
+            .filter(isRecord)
+            .map((effort) => effort.value)
+            .filter((value): value is string => typeof value === 'string')
         : undefined
       return {
         id: entry.modelId,
@@ -63,9 +69,8 @@ function extractGrokModels(ctx: AcpDiscoveryContext, preferredModelId?: string):
 
   const resolved = models.length > 0 ? models : GROK_FALLBACK_MODELS
   const availableIds = new Set(resolved.map((m) => m.id))
-  const advertisedCurrent = isRecord(modelState) && typeof modelState.currentModelId === 'string'
-    ? modelState.currentModelId
-    : undefined
+  const advertisedCurrent =
+    isRecord(modelState) && typeof modelState.currentModelId === 'string' ? modelState.currentModelId : undefined
 
   const currentModelId =
     preferredModelId && availableIds.has(preferredModelId)
@@ -174,7 +179,9 @@ const GROK_STEERING: AcpSteering = {
     const response = await request('_x.ai/interject', { sessionId, text, interjectionId: id })
     const error = isRecord(response) ? response.error : undefined
     if (error != null) {
-      throw new RuntimeInjectionUnavailableError(isRecord(error) && typeof error.message === 'string' ? error.message : JSON.stringify(error))
+      throw new RuntimeInjectionUnavailableError(
+        isRecord(error) && typeof error.message === 'string' ? error.message : JSON.stringify(error),
+      )
     }
   },
   ownTurn(method, params) {
@@ -185,14 +192,21 @@ const GROK_STEERING: AcpSteering = {
     if (method !== '_x.ai/session_notification' || !isRecord(params.update)) return undefined
     const update = params.update
     const id = update.prompt_id
-    if (update.sessionUpdate !== 'turn_completed' || typeof id !== 'string' || !id.startsWith(INTERJECT_FALLBACK_PREFIX)) return undefined
+    if (
+      update.sessionUpdate !== 'turn_completed' ||
+      typeof id !== 'string' ||
+      !id.startsWith(INTERJECT_FALLBACK_PREFIX)
+    )
+      return undefined
     const failed = update.stop_reason === 'error'
     return {
       type: 'ended',
       id,
       stopReason: grokStopReason(update.stop_reason),
       ...(isRecord(update.usage) ? { meta: { usage: update.usage } } : {}),
-      ...(failed ? { error: typeof update.agent_result === 'string' ? update.agent_result : 'Grok could not finish the reply' } : {}),
+      ...(failed
+        ? { error: typeof update.agent_result === 'string' ? update.agent_result : 'Grok could not finish the reply' }
+        : {}),
     }
   },
   // Every update a model response produces carries the moment its stream opened.
@@ -272,14 +286,15 @@ export function parseGrokContextUsage(response: unknown, modelId: string): Detai
   ].filter((part) => part.tokens > 0)
   const estimated = estimates.reduce((sum, part) => sum + part.tokens, 0)
 
-  const rows: DetailedContextUsageCategory[] = estimated > 0
-    ? estimates.map((part) => ({
-        name: part.name,
-        tokens: Math.round((part.tokens / estimated) * used),
-        color: part.name,
-        kind: 'used' as const,
-      }))
-    : [{ name: 'Used', tokens: used, color: 'used', kind: 'used' as const }]
+  const rows: DetailedContextUsageCategory[] =
+    estimated > 0
+      ? estimates.map((part) => ({
+          name: part.name,
+          tokens: Math.round((part.tokens / estimated) * used),
+          color: part.name,
+          kind: 'used' as const,
+        }))
+      : [{ name: 'Used', tokens: used, color: 'used', kind: 'used' as const }]
   rows.sort((a, b) => b.tokens - a.tokens)
 
   const threshold = num(context.autoCompactThresholdPercent)

@@ -88,7 +88,14 @@ beforeEach(() => {
   let n = 0
   h.createIssue.mockImplementation(async (_org: string, input: { teamId: string; title: string }) => {
     n += 1
-    return { id: `issue-${n}`, identifier: `ENG-${n}`, url: `https://linear.app/i/${n}`, title: input.title, teamId: input.teamId, projectId: null }
+    return {
+      id: `issue-${n}`,
+      identifier: `ENG-${n}`,
+      url: `https://linear.app/i/${n}`,
+      title: input.title,
+      teamId: input.teamId,
+      projectId: null,
+    }
   })
   initSurfaceSync(fakeStorage as unknown as Parameters<typeof initSurfaceSync>[0])
 })

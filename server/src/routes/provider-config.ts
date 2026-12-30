@@ -13,7 +13,12 @@ import {
   type ProviderConfig,
 } from '../services/provider-config.js'
 import { invalidateProviderModels } from '../services/ai.js'
-import { isCustomProviderApi, isCustomProviderId, type CustomProviderInfo, type ProviderConfigState } from '../../../shared/provider-config.js'
+import {
+  isCustomProviderApi,
+  isCustomProviderId,
+  type CustomProviderInfo,
+  type ProviderConfigState,
+} from '../../../shared/provider-config.js'
 
 /**
  * Drop the cached models a provider's config feeds. Operon's own agent (`custom`) lists the models
@@ -29,17 +34,15 @@ function parseCustom(value: unknown): CustomProviderInfo | string {
   const v = value as { name?: unknown; api?: unknown } | null
   const name = typeof v?.name === 'string' ? v.name.trim() : ''
   if (!name) return 'custom.name required'
-  if (!isCustomProviderApi(v?.api)) return 'custom.api must be anthropic-messages, openai-completions or openai-responses'
+  if (!isCustomProviderApi(v?.api))
+    return 'custom.api must be anthropic-messages, openai-completions or openai-responses'
   return { name, api: v.api }
 }
 
 export function providerConfigRoutes() {
   const router = new Hono()
 
-  const fetchModels = async (
-    providerId: string,
-    overrides?: ProviderConfig
-  ) => {
+  const fetchModels = async (providerId: string, overrides?: ProviderConfig) => {
     const models = await fetchProviderModels(providerId, overrides)
     return { models }
   }
@@ -70,7 +73,15 @@ export function providerConfigRoutes() {
   // PUT /api/provider-configs/:providerId — save any of the fields; the ones left out stay as they are
   router.put('/:providerId', async (c) => {
     const providerId = c.req.param('providerId')
-    const body = await c.req.json<{ apiKey?: string; baseUrl?: string; enabled?: boolean; manualModels?: string[]; custom?: unknown; authMethod?: string; env?: unknown }>()
+    const body = await c.req.json<{
+      apiKey?: string
+      baseUrl?: string
+      enabled?: boolean
+      manualModels?: string[]
+      custom?: unknown
+      authMethod?: string
+      env?: unknown
+    }>()
 
     const existing = getProviderConfig(providerId)
     let custom = existing.custom
@@ -84,16 +95,10 @@ export function providerConfigRoutes() {
       return c.json({ error: 'only custom-* providers take custom' }, 400)
     }
     const updated: ProviderConfig = {
-      apiKey: body.apiKey !== undefined
-        ? (body.apiKey.trim() || undefined)
-        : existing.apiKey,
-      baseUrl: body.baseUrl !== undefined
-        ? (body.baseUrl.trim() || undefined)
-        : existing.baseUrl,
+      apiKey: body.apiKey !== undefined ? body.apiKey.trim() || undefined : existing.apiKey,
+      baseUrl: body.baseUrl !== undefined ? body.baseUrl.trim() || undefined : existing.baseUrl,
       enabled: body.enabled !== undefined ? body.enabled : (existing.enabled ?? false),
-      manualModels: body.manualModels !== undefined
-        ? normalizeManualModels(body.manualModels)
-        : existing.manualModels,
+      manualModels: body.manualModels !== undefined ? normalizeManualModels(body.manualModels) : existing.manualModels,
       ...(custom ? { custom } : {}),
       authMethod: body.authMethod ?? existing.authMethod,
       env: parseEnv(body.env) ?? existing.env,
@@ -120,37 +125,40 @@ export function providerConfigRoutes() {
     try {
       return c.json(await fetchModels(providerId))
     } catch (err) {
-      return c.json(
-        { error: err instanceof Error ? err.message : 'Failed to fetch models' },
-        400
-      )
+      return c.json({ error: err instanceof Error ? err.message : 'Failed to fetch models' }, 400)
     }
   })
 
   // POST /api/provider-configs/:providerId/models — fetch using current unsaved form values
   router.post('/:providerId/models', async (c) => {
     const providerId = c.req.param('providerId')
-    const body = await c.req.json<{ apiKey?: string; baseUrl?: string; custom?: unknown; authMethod?: string; env?: unknown }>()
+    const body = await c.req.json<{
+      apiKey?: string
+      baseUrl?: string
+      custom?: unknown
+      authMethod?: string
+      env?: unknown
+    }>()
     // A custom provider being added has no saved config yet: its API comes with the form.
     let custom: CustomProviderInfo | undefined
     if (isCustomProviderId(providerId)) {
       const parsed = body.custom !== undefined ? parseCustom(body.custom) : getProviderConfig(providerId).custom
-      if (typeof parsed === 'string' || !parsed) return c.json({ error: typeof parsed === 'string' ? parsed : 'custom required' }, 400)
+      if (typeof parsed === 'string' || !parsed)
+        return c.json({ error: typeof parsed === 'string' ? parsed : 'custom required' }, 400)
       custom = parsed
     }
     try {
-      return c.json(await fetchModels(providerId, {
-        apiKey: body.apiKey,
-        baseUrl: body.baseUrl,
-        authMethod: body.authMethod,
-        env: parseEnv(body.env),
-        ...(custom ? { custom } : {}),
-      }))
-    } catch (err) {
       return c.json(
-        { error: err instanceof Error ? err.message : 'Failed to fetch models' },
-        400
+        await fetchModels(providerId, {
+          apiKey: body.apiKey,
+          baseUrl: body.baseUrl,
+          authMethod: body.authMethod,
+          env: parseEnv(body.env),
+          ...(custom ? { custom } : {}),
+        }),
       )
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : 'Failed to fetch models' }, 400)
     }
   })
 

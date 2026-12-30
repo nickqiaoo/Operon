@@ -1,17 +1,15 @@
 import { ResponsiveDialog } from '@/components/mobile/ResponsiveDialog'
-import { useState, useEffect } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { Settings2, Square, RotateCcw, ExternalLink, XIcon, Loader2 } from 'lucide-react'
 import { AgentAvatar } from '@/components/icons/AgentAvatar'
 import { BindingRow } from './binding-ui'
-import {
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import { DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { useScopedChannelStore } from '@/stores/channel-store'
-import { useChatApi } from '@/lib/chat-api-context'
-import type { Agent, ScopedChat } from '@/types/channel'
+import { useChatApi, useChatNodeId } from '@/lib/chat-api-context'
+import { botSessionsOn, NO_SESSIONS, useResetBotSession } from '@/lib/bot-queries'
+import type { Agent } from '@/types/channel'
 import { confirmDialog } from '@/lib/confirm-dialog'
 
 const ROW =
@@ -35,7 +33,9 @@ export function AgentMenu({ onOpenAgent, onManageAgents }: AgentMenuProps) {
     <div className="flex max-h-[min(70vh,520px)] flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
         <div className="px-2 pb-1 pt-1">
-          <span className="text-xs font-semibold text-muted-foreground"><FormattedMessage id="channel.section.agents" defaultMessage="Bots" /></span>
+          <span className="text-xs font-semibold text-muted-foreground">
+            <FormattedMessage id="channel.section.agents" defaultMessage="Bots" />
+          </span>
         </div>
         <div className="space-y-0.5">
           {agents.length === 0 && (
@@ -103,12 +103,21 @@ export function ProjectAgentDialog({
   }
 
   const handleReset = async () => {
-    if (!(await confirmDialog({
-      title: intl.formatMessage({ id: 'channel.agent.resetTitle', defaultMessage: 'Reset “{name}”?' }, { name: agent.name }),
-      description: intl.formatMessage({ id: 'channel.binding.resetHint', defaultMessage: 'Its session ends. The next message starts a new one, without what was said before.' }),
-      confirmLabel: intl.formatMessage({ id: 'channel.binding.resetSession', defaultMessage: 'Reset session' }),
-      destructive: true,
-    }))) return
+    if (
+      !(await confirmDialog({
+        title: intl.formatMessage(
+          { id: 'channel.agent.resetTitle', defaultMessage: 'Reset “{name}”?' },
+          { name: agent.name },
+        ),
+        description: intl.formatMessage({
+          id: 'channel.binding.resetHint',
+          defaultMessage: 'Its session ends. The next message starts a new one, without what was said before.',
+        }),
+        confirmLabel: intl.formatMessage({ id: 'channel.binding.resetSession', defaultMessage: 'Reset session' }),
+        destructive: true,
+      }))
+    )
+      return
     await api.agentReset(agent.id, projectId)
     await loadSessions(null)
     onClose()
@@ -147,26 +156,13 @@ function AgentDetailDialog({
   onBindingsChanged: () => void
 }) {
   const intl = useIntl()
-  const api = useChatApi()
-  const [bindings, setBindings] = useState<ScopedChat[]>([])
-  const [loading, setLoading] = useState(true)
-  const [resettingBinding, setResettingBinding] = useState<number | null>(null)
-
-  const refresh = async () => {
-    try {
-      const { sessions } = await api.agentListSessions(agent.id)
-      setBindings(sessions)
-    } catch {
-      setBindings([])
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  useEffect(() => {
-    void refresh()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [agent.id])
+  const nodeId = useChatNodeId()
+  const { data: bindings = NO_SESSIONS, isPending: loading } = useQuery(botSessionsOn(agent.id, nodeId))
+  const {
+    mutate: resetSession,
+    isPending: resetting,
+    variables: resetTarget,
+  } = useResetBotSession(nodeId, onBindingsChanged)
 
   // `/agents/:id/sessions` returns the agent's bindings across every surface and
   // project (channels, Slack/Telegram, tasks). In the channel sidebar only this
@@ -189,17 +185,6 @@ function AgentDetailDialog({
   const workspaceIds = new Set(projectBindings.flatMap((b) => (b.workspaceId != null ? [b.workspaceId] : [])))
   const workspaceId = workspaceIds.size === 1 ? [...workspaceIds][0] : null
 
-  const handleChatReset = async (b: ScopedChat) => {
-    setResettingBinding(b.id)
-    try {
-      await api.scopedChatReset(b.id)
-      await refresh()
-      onBindingsChanged()
-    } finally {
-      setResettingBinding(null)
-    }
-  }
-
   return (
     <ResponsiveDialog open onClose={onClose} flush className="max-h-[85vh] max-w-xs overflow-hidden p-0 flex flex-col">
       {/* Header */}
@@ -208,13 +193,19 @@ function AgentDetailDialog({
           <div className="flex items-center gap-3 min-w-0">
             <AgentAvatar agent={agent} size="lg" />
             <div className="min-w-0">
-              <DialogTitle className="truncate">
-                {agent.name}
-              </DialogTitle>
-              <p className="text-xs text-muted-foreground mt-0.5">{agent.provider} · {agent.model}</p>
+              <DialogTitle className="truncate">{agent.name}</DialogTitle>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                {agent.provider} · {agent.model}
+              </p>
             </div>
           </div>
-          <Button aria-label={intl.formatMessage({ id: 'common.close', defaultMessage: 'Close' })} variant="ghost" size="icon" className="size-11 md:size-7 rounded-md text-muted-foreground hover:text-foreground shrink-0 -mt-1 -mr-1" onClick={onClose}>
+          <Button
+            aria-label={intl.formatMessage({ id: 'common.close', defaultMessage: 'Close' })}
+            variant="ghost"
+            size="icon"
+            className="size-11 md:size-7 rounded-md text-muted-foreground hover:text-foreground shrink-0 -mt-1 -mr-1"
+            onClick={onClose}
+          >
             <XIcon className="h-3.5 w-3.5" />
           </Button>
         </DialogHeader>
@@ -246,8 +237,8 @@ function AgentDetailDialog({
               <BindingRow
                 key={b.id}
                 binding={b}
-                resetting={resettingBinding === b.id}
-                onReset={() => void handleChatReset(b)}
+                resetting={resetting && resetTarget.id === b.id}
+                onReset={() => resetSession(b)}
               />
             ))}
           </div>
@@ -258,7 +249,10 @@ function AgentDetailDialog({
       <div className="border-t border-border/40 px-2 py-2 space-y-0.5 shrink-0">
         {workspaceId != null && onOpenWorkspace && (
           <button
-            onClick={() => { onOpenWorkspace(workspaceId); onClose() }}
+            onClick={() => {
+              onOpenWorkspace(workspaceId)
+              onClose()
+            }}
             className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-foreground hover:bg-row-hover rounded-lg transition-colors"
           >
             <ExternalLink className="w-3.5 h-3.5 text-tint" />

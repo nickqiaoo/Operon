@@ -1,20 +1,20 @@
-import type { UIMessage } from 'ai';
+import type { UIMessage } from 'ai'
 
 /** `42s`, `4m 47s`, `1h 3m`. */
 export function formatElapsed(ms: number): string {
-  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
-  if (totalSeconds < 60) return `${totalSeconds}s`;
-  const minutes = Math.floor(totalSeconds / 60);
-  if (minutes < 60) return `${minutes}m ${totalSeconds % 60}s`;
-  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+  const totalSeconds = Math.max(0, Math.floor(ms / 1000))
+  if (totalSeconds < 60) return `${totalSeconds}s`
+  const minutes = Math.floor(totalSeconds / 60)
+  if (minutes < 60) return `${minutes}m ${totalSeconds % 60}s`
+  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`
 }
 
 /** The live reply can reach a reconnecting device before the chat status snapshot. */
 export function runningTurnStartedAt(message: UIMessage | undefined): number | undefined {
-  if (message?.role !== 'assistant') return undefined;
-  const metadata = message.metadata as { turnStartedAt?: unknown; turnEndedAt?: unknown } | undefined;
-  const start = metadata?.turnStartedAt;
-  return metadata?.turnEndedAt == null && typeof start === 'number' && Number.isFinite(start) ? start : undefined;
+  if (message?.role !== 'assistant') return undefined
+  const metadata = message.metadata as { turnStartedAt?: unknown; turnEndedAt?: unknown } | undefined
+  const start = metadata?.turnStartedAt
+  return metadata?.turnEndedAt == null && typeof start === 'number' && Number.isFinite(start) ? start : undefined
 }
 
 /**
@@ -23,9 +23,9 @@ export function runningTurnStartedAt(message: UIMessage | undefined): number | u
  * before those existed, and for a turn that died before it ended.
  */
 export function turnDurationMs(message: UIMessage): number | undefined {
-  const metadata = message.metadata as { turnStartedAt?: unknown; turnEndedAt?: unknown } | undefined;
-  const start = metadata?.turnStartedAt;
-  const end = metadata?.turnEndedAt;
-  if (typeof start !== 'number' || typeof end !== 'number' || end < start) return undefined;
-  return end - start;
+  const metadata = message.metadata as { turnStartedAt?: unknown; turnEndedAt?: unknown } | undefined
+  const start = metadata?.turnStartedAt
+  const end = metadata?.turnEndedAt
+  if (typeof start !== 'number' || typeof end !== 'number' || end < start) return undefined
+  return end - start
 }

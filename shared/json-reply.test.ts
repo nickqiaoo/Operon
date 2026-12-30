@@ -10,7 +10,8 @@ describe('parseJsonReply', () => {
 
   // What a Codex lead actually returned: its plan, then the object.
   it('skips a sentence before the value', () => {
-    const reply = '我会只核对当前 checkout 中的 404 源码，不作任何改动。{"verdict":"converged","design":"## Intent\\n{not json}"}'
+    const reply =
+      '我会只核对当前 checkout 中的 404 源码，不作任何改动。{"verdict":"converged","design":"## Intent\\n{not json}"}'
     expect(parseJsonReply(reply)).toEqual({ verdict: 'converged', design: '## Intent\n{not json}' })
   })
 
@@ -26,7 +27,10 @@ describe('parseJsonReply', () => {
 
 describe('splitTrailingJson', () => {
   it('splits narration from the object it ends with', () => {
-    expect(splitTrailingJson('Checked {two} files. {"ok":true}')).toEqual({ lead: 'Checked {two} files.', value: { ok: true } })
+    expect(splitTrailingJson('Checked {two} files. {"ok":true}')).toEqual({
+      lead: 'Checked {two} files.',
+      value: { ok: true },
+    })
     expect(splitTrailingJson('Done:\n```json\n{"a":[1]}\n```')).toEqual({ lead: 'Done:', value: { a: [1] } })
   })
 

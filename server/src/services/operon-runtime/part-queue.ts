@@ -29,7 +29,8 @@ export class PartQueue {
   [Symbol.asyncIterator](): AsyncIterator<RuntimeStreamPart> {
     return {
       next: (): Promise<IteratorResult<RuntimeStreamPart>> => {
-        if (this.buffer.length > 0) return Promise.resolve({ value: this.buffer.shift() as RuntimeStreamPart, done: false })
+        if (this.buffer.length > 0)
+          return Promise.resolve({ value: this.buffer.shift() as RuntimeStreamPart, done: false })
         if (this.closed) return Promise.resolve({ value: undefined as never, done: true })
         return new Promise((resolve) => (this.waiter = resolve))
       },

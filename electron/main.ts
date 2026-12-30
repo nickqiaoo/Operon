@@ -3,7 +3,23 @@ import { BROWSER_PARTITION } from '../shared/in-app-browser'
 import './profile.js'
 import { readRemoteAttachment } from './remote-attachment.js'
 import { readLogTail } from './log-tail.js'
-import { type MenuItemConstructorOptions, app, BrowserWindow, ipcMain, dialog, session, shell, Menu, Notification, clipboard, ClipboardItem, nativeImage, nativeTheme, powerMonitor, safeStorage } from 'electron'
+import {
+  type MenuItemConstructorOptions,
+  app,
+  BrowserWindow,
+  ipcMain,
+  dialog,
+  session,
+  shell,
+  Menu,
+  Notification,
+  clipboard,
+  ClipboardItem,
+  nativeImage,
+  nativeTheme,
+  powerMonitor,
+  safeStorage,
+} from 'electron'
 import { spawn, execFile } from 'child_process'
 import http from 'node:http'
 import fs from 'fs'
@@ -66,9 +82,11 @@ import type { DesktopNotification, TrayCommand } from '../src/types/tray.ts'
 // the build rather than shipping, which is how this was caught.)
 // Chrome on Windows starts the registered .exe directly and supplies the
 // extension origin as argv[1]. Only our two declared origins select host mode.
-const IS_CHROME_NATIVE_HOST = process.argv.includes('--chrome-native-host')
-  || (process.platform === 'win32' && app.isPackaged
-    && DEFAULT_EXTENSION_IDS.some(id => process.argv[1] === `chrome-extension://${id}/`))
+const IS_CHROME_NATIVE_HOST =
+  process.argv.includes('--chrome-native-host') ||
+  (process.platform === 'win32' &&
+    app.isPackaged &&
+    DEFAULT_EXTENSION_IDS.some((id) => process.argv[1] === `chrome-extension://${id}/`))
 if (IS_CHROME_NATIVE_HOST) {
   // Otherwise macOS bounces an icon into the dock for what should be an invisible pipe.
   try {
@@ -88,7 +106,7 @@ async function enrichShellEnvironment() {
   // Merge PATH: prepend shell dirs that are missing from process.env.PATH
   if (shellEnv.PATH) {
     const currentDirs = new Set((process.env.PATH ?? '').split(delimiter))
-    const additions = shellEnv.PATH.split(delimiter).filter(d => d && !currentDirs.has(d))
+    const additions = shellEnv.PATH.split(delimiter).filter((d) => d && !currentDirs.has(d))
     if (additions.length > 0) {
       process.env.PATH = [...additions, process.env.PATH].join(delimiter)
     }
@@ -140,7 +158,8 @@ function rotateLogIfNeeded() {
 // the page (and its loading screen) paints.
 type ThemeSource = 'light' | 'dark' | 'system'
 const themeSettingsFile = path.join(app.getPath('userData'), 'theme-source.json')
-const isThemeSource = (value: unknown): value is ThemeSource => value === 'light' || value === 'dark' || value === 'system'
+const isThemeSource = (value: unknown): value is ThemeSource =>
+  value === 'light' || value === 'dark' || value === 'system'
 
 function readThemeSource(): ThemeSource {
   try {
@@ -201,11 +220,36 @@ const origDebug = console.debug
 // Claude usage probe's entire lifecycle never reached the log file.
 const origInfo = console.info
 const ts = () => new Date().toISOString()
-console.log = (...args: unknown[]) => { if (loggingEnabled && logStream) { logStream.write(`[${ts()}] ${args.join(' ')}\n`) } origLog(...args) }
-console.error = (...args: unknown[]) => { if (loggingEnabled && logStream) { logStream.write(`[${ts()}] ERROR ${args.join(' ')}\n`) } origError(...args) }
-console.warn = (...args: unknown[]) => { if (loggingEnabled && logStream) { logStream.write(`[${ts()}] WARN ${args.join(' ')}\n`) } origWarn(...args) }
-console.debug = (...args: unknown[]) => { if (loggingEnabled && logStream) { logStream.write(`[${ts()}] DEBUG ${args.join(' ')}\n`) } origDebug(...args) }
-console.info = (...args: unknown[]) => { if (loggingEnabled && logStream) { logStream.write(`[${ts()}] ${args.join(' ')}\n`) } origInfo(...args) }
+console.log = (...args: unknown[]) => {
+  if (loggingEnabled && logStream) {
+    logStream.write(`[${ts()}] ${args.join(' ')}\n`)
+  }
+  origLog(...args)
+}
+console.error = (...args: unknown[]) => {
+  if (loggingEnabled && logStream) {
+    logStream.write(`[${ts()}] ERROR ${args.join(' ')}\n`)
+  }
+  origError(...args)
+}
+console.warn = (...args: unknown[]) => {
+  if (loggingEnabled && logStream) {
+    logStream.write(`[${ts()}] WARN ${args.join(' ')}\n`)
+  }
+  origWarn(...args)
+}
+console.debug = (...args: unknown[]) => {
+  if (loggingEnabled && logStream) {
+    logStream.write(`[${ts()}] DEBUG ${args.join(' ')}\n`)
+  }
+  origDebug(...args)
+}
+console.info = (...args: unknown[]) => {
+  if (loggingEnabled && logStream) {
+    logStream.write(`[${ts()}] ${args.join(' ')}\n`)
+  }
+  origInfo(...args)
+}
 console.log(`--- Operon started (${process.execPath}) ---`)
 console.log(`Log file: ${logFile}`)
 
@@ -272,7 +316,7 @@ const openInIde = async (payload: OpenInIdeRequest): Promise<OpenInIdeResult> =>
   const cli = cliByApp[payload.app]
   const gotoTarget = buildGotoTarget(resolvedPath, payload.line, payload.column)
   if (cli) {
-    const args = cli === 'xed' ? [resolvedPath] : (payload.line ? ['--goto', gotoTarget] : [resolvedPath])
+    const args = cli === 'xed' ? [resolvedPath] : payload.line ? ['--goto', gotoTarget] : [resolvedPath]
     const cliOpened = await runCommand(cli, args)
     if (cliOpened) {
       return { success: true }
@@ -337,7 +381,10 @@ const appSearchDirs = (): string[] => [
 ]
 
 const pathExists = (p: string): Promise<boolean> =>
-  fs.promises.stat(p).then(() => true).catch(() => false)
+  fs.promises
+    .stat(p)
+    .then(() => true)
+    .catch(() => false)
 
 /** Spotlight lookup by bundle file name; catches apps installed elsewhere. */
 const mdfindAppPath = (fileName: string): Promise<string | null> =>
@@ -345,10 +392,15 @@ const mdfindAppPath = (fileName: string): Promise<string | null> =>
     try {
       const child = spawn('mdfind', [`kMDItemFSName == '${fileName}'`])
       let out = ''
-      child.stdout?.on('data', (d) => { out += d.toString() })
+      child.stdout?.on('data', (d) => {
+        out += d.toString()
+      })
       child.on('error', () => resolve(null))
       child.on('close', () => {
-        const first = out.split('\n').map((s) => s.trim()).find(Boolean)
+        const first = out
+          .split('\n')
+          .map((s) => s.trim())
+          .find(Boolean)
         resolve(first ?? null)
       })
     } catch {
@@ -379,7 +431,9 @@ const findIcnsPath = (appPath: string): string | null => {
       const named = path.join(resDir, name)
       if (fs.existsSync(named)) return named
     }
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
   try {
     const icns = fs.readdirSync(resDir).find((f) => f.toLowerCase().endsWith('.icns'))
     return icns ? path.join(resDir, icns) : null
@@ -391,11 +445,7 @@ const findIcnsPath = (appPath: string): string | null => {
 // macOS `sips` converts .icns → png at a fixed box size, written to a temp file.
 const sipsToPng = (icnsPath: string, outPath: string): Promise<boolean> =>
   new Promise((resolve) => {
-    execFile(
-      'sips',
-      ['-s', 'format', 'png', '-Z', '64', icnsPath, '--out', outPath],
-      (error) => resolve(!error)
-    )
+    execFile('sips', ['-s', 'format', 'png', '-Z', '64', icnsPath, '--out', outPath], (error) => resolve(!error))
   })
 
 // Icons never change for a given bundle path, so cache them for the session.
@@ -411,15 +461,19 @@ const getAppIconDataUrl = async (appPath: string): Promise<string | null> => {
   if (icnsPath) {
     const tmpPath = path.join(
       app.getPath('temp'),
-      `operon-icon-${Date.now()}-${Math.random().toString(36).slice(2)}.png`
+      `operon-icon-${Date.now()}-${Math.random().toString(36).slice(2)}.png`,
     )
     if (await sipsToPng(icnsPath, tmpPath)) {
       try {
         const buffer = await fs.promises.readFile(tmpPath)
         if (buffer.length > 0) result = `data:image/png;base64,${buffer.toString('base64')}`
-      } catch { /* ignore */ }
+      } catch {
+        /* ignore */
+      }
     }
-    fs.promises.unlink(tmpPath).catch(() => { /* best-effort cleanup */ })
+    fs.promises.unlink(tmpPath).catch(() => {
+      /* best-effort cleanup */
+    })
   }
 
   iconCache.set(appPath, result)
@@ -440,7 +494,7 @@ const listOpenWithApps = async (): Promise<OpenWithApp[]> => {
       if (!appPath) return null
       const iconDataUrl = await getAppIconDataUrl(appPath)
       return { id: candidate.id, label: candidate.label, appPath, iconDataUrl, kind: candidate.kind }
-    })
+    }),
   )
   const apps = resolved.filter((a): a is OpenWithApp => a != null)
   openWithListCache = { at: Date.now(), apps }
@@ -524,7 +578,7 @@ const probeLocalServers = (ports: number[]): Promise<LocalServerProbe[]> =>
     ports.map(async (port) => {
       const { online, title } = await probeLocalServer(port)
       return { port, online, title } satisfies LocalServerProbe
-    })
+    }),
   )
 
 let honoServer: ServerInstance | undefined
@@ -538,7 +592,8 @@ async function startHonoServer(): Promise<number> {
     migrationsDir,
     port: 0,
     sshPasswordEncryption: {
-      isAvailable: () => safeStorage.isEncryptionAvailable() &&
+      isAvailable: () =>
+        safeStorage.isEncryptionAvailable() &&
         (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text'),
       encryptString: (password) => safeStorage.encryptString(password),
       decryptString: (ciphertext) => safeStorage.decryptString(ciphertext),
@@ -550,9 +605,7 @@ async function startHonoServer(): Promise<number> {
     appVersion: app.getVersion(),
     // Packaged clients never honor a local opt-out. The environment flag exists
     // only to make protocol debugging practical in an unpackaged desktop build.
-    remoteE2eeMode: app.isPackaged
-      ? 'required'
-      : process.env.OPERON_REMOTE_E2EE === 'off' ? 'off' : 'required',
+    remoteE2eeMode: app.isPackaged ? 'required' : process.env.OPERON_REMOTE_E2EE === 'off' ? 'off' : 'required',
     // The renderer approves over IPC (see 'e2ee:approve-pairing'), so the HTTP
     // route can be closed outright — a same-user process holding the api token
     // still cannot grant itself a device.
@@ -632,7 +685,7 @@ const cleanupAll = () => {
 process.on('SIGINT', () => {
   cleanupAll()
   if (isDev) {
-    BrowserWindow.getAllWindows().forEach(w => w.destroy())
+    BrowserWindow.getAllWindows().forEach((w) => w.destroy())
     process.exit(0)
   } else {
     app.quit()
@@ -641,7 +694,7 @@ process.on('SIGINT', () => {
 process.on('SIGTERM', () => {
   cleanupAll()
   if (isDev) {
-    BrowserWindow.getAllWindows().forEach(w => w.destroy())
+    BrowserWindow.getAllWindows().forEach((w) => w.destroy())
     process.exit(0)
   } else {
     app.quit()
@@ -1047,7 +1100,7 @@ app.whenReady().then(async () => {
     isUserAtDesktop({
       windowOpen: mainWindow != null && !mainWindow.isDestroyed(),
       idleState: powerMonitor.getSystemIdleState(DESKTOP_IDLE_THRESHOLD_S),
-    })
+    }),
   )
 
   // Going to sleep (lid closed): leave Broker now instead of vanishing. Closing the
@@ -1090,7 +1143,7 @@ app.whenReady().then(async () => {
   ipcMain.handle('server:get-token', () => (isApiTokenAuthDisabled() ? null : getApiToken()))
   ipcMain.handle('fs:select-folder', async () => {
     const result = await dialog.showOpenDialog(mainWindow!, {
-      properties: ['openDirectory']
+      properties: ['openDirectory'],
     })
     return result.canceled ? null : result.filePaths[0]
   })
@@ -1111,20 +1164,24 @@ app.whenReady().then(async () => {
   ipcMain.handle('system:list-open-with', () => listOpenWithApps())
   ipcMain.handle('system:open-with', (_event, payload: OpenWithRequest) => openWith(payload))
   ipcMain.handle('system:probe-local-servers', (_event, ports: number[]) =>
-    probeLocalServers(Array.isArray(ports) ? ports.filter((p) => Number.isInteger(p)) : [])
+    probeLocalServers(Array.isArray(ports) ? ports.filter((p) => Number.isInteger(p)) : []),
   )
   ipcMain.handle('system:open-external', (_event, url: string) => shell.openExternal(url))
-  ipcMain.handle(
-    'analytics:sync-id',
-    (_event, distinctId: string, optedOut?: boolean) =>
-      nodeAnalytics.applyRendererState(distinctId, optedOut === true)
+  ipcMain.handle('analytics:sync-id', (_event, distinctId: string, optedOut?: boolean) =>
+    nodeAnalytics.applyRendererState(distinctId, optedOut === true),
   )
 
   // Logging toggle
   ipcMain.handle('logging:get', () => ({ enabled: loggingEnabled, path: logFile }))
-  ipcMain.handle('logging:set', (_event, enabled: boolean) => { setLoggingEnabled(enabled) })
-  ipcMain.handle('theme:set-source', (_event, source: unknown) => { if (isThemeSource(source)) setThemeSource(source) })
-  ipcMain.handle('logging:reveal', () => { shell.showItemInFolder(logFile) })
+  ipcMain.handle('logging:set', (_event, enabled: boolean) => {
+    setLoggingEnabled(enabled)
+  })
+  ipcMain.handle('theme:set-source', (_event, source: unknown) => {
+    if (isThemeSource(source)) setThemeSource(source)
+  })
+  ipcMain.handle('logging:reveal', () => {
+    shell.showItemInFolder(logFile)
+  })
   ipcMain.handle('logging:read-tail', () => readLogTail(logFile).catch(() => ''))
 
   // Notification support
@@ -1213,8 +1270,13 @@ app.whenReady().then(async () => {
           const host = url.hostname
           // Images pass too: the browser tab strip shows each page's favicon
           // from its own origin, and an image fetch can't call a service.
-          if (host === 'localhost' || host === '127.0.0.1' || host === '[::1]'
-            || host.endsWith('.posthog.com') || details.resourceType === 'image') {
+          if (
+            host === 'localhost' ||
+            host === '127.0.0.1' ||
+            host === '[::1]' ||
+            host.endsWith('.posthog.com') ||
+            details.resourceType === 'image'
+          ) {
             callback({ cancel: false })
             return
           }

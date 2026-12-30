@@ -68,7 +68,7 @@ const releaseDate = extractField(armContent, 'releaseDate') || extractField(inte
 const output = [
   `version: ${version}`,
   'files:',
-  ...allFiles.flatMap(block => block),
+  ...allFiles.flatMap((block) => block),
   `path: ${armZipPath}`,
   `sha512: ${armSha512}`,
   `releaseDate: '${releaseDate}'`,

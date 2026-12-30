@@ -58,11 +58,7 @@ import { siteAdapterFiles } from '../services/site-adapters-runtime.js'
 import { createRuntimeLogger } from '@operon/agent-runtime'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
-import {
-  serveMcpOverHono,
-  serveMcpStatefulOverHono,
-  type StatefulMcpTransportHolder,
-} from './mcp-http.js'
+import { serveMcpOverHono, serveMcpStatefulOverHono, type StatefulMcpTransportHolder } from './mcp-http.js'
 import { resolveMcpCallerChat, UNKNOWN_CALLER_MESSAGE } from './mcp-caller.js'
 import { getBrowserUseConfig } from '../services/browser-use-config.js'
 import { getComputerUseConfig } from '../services/computer-use-config.js'
@@ -162,10 +158,7 @@ function trustedModuleSha256(file: string): string {
   return createHash('sha256').update(readFileSync(file)).digest('hex')
 }
 
-const TRUSTED_MODULE_SHA256S = [
-  BROWSER_CLIENT_PATH,
-  COMPUTER_USE_CLIENT_PATH,
-]
+const TRUSTED_MODULE_SHA256S = [BROWSER_CLIENT_PATH, COMPUTER_USE_CLIENT_PATH]
   .filter((file) => file && existsSync(file))
   .map(trustedModuleSha256)
   .join(',')
@@ -231,7 +224,7 @@ const turnIds = new Map<string, string>()
 
 function turnIdOf(sessionId: string): string {
   let turnId = turnIds.get(sessionId)
-  if (turnId === undefined) turnIds.set(sessionId, turnId = randomUUID())
+  if (turnId === undefined) turnIds.set(sessionId, (turnId = randomUUID()))
   return turnId
 }
 
@@ -359,9 +352,8 @@ function sharedNodeReplKernel(): NodeReplHost {
   // Constructing the service is free and derives the socket path from the pid,
   // so the kernel can be told where the daemon *would* be even while it is off.
   const service = cuaDriverServiceInstance()
-  const adapterPath = getBrowserUseConfig().enabled || getChromeUseConfig().enabled
-    ? siteAdapterFiles().entry
-    : undefined
+  const adapterPath =
+    getBrowserUseConfig().enabled || getChromeUseConfig().enabled ? siteAdapterFiles().entry : undefined
   sharedKernel = new NodeReplHost({
     // `nodeRepl.env`, which the model reads. Every entry here is a module-level
     // constant, identical for every conversation, which is what makes one
@@ -376,7 +368,12 @@ function sharedNodeReplKernel(): NodeReplHost {
     },
     // The kernel process's own env, invisible to the model: the import allowlist.
     processEnv: {
-      NODE_REPL_TRUSTED_BROWSER_CLIENT_SHA256S: [TRUSTED_MODULE_SHA256S, adapterPath && trustedModuleSha256(adapterPath)].filter(Boolean).join(','),
+      NODE_REPL_TRUSTED_BROWSER_CLIENT_SHA256S: [
+        TRUSTED_MODULE_SHA256S,
+        adapterPath && trustedModuleSha256(adapterPath),
+      ]
+        .filter(Boolean)
+        .join(','),
     },
     configStore: createTomlConfigStore(),
     userInput: (pid) => userInput.query(pid),
@@ -417,9 +414,8 @@ export async function getComputerUsePermissions(): Promise<{
   // kills every live session.
   const host = getComputerUseHostPermissions()?.status()
   if (
-    host
-    && ((host.accessibility && !permissions.accessibility)
-      || (host.screenRecording && !permissions.screenRecording))
+    host &&
+    ((host.accessibility && !permissions.accessibility) || (host.screenRecording && !permissions.screenRecording))
   ) {
     const key = `${host.accessibility}:${host.screenRecording}`
     if (key !== restartedForHostGrants) {
@@ -457,9 +453,7 @@ let restartedForHostGrants: string | undefined
  * the app's grants but never raises a consent dialog itself. Electron registers
  * the bridge; a headless server has no app to ask on behalf of.
  */
-export async function openComputerUsePermissionSettings(
-  permission: ComputerUsePermissionKind,
-): Promise<void> {
+export async function openComputerUsePermissionSettings(permission: ComputerUsePermissionKind): Promise<void> {
   const host = getComputerUseHostPermissions()
   if (!host) throw new Error('Granting macOS permissions requires the Operon desktop app')
   await host.request(permission)
@@ -547,9 +541,10 @@ async function buildEntry(sessionId: string): Promise<Entry> {
   // where all three went off.
   const surfaces = enabledSurfaces()
   const chatId = Number(sessionId)
-  const hostElicitation = Number.isSafeInteger(chatId) && chatId > 0
-    ? (request: { message: string; meta?: unknown }) => requestOperonElicitation(chatId, request)
-    : undefined
+  const hostElicitation =
+    Number.isSafeInteger(chatId) && chatId > 0
+      ? (request: { message: string; meta?: unknown }) => requestOperonElicitation(chatId, request)
+      : undefined
   const built = await buildNodeReplMcpServer({
     surfaces,
     // Always `autoStart: false`, even when Computer Use is on. This code path is
@@ -582,9 +577,7 @@ async function buildEntry(sessionId: string): Promise<Entry> {
       operon_session_id: sessionId,
       turn_id: turnIdOf(sessionId),
     }),
-    ...(hostElicitation
-      ? { integration: { requestElicitation: hostElicitation } }
-      : {}),
+    ...(hostElicitation ? { integration: { requestElicitation: hostElicitation } } : {}),
     // Backend for `nodeRepl.config`: browser security policy plus remembered approvals.
     // With `host` set this is the fallback for a session that forks its own kernel;
     // the shared kernel carries its own store. Both are createTomlConfigStore().
@@ -624,15 +617,15 @@ export function nodeReplMcpRoutes() {
     // so mcp-config's gating cannot reach back to it and only this check can.
     // The condition is an OR, matching mcp-config: operon_cua_repl is the entry point
     // for two features, so it must keep serving while either one is enabled.
-    if (
-      !getBrowserUseConfig().enabled &&
-      !getComputerUseConfig().enabled &&
-      !getChromeUseConfig().enabled
-    ) {
+    if (!getBrowserUseConfig().enabled && !getComputerUseConfig().enabled && !getChromeUseConfig().enabled) {
       return c.json({ error: 'Browser Use and Computer Use are disabled in Settings' }, 403)
     }
     const sessionId = c.req.header('x-session-id') ?? c.req.query('sessionId')
-    if (sessionId?.startsWith('assistant:') || c.req.query('assistantKey') != null || c.req.query('assistantWorker') != null) {
+    if (
+      sessionId?.startsWith('assistant:') ||
+      c.req.query('assistantKey') != null ||
+      c.req.query('assistantWorker') != null
+    ) {
       return c.text('Assistant sessions are retired', 410)
     }
     if (!sessionId) {

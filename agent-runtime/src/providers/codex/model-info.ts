@@ -49,8 +49,9 @@ export const getDefaultThinkingLevelFromModelInfo = (
     return defaultEffort
   }
 
-  return defaultModel?.supportedReasoningEfforts?.[0]?.reasoningEffort
-    ?? models.find((model) => (model.supportedReasoningEfforts ?? []).length > 0)
-      ?.supportedReasoningEfforts?.[0]
+  return (
+    defaultModel?.supportedReasoningEfforts?.[0]?.reasoningEffort ??
+    models.find((model) => (model.supportedReasoningEfforts ?? []).length > 0)?.supportedReasoningEfforts?.[0]
       ?.reasoningEffort
+  )
 }

@@ -1,5 +1,5 @@
-import type { ReactNode } from "react"
-import { create } from "zustand"
+import type { ReactNode } from 'react'
+import { create } from 'zustand'
 
 export interface ConfirmOptions {
   /** What is about to happen to which object: "Delete bot “Atlas”?" */

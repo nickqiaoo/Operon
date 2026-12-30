@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentEvent, HarnessSession } from 'operon-agents'
 import type { RuntimeBackgroundTask } from '@operon/agent-runtime'
-import { OperonBackgroundSubagents, operonSubagentStepsFrom, readOperonSubagentTranscript } from './background-subagents.js'
+import {
+  OperonBackgroundSubagents,
+  operonSubagentStepsFrom,
+  readOperonSubagentTranscript,
+} from './background-subagents.js'
 
 type TaskInfo = ReturnType<NonNullable<HarnessSession['background']>['list']>[number]
 type AgentRecord = Awaited<ReturnType<HarnessSession['getRecords']>>[number]
@@ -10,8 +14,16 @@ const ADDRESS = 'main/agent-1'
 
 function agentTask(overrides: Partial<Extract<TaskInfo, { kind: 'agent' }>> = {}): TaskInfo {
   return {
-    kind: 'agent', taskId: 'task-1', agentId: 'agent-1', subagentType: 'general', toolCallId: 'call-1',
-    description: 'Check the build', status: 'running', startedAt: 100, endedAt: null, ...overrides,
+    kind: 'agent',
+    taskId: 'task-1',
+    agentId: 'agent-1',
+    subagentType: 'general',
+    toolCallId: 'call-1',
+    description: 'Check the build',
+    status: 'running',
+    startedAt: 100,
+    endedAt: null,
+    ...overrides,
   } as TaskInfo
 }
 
@@ -19,17 +31,54 @@ function fakeHarness(initial: TaskInfo[]) {
   let tasks = initial
   const listeners = new Set<(event: AgentEvent) => void>()
   const records: AgentRecord[] = [
-    { type: 'context.append_message', address: ADDRESS, message: { role: 'user', content: 'Check the build', timestamp: 1 } },
     {
-      type: 'context.append_message', address: ADDRESS,
-      message: { role: 'assistant', content: [{ type: 'text', text: 'Running it' }, { type: 'toolCall', id: 'bash-1', name: 'Bash', arguments: { command: 'make' } }] },
+      type: 'context.append_message',
+      address: ADDRESS,
+      message: { role: 'user', content: 'Check the build', timestamp: 1 },
     },
-    { type: 'context.append_message', address: ADDRESS, message: { role: 'toolResult', toolCallId: 'bash-1', toolName: 'Bash', content: [{ type: 'text', text: 'ok' }], isError: false, timestamp: 2 } },
     {
-      type: 'context.append_message', address: ADDRESS,
-      message: { role: 'assistant', content: [{ type: 'toolCall', id: 'read-1', name: 'Read', arguments: { path: 'x' } }] },
+      type: 'context.append_message',
+      address: ADDRESS,
+      message: {
+        role: 'assistant',
+        content: [
+          { type: 'text', text: 'Running it' },
+          { type: 'toolCall', id: 'bash-1', name: 'Bash', arguments: { command: 'make' } },
+        ],
+      },
     },
-    { type: 'context.append_message', address: ADDRESS, message: { role: 'toolResult', toolCallId: 'read-1', toolName: 'Read', content: [{ type: 'text', text: 'missing' }], isError: true, timestamp: 3 } },
+    {
+      type: 'context.append_message',
+      address: ADDRESS,
+      message: {
+        role: 'toolResult',
+        toolCallId: 'bash-1',
+        toolName: 'Bash',
+        content: [{ type: 'text', text: 'ok' }],
+        isError: false,
+        timestamp: 2,
+      },
+    },
+    {
+      type: 'context.append_message',
+      address: ADDRESS,
+      message: {
+        role: 'assistant',
+        content: [{ type: 'toolCall', id: 'read-1', name: 'Read', arguments: { path: 'x' } }],
+      },
+    },
+    {
+      type: 'context.append_message',
+      address: ADDRESS,
+      message: {
+        role: 'toolResult',
+        toolCallId: 'read-1',
+        toolName: 'Read',
+        content: [{ type: 'text', text: 'missing' }],
+        isError: true,
+        timestamp: 3,
+      },
+    },
   ] as unknown as AgentRecord[]
   const harness = {
     onEvent: vi.fn((listener: (event: AgentEvent) => void) => {
@@ -39,7 +88,17 @@ function fakeHarness(initial: TaskInfo[]) {
     background: {
       // Like the real manager: a task leaves the list once it settles.
       list: vi.fn(() => tasks.filter((task) => task.status === 'running' || task.status === 'paused')),
-      listSubagents: vi.fn(() => [{ agentId: 'agent-1', type: 'general', address: ADDRESS, background: true, status: 'running', createdAt: 1, updatedAt: 1 }]),
+      listSubagents: vi.fn(() => [
+        {
+          agentId: 'agent-1',
+          type: 'general',
+          address: ADDRESS,
+          background: true,
+          status: 'running',
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ]),
     },
     getRecords: vi.fn(async (address?: string) => (address === ADDRESS ? records : [])),
   }
@@ -57,27 +116,52 @@ function fakeHarness(initial: TaskInfo[]) {
 }
 
 describe('Operon background sub-agents', () => {
-  it('reports a background agent\'s status and steps as the task list its card reads', () => {
+  it("reports a background agent's status and steps as the task list its card reads", () => {
     const fake = fakeHarness([agentTask()])
     const lists: RuntimeBackgroundTask[][] = []
     const tracker = new OperonBackgroundSubagents(fake.harness, (tasks) => lists.push(tasks))
     tracker.start()
 
     fake.emit({ type: 'background.task.started', info: agentTask() })
-    expect(lists.at(-1)).toEqual([{
-      taskId: 'task-1', toolUseId: 'call-1', taskType: 'agent:general', backgrounded: true,
-      description: 'Check the build', status: 'running', startedAt: 100,
-    }])
+    expect(lists.at(-1)).toEqual([
+      {
+        taskId: 'task-1',
+        toolUseId: 'call-1',
+        taskType: 'agent:general',
+        backgrounded: true,
+        description: 'Check the build',
+        status: 'running',
+        startedAt: 100,
+      },
+    ])
 
     // A step taken by the agent — or by one it spawned in turn.
-    fake.emit({ type: 'tool.call.started', address: ADDRESS, toolName: 'Bash', toolCallId: 'bash-1' } as Partial<AgentEvent> & { type: string })
-    fake.emit({ type: 'tool.call.started', address: `${ADDRESS}/nested`, toolName: 'Read', toolCallId: 'read-1' } as Partial<AgentEvent> & { type: string })
+    fake.emit({
+      type: 'tool.call.started',
+      address: ADDRESS,
+      toolName: 'Bash',
+      toolCallId: 'bash-1',
+    } as Partial<AgentEvent> & { type: string })
+    fake.emit({
+      type: 'tool.call.started',
+      address: `${ADDRESS}/nested`,
+      toolName: 'Read',
+      toolCallId: 'read-1',
+    } as Partial<AgentEvent> & { type: string })
     // The parent's own steps do not count.
-    fake.emit({ type: 'tool.call.started', address: 'main', toolName: 'Edit', toolCallId: 'edit-1' } as Partial<AgentEvent> & { type: string })
+    fake.emit({
+      type: 'tool.call.started',
+      address: 'main',
+      toolName: 'Edit',
+      toolCallId: 'edit-1',
+    } as Partial<AgentEvent> & { type: string })
     expect(lists.at(-1)?.[0]).toMatchObject({ toolUses: 2, lastToolName: 'Read' })
 
     fake.setTasks([])
-    fake.emit({ type: 'background.task.terminated', info: agentTask({ status: 'completed', endedAt: 200, result: 'Build is green' }) })
+    fake.emit({
+      type: 'background.task.terminated',
+      info: agentTask({ status: 'completed', endedAt: 200, result: 'Build is green' }),
+    })
     expect(lists.at(-1)?.[0]).toMatchObject({ status: 'completed', endedAt: 200, summary: 'Build is green' })
 
     tracker.stop()
@@ -85,12 +169,23 @@ describe('Operon background sub-agents', () => {
   })
 
   it('leaves out commands and other non-agent tasks', () => {
-    const fake = fakeHarness([agentTask(), { kind: 'command', taskId: 'cmd-1', toolCallId: 'call-2', description: 'npm test', status: 'running', startedAt: 1, endedAt: null } as unknown as TaskInfo])
+    const fake = fakeHarness([
+      agentTask(),
+      {
+        kind: 'command',
+        taskId: 'cmd-1',
+        toolCallId: 'call-2',
+        description: 'npm test',
+        status: 'running',
+        startedAt: 1,
+        endedAt: null,
+      } as unknown as TaskInfo,
+    ])
     const tracker = new OperonBackgroundSubagents(fake.harness, () => {})
     expect(tracker.list().map((task) => task.taskId)).toEqual(['task-1'])
   })
 
-  it('maps terminal statuses onto the runtime\'s', () => {
+  it("maps terminal statuses onto the runtime's", () => {
     const fake = fakeHarness([])
     const tracker = new OperonBackgroundSubagents(fake.harness, () => {})
     tracker.start()
@@ -104,7 +199,7 @@ describe('Operon background sub-agents', () => {
     expect(statusOf('paused')).toBe('running')
   })
 
-  it('reads a background agent\'s steps from its conversation shard', async () => {
+  it("reads a background agent's steps from its conversation shard", async () => {
     const fake = fakeHarness([])
     const tracker = new OperonBackgroundSubagents(fake.harness, () => {})
     tracker.start()
@@ -122,7 +217,10 @@ describe('Operon background sub-agents', () => {
 
   it('keeps a step without a result as still running', () => {
     const steps = operonSubagentStepsFrom([
-      { type: 'context.append_message', message: { role: 'assistant', content: [{ type: 'toolCall', id: 'a', name: 'Bash', arguments: {} }] } },
+      {
+        type: 'context.append_message',
+        message: { role: 'assistant', content: [{ type: 'toolCall', id: 'a', name: 'Bash', arguments: {} }] },
+      },
     ] as unknown as AgentRecord[])
     expect(steps).toEqual([{ toolCallId: 'a', toolName: 'Bash', input: {}, state: 'input-available' }])
   })
@@ -142,27 +240,36 @@ describe('Operon background sub-agents on a real harness', () => {
     const models = createModelManager({ builtins: false })
     models.models.setProvider(handle.provider)
     let releaseTool!: () => void
-    const toolGate = new Promise<void>((resolve) => { releaseTool = resolve })
+    const toolGate = new Promise<void>((resolve) => {
+      releaseTool = resolve
+    })
     let toolStarted!: () => void
-    const toolRunning = new Promise<void>((resolve) => { toolStarted = resolve })
+    const toolRunning = new Promise<void>((resolve) => {
+      toolStarted = resolve
+    })
     const harness = createHarness({
-      config: { defaults: { model: `${handle.provider.id}/${handle.getModel().id}`, permission: { mode: 'yolo' } }, workDir },
+      config: {
+        defaults: { model: `${handle.provider.id}/${handle.getModel().id}`, permission: { mode: 'yolo' } },
+        workDir,
+      },
       modelManager: models,
-      extensions: [{
-        id: 'bg-subagent-test',
-        session(api) {
-          api.registerTool({
-            name: 'SlowCheck',
-            description: 'A slow check.',
-            parameters: { type: 'object', properties: {} },
-            execute: async () => {
-              toolStarted()
-              await toolGate
-              return 'check passed'
-            },
-          })
+      extensions: [
+        {
+          id: 'bg-subagent-test',
+          session(api) {
+            api.registerTool({
+              name: 'SlowCheck',
+              description: 'A slow check.',
+              parameters: { type: 'object', properties: {} },
+              execute: async () => {
+                toolStarted()
+                await toolGate
+                return 'check passed'
+              },
+            })
+          },
         },
-      }],
+      ],
     })
     // One dispatcher per model request: the sub-agent's context starts with its own prompt.
     type FauxContext = { messages: Array<{ role: string; content: unknown }> }
@@ -176,7 +283,16 @@ describe('Operon background sub-agents on a real harness', () => {
       }
       return answered(context)
         ? fauxAssistantMessage('LAUNCHED', { stopReason: 'stop' })
-        : fauxAssistantMessage([fauxToolCall('Agent', { description: 'Slow check', prompt: 'SLOWTASK: run the slow check', run_in_background: true })], { stopReason: 'toolUse' })
+        : fauxAssistantMessage(
+            [
+              fauxToolCall('Agent', {
+                description: 'Slow check',
+                prompt: 'SLOWTASK: run the slow check',
+                run_in_background: true,
+              }),
+            ],
+            { stopReason: 'toolUse' },
+          )
     }
     handle.setResponses(Array.from({ length: 12 }, () => dispatch))
 
@@ -196,7 +312,15 @@ describe('Operon background sub-agents on a real harness', () => {
 
       // The turn is over; the sub-agent is still in its slow tool.
       await toolRunning
-      await vi.waitFor(() => expect(lists.at(-1)?.[0]).toMatchObject({ toolUseId, status: 'running', backgrounded: true, toolUses: 1, lastToolName: 'SlowCheck' }))
+      await vi.waitFor(() =>
+        expect(lists.at(-1)?.[0]).toMatchObject({
+          toolUseId,
+          status: 'running',
+          backgrounded: true,
+          toolUses: 1,
+          lastToolName: 'SlowCheck',
+        }),
+      )
 
       releaseTool()
       await vi.waitFor(() => expect(lists.at(-1)?.[0]).toMatchObject({ status: 'completed' }))

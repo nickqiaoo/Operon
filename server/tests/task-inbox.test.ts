@@ -47,7 +47,7 @@ it('commits a comment and its pending delivery together, without redirecting it 
   recoverTaskInbox(s.coordinators)
   await vi.waitFor(() => expect(state()).toEqual(['cancelled']))
   // Let the asynchronous session teardown finish before closing its database.
-  await new Promise<void>(resolve => setImmediate(resolve))
+  await new Promise<void>((resolve) => setImmediate(resolve))
   expect(s.getChatEntry(chat.id)?.messages).toHaveLength(0)
 })
 

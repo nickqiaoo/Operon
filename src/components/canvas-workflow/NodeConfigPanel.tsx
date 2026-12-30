@@ -1,17 +1,17 @@
-import { useEffect, useMemo, useState } from "react"
-import { FormattedMessage, useIntl } from "react-intl"
-import type { Edge, Node } from "@xyflow/react"
-import type { CanvasWorkflowRun } from "@/types/canvas-workflow"
-import type { CanvasNode } from "./utils/canvasConversions"
-import { useAvailableVariables, type CallerVariable } from "./hooks/useAvailableVariables"
-import { VariableScopeProvider } from "./panels/variable-scope"
-import { Link2, X } from "lucide-react"
-import { cn } from "@/lib/utils"
-import { fromReactFlowNodeType, metaForReactFlowType } from "./node-registry"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Textarea } from "@/components/ui/textarea"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { useMemo } from 'react'
+import { FormattedMessage, useIntl } from 'react-intl'
+import type { Edge, Node } from '@xyflow/react'
+import type { CanvasWorkflowRun } from '@/types/canvas-workflow'
+import type { CanvasNode } from './utils/canvasConversions'
+import { useAvailableVariables, type CallerVariable } from './hooks/useAvailableVariables'
+import { VariableScopeProvider } from './panels/variable-scope'
+import { Link2, X } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { fromReactFlowNodeType, metaForReactFlowType } from './node-registry'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type {
   CanvasAINodeData,
   CanvasAISessionNodeData,
@@ -27,20 +27,29 @@ import type {
   CanvasNodeData,
   CanvasShellNodeData,
   CanvasTemplateNodeData,
-} from "@/types/canvas-workflow"
-import { ShellPanel } from "./panels/ShellPanel"
-import { TemplatePanel } from "./panels/TemplatePanel"
-import { CodePanel } from "./panels/CodePanel"
-import { IfPanel } from "./panels/IfPanel"
-import { HttpPanel } from "./panels/HttpPanel"
-import { EndPanel } from "./panels/EndPanel"
-import { IterationPanel } from "./panels/IterationPanel"
-import { LoopPanel } from "./panels/LoopPanel"
-import { SubWorkflowPanel } from "./panels/SubWorkflowPanel"
-import { ApprovalPanel } from "./panels/ApprovalPanel"
-import { Field, NumberField, TextAreaField, inputClass, labelClass, selectTriggerClass, textareaClass } from "./panels/fields"
-import { useCanvasWorkflowCallers } from "@/lib/canvas-workflow-queries"
-import { useProviderModels } from "@/lib/provider-queries"
+} from '@/types/canvas-workflow'
+import { ShellPanel } from './panels/ShellPanel'
+import { TemplatePanel } from './panels/TemplatePanel'
+import { CodePanel } from './panels/CodePanel'
+import { IfPanel } from './panels/IfPanel'
+import { HttpPanel } from './panels/HttpPanel'
+import { EndPanel } from './panels/EndPanel'
+import { IterationPanel } from './panels/IterationPanel'
+import { LoopPanel } from './panels/LoopPanel'
+import { SubWorkflowPanel } from './panels/SubWorkflowPanel'
+import { ApprovalPanel } from './panels/ApprovalPanel'
+import {
+  Field,
+  NumberField,
+  TextAreaField,
+  inputClass,
+  labelClass,
+  selectTriggerClass,
+  textareaClass,
+} from './panels/fields'
+import { useCanvasWorkflowCallers } from '@/lib/canvas-workflow-queries'
+import { useProviderModels } from '@/lib/provider-queries'
+import { useSyncedState } from '@/hooks/useSyncedState'
 
 interface ProviderInfo {
   id: string
@@ -80,76 +89,88 @@ function useCallerVariables(workflowId: number | undefined): CallerVariable[] {
   }, [workflowId, list])
 }
 
-export function NodeConfigPanel({ node, providers, workflowId, nodes, edges, lastRun, onUpdate, onClose }: NodeConfigPanelProps) {
+export function NodeConfigPanel({
+  node,
+  providers,
+  workflowId,
+  nodes,
+  edges,
+  lastRun,
+  onUpdate,
+  onClose,
+}: NodeConfigPanelProps) {
   const callerVariables = useCallerVariables(workflowId)
   const variables = useAvailableVariables(node?.id ?? null, nodes, edges, lastRun, callerVariables)
   if (!node) return null
 
-  const nodeType = fromReactFlowNodeType(node.type ?? "")
+  const nodeType = fromReactFlowNodeType(node.type ?? '')
   const data = node.data as Record<string, unknown>
   const nodeData = data.nodeData as CanvasNodeData
-  const update = (updates: Partial<CanvasNodeData>) =>
-    onUpdate(node.id, { nodeData: { ...nodeData, ...updates } })
+  const update = (updates: Partial<CanvasNodeData>) => onUpdate(node.id, { nodeData: { ...nodeData, ...updates } })
 
   const meta = metaForReactFlowType(node.type)
   const HeaderIcon = meta.icon
-  const headerIcon = <HeaderIcon className={cn("h-4 w-4", meta.iconClass)} />
+  const headerIcon = <HeaderIcon className={cn('h-4 w-4', meta.iconClass)} />
   const headerTitle = meta.title
 
   return (
     <VariableScopeProvider value={variables}>
-    <div className="h-full flex flex-col">
-      <div className="flex items-center justify-between px-4 py-3 border-b border-border/50">
-        <div className="flex items-center gap-2">
-          {headerIcon}
-          <span className="text-sm font-medium">{headerTitle}</span>
-        </div>
-        <Button variant="ghost" size="icon" className="h-6 w-6" onClick={onClose}>
-          <X className="h-3.5 w-3.5" />
-        </Button>
-      </div>
-
-      <div className="flex-1 overflow-y-auto p-4 space-y-4 code-scrollbar">
-        {/* Name */}
-        <div className="space-y-1.5">
-          <label className={labelClass}>
-            <FormattedMessage id="project.form.name" defaultMessage="Name" />
-          </label>
-          <Input
-            value={(data.name as string) || ""}
-            onChange={(e) => onUpdate(node.id, { name: e.target.value })}
-            className={inputClass}
-          />
+      <div className="h-full flex flex-col">
+        <div className="flex items-center justify-between px-4 py-3 border-b border-border/50">
+          <div className="flex items-center gap-2">
+            {headerIcon}
+            <span className="text-sm font-medium">{headerTitle}</span>
+          </div>
+          <Button variant="ghost" size="icon" className="h-6 w-6" onClick={onClose}>
+            <X className="h-3.5 w-3.5" />
+          </Button>
         </div>
 
-        {nodeType === "input" && (
-          <InputNodeConfig nodeData={nodeData as CanvasInputNodeData} onUpdate={update} />
-        )}
-        {nodeType === "ai-session" && (
-          <AISessionNodeConfig
-            nodeData={nodeData as CanvasAISessionNodeData}
-            parentName={(data.parentName as string) || undefined}
-            parentProviderId={(data.parentProviderId as string) || undefined}
-            onUpdate={update}
-          />
-        )}
-        {nodeType === "ai" && (
-          <AINodeConfig nodeData={nodeData as CanvasAINodeData} providers={providers} onUpdate={update} />
-        )}
-        {nodeType === "shell" && <ShellPanel nodeData={nodeData as CanvasShellNodeData} onUpdate={update} />}
-        {nodeType === "template" && <TemplatePanel nodeData={nodeData as CanvasTemplateNodeData} onUpdate={update} />}
-        {nodeType === "code" && <CodePanel nodeData={nodeData as CanvasCodeNodeData} onUpdate={update} />}
-        {nodeType === "if" && <IfPanel nodeData={nodeData as CanvasIfNodeData} onUpdate={update} />}
-        {nodeType === "http" && <HttpPanel nodeData={nodeData as CanvasHttpNodeData} onUpdate={update} />}
-        {nodeType === "end" && <EndPanel nodeData={nodeData as CanvasEndNodeData} onUpdate={update} />}
-        {nodeType === "iteration" && <IterationPanel nodeData={nodeData as CanvasIterationNodeData} onUpdate={update} />}
-        {nodeType === "loop" && <LoopPanel nodeData={nodeData as CanvasLoopNodeData} onUpdate={update} />}
-        {nodeType === "subworkflow" && (
-          <SubWorkflowPanel nodeData={nodeData as CanvasSubWorkflowNodeData} currentWorkflowId={workflowId} onUpdate={update} />
-        )}
-        {nodeType === "approval" && <ApprovalPanel nodeData={nodeData as CanvasApprovalNodeData} onUpdate={update} />}
+        <div className="flex-1 overflow-y-auto p-4 space-y-4 code-scrollbar">
+          {/* Name */}
+          <div className="space-y-1.5">
+            <label className={labelClass}>
+              <FormattedMessage id="project.form.name" defaultMessage="Name" />
+            </label>
+            <Input
+              value={(data.name as string) || ''}
+              onChange={(e) => onUpdate(node.id, { name: e.target.value })}
+              className={inputClass}
+            />
+          </div>
+
+          {nodeType === 'input' && <InputNodeConfig nodeData={nodeData as CanvasInputNodeData} onUpdate={update} />}
+          {nodeType === 'ai-session' && (
+            <AISessionNodeConfig
+              nodeData={nodeData as CanvasAISessionNodeData}
+              parentName={(data.parentName as string) || undefined}
+              parentProviderId={(data.parentProviderId as string) || undefined}
+              onUpdate={update}
+            />
+          )}
+          {nodeType === 'ai' && (
+            <AINodeConfig nodeData={nodeData as CanvasAINodeData} providers={providers} onUpdate={update} />
+          )}
+          {nodeType === 'shell' && <ShellPanel nodeData={nodeData as CanvasShellNodeData} onUpdate={update} />}
+          {nodeType === 'template' && <TemplatePanel nodeData={nodeData as CanvasTemplateNodeData} onUpdate={update} />}
+          {nodeType === 'code' && <CodePanel nodeData={nodeData as CanvasCodeNodeData} onUpdate={update} />}
+          {nodeType === 'if' && <IfPanel nodeData={nodeData as CanvasIfNodeData} onUpdate={update} />}
+          {nodeType === 'http' && <HttpPanel nodeData={nodeData as CanvasHttpNodeData} onUpdate={update} />}
+          {nodeType === 'end' && <EndPanel nodeData={nodeData as CanvasEndNodeData} onUpdate={update} />}
+          {nodeType === 'iteration' && (
+            <IterationPanel nodeData={nodeData as CanvasIterationNodeData} onUpdate={update} />
+          )}
+          {nodeType === 'loop' && <LoopPanel nodeData={nodeData as CanvasLoopNodeData} onUpdate={update} />}
+          {nodeType === 'subworkflow' && (
+            <SubWorkflowPanel
+              nodeData={nodeData as CanvasSubWorkflowNodeData}
+              currentWorkflowId={workflowId}
+              onUpdate={update}
+            />
+          )}
+          {nodeType === 'approval' && <ApprovalPanel nodeData={nodeData as CanvasApprovalNodeData} onUpdate={update} />}
+        </div>
       </div>
-    </div>
     </VariableScopeProvider>
   )
 }
@@ -162,11 +183,7 @@ function InputNodeConfig({
   onUpdate: (updates: Partial<CanvasInputNodeData>) => void
 }) {
   const intl = useIntl()
-  const [prompt, setPrompt] = useState(nodeData.prompt || "")
-
-  useEffect(() => {
-    setPrompt(nodeData.prompt || "")
-  }, [nodeData.prompt])
+  const [prompt, setPrompt] = useSyncedState(nodeData.prompt || '')
 
   return (
     <div className="space-y-1.5">
@@ -179,7 +196,10 @@ function InputNodeConfig({
           setPrompt(e.target.value)
           onUpdate({ prompt: e.target.value })
         }}
-        placeholder={intl.formatMessage({ id: "canvas.panel.initialPrompt", defaultMessage: "Enter the initial prompt for this workflow…" })}
+        placeholder={intl.formatMessage({
+          id: 'canvas.panel.initialPrompt',
+          defaultMessage: 'Enter the initial prompt for this workflow…',
+        })}
         className={`${textareaClass} min-h-[120px]`}
       />
     </div>
@@ -228,12 +248,12 @@ interface ProviderDescriptorApiResponse {
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null
+  return typeof value === 'object' && value !== null
 }
 
 function normalizeDescriptor(raw: unknown): ProviderDescriptorPartial {
   if (!isRecord(raw)) {
-    return { models: [], modes: [], currentModelId: "", currentModeId: "" }
+    return { models: [], modes: [], currentModelId: '', currentModeId: '' }
   }
 
   const response = raw as ProviderDescriptorApiResponse
@@ -264,8 +284,8 @@ function normalizeDescriptor(raw: unknown): ProviderDescriptorPartial {
   return {
     models,
     modes,
-    currentModelId: response.currentModelId ?? "",
-    currentModeId: response.currentModeId ?? "",
+    currentModelId: response.currentModelId ?? '',
+    currentModeId: response.currentModeId ?? '',
   }
 }
 
@@ -281,11 +301,7 @@ function AISessionNodeConfig({
   onUpdate: (updates: Partial<CanvasAISessionNodeData>) => void
 }) {
   const intl = useIntl()
-  const [prompt, setPrompt] = useState(nodeData.prompt || "")
-
-  useEffect(() => {
-    setPrompt(nodeData.prompt || "")
-  }, [nodeData.prompt])
+  const [prompt, setPrompt] = useSyncedState(nodeData.prompt || '')
 
   return (
     <div className="space-y-4">
@@ -321,15 +337,18 @@ function AISessionNodeConfig({
             onUpdate({ prompt: e.target.value })
           }}
           placeholder={intl.formatMessage({
-            id: "canvas.panel.nextMessage",
-            defaultMessage: "Enter the next message for this session… Use '{{summary}}' to reference output from node name \"summary\".",
+            id: 'canvas.panel.nextMessage',
+            defaultMessage:
+              'Enter the next message for this session… Use \'{{summary}}\' to reference output from node name "summary".',
           })}
           className={`${textareaClass} min-h-[120px]`}
         />
         <p className="text-[10px] text-muted-foreground">
           <FormattedMessage
             id="canvas.panel.variablesHint"
-            defaultMessage={'Variables: \'{{ summary }}\' = output of the node named "summary" (any node that ran before this one). JSON outputs are objects: \'{{ review.passed }}\'.'}
+            defaultMessage={
+              "Variables: '{{ summary }}' = output of the node named \"summary\" (any node that ran before this one). JSON outputs are objects: '{{ review.passed }}'."
+            }
           />
         </p>
       </div>
@@ -347,7 +366,7 @@ function AINodeConfig({
   onUpdate: (updates: Partial<CanvasAINodeData>) => void
 }) {
   const intl = useIntl()
-  const [userPrompt, setUserPrompt] = useState(nodeData.userPrompt || "")
+  const [userPrompt, setUserPrompt] = useSyncedState(nodeData.userPrompt || '')
   // Same cache entry the chat panels read for this provider.
   const modelsQuery = useProviderModels(nodeData.providerId || undefined)
   const descriptor = useMemo<ProviderDescriptorPartial | null>(
@@ -355,10 +374,6 @@ function AINodeConfig({
     [nodeData.providerId, modelsQuery.data],
   )
   const loading = !!nodeData.providerId && modelsQuery.isPending
-
-  useEffect(() => {
-    setUserPrompt(nodeData.userPrompt || "")
-  }, [nodeData.userPrompt])
 
   const handleProviderChange = (providerId: string) => {
     onUpdate({ providerId, modelId: undefined, modeId: undefined })
@@ -371,12 +386,14 @@ function AINodeConfig({
         <label className={labelClass}>
           <FormattedMessage id="settings.provider" defaultMessage="Provider" />
         </label>
-        <Select
-          value={nodeData.providerId || ""}
-          onValueChange={handleProviderChange}
-        >
+        <Select value={nodeData.providerId || ''} onValueChange={handleProviderChange}>
           <SelectTrigger className={selectTriggerClass}>
-            <SelectValue placeholder={intl.formatMessage({ id: "settings.maintenance.provider.placeholder", defaultMessage: "Select provider" })} />
+            <SelectValue
+              placeholder={intl.formatMessage({
+                id: 'settings.maintenance.provider.placeholder',
+                defaultMessage: 'Select provider',
+              })}
+            />
           </SelectTrigger>
           <SelectContent>
             {providers.map((p) => (
@@ -395,12 +412,14 @@ function AINodeConfig({
             <FormattedMessage id="settings.model" defaultMessage="Model" />
           </label>
           <Select
-            value={nodeData.modelId || descriptor.currentModelId || ""}
+            value={nodeData.modelId || descriptor.currentModelId || ''}
             onValueChange={(v) => onUpdate({ modelId: v })}
             disabled={loading}
           >
             <SelectTrigger className={selectTriggerClass}>
-              <SelectValue placeholder={intl.formatMessage({ id: "editor.model.selectTitle", defaultMessage: "Select model" })} />
+              <SelectValue
+                placeholder={intl.formatMessage({ id: 'editor.model.selectTitle', defaultMessage: 'Select model' })}
+              />
             </SelectTrigger>
             <SelectContent>
               {descriptor.models.map((m) => (
@@ -420,12 +439,14 @@ function AINodeConfig({
             <FormattedMessage id="cronjob.editor.mode" defaultMessage="Mode" />
           </label>
           <Select
-            value={nodeData.modeId || descriptor.currentModeId || ""}
+            value={nodeData.modeId || descriptor.currentModeId || ''}
             onValueChange={(v) => onUpdate({ modeId: v })}
             disabled={loading}
           >
             <SelectTrigger className={selectTriggerClass}>
-              <SelectValue placeholder={intl.formatMessage({ id: "cronjob.editor.modeSelect", defaultMessage: "Select mode" })} />
+              <SelectValue
+                placeholder={intl.formatMessage({ id: 'cronjob.editor.modeSelect', defaultMessage: 'Select mode' })}
+              />
             </SelectTrigger>
             <SelectContent>
               {descriptor.modes.map((m) => (
@@ -450,41 +471,54 @@ function AINodeConfig({
             onUpdate({ userPrompt: e.target.value })
           }}
           placeholder={intl.formatMessage({
-            id: "canvas.panel.promptTemplate",
-            defaultMessage: "Enter the prompt template… Use '{{summary}}' to reference output from node name \"summary\".",
+            id: 'canvas.panel.promptTemplate',
+            defaultMessage:
+              'Enter the prompt template… Use \'{{summary}}\' to reference output from node name "summary".',
           })}
           className={`${textareaClass} min-h-[120px]`}
         />
         <p className="text-[10px] text-muted-foreground">
           <FormattedMessage
             id="canvas.panel.variablesHint"
-            defaultMessage={'Variables: \'{{ summary }}\' = output of the node named "summary" (any node that ran before this one). JSON outputs are objects: \'{{ review.passed }}\'.'}
+            defaultMessage={
+              "Variables: '{{ summary }}' = output of the node named \"summary\" (any node that ran before this one). JSON outputs are objects: '{{ review.passed }}'."
+            }
           />
         </p>
       </div>
 
       {/* Structured output */}
       <Field
-        label={intl.formatMessage({ id: "canvas.panel.structuredOutput", defaultMessage: "Structured output (JSON Schema, optional)" })}
+        label={intl.formatMessage({
+          id: 'canvas.panel.structuredOutput',
+          defaultMessage: 'Structured output (JSON Schema, optional)',
+        })}
         hint={intl.formatMessage({
-          id: "canvas.panel.structuredOutputHint",
-          defaultMessage: "When set, the reply must be JSON matching this schema; invalid replies get a correction round. Downstream nodes then read fields directly: '{{ review.passed }}'.",
+          id: 'canvas.panel.structuredOutputHint',
+          defaultMessage:
+            "When set, the reply must be JSON matching this schema; invalid replies get a correction round. Downstream nodes then read fields directly: '{{ review.passed }}'.",
         })}
       >
         <TextAreaField
-          value={nodeData.outputSchema || ""}
-          onChange={(outputSchema) => onUpdate({ outputSchema: outputSchema.trim() === "" ? undefined : outputSchema })}
-          placeholder={'{"type": "object", "properties": {"passed": {"type": "boolean"}, "issues": {"type": "array", "items": {"type": "string"}}}, "required": ["passed"]}'}
+          value={nodeData.outputSchema || ''}
+          onChange={(outputSchema) => onUpdate({ outputSchema: outputSchema.trim() === '' ? undefined : outputSchema })}
+          placeholder={
+            '{"type": "object", "properties": {"passed": {"type": "boolean"}, "issues": {"type": "array", "items": {"type": "string"}}}, "required": ["passed"]}'
+          }
           mono
           minHeight="min-h-[100px]"
         />
       </Field>
       {nodeData.outputSchema && (
         <Field
-          label={intl.formatMessage({ id: "canvas.panel.correctionRounds", defaultMessage: "Correction rounds" })}
-          hint={intl.formatMessage({ id: "canvas.panel.default2", defaultMessage: "Default 2." })}
+          label={intl.formatMessage({ id: 'canvas.panel.correctionRounds', defaultMessage: 'Correction rounds' })}
+          hint={intl.formatMessage({ id: 'canvas.panel.default2', defaultMessage: 'Default 2.' })}
         >
-          <NumberField value={nodeData.maxRetries} onChange={(maxRetries) => onUpdate({ maxRetries })} placeholder="2" />
+          <NumberField
+            value={nodeData.maxRetries}
+            onChange={(maxRetries) => onUpdate({ maxRetries })}
+            placeholder="2"
+          />
         </Field>
       )}
     </div>

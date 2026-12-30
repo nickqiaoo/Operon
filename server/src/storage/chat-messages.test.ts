@@ -18,10 +18,18 @@ try {
 }
 const storage = opened as SqliteStorage
 
-interface Msg { id: string; role: string; parts: Array<Record<string, unknown>>; metadata?: unknown }
+interface Msg {
+  id: string
+  role: string
+  parts: Array<Record<string, unknown>>
+  metadata?: unknown
+}
 
-const msg = (id: string, role: 'user' | 'assistant', ...texts: string[]): Msg =>
-  ({ id, role, parts: texts.map((text) => ({ type: 'text', text })) })
+const msg = (id: string, role: 'user' | 'assistant', ...texts: string[]): Msg => ({
+  id,
+  role,
+  parts: texts.map((text) => ({ type: 'text', text })),
+})
 
 const newChat = (...messages: Msg[]): number =>
   storage.createChat({ tp: 'chat', title: 'Chat', updatedAt: 1, messages })
@@ -29,7 +37,9 @@ const newChat = (...messages: Msg[]): number =>
 const messagesOf = (chatId: number): Msg[] => storage.getChatEntry(chatId)?.messages as Msg[]
 const ids = (chatId: number): string[] => messagesOf(chatId).map((m) => m.id)
 const texts = (chatId: number, id: string): unknown[] =>
-  messagesOf(chatId).find((m) => m.id === id)!.parts.map((p) => p.text)
+  messagesOf(chatId)
+    .find((m) => m.id === id)!
+    .parts.map((p) => p.text)
 const partRows = (): number =>
   (storage.getDatabase().prepare('SELECT COUNT(*) AS n FROM chat_message_parts').get() as { n: number }).n
 
@@ -42,27 +52,36 @@ describe.skipIf(!opened)('workspace chat history paging', () => {
     const long = create(2, msg('q', 'user', '文'.repeat(300)))
     const quoted = create(3, msg('q', 'user', '[File: a.txt]\nquoted\n[/File]\nReview this'))
     const truncated = create(4, msg('q', 'user', '[File: a.txt]\n' + 'private'.repeat(100) + '\n[/File]\nRead'))
-    const latest = create(5, msg('q', 'user', 'Question'), {
-      id: 'a', role: 'assistant', parts: [
-        { type: 'text', text: 'First step' },
-        { type: 'text', state: 'done', text: 'All\n  done' },
-        { type: 'dynamic-tool', state: 'output-available', input: { text: 'command' }, output: 'log' },
-        { type: 'reasoning', text: 'reasoning' },
-        { type: 'text', state: 'streaming', text: 'unfinished' },
-      ],
-    }, { id: 's', role: 'system', parts: [{ type: 'text', text: 'system' }] },
-    msg('event', 'user', '<background-task-done />'))
+    const latest = create(
+      5,
+      msg('q', 'user', 'Question'),
+      {
+        id: 'a',
+        role: 'assistant',
+        parts: [
+          { type: 'text', text: 'First step' },
+          { type: 'text', state: 'done', text: 'All\n  done' },
+          { type: 'dynamic-tool', state: 'output-available', input: { text: 'command' }, output: 'log' },
+          { type: 'reasoning', text: 'reasoning' },
+          { type: 'text', state: 'streaming', text: 'unfinished' },
+        ],
+      },
+      { id: 's', role: 'system', parts: [{ type: 'text', text: 'system' }] },
+      msg('event', 'user', '<background-task-done />'),
+    )
 
     const history = chatHistoryRoutes(storage)
     const path = `/?workspaceId=${workspaceId}&limit=3`
-    const legacy = await (await history.request(path)).json() as unknown[]
+    const legacy = (await (await history.request(path)).json()) as unknown[]
     expect(legacy[0]).not.toHaveProperty('preview')
-    const page = await (await history.request(path + '&preview=1&cursor=')).json() as { items: unknown[] }
+    const page = (await (await history.request(path + '&preview=1&cursor=')).json()) as { items: unknown[] }
     expect(page.items).toMatchObject([
-      { id: latest, preview: 'All done' }, { id: truncated }, { id: quoted, preview: 'Review this' },
+      { id: latest, preview: 'All done' },
+      { id: truncated },
+      { id: quoted, preview: 'Review this' },
     ])
     expect(page.items[1]).not.toHaveProperty('preview')
-    const more = await (await history.request(path + '&preview=1&offset=3')).json() as unknown[]
+    const more = (await (await history.request(path + '&preview=1&offset=3')).json()) as unknown[]
     expect(more).toMatchObject([{ id: long, preview: '文'.repeat(160) }, { id: empty }])
     expect(more[1]).not.toHaveProperty('preview')
     expect((await history.request('/?preview=1&limit=101')).status).toBe(400)
@@ -85,7 +104,7 @@ describe.skipIf(!opened)('workspace chat history paging', () => {
     const first = await history.request(`${path}&cursor=`)
     expect(first.status).toBe(200)
     const boundary = `20:${secondTie}`
-    const firstPage = await first.json() as { items: unknown[] }
+    const firstPage = (await first.json()) as { items: unknown[] }
     expect(firstPage).toMatchObject({ items: [{ id: newest }, { id: secondTie }], nextCursor: boundary })
     expect(firstPage.items[1]).not.toHaveProperty('sessionId')
 
@@ -103,8 +122,15 @@ describe.skipIf(!opened)('workspace chat history paging', () => {
 describe.skipIf(!opened)('chat message storage', () => {
   it('stores a message as head + parts and reads it back unchanged', () => {
     const message = {
-      id: 'a1', role: 'assistant', metadata: { model: 'x' }, content: 'legacy',
-      parts: [{ type: 'step-start' }, { type: 'text', text: 'hi', state: 'done' }, { type: 'dynamic-tool', toolCallId: 't', state: 'output-available', input: { q: 1 }, output: [1, 2] }],
+      id: 'a1',
+      role: 'assistant',
+      metadata: { model: 'x' },
+      content: 'legacy',
+      parts: [
+        { type: 'step-start' },
+        { type: 'text', text: 'hi', state: 'done' },
+        { type: 'dynamic-tool', toolCallId: 't', state: 'output-available', input: { q: 1 }, output: [1, 2] },
+      ],
     }
     const chatId = newChat(msg('u1', 'user', 'hello'), message as Msg)
     expect(messagesOf(chatId)).toEqual([msg('u1', 'user', 'hello'), message])
@@ -146,9 +172,18 @@ describe.skipIf(!opened)('chat message storage', () => {
   })
 
   it('keeps the stored message with ifAbsent, and leaves the chat row alone', () => {
-    const chatId = storage.createChat({ tp: 'chat', title: 'Chat', model: 'm1', updatedAt: 1, messages: [msg('u1', 'user', 'q')] })
+    const chatId = storage.createChat({
+      tp: 'chat',
+      title: 'Chat',
+      model: 'm1',
+      updatedAt: 1,
+      messages: [msg('u1', 'user', 'q')],
+    })
     const result = storage.putChatMessage(chatId, {
-      message: msg('u1', 'user', 'changed'), ifAbsent: true, chat: { model: 'm2' }, updatedAt: 9,
+      message: msg('u1', 'user', 'changed'),
+      ifAbsent: true,
+      chat: { model: 'm2' },
+      updatedAt: 9,
     })
     expect(result).toEqual({ written: false, bytes: 0 })
     expect(texts(chatId, 'u1')).toEqual(['q'])
@@ -158,7 +193,13 @@ describe.skipIf(!opened)('chat message storage', () => {
   it('sets chat fields that are given and keeps the rest, stamping updated_at only when asked', () => {
     const chatId = storage.createChat({ tp: 'side', title: 'Side', model: 'm1', providerId: 'p1', updatedAt: 1 })
     storage.putChatMessage(chatId, { message: msg('a1', 'assistant', 'r'), chat: { sessionId: 's' } })
-    expect(storage.getChatMeta(chatId)).toMatchObject({ tp: 'side', model: 'm1', providerId: 'p1', sessionId: 's', updatedAt: 1 })
+    expect(storage.getChatMeta(chatId)).toMatchObject({
+      tp: 'side',
+      model: 'm1',
+      providerId: 'p1',
+      sessionId: 's',
+      updatedAt: 1,
+    })
     storage.putChatMessage(chatId, { message: msg('a1', 'assistant', 'r2'), chat: { model: 'm2' }, updatedAt: 5 })
     expect(storage.getChatMeta(chatId)).toMatchObject({ tp: 'side', model: 'm2', updatedAt: 5 })
     storage.updateChatConfig(chatId, { providerId: 'p2', thinkingLevel: 'high' })

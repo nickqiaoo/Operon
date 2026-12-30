@@ -45,7 +45,14 @@ export type BackgroundNotice =
   /** The monitor talking about itself: output suppressed, too much output. */
   | { type: 'monitor-notice'; taskId?: string; description?: string; text: string; warn: boolean }
   /** The watch is over. `status` is the human half of the settle line ("Stream ended"). */
-  | { type: 'monitor-ended'; taskId?: string; description?: string; status: string; outcome: MonitorOutcome; text?: string }
+  | {
+      type: 'monitor-ended'
+      taskId?: string
+      description?: string
+      status: string
+      outcome: MonitorOutcome
+      text?: string
+    }
   /** A Claude Code task that is not a monitor settled (a background command, a sub-agent). */
   | { type: 'task-done'; taskId?: string; summary?: string; outcome: MonitorOutcome }
 
@@ -82,7 +89,8 @@ function outcomeOf(status: string | undefined, line: string): MonitorOutcome {
 /** `Monitor event: "desc"` (Claude) / `Monitor event: "desc" (task id)` (operon). */
 const EVENT_HEAD = /^Monitor event: "([\s\S]*)"(?: \(task [^)]*\))?$/
 /** `Monitor "desc" stream ended` / `… script failed (exit 1): …` / `… stopped`. */
-const SETTLE_HEAD = /^Monitor "([\s\S]*)" ((?:stream ended|ended without producing output|script failed|stopped|expired|timed out|completed|failed|killed)[\s\S]*)$/
+const SETTLE_HEAD =
+  /^Monitor "([\s\S]*)" ((?:stream ended|ended without producing output|script failed|stopped|expired|timed out|completed|failed|killed)[\s\S]*)$/
 /** `[Monitor expired after 5m with 3 events delivered. Re-arm it …]` — no description in it. */
 const EXPIRED_HEAD = /^\[Monitor (expired[^.\]]*)[.\]]/
 
@@ -128,7 +136,8 @@ function parseTaskNotification(block: string): BackgroundNotice {
 }
 
 const TASK_NOTIFICATION = /<task-notification>([\s\S]*?)<\/task-notification>/g
-const MONITOR_EXTENSION = /(<extension-message\b[^>]*\bfrom="background"[^>]*\bevent="monitor_(?:event|notice)"[^>]*>)([\s\S]*?)<\/extension-message>/g
+const MONITOR_EXTENSION =
+  /(<extension-message\b[^>]*\bfrom="background"[^>]*\bevent="monitor_(?:event|notice)"[^>]*>)([\s\S]*?)<\/extension-message>/g
 const TASK_DONE = /(<background-task-done\b[^>]*>)([\s\S]*?)<\/background-task-done>/g
 
 function parseMonitorExtension(openTag: string, inner: string): BackgroundNotice {
@@ -221,7 +230,6 @@ export function groupNotices(notices: readonly BackgroundNotice[]): NoticeRow[] 
   }
   return rows
 }
-
 
 /** A message's text when text is all it holds; undefined for anything with other parts. */
 function textOnly(message: UIMessage): string | undefined {

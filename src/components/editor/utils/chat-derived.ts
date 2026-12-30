@@ -3,14 +3,8 @@ import { stripContextBlocks, stripSystemReminders } from '@/lib/context-blocks'
 import type { ExternalAgentTask } from '@/hooks/useExternalAgent'
 import type { ExternalAgentResultMetadata } from '../components/ExternalAgentRenderer'
 import { parseExternalAgentRun } from '@/hooks/useExternalAgent'
-import {
-  isExternalAgentResultMessage,
-  parseExternalAgentResult,
-} from '../components/ExternalAgentRenderer'
-import {
-  extractCompacted,
-  extractContextUsage,
-} from './chatMetadata'
+import { isExternalAgentResultMessage, parseExternalAgentResult } from '../components/ExternalAgentRenderer'
+import { extractCompacted, extractContextUsage } from './chatMetadata'
 import { getToolDisplayName, type ToolPartLike } from '../components/toolName'
 import { isSupersededPart } from '@shared/superseded-part'
 import { chatTitle } from '@shared/thread-title'
@@ -54,8 +48,7 @@ export type ChatIndexSources = {
   lastMessageSignature: string
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 
 export const getToolPartOutput = (part: UIMessage['parts'][number]): unknown => {
   if ('result' in part && part.result !== undefined) return part.result
@@ -79,9 +72,7 @@ export const parseBackgroundAgentTaskId = (value: unknown): string | null => {
 
   if (!record) return null
   if (record.status !== 'async_launched') return null
-  return typeof record.task_id === 'string' && record.task_id.trim()
-    ? record.task_id
-    : null
+  return typeof record.task_id === 'string' && record.task_id.trim() ? record.task_id : null
 }
 
 export const createEmptyRecentDerivedState = (): RecentDerivedState => ({
@@ -129,7 +120,9 @@ export const getFirstUserTitleFromMessage = (message: UIMessage): string | null 
 }
 
 const getTodoToolName = (part: UIMessage['parts'][number]) =>
-  getToolDisplayName(part as ToolPartLike).toLowerCase().replace(/^tool-/, '')
+  getToolDisplayName(part as ToolPartLike)
+    .toLowerCase()
+    .replace(/^tool-/, '')
 
 const getToolPartInput = (part: UIMessage['parts'][number]): Record<string, unknown> => {
   const toolPart = part as ToolPartLike
@@ -236,7 +229,7 @@ export const reduceTodosFromMessage = (
           ...(typeof input.activeForm === 'string' ? { activeForm: input.activeForm } : {}),
           ...(isTodoStatus(input.status) ? { status: input.status } : {}),
         }
-        todos = todos.map((todo, index) => index === taskIndex ? next : todo)
+        todos = todos.map((todo, index) => (index === taskIndex ? next : todo))
       } else if (extracted.length > 0) {
         todos = [...todos, ...extracted]
       }
@@ -247,9 +240,7 @@ export const reduceTodosFromMessage = (
     if (toolName === 'taskget' && extracted.length > 0) {
       const task = extracted[0]
       const taskIndex = task.id ? todos.findIndex((todo) => todo.id === task.id) : -1
-      todos = taskIndex >= 0
-        ? todos.map((todo, index) => index === taskIndex ? task : todo)
-        : [...todos, task]
+      todos = taskIndex >= 0 ? todos.map((todo, index) => (index === taskIndex ? task : todo)) : [...todos, task]
       changed = true
     }
   }
@@ -261,12 +252,7 @@ export const extractLatestTodosFromMessage = (
   message: UIMessage,
   isTodoWriteTool: (part: UIMessage['parts'][number]) => boolean,
   extractTodosFromPart: (part: UIMessage['parts'][number]) => TodoEntry[],
-): TodoEntry[] => reduceTodosFromMessage(
-  [],
-  message,
-  isTodoWriteTool,
-  extractTodosFromPart,
-).todos
+): TodoEntry[] => reduceTodosFromMessage([], message, isTodoWriteTool, extractTodosFromPart).todos
 
 export const buildTodosState = (
   messages: UIMessage[],
@@ -337,12 +323,7 @@ export const buildRecentDerivedState = (
       if (title) state.firstUserTitle = title
     }
 
-    const reduction = reduceTodosFromMessage(
-      state.latestTodos,
-      message,
-      isTodoWriteTool,
-      extractTodosFromPart,
-    )
+    const reduction = reduceTodosFromMessage(state.latestTodos, message, isTodoWriteTool, extractTodosFromPart)
     if (reduction.changed) {
       state.latestTodos = reduction.todos
       sources.todoMessageId = message.id

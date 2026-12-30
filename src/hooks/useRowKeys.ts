@@ -1,4 +1,15 @@
-import { useRef } from "react"
+import { useState } from 'react'
+
+interface Rows {
+  keys: readonly number[]
+  next: number
+}
+
+function resize({ keys, next }: Rows, count: number): Rows {
+  if (keys.length >= count) return { keys: keys.slice(0, count), next }
+  const added = count - keys.length
+  return { keys: [...keys, ...Array.from({ length: added }, (_, i) => next + i)], next: next + added }
+}
 
 /**
  * Stable React keys for an editable list whose items carry no id of their own
@@ -16,15 +27,10 @@ import { useRef } from "react"
  * reorder.
  */
 export function useRowKeys(count: number): { keys: readonly number[]; remove: (index: number) => void } {
-  const seq = useRef(0)
-  const keys = useRef<number[]>([])
-  // Idempotent for a given `count`, so a repeated (StrictMode) render is harmless.
-  while (keys.current.length < count) keys.current.push(seq.current++)
-  if (keys.current.length > count) keys.current.length = count
+  const [rows, setRows] = useState(() => resize({ keys: [], next: 0 }, count))
+  if (rows.keys.length !== count) setRows(resize(rows, count))
   return {
-    keys: keys.current,
-    remove: (index) => {
-      keys.current.splice(index, 1)
-    },
+    keys: rows.keys,
+    remove: (index) => setRows(({ keys, next }) => ({ keys: keys.filter((_, i) => i !== index), next })),
   }
 }

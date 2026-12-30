@@ -49,7 +49,13 @@ export function computerUseRoutes() {
    */
   router.get('/permissions', async (c) => {
     if (!getComputerUseConfig().enabled) {
-      return c.json({ platform: process.platform, enabled: false, running: false, accessibility: false, screenRecording: false })
+      return c.json({
+        platform: process.platform,
+        enabled: false,
+        running: false,
+        accessibility: false,
+        screenRecording: false,
+      })
     }
     try {
       return c.json({ platform: process.platform, enabled: true, ...(await getComputerUsePermissions()) })

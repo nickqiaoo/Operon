@@ -1,7 +1,4 @@
-import {
-  MAX_LOOP_ITERATIONS,
-  type CanvasLoopNodeData,
-} from '../../../types/canvas-workflow.js'
+import { MAX_LOOP_ITERATIONS, type CanvasLoopNodeData } from '../../../types/canvas-workflow.js'
 import { evaluateCondition, parseOutputValue, renderTemplate, type Scope } from '../template.js'
 import type { NodeExecutorDefinition } from '../types.js'
 import { collectBody, reportProgress, runBodyOnce } from './group.js'
@@ -67,9 +64,10 @@ export const loopNode: NodeExecutorDefinition = {
 
     const output = renderTemplate(data.output ?? '', lastVariables)
     const value = parseOutputValue(output)
-    const summary = value !== null && typeof value === 'object' && !Array.isArray(value)
-      ? { ...(value as Record<string, unknown>), iterations: rounds, exhausted }
-      : { result: value, iterations: rounds, exhausted }
+    const summary =
+      value !== null && typeof value === 'object' && !Array.isArray(value)
+        ? { ...(value as Record<string, unknown>), iterations: rounds, exhausted }
+        : { result: value, iterations: rounds, exhausted }
     return JSON.stringify(summary)
   },
 }

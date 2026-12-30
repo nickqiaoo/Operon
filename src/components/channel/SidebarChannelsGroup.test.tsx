@@ -23,7 +23,13 @@ it('keeps the selected, unread and waiting channels visible beyond the three new
   const root = createRoot(host)
   useChannelStore.setState({
     loadChannels: vi.fn().mockResolvedValue(undefined),
-    channels: Array.from({ length: 8 }, (_, i) => ({ id: i + 1, projectId: null, name: 'room-' + (i + 1), description: '', createdAt: i })),
+    channels: Array.from({ length: 8 }, (_, i) => ({
+      id: i + 1,
+      projectId: null,
+      name: 'room-' + (i + 1),
+      description: '',
+      createdAt: i,
+    })),
   })
   useNavigationStore.getState().showMain({ kind: 'board', view: 'channels', channelId: 1 })
   client.setQueryData(channelUnreadKey, [
@@ -32,12 +38,24 @@ it('keeps the selected, unread and waiting channels visible beyond the three new
     { channelId: 4, unread: 0, threads: {}, attention: 2 },
   ])
   try {
-    await act(async () => root.render(
-      <QueryClientProvider client={client}><IntlProvider locale="en">
-        <SidebarChannelsGroup onNavigate={vi.fn()} />
-      </IntlProvider></QueryClientProvider>
-    ))
-    expect(host.textContent?.match(/room-\d/g)).toEqual(['room-8', 'room-7', 'room-6', 'room-4', 'room-3', 'room-2', 'room-1'])
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={client}>
+          <IntlProvider locale="en">
+            <SidebarChannelsGroup onNavigate={vi.fn()} />
+          </IntlProvider>
+        </QueryClientProvider>,
+      ),
+    )
+    expect(host.textContent?.match(/room-\d/g)).toEqual([
+      'room-8',
+      'room-7',
+      'room-6',
+      'room-4',
+      'room-3',
+      'room-2',
+      'room-1',
+    ])
     expect(host.querySelector('[aria-current]')?.textContent).toBe('room-1')
     expect(host.querySelector('[aria-label="Unread"]')).toBeTruthy()
     expect(host.textContent).toContain('room-25')

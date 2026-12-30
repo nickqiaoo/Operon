@@ -68,9 +68,7 @@ const streams = new Map<number, StreamBinding>()
 const pending = new Map<string, PendingApproval>()
 
 const asRecord = (value: unknown): Record<string, unknown> | undefined =>
-  value != null && typeof value === 'object' && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : undefined
+  value != null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined
 
 /**
  * A Computer Use approval request, recognised by its metadata. Two kinds: one
@@ -82,10 +80,7 @@ type ComputerUseApproval = {
   key: string
   allowSession: boolean
   allowAlways: boolean
-} & (
-  | { kind: 'app'; app: string }
-  | { kind: 'capability'; capability: ComputerUseCapability }
-)
+} & ({ kind: 'app'; app: string } | { kind: 'capability'; capability: ComputerUseCapability })
 
 function computerUseApproval(request: HostElicitationRequest): ComputerUseApproval | undefined {
   const meta = asRecord(request.meta)
@@ -134,8 +129,7 @@ export function cachedComputerUseApproval(
     return { action: 'decline' }
   }
 
-  const sessionApproved = approval.allowSession
-    && isComputerUseApprovedInChat(chatId, approval.key)
+  const sessionApproved = approval.allowSession && isComputerUseApprovedInChat(chatId, approval.key)
   const alwaysApproved = approval.allowAlways && isAlwaysApproved(approval)
   if (!sessionApproved && !alwaysApproved) return undefined
 
@@ -191,21 +185,22 @@ export function hostApprovalOptions(request: HostElicitationRequest): ApprovalOp
   const allowSession = computerUse ? computerUse.allowSession : persistence.includes('session')
   const allowAlways = computerUse ? computerUse.allowAlways : persistence.includes('always')
   const subject = approvalSubject(request)
-  const covers = subject?.app?.name
-    ?? (computerUse?.kind === 'capability' ? computerUse.capability : ruleOf(request))
+  const covers = subject?.app?.name ?? (computerUse?.kind === 'capability' ? computerUse.capability : ruleOf(request))
   const rule = covers ? { rule: covers } : {}
   return [
     allowSession
       ? { id: HOST_SESSION, tone: 'allow', scope: 'session', ...rule }
       : { id: HOST_ONCE, tone: 'allow', scope: 'once' },
     ...(allowAlways
-      ? [{
-          id: HOST_ALWAYS,
-          tone: 'allow',
-          scope: 'user',
-          ...rule,
-          ...(computerUse ? { savedTo: 'Settings › Computer Use' } : {}),
-        } satisfies ApprovalOption]
+      ? [
+          {
+            id: HOST_ALWAYS,
+            tone: 'allow',
+            scope: 'user',
+            ...rule,
+            ...(computerUse ? { savedTo: 'Settings › Computer Use' } : {}),
+          } satisfies ApprovalOption,
+        ]
       : []),
     { id: HOST_REJECT, tone: 'reject' },
   ]
@@ -231,7 +226,8 @@ const text = (value: unknown): string | undefined =>
 /** What a Browser or Computer Use prompt asks about; other askers' cards speak for themselves. */
 export function approvalSubject(request: HostElicitationRequest): ApprovalSubject | undefined {
   const meta = asRecord(request.meta)
-  if (meta?.connector_id === 'app-creator') return { kind: 'other', message: request.message, detail: text(meta.subtitle) }
+  if (meta?.connector_id === 'app-creator')
+    return { kind: 'other', message: request.message, detail: text(meta.subtitle) }
   if (meta?.connector_id !== 'computer-use' && meta?.connector_id !== 'browser-use') return undefined
   const params = asRecord(meta.tool_params)
   const detail = text(meta.subtitle)
@@ -246,9 +242,12 @@ export function approvalSubject(request: HostElicitationRequest): ApprovalSubjec
   if (meta.sensitive_data === 'browsing_history') return { kind: 'history', ...base }
   const origin = text(meta.origin)
   if (!origin) return { kind: 'other', ...base }
-  const kind = meta.file_transfer === 'upload' || meta.file_transfer === 'download'
-    ? meta.file_transfer
-    : meta.tool_name === 'access_browser_origin' ? 'site' : 'other'
+  const kind =
+    meta.file_transfer === 'upload' || meta.file_transfer === 'download'
+      ? meta.file_transfer
+      : meta.tool_name === 'access_browser_origin'
+        ? 'site'
+        : 'other'
   return { kind, ...base, origin }
 }
 
@@ -285,9 +284,10 @@ function approvalToolCall(stream: StreamBinding): ToolCallPart | undefined {
  */
 function synthesizeToolCall(approvalId: string, request: HostElicitationRequest): ToolCallPart {
   const meta = asRecord(request.meta)
-  const toolName = [meta?.tool_name, meta?.connector_id]
-    .find((value): value is string => typeof value === 'string' && value.length > 0)
-    ?? 'permission-request'
+  const toolName =
+    [meta?.tool_name, meta?.connector_id].find(
+      (value): value is string => typeof value === 'string' && value.length > 0,
+    ) ?? 'permission-request'
   const params = asRecord(meta?.tool_params) ?? {}
 
   return {
@@ -383,16 +383,17 @@ export function requestHostElicitation(
   // decision they were never shown.
   // A site write needs its own card showing the exact destination and payload.
   const owningToolCall = request.form || siteWrite || creator ? undefined : approvalToolCall(stream)
-  const ownerAlreadyAwaitingApproval = owningToolCall !== undefined && [...pending.values()].some(
-    (approval) => approval.chatId === chatId && approval.toolCallId === owningToolCall.toolCallId,
-  )
+  const ownerAlreadyAwaitingApproval =
+    owningToolCall !== undefined &&
+    [...pending.values()].some(
+      (approval) => approval.chatId === chatId && approval.toolCallId === owningToolCall.toolCallId,
+    )
   // AI SDK stores one current approval on each tool part. Reusing an owning call
   // for two concurrent host requests would overwrite the first approvalId and make
   // it impossible to answer. Keep the first request on the owner; give additional
   // concurrent requests their own self-describing cards.
-  const toolCall = owningToolCall && !ownerAlreadyAwaitingApproval
-    ? owningToolCall
-    : synthesizeToolCall(approvalId, request)
+  const toolCall =
+    owningToolCall && !ownerAlreadyAwaitingApproval ? owningToolCall : synthesizeToolCall(approvalId, request)
   const synthesized = toolCall !== owningToolCall
 
   // Deliberately no timeout: the turn is blocked inside the tool call until the
@@ -430,18 +431,19 @@ export function requestHostElicitation(
  * Resolve a host-originated approval before falling back to the provider's own
  * pending permission map.
  */
-export function resolveHostApproval(
-  chatId: number,
-  approvalId: string,
-  decision: PermissionDecision,
-): boolean {
+export function resolveHostApproval(chatId: number, approvalId: string, decision: PermissionDecision): boolean {
   const approval = pending.get(approvalId)
   if (!approval || approval.chatId !== chatId) return false
   const siteWrite = asRecord(approval.request.meta)?.tool_name === 'confirm_site_write'
-  if ((siteWrite || approvalId.startsWith(CREATOR_PREFIX)) && decision.type !== 'deny' &&
-    (decision.type !== 'allow' || (decision.optionId !== undefined && decision.optionId !== HOST_ONCE))) return false
+  if (
+    (siteWrite || approvalId.startsWith(CREATOR_PREFIX)) &&
+    decision.type !== 'deny' &&
+    (decision.type !== 'allow' || (decision.optionId !== undefined && decision.optionId !== HOST_ONCE))
+  )
+    return false
   if (decision.type !== 'deny' && approval.request.acceptAnswers) {
-    if (decision.type !== 'allow' || !approval.request.acceptAnswers(asRecord(decision.updatedInput?.answers))) return false
+    if (decision.type !== 'allow' || !approval.request.acceptAnswers(asRecord(decision.updatedInput?.answers)))
+      return false
   }
   pending.delete(approvalId)
 

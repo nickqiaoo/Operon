@@ -1,4 +1,4 @@
-import { create } from "zustand"
+import { create } from 'zustand'
 
 /**
  * The chat's Session cards: toggled from the window's top bar, drawn by the
@@ -41,6 +41,5 @@ export const useSessionPanelStore = create<SessionPanelState>((set) => ({
   claim: (owner) => set({ owner }),
   release: (owner) => set((s) => (s.owner === owner ? { owner: null } : s)),
   suspendForRightPanel: () => set((s) => ({ open: false, autoClosed: s.open })),
-  restoreAfterRightPanel: () =>
-    set((s) => (s.autoClosed ? { open: true, autoClosed: false } : {})),
+  restoreAfterRightPanel: () => set((s) => (s.autoClosed ? { open: true, autoClosed: false } : {})),
 }))

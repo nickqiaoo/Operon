@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const storage = new Map<string, string>()
 const localStorage = {
@@ -10,30 +10,30 @@ const localStorage = {
     storage.delete(key)
   },
 }
-vi.stubGlobal("window", { localStorage })
-vi.stubGlobal("localStorage", localStorage)
+vi.stubGlobal('window', { localStorage })
+vi.stubGlobal('localStorage', localStorage)
 
-const { useAppShellStore, sidebarShown } = await import("./app-shell-store")
-const { useSessionPanelStore } = await import("./session-panel-store")
+const { useAppShellStore, sidebarShown } = await import('./app-shell-store')
+const { useSessionPanelStore } = await import('./session-panel-store')
 
-describe("right panel and session panel", () => {
+describe('right panel and session panel', () => {
   beforeEach(() => {
     storage.clear()
     useAppShellStore.setState({ rightPanelOpen: false, rightPanelExpanded: false })
-    useSessionPanelStore.setState({ open: true, owner: "chat-1", autoClosed: false })
+    useSessionPanelStore.setState({ open: true, owner: 'chat-1', autoClosed: false })
   })
 
-  it.each(["setRightPanelOpen", "toggleRightPanel"] as const)(
-    "collapses the session panel when opening with %s and restores it on close",
+  it.each(['setRightPanelOpen', 'toggleRightPanel'] as const)(
+    'collapses the session panel when opening with %s and restores it on close',
     (action) => {
       const store = useAppShellStore.getState()
-      if (action === "setRightPanelOpen") store.setRightPanelOpen(true)
+      if (action === 'setRightPanelOpen') store.setRightPanelOpen(true)
       else store.toggleRightPanel()
 
       expect(useAppShellStore.getState().rightPanelOpen).toBe(true)
-      expect(useSessionPanelStore.getState()).toMatchObject({ open: false, owner: "chat-1" })
+      expect(useSessionPanelStore.getState()).toMatchObject({ open: false, owner: 'chat-1' })
 
-      if (action === "setRightPanelOpen") store.setRightPanelOpen(false)
+      if (action === 'setRightPanelOpen') store.setRightPanelOpen(false)
       else store.toggleRightPanel()
 
       expect(useAppShellStore.getState().rightPanelOpen).toBe(false)
@@ -41,7 +41,7 @@ describe("right panel and session panel", () => {
     },
   )
 
-  it("leaves the session panel closed on right-panel close when it was already closed", () => {
+  it('leaves the session panel closed on right-panel close when it was already closed', () => {
     useSessionPanelStore.setState({ open: false })
     const store = useAppShellStore.getState()
     store.setRightPanelOpen(true)
@@ -51,7 +51,7 @@ describe("right panel and session panel", () => {
     expect(useSessionPanelStore.getState().open).toBe(false)
   })
 
-  it("keeps a session panel the user dismissed by hand closed after the right panel closes", () => {
+  it('keeps a session panel the user dismissed by hand closed after the right panel closes', () => {
     const store = useAppShellStore.getState()
     store.setRightPanelOpen(true) // auto-closes the open session panel
     useSessionPanelStore.getState().setOpen(true) // user reopens it
@@ -61,7 +61,7 @@ describe("right panel and session panel", () => {
     expect(useSessionPanelStore.getState().open).toBe(false)
   })
 
-  it("preserves an explicitly reopened session panel when the right panel is already open", () => {
+  it('preserves an explicitly reopened session panel when the right panel is already open', () => {
     const store = useAppShellStore.getState()
     store.setRightPanelOpen(true)
     useSessionPanelStore.getState().setOpen(true)
@@ -74,7 +74,7 @@ describe("right panel and session panel", () => {
   })
 })
 
-describe("app shell right panel width", () => {
+describe('app shell right panel width', () => {
   beforeEach(() => {
     storage.clear()
     useAppShellStore.setState({
@@ -84,7 +84,7 @@ describe("app shell right panel width", () => {
     })
   })
 
-  it("preserves the user width when code opens the panel", () => {
+  it('preserves the user width when code opens the panel', () => {
     useAppShellStore.getState().setRightPanelOpen(true)
 
     expect(useAppShellStore.getState()).toMatchObject({
@@ -93,7 +93,7 @@ describe("app shell right panel width", () => {
     })
   })
 
-  it("preserves the user width when the panel is closed and reopened", () => {
+  it('preserves the user width when the panel is closed and reopened', () => {
     const store = useAppShellStore.getState()
     store.toggleRightPanel()
     store.toggleRightPanel()
@@ -105,11 +105,14 @@ describe("app shell right panel width", () => {
     })
   })
 
-  it("repairs a width saved while the editor was hidden", async () => {
-    localStorage.setItem("operon-app-shell", JSON.stringify({
-      state: { rightPanelOpen: true, rightPanelWidth: 280, bottomPanelHeight: 200 },
-      version: 1,
-    }))
+  it('repairs a width saved while the editor was hidden', async () => {
+    localStorage.setItem(
+      'operon-app-shell',
+      JSON.stringify({
+        state: { rightPanelOpen: true, rightPanelWidth: 280, bottomPanelHeight: 200 },
+        version: 1,
+      }),
+    )
 
     await useAppShellStore.persist.rehydrate()
 
@@ -118,14 +121,17 @@ describe("app shell right panel width", () => {
       rightPanelWidth: 720,
       bottomPanelHeight: 200,
     })
-    expect(JSON.parse(localStorage.getItem("operon-app-shell")!).version).toBe(2)
+    expect(JSON.parse(localStorage.getItem('operon-app-shell')!).version).toBe(2)
   })
 
-  it("keeps a valid saved width when upgrading", async () => {
-    localStorage.setItem("operon-app-shell", JSON.stringify({
-      state: { rightPanelWidth: 640 },
-      version: 1,
-    }))
+  it('keeps a valid saved width when upgrading', async () => {
+    localStorage.setItem(
+      'operon-app-shell',
+      JSON.stringify({
+        state: { rightPanelWidth: 640 },
+        version: 1,
+      }),
+    )
 
     await useAppShellStore.persist.rehydrate()
 
@@ -133,82 +139,81 @@ describe("app shell right panel width", () => {
   })
 })
 
-describe("workspace preview history", () => {
-  const TAB = "tab-1"
-  const historyOf = (tabId: string) =>
-    useAppShellStore.getState().workspacePreviewHistory[tabId]
+describe('workspace preview history', () => {
+  const TAB = 'tab-1'
+  const historyOf = (tabId: string) => useAppShellStore.getState().workspacePreviewHistory[tabId]
 
   beforeEach(() => {
     useAppShellStore.setState({ workspacePreviewHistory: {} })
   })
 
-  it("records each newly previewed file", () => {
+  it('records each newly previewed file', () => {
     const { pushWorkspacePreviewHistory } = useAppShellStore.getState()
-    pushWorkspacePreviewHistory(TAB, "/a.ts")
-    pushWorkspacePreviewHistory(TAB, "/b.ts")
+    pushWorkspacePreviewHistory(TAB, '/a.ts')
+    pushWorkspacePreviewHistory(TAB, '/b.ts')
 
-    expect(historyOf(TAB)).toEqual({ entries: ["/a.ts", "/b.ts"], index: 1 })
+    expect(historyOf(TAB)).toEqual({ entries: ['/a.ts', '/b.ts'], index: 1 })
   })
 
-  it("ignores a re-render that lands on the file already shown", () => {
+  it('ignores a re-render that lands on the file already shown', () => {
     const { pushWorkspacePreviewHistory } = useAppShellStore.getState()
-    pushWorkspacePreviewHistory(TAB, "/a.ts")
-    pushWorkspacePreviewHistory(TAB, "/a.ts")
+    pushWorkspacePreviewHistory(TAB, '/a.ts')
+    pushWorkspacePreviewHistory(TAB, '/a.ts')
 
-    expect(historyOf(TAB)).toEqual({ entries: ["/a.ts"], index: 0 })
+    expect(historyOf(TAB)).toEqual({ entries: ['/a.ts'], index: 0 })
   })
 
-  it("steps back and forward without re-recording where it went", () => {
+  it('steps back and forward without re-recording where it went', () => {
     const store = useAppShellStore.getState()
-    store.pushWorkspacePreviewHistory(TAB, "/a.ts")
-    store.pushWorkspacePreviewHistory(TAB, "/b.ts")
-    store.pushWorkspacePreviewHistory(TAB, "/c.ts")
+    store.pushWorkspacePreviewHistory(TAB, '/a.ts')
+    store.pushWorkspacePreviewHistory(TAB, '/b.ts')
+    store.pushWorkspacePreviewHistory(TAB, '/c.ts')
 
-    expect(store.stepWorkspacePreviewHistory(TAB, -1)).toBe("/b.ts")
+    expect(store.stepWorkspacePreviewHistory(TAB, -1)).toBe('/b.ts')
     // The component pushes whatever the preview lands on, including this.
-    store.pushWorkspacePreviewHistory(TAB, "/b.ts")
+    store.pushWorkspacePreviewHistory(TAB, '/b.ts')
     expect(historyOf(TAB)).toEqual({
-      entries: ["/a.ts", "/b.ts", "/c.ts"],
+      entries: ['/a.ts', '/b.ts', '/c.ts'],
       index: 1,
     })
 
-    expect(store.stepWorkspacePreviewHistory(TAB, 1)).toBe("/c.ts")
+    expect(store.stepWorkspacePreviewHistory(TAB, 1)).toBe('/c.ts')
     expect(historyOf(TAB).index).toBe(2)
   })
 
-  it("returns null at either end", () => {
+  it('returns null at either end', () => {
     const store = useAppShellStore.getState()
-    store.pushWorkspacePreviewHistory(TAB, "/a.ts")
+    store.pushWorkspacePreviewHistory(TAB, '/a.ts')
 
     expect(store.stepWorkspacePreviewHistory(TAB, -1)).toBeNull()
     expect(store.stepWorkspacePreviewHistory(TAB, 1)).toBeNull()
-    expect(store.stepWorkspacePreviewHistory("unknown-tab", -1)).toBeNull()
+    expect(store.stepWorkspacePreviewHistory('unknown-tab', -1)).toBeNull()
   })
 
-  it("drops the forward stack once you navigate somewhere new", () => {
+  it('drops the forward stack once you navigate somewhere new', () => {
     const store = useAppShellStore.getState()
-    store.pushWorkspacePreviewHistory(TAB, "/a.ts")
-    store.pushWorkspacePreviewHistory(TAB, "/b.ts")
-    store.pushWorkspacePreviewHistory(TAB, "/c.ts")
+    store.pushWorkspacePreviewHistory(TAB, '/a.ts')
+    store.pushWorkspacePreviewHistory(TAB, '/b.ts')
+    store.pushWorkspacePreviewHistory(TAB, '/c.ts')
     store.stepWorkspacePreviewHistory(TAB, -1)
     store.stepWorkspacePreviewHistory(TAB, -1)
-    store.pushWorkspacePreviewHistory(TAB, "/d.ts")
+    store.pushWorkspacePreviewHistory(TAB, '/d.ts')
 
-    expect(historyOf(TAB)).toEqual({ entries: ["/a.ts", "/d.ts"], index: 1 })
+    expect(historyOf(TAB)).toEqual({ entries: ['/a.ts', '/d.ts'], index: 1 })
   })
 
-  it("keeps tabs independent", () => {
+  it('keeps tabs independent', () => {
     const store = useAppShellStore.getState()
-    store.pushWorkspacePreviewHistory(TAB, "/a.ts")
-    store.pushWorkspacePreviewHistory("tab-2", "/z.ts")
+    store.pushWorkspacePreviewHistory(TAB, '/a.ts')
+    store.pushWorkspacePreviewHistory('tab-2', '/z.ts')
 
-    expect(historyOf(TAB).entries).toEqual(["/a.ts"])
-    expect(historyOf("tab-2").entries).toEqual(["/z.ts"])
+    expect(historyOf(TAB).entries).toEqual(['/a.ts'])
+    expect(historyOf('tab-2').entries).toEqual(['/z.ts'])
   })
 })
 
-describe("sidebar", async () => {
-  const { useNavigationStore } = await import("./navigation-store")
+describe('sidebar', async () => {
+  const { useNavigationStore } = await import('./navigation-store')
   const shown = () => sidebarShown(useAppShellStore.getState())
 
   beforeEach(() => {
@@ -217,22 +222,22 @@ describe("sidebar", async () => {
   })
 
   it.each([
-    { kind: "assistant" },
-    { kind: "board", view: "board" },
-    { kind: "board", view: "channels" },
-    { kind: "schedule" },
-    { kind: "plugins" },
-    { kind: "apps" },
-    { kind: "spec", taskId: 1, projectId: 1 },
-  ] as const)("stays out on $kind: it is the navigation on every view", (view) => {
+    { kind: 'assistant' },
+    { kind: 'board', view: 'board' },
+    { kind: 'board', view: 'channels' },
+    { kind: 'schedule' },
+    { kind: 'plugins' },
+    { kind: 'apps' },
+    { kind: 'spec', taskId: 1, projectId: 1 },
+  ] as const)('stays out on $kind: it is the navigation on every view', (view) => {
     useNavigationStore.getState().showMain(view)
     expect(shown()).toBe(true)
   })
 
-  it("collapses and comes back with the toggle, whatever the view", () => {
+  it('collapses and comes back with the toggle, whatever the view', () => {
     useAppShellStore.getState().toggleSidebar()
     expect(shown()).toBe(false)
-    useNavigationStore.getState().showMain({ kind: "board", view: "board" })
+    useNavigationStore.getState().showMain({ kind: 'board', view: 'board' })
     expect(shown()).toBe(false)
     useAppShellStore.getState().toggleSidebar()
     expect(shown()).toBe(true)

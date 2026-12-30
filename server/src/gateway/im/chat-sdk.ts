@@ -63,11 +63,7 @@ export async function connectSDK(
   sdk.onAction(async (event) => {
     const owner = pairing(storage, id)
     const provider = storage.getIMProvider(id)
-    if (
-      !provider?.enabled ||
-      !owner?.confirmed || owner.senderId !== event.user.userId || !owner.channel
-    )
-      return
+    if (!provider?.enabled || !owner?.confirmed || owner.senderId !== event.user.userId || !owner.channel) return
     const raw = event.raw as {
       data?: string
       channel?: { id: string }

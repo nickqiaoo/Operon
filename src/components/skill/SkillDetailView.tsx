@@ -1,5 +1,5 @@
-import { useContext } from "react"
-import { useIntl } from "react-intl"
+import { useContext } from 'react'
+import { useIntl } from 'react-intl'
 import {
   AlertTriangle,
   Check,
@@ -11,14 +11,14 @@ import {
   Package,
   RefreshCw,
   Trash2,
-} from "lucide-react"
-import type { SkillManagedBy, SkillScope } from "@/types/skill"
-import { useSkillDetail } from "@/lib/skill-queries"
-import { AgentChips } from "./AgentBadges"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
-import { MarkdownRenderer } from "@/components/ui/markdown-renderer"
-import { formatBytes } from "@/lib/format"
+} from 'lucide-react'
+import type { SkillManagedBy, SkillScope } from '@/types/skill'
+import { useSkillDetail } from '@/lib/skill-queries'
+import { AgentChips } from './AgentBadges'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { MarkdownRenderer } from '@/components/ui/markdown-renderer'
+import { formatBytes } from '@/lib/format'
 import { ManagedByPluginButton, ScopeProjectNameContext } from './SkillCard'
 
 /** Coarse relative time — the exact minute never matters for an install date. */
@@ -64,7 +64,11 @@ export function SkillDetailView({
   const detailQuery = useSkillDetail(name, source, scope, workspacePath, installed)
   const detail = detailQuery.data ?? null
   const loading = detailQuery.isPending || (updating && detailQuery.isFetching)
-  const error = detailQuery.error ? (detailQuery.error instanceof Error ? detailQuery.error.message : String(detailQuery.error)) : null
+  const error = detailQuery.error
+    ? detailQuery.error instanceof Error
+      ? detailQuery.error.message
+      : String(detailQuery.error)
+    : null
 
   const description = detail?.description || fallbackDescription
 
@@ -91,12 +95,8 @@ export function SkillDetailView({
                   disabled={updating}
                   onClick={onUpdate}
                 >
-                  {updating ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <RefreshCw className="h-3.5 w-3.5" />
-                  )}
-                  {intl.formatMessage({ id: "skill.update", defaultMessage: "Update" })}
+                  {updating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                  {intl.formatMessage({ id: 'skill.update', defaultMessage: 'Update' })}
                 </Button>
               )}
               <Button
@@ -107,32 +107,41 @@ export function SkillDetailView({
                 onClick={onRemove}
               >
                 {removing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
-                {intl.formatMessage({ id: "skill.uninstall", defaultMessage: "Uninstall" })}
+                {intl.formatMessage({ id: 'skill.uninstall', defaultMessage: 'Uninstall' })}
               </Button>
             </div>
           ) : (
-            <Button size="sm" variant="secondary" className="h-8 shrink-0 gap-1.5" disabled={installing} onClick={onInstall}>
+            <Button
+              size="sm"
+              variant="secondary"
+              className="h-8 shrink-0 gap-1.5"
+              disabled={installing}
+              onClick={onInstall}
+            >
               {installing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-              {intl.formatMessage({ id: "skill.install", defaultMessage: "Install" })}
+              {intl.formatMessage({ id: 'skill.install', defaultMessage: 'Install' })}
             </Button>
           )}
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
           {installed && (
-            <Badge variant="outline" className="gap-1 border-border/50 bg-tint-muted px-2 py-0.5 text-[11px] font-normal text-tint">
+            <Badge
+              variant="outline"
+              className="gap-1 border-border/50 bg-tint-muted px-2 py-0.5 text-[11px] font-normal text-tint"
+            >
               <Check className="h-3 w-3" />
-              {intl.formatMessage({ id: "skill.badge.installed", defaultMessage: "Installed" })}
+              {intl.formatMessage({ id: 'skill.badge.installed', defaultMessage: 'Installed' })}
             </Badge>
           )}
           <Badge
             variant="outline"
             className="gap-1 border-border/50 px-2 py-0.5 text-[11px] font-normal text-muted-foreground"
           >
-            {scope === "global" ? <Globe className="h-3 w-3" /> : <Folder className="h-3 w-3" />}
-            {scope === "global"
-              ? intl.formatMessage({ id: "skill.scope.global", defaultMessage: "Global" })
-              : scopeProjectName ?? intl.formatMessage({ id: "skill.scope.project", defaultMessage: "Repository" })}
+            {scope === 'global' ? <Globe className="h-3 w-3" /> : <Folder className="h-3 w-3" />}
+            {scope === 'global'
+              ? intl.formatMessage({ id: 'skill.scope.global', defaultMessage: 'Global' })
+              : (scopeProjectName ?? intl.formatMessage({ id: 'skill.scope.project', defaultMessage: 'Repository' }))}
           </Badge>
           {detail?.path && (
             <Badge
@@ -143,24 +152,25 @@ export function SkillDetailView({
               <span className="truncate">{detail.path}</span>
             </Badge>
           )}
-          {detail && Object.entries(detail.metadata).map(([key, value]) => (
-            <Badge
-              key={key}
-              variant="outline"
-              className="max-w-full border-border/50 px-2 py-0.5 text-[11px] font-normal text-muted-foreground"
-              title={`${key}: ${value}`}
-            >
-              <span className="truncate">
-                {key}: {value}
-              </span>
-            </Badge>
-          ))}
+          {detail &&
+            Object.entries(detail.metadata).map(([key, value]) => (
+              <Badge
+                key={key}
+                variant="outline"
+                className="max-w-full border-border/50 px-2 py-0.5 text-[11px] font-normal text-muted-foreground"
+                title={`${key}: ${value}`}
+              >
+                <span className="truncate">
+                  {key}: {value}
+                </span>
+              </Badge>
+            ))}
         </div>
 
         {installed && agents.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-[11px] text-muted-foreground">
-              {intl.formatMessage({ id: "skill.availableIn", defaultMessage: "Available in" })}
+              {intl.formatMessage({ id: 'skill.availableIn', defaultMessage: 'Available in' })}
             </span>
             <AgentChips agents={agents} />
           </div>
@@ -170,7 +180,7 @@ export function SkillDetailView({
       {loading ? (
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" />
-          {intl.formatMessage({ id: "skill.detail.loading", defaultMessage: "Loading SKILL.md…" })}
+          {intl.formatMessage({ id: 'skill.detail.loading', defaultMessage: 'Loading SKILL.md…' })}
         </div>
       ) : error ? (
         <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
@@ -184,7 +194,7 @@ export function SkillDetailView({
               <MarkdownRenderer content={detail.content} />
             ) : (
               <p className="text-xs text-muted-foreground">
-                {intl.formatMessage({ id: "skill.detail.emptyBody", defaultMessage: "SKILL.md has no body content." })}
+                {intl.formatMessage({ id: 'skill.detail.emptyBody', defaultMessage: 'SKILL.md has no body content.' })}
               </p>
             )}
           </div>
@@ -193,7 +203,7 @@ export function SkillDetailView({
             <section className="space-y-2">
               <h2 className="text-xs font-semibold text-muted-foreground">
                 {intl.formatMessage(
-                  { id: "skill.detail.files", defaultMessage: "Bundled files ({count})" },
+                  { id: 'skill.detail.files', defaultMessage: 'Bundled files ({count})' },
                   { count: detail.files.length },
                 )}
               </h2>

@@ -1,9 +1,5 @@
 import { useMemo, useState } from 'react'
-import {
-  Tag,
-  Check,
-  Ban,
-} from 'lucide-react'
+import { Tag, Check, Ban } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -15,7 +11,13 @@ import { cn } from '@/lib/utils'
 import { toastTaskError } from './task-error-toast'
 
 /** One property under a phone's task title; it opens the sheet where every property is edited. */
-export function PropertyPill({ label, value, icon, disabled, onOpen }: {
+export function PropertyPill({
+  label,
+  value,
+  icon,
+  disabled,
+  onOpen,
+}: {
   label: string
   value: string
   icon: React.ReactNode
@@ -23,8 +25,14 @@ export function PropertyPill({ label, value, icon, disabled, onOpen }: {
   onOpen: () => void
 }) {
   return (
-    <button type="button" aria-haspopup="dialog" aria-label={`${label}: ${value}`} disabled={disabled} onClick={onOpen}
-      className="flex h-9 min-w-0 max-w-full items-center gap-2 rounded-full border border-border/50 px-3 text-sm text-foreground/85 active:bg-row-hover dark:border-border/35">
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      aria-label={`${label}: ${value}`}
+      disabled={disabled}
+      onClick={onOpen}
+      className="flex h-9 min-w-0 max-w-full items-center gap-2 rounded-full border border-border/50 px-3 text-sm text-foreground/85 active:bg-row-hover dark:border-border/35"
+    >
       {icon}
       <span className="min-w-0 truncate">{value}</span>
     </button>
@@ -38,7 +46,8 @@ export function PropertyPill({ label, value, icon, disabled, onOpen }: {
  * either leaves an empty slab beside the word (full width) or makes the rows
  * ragged (content width). Keyboard focus still gets the fill.
  */
-export const FIELD = 'group flex h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-left text-sm text-foreground/85 transition-colors'
+export const FIELD =
+  'group flex h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-left text-sm text-foreground/85 transition-colors'
 
 export const FIELD_BUTTON =
   `${FIELD} cursor-pointer outline-none hover:text-foreground focus-visible:bg-row-hover ` +
@@ -62,7 +71,13 @@ const EXECUTION_STATUS_MESSAGES = {
   completed: { id: 'task.detail.session.completed', defaultMessage: 'Session finished' },
 } as const
 
-export function ExecutionStatusLine({ status, className }: { status: keyof typeof EXECUTION_STATUS_MESSAGES; className?: string }) {
+export function ExecutionStatusLine({
+  status,
+  className,
+}: {
+  status: keyof typeof EXECUTION_STATUS_MESSAGES
+  className?: string
+}) {
   const intl = useIntl()
   return (
     <span className={cn('flex items-center gap-1.5 text-xs text-muted-foreground', className)}>
@@ -146,9 +161,7 @@ export function RelationRows({ detail }: { detail: TaskDetail }) {
 export function PropertyRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="space-y-1">
-      <div className="heading-section px-2">
-        {label}
-      </div>
+      <div className="heading-section px-2">{label}</div>
       {children}
     </div>
   )
@@ -168,9 +181,7 @@ export function LabelPicker({ detail }: { detail: TaskDetail }) {
     const next = new Set(selected)
     if (next.has(labelId)) next.delete(labelId)
     else next.add(labelId)
-    void update(detail.id, { labelIds: Array.from(next) }).catch((error) =>
-      toastTaskError(error, 'Task update failed'),
-    )
+    void update(detail.id, { labelIds: Array.from(next) }).catch((error) => toastTaskError(error, 'Task update failed'))
   }
 
   const handleCreate = async () => {
@@ -200,13 +211,11 @@ export function LabelPicker({ detail }: { detail: TaskDetail }) {
           )}
         </button>
       </PopoverTrigger>
-      <PopoverContent
-        align="start"
-        sideOffset={6}
-        className="w-60 overflow-hidden p-0"
-      >
+      <PopoverContent align="start" sideOffset={6} className="w-60 overflow-hidden p-0">
         {labels.length === 0 ? (
-          <p className="px-3 py-2 text-center text-xs text-muted-foreground"><FormattedMessage id="task.detail.noLabels" defaultMessage="No labels yet" /></p>
+          <p className="px-3 py-2 text-center text-xs text-muted-foreground">
+            <FormattedMessage id="task.detail.noLabels" defaultMessage="No labels yet" />
+          </p>
         ) : (
           <div className="max-h-52 overflow-y-auto p-1">
             {labels.map((l) => (

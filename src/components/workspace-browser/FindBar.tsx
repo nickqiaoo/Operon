@@ -1,9 +1,9 @@
-import { forwardRef, type CSSProperties, type ReactNode, type MouseEvent as ReactMouseEvent } from "react"
-import { useIntl } from "react-intl"
-import { ArrowDown, ArrowUp, CaseSensitive, Regex, WholeWord, X } from "lucide-react"
-import { cn } from "@/lib/utils"
-import type { FindOptions, TextFindState } from "./useTextFind"
-import { IconButton } from "@/components/ui/icon-button"
+import { forwardRef, type CSSProperties, type ReactNode, type MouseEvent as ReactMouseEvent } from 'react'
+import { useIntl } from 'react-intl'
+import { ArrowDown, ArrowUp, CaseSensitive, Regex, WholeWord, X } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import type { FindOptions, TextFindState } from './useTextFind'
+import { IconButton } from '@/components/ui/icon-button'
 
 interface FindBarProps {
   query: string
@@ -22,19 +22,19 @@ interface FindBarProps {
  */
 export const FindBar = forwardRef<HTMLInputElement, FindBarProps>(function FindBar(
   { query, onQueryChange, options, onOptionsChange, find, onClose, style },
-  inputRef
+  inputRef,
 ) {
   const intl = useIntl()
   const hasQuery = query.length > 0
   const status = !hasQuery
     ? null
     : find.error != null
-      ? intl.formatMessage({ id: "filePreview.find.invalid", defaultMessage: "Invalid pattern" })
+      ? intl.formatMessage({ id: 'filePreview.find.invalid', defaultMessage: 'Invalid pattern' })
       : find.count === 0
-        ? intl.formatMessage({ id: "filePreview.find.noResults", defaultMessage: "No results" })
+        ? intl.formatMessage({ id: 'filePreview.find.noResults', defaultMessage: 'No results' })
         : intl.formatMessage(
-            { id: "filePreview.find.position", defaultMessage: "{current} of {total}" },
-            { current: find.index + 1, total: find.truncated ? `${find.count}+` : find.count }
+            { id: 'filePreview.find.position', defaultMessage: '{current} of {total}' },
+            { current: find.index + 1, total: find.truncated ? `${find.count}+` : find.count },
           )
 
   return (
@@ -43,7 +43,7 @@ export const FindBar = forwardRef<HTMLInputElement, FindBarProps>(function FindB
       style={style}
       className="absolute right-4 top-2 z-20 flex max-w-[calc(100%-2rem)] items-center gap-1 rounded-lg border border-border/60 bg-popover p-1 shadow-float dark:border-border/35"
       onKeyDown={(e) => {
-        if (e.key === "Escape") {
+        if (e.key === 'Escape') {
           e.preventDefault()
           e.stopPropagation()
           onClose()
@@ -52,10 +52,10 @@ export const FindBar = forwardRef<HTMLInputElement, FindBarProps>(function FindB
     >
       <div
         className={cn(
-          "flex h-7 min-w-0 items-center rounded-md border bg-background pl-2 pr-0.5",
+          'flex h-7 min-w-0 items-center rounded-md border bg-background pl-2 pr-0.5',
           find.error != null
-            ? "border-status-error/60"
-            : "border-border/50 focus-within:border-ring dark:border-border/35"
+            ? 'border-status-error/60'
+            : 'border-border/50 focus-within:border-ring dark:border-border/35',
         )}
       >
         <input
@@ -63,34 +63,34 @@ export const FindBar = forwardRef<HTMLInputElement, FindBarProps>(function FindB
           value={query}
           onChange={(e) => onQueryChange(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key !== "Enter" || e.nativeEvent.isComposing) return
+            if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
             e.preventDefault()
             if (e.shiftKey) find.previous()
             else find.next()
           }}
-          placeholder={intl.formatMessage({ id: "filePreview.find.placeholder", defaultMessage: "Find" })}
-          aria-label={intl.formatMessage({ id: "filePreview.find.placeholder", defaultMessage: "Find" })}
+          placeholder={intl.formatMessage({ id: 'filePreview.find.placeholder', defaultMessage: 'Find' })}
+          aria-label={intl.formatMessage({ id: 'filePreview.find.placeholder', defaultMessage: 'Find' })}
           title={find.error ?? undefined}
           spellCheck={false}
           className="h-full w-40 min-w-0 bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground"
         />
         <OptionToggle
           active={options.caseSensitive}
-          label={intl.formatMessage({ id: "filePreview.find.matchCase", defaultMessage: "Match case" })}
+          label={intl.formatMessage({ id: 'filePreview.find.matchCase', defaultMessage: 'Match case' })}
           onClick={() => onOptionsChange({ ...options, caseSensitive: !options.caseSensitive })}
         >
           <CaseSensitive className="h-3.5 w-3.5" />
         </OptionToggle>
         <OptionToggle
           active={options.wholeWord}
-          label={intl.formatMessage({ id: "filePreview.find.wholeWord", defaultMessage: "Match whole word" })}
+          label={intl.formatMessage({ id: 'filePreview.find.wholeWord', defaultMessage: 'Match whole word' })}
           onClick={() => onOptionsChange({ ...options, wholeWord: !options.wholeWord })}
         >
           <WholeWord className="h-3.5 w-3.5" />
         </OptionToggle>
         <OptionToggle
           active={options.regex}
-          label={intl.formatMessage({ id: "filePreview.find.regex", defaultMessage: "Use regular expression" })}
+          label={intl.formatMessage({ id: 'filePreview.find.regex', defaultMessage: 'Use regular expression' })}
           onClick={() => onOptionsChange({ ...options, regex: !options.regex })}
         >
           <Regex className="h-3.5 w-3.5" />
@@ -99,15 +99,15 @@ export const FindBar = forwardRef<HTMLInputElement, FindBarProps>(function FindB
       <span
         aria-live="polite"
         className={cn(
-          "min-w-[4.5rem] shrink-0 px-1.5 text-xs tabular-nums",
-          find.error != null ? "text-status-error" : "text-muted-foreground"
+          'min-w-[4.5rem] shrink-0 px-1.5 text-xs tabular-nums',
+          find.error != null ? 'text-status-error' : 'text-muted-foreground',
         )}
       >
         {status}
       </span>
       <IconButton
         onMouseDown={keepInputFocus}
-        label={intl.formatMessage({ id: "filePreview.find.previous", defaultMessage: "Previous match" })}
+        label={intl.formatMessage({ id: 'filePreview.find.previous', defaultMessage: 'Previous match' })}
         disabled={find.count === 0}
         onClick={find.previous}
       >
@@ -115,7 +115,7 @@ export const FindBar = forwardRef<HTMLInputElement, FindBarProps>(function FindB
       </IconButton>
       <IconButton
         onMouseDown={keepInputFocus}
-        label={intl.formatMessage({ id: "filePreview.find.next", defaultMessage: "Next match" })}
+        label={intl.formatMessage({ id: 'filePreview.find.next', defaultMessage: 'Next match' })}
         disabled={find.count === 0}
         onClick={find.next}
       >
@@ -123,7 +123,7 @@ export const FindBar = forwardRef<HTMLInputElement, FindBarProps>(function FindB
       </IconButton>
       <IconButton
         onMouseDown={keepInputFocus}
-        label={intl.formatMessage({ id: "filePreview.find.close", defaultMessage: "Close" })}
+        label={intl.formatMessage({ id: 'filePreview.find.close', defaultMessage: 'Close' })}
         onClick={onClose}
       >
         <X className="h-3.5 w-3.5" />
@@ -155,10 +155,10 @@ function OptionToggle({
       onMouseDown={keepInputFocus}
       onClick={onClick}
       className={cn(
-        "flex size-6 shrink-0 items-center justify-center rounded transition-colors",
+        'flex size-6 shrink-0 items-center justify-center rounded transition-colors',
         active
-          ? "bg-secondary-active text-foreground"
-          : "text-muted-foreground hover:bg-secondary-hover hover:text-foreground"
+          ? 'bg-secondary-active text-foreground'
+          : 'text-muted-foreground hover:bg-secondary-hover hover:text-foreground',
       )}
     >
       {children}

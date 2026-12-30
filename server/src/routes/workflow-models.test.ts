@@ -58,9 +58,7 @@ async function listModels(args: Record<string, unknown>): Promise<{ agents: Entr
   await new Promise<void>((resolve) => (server.listening ? resolve() : server.once('listening', resolve)))
   const { port } = server.address() as AddressInfo
   const client = new Client({ name: 'workflow-models-test', version: '1.0.0' })
-  await client.connect(
-    new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/api/workflow-mcp`)),
-  )
+  await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/api/workflow-mcp`)))
   const result = (await client.callTool({ name: LIST_MODELS_TOOL_NAME, arguments: args })) as {
     content?: Array<{ text?: string }>
   }

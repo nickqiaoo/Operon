@@ -37,7 +37,16 @@ export const OPENCODE_SESSION_META = 'ai.opencode/sessionID'
  * (including the user's own) never see it.
  */
 // `assistant` covers the personal assistant's own servers (`assistant`, `assistant_worker`, …).
-const CALLER_ROUTED_SERVERS = ['external_agent', 'bot_progress', 'bot_message', 'project_home', 'workflow', 'operon_cua_repl', 'schedule', 'assistant']
+const CALLER_ROUTED_SERVERS = [
+  'external_agent',
+  'bot_progress',
+  'bot_message',
+  'project_home',
+  'workflow',
+  'operon_cua_repl',
+  'schedule',
+  'assistant',
+]
 
 /** A nested result kept for a card is capped; the program itself still gets all of it. */
 const NESTED_RESULT_MAX_CHARS = 64_000
@@ -153,7 +162,11 @@ export function writeOpencodeCallerPlugin(): string {
   mkdirSync(dir, { recursive: true })
   const file = path.join(dir, 'index.js')
   writeFileSync(file, OPENCODE_CALLER_PLUGIN_SOURCE, 'utf8')
-  writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'operon-caller-identity', type: 'module', exports: './index.js' }), 'utf8')
+  writeFileSync(
+    path.join(dir, 'package.json'),
+    JSON.stringify({ name: 'operon-caller-identity', type: 'module', exports: './index.js' }),
+    'utf8',
+  )
   return pathToFileURL(dir).href
 }
 

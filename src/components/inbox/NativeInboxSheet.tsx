@@ -1,15 +1,21 @@
-import { useEffect, useMemo, useRef, type RefObject } from "react"
-import { useIntl, type IntlShape } from "react-intl"
-import { activeEntryTitle, useLocationLabel } from "@/components/active/ActiveConversations"
-import { dismissibleNotification, entryNotificationIds, unreadNotificationIds, type ActiveEntry } from "@/lib/active-conversations"
-import { useRelativeTime } from "@/hooks/useRelativeTime"
-import { useInboxUnread } from "@/lib/inbox-queries"
-import { hasNativeTabBar, NativeShell, type NativeInboxState } from "@/lib/native"
-import { useInboxStore } from "@/stores/inbox-store"
-import { openFocusEntry } from "./InboxButton"
-import { focusEntrySymbol } from "./InboxItem"
-import { focusInboxMessages, usePhoneFocusEntries } from "./InboxPanel"
-import { localizeNotification } from "./localize-notification"
+import { useEffect, useMemo, useRef, useImperativeHandle, type RefObject } from 'react'
+import { useIntl, type IntlShape } from 'react-intl'
+import { activeEntryTitle, useLocationLabel } from '@/components/active/ActiveConversations'
+import {
+  dismissibleNotification,
+  entryNotificationIds,
+  unreadNotificationIds,
+  type ActiveEntry,
+} from '@/lib/active-conversations'
+import { useRelativeTime } from '@/hooks/useRelativeTime'
+import { useInboxUnread } from '@/lib/inbox-queries'
+import { hasNativeTabBar, NativeShell, type NativeInboxState } from '@/lib/native'
+import { useInboxStore } from '@/stores/inbox-store'
+import { openFocusEntry } from './InboxButton'
+import { focusEntrySymbol } from './InboxItem'
+import { focusInboxMessages, usePhoneFocusEntries } from './InboxPanel'
+import { localizeNotification } from './localize-notification'
+import { useLatest } from '@/hooks/useLatest'
 
 // The phone inbox as a native sheet (InboxSheet.swift / InboxSheet.kt), with
 // the same rows as the web InboxPanel. While the sheet is up every change is
@@ -29,8 +35,19 @@ function labels(intl: IntlShape) {
     markAllRead: intl.formatMessage(focusInboxMessages.markAllRead),
     empty: intl.formatMessage(focusInboxMessages.empty),
     loading: intl.formatMessage(focusInboxMessages.loading),
-    loadMore: "",
+    loadMore: '',
   }
+}
+
+const rowIds = new Map<string, number>()
+
+/** The native rows are keyed by a number; entries by a string ("chat:12", "notification:7"). */
+function rowIdOf(key: string): number {
+  const known = rowIds.get(key)
+  if (known !== undefined) return known
+  const id = rowIds.size + 1
+  rowIds.set(key, id)
+  return id
 }
 
 interface NativeInboxSheetProps {
@@ -52,32 +69,27 @@ export function NativeInboxSheet({ handle, onOpen, onAttentionChange }: NativeIn
   const locationOf = useLocationLabel()
   const { isPending } = useInboxUnread()
 
-  // The native rows are keyed by a number; entries by a string ("chat:12", "notification:7").
-  const rowIds = useRef(new Map<string, number>())
   const snapshot = useMemo(() => {
     const byId = new Map<number, ActiveEntry>()
-    const items: NativeInboxState["items"] = entries.map((entry) => {
-      let id = rowIds.current.get(entry.key)
-      if (id == null) {
-        id = rowIds.current.size + 1
-        rowIds.current.set(entry.key, id)
-      }
+    const items: NativeInboxState['items'] = entries.map((entry) => {
+      const id = rowIdOf(entry.key)
       byId.set(id, entry)
-      const body = (entry.notification ? localizeNotification(entry.notification, intl).body : null) || locationOf(entry)
+      const body =
+        (entry.notification ? localizeNotification(entry.notification, intl).body : null) || locationOf(entry)
       return {
         id,
         title: activeEntryTitle(entry, intl),
         body: body || undefined,
-        time: entry.at > 0 ? relativeTime(entry.at, { compact: true }) : "",
+        time: entry.at > 0 ? relativeTime(entry.at, { compact: true }) : '',
         symbol: focusEntrySymbol(entry),
-        action: entry.group === "needs",
-        unread: entry.group === "needs" || entry.group === "done",
+        action: entry.group === 'needs',
+        unread: entry.group === 'needs' || entry.group === 'done',
         dismissible: dismissibleNotification(entry) != null,
       }
     })
     const unreadIds = unreadNotificationIds(entries)
     const state: NativeInboxState = {
-      filter: "",
+      filter: '',
       items,
       loading: isPending && entries.length === 0,
       loadingMore: false,
@@ -87,62 +99,60 @@ export function NativeInboxSheet({ handle, onOpen, onAttentionChange }: NativeIn
     return { state, byId, unreadIds }
   }, [entries, intl, isPending, locationOf, relativeTime])
 
-  const latest = useRef({ snapshot, intl, onOpen })
-  latest.current = { snapshot, intl, onOpen }
+  const latestRef = useLatest({ snapshot, intl, onOpen })
   const presented = useRef(false)
 
   useEffect(() => {
     if (!hasNativeTabBar()) return
     const handles = [
-      NativeShell.addListener("inboxAction", ({ action, id }) => {
-        const { snapshot: current, onOpen: open } = latest.current
+      NativeShell.addListener('inboxAction', ({ action, id }) => {
+        const { snapshot: current, onOpen: open } = latestRef.current
         const entry = id != null ? current.byId.get(id) : undefined
         const { markRead } = useInboxStore.getState()
-        if (action === "open" && entry) {
+        if (action === 'open' && entry) {
           void NativeShell.dismissInboxSheet().catch(() => {})
           openFocusEntry(entry, open)
-        } else if (action === "archive" && entry) {
+        } else if (action === 'archive' && entry) {
           if (dismissibleNotification(entry)) void markRead(entryNotificationIds(entry))
-        } else if (action === "markAllRead") {
+        } else if (action === 'markAllRead') {
           void markRead(current.unreadIds)
         }
       }),
-      NativeShell.addListener("inboxSheetDismissed", () => {
+      NativeShell.addListener('inboxSheetDismissed', () => {
         presented.current = false
       }),
     ]
     return () => {
       for (const listener of handles) void listener.then((h) => h.remove()).catch(() => {})
     }
-  }, [])
+  }, [latestRef])
 
   // Mirror the rows into the sheet while it is up.
   useEffect(() => {
     if (presented.current) void NativeShell.updateInboxSheet({ state: snapshot.state }).catch(() => {})
   }, [snapshot])
 
-  useEffect(() => {
-    handle.current = {
+  useImperativeHandle(
+    handle,
+    () => ({
       open: async () => {
         if (!hasNativeTabBar()) return false
         try {
-          const { snapshot: current, intl: currentIntl } = latest.current
+          const { snapshot: current, intl: currentIntl } = latestRef.current
           await NativeShell.presentInboxSheet({ labels: labels(currentIntl), state: current.state })
           presented.current = true
           // Rows may have changed between the snapshot sent and the sheet coming up.
-          void NativeShell.updateInboxSheet({ state: latest.current.snapshot.state }).catch(() => {})
+          void NativeShell.updateInboxSheet({ state: latestRef.current.snapshot.state }).catch(() => {})
           return true
         } catch {
           return false
         }
       },
-    }
-    return () => {
-      handle.current = null
-    }
-  }, [handle])
+    }),
+    [latestRef],
+  )
 
-  const attention = entries.some((entry) => entry.group === "needs" || entry.group === "done")
+  const attention = entries.some((entry) => entry.group === 'needs' || entry.group === 'done')
   useEffect(() => {
     onAttentionChange(attention)
   }, [attention, onAttentionChange])

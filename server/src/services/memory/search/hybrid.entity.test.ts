@@ -12,12 +12,7 @@
 import { describe, it, expect } from 'vitest'
 import type { MemoryEngine } from '../engine.js'
 import type { MemoryPage, MemoryPageResult } from '../types.js'
-import {
-  detectQueryEntities,
-  resultMentionsEntity,
-  computeEntityBoosts,
-  type QueryEntity,
-} from './hybrid.js'
+import { detectQueryEntities, resultMentionsEntity, computeEntityBoosts, type QueryEntity } from './hybrid.js'
 
 /**
  * Stub engine exposing only `listPages` — keeps these tests off better-sqlite3's
@@ -28,21 +23,21 @@ import {
 function fakeEngine(entitySlugs: string[]): MemoryEngine {
   const pages: MemoryPage[] = entitySlugs.map((slug) => ({
     type: 'entities',
-	    slug,
-	    truth: '',
-	    revision: 1,
-	    updated_at: 0,
-	  }))
+    slug,
+    truth: '',
+    revision: 1,
+    updated_at: 0,
+  }))
   return { listPages: () => pages } as unknown as MemoryEngine
 }
 
 function result(over: Partial<MemoryPageResult>): MemoryPageResult {
   return {
     type: 'cases',
-	    slug: 'x',
-	    truth: '',
-	    revision: 1,
-	    updated_at: 0,
+    slug: 'x',
+    truth: '',
+    revision: 1,
+    updated_at: 0,
     timeline: [],
     ...over,
   }

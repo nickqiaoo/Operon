@@ -16,12 +16,8 @@ vi.mock('../services/ai/providers.js', () => ({
 }))
 vi.mock('../services/ai/provider-models-cache.js', () => ({ warmAllProviders: async () => {} }))
 
-const {
-  LIST_MODELS_TOOL_NAME,
-  WORKFLOW_MCP_TOOL_NAME,
-  workflowMcpRoutes,
-  workflowToolDescription,
-} = await import('./workflow-mcp.js')
+const { LIST_MODELS_TOOL_NAME, WORKFLOW_MCP_TOOL_NAME, workflowMcpRoutes, workflowToolDescription } =
+  await import('./workflow-mcp.js')
 
 describe('Workflow MCP tool contract', () => {
   const closeCallbacks: Array<() => Promise<void>> = []
@@ -87,7 +83,7 @@ describe('Workflow MCP tool contract', () => {
     const httpServer = serve({ fetch: app.fetch, port: 0 })
     closeCallbacks.push(async () => {
       await new Promise<void>((resolve, reject) => {
-        httpServer.close((error) => error ? reject(error) : resolve())
+        httpServer.close((error) => (error ? reject(error) : resolve()))
       })
     })
     await new Promise<void>((resolve) => {
@@ -97,11 +93,7 @@ describe('Workflow MCP tool contract', () => {
 
     const { port } = httpServer.address() as AddressInfo
     const client = new Client({ name: 'workflow-contract-test', version: '1.0.0' })
-    await client.connect(
-      new StreamableHTTPClientTransport(
-        new URL(`http://127.0.0.1:${port}/api/workflow-mcp`),
-      ),
-    )
+    await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/api/workflow-mcp`)))
     closeCallbacks.push(() => client.close())
 
     const result = await client.listTools()
@@ -121,7 +113,7 @@ describe('Workflow MCP tool contract', () => {
     const httpServer = serve({ fetch: app.fetch, port: 0 })
     closeCallbacks.push(async () => {
       await new Promise<void>((resolve, reject) => {
-        httpServer.close((error) => error ? reject(error) : resolve())
+        httpServer.close((error) => (error ? reject(error) : resolve()))
       })
     })
     await new Promise<void>((resolve) => {
@@ -131,11 +123,7 @@ describe('Workflow MCP tool contract', () => {
 
     const { port } = httpServer.address() as AddressInfo
     const client = new Client({ name: 'workflow-agenttype-test', version: '1.0.0' })
-    await client.connect(
-      new StreamableHTTPClientTransport(
-        new URL(`http://127.0.0.1:${port}/api/workflow-mcp`),
-      ),
-    )
+    await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/api/workflow-mcp`)))
     closeCallbacks.push(() => client.close())
 
     const script = [
@@ -165,7 +153,7 @@ describe('Workflow MCP tool contract', () => {
     const httpServer = serve({ fetch: app.fetch, port: 0 })
     closeCallbacks.push(async () => {
       await new Promise<void>((resolve, reject) => {
-        httpServer.close((error) => error ? reject(error) : resolve())
+        httpServer.close((error) => (error ? reject(error) : resolve()))
       })
     })
     await new Promise<void>((resolve) => {
@@ -175,11 +163,7 @@ describe('Workflow MCP tool contract', () => {
 
     const { port } = httpServer.address() as AddressInfo
     const client = new Client({ name: 'workflow-model-test', version: '1.0.0' })
-    await client.connect(
-      new StreamableHTTPClientTransport(
-        new URL(`http://127.0.0.1:${port}/api/workflow-mcp`),
-      ),
-    )
+    await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/api/workflow-mcp`)))
     closeCallbacks.push(() => client.close())
 
     // agentType is present, so this gets past the first gate; the model is not.
@@ -209,7 +193,7 @@ describe('Workflow MCP tool contract', () => {
     const httpServer = serve({ fetch: app.fetch, port: 0 })
     closeCallbacks.push(async () => {
       await new Promise<void>((resolve, reject) => {
-        httpServer.close((error) => error ? reject(error) : resolve())
+        httpServer.close((error) => (error ? reject(error) : resolve()))
       })
     })
     await new Promise<void>((resolve) => {
@@ -219,11 +203,7 @@ describe('Workflow MCP tool contract', () => {
 
     const { port } = httpServer.address() as AddressInfo
     const client = new Client({ name: 'workflow-consent-test', version: '1.0.0' })
-    await client.connect(
-      new StreamableHTTPClientTransport(
-        new URL(`http://127.0.0.1:${port}/api/workflow-mcp`),
-      ),
-    )
+    await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/api/workflow-mcp`)))
     closeCallbacks.push(() => client.close())
 
     // A perfectly valid script — every agent names an agentType. What is missing

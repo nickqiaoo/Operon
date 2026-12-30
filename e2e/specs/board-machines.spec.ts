@@ -6,39 +6,75 @@ const api = 'http://127.0.0.1:' + (process.env.PW_CI_SERVER_PORT ?? 4100) + '/ap
 
 // Identical database and repository ids on purpose. Only the node differs.
 async function setup(page: Page, fromFocus = false) {
-  const { projects: [project] } = await (await page.request.get(api + '/projects?include=workspaces')).json()
-  const created = await page.request.post(api + '/tasks', { data: { projectId: project.id, title: 'Verify local draft' } })
+  const {
+    projects: [project],
+  } = await (await page.request.get(api + '/projects?include=workspaces')).json()
+  const created = await page.request.post(api + '/tasks', {
+    data: { projectId: project.id, title: 'Verify local draft' },
+  })
   expect(created.ok()).toBe(true)
   const { task }: { task: TaskDetail } = await created.json()
-  const { agent } = await (await page.request.post(api + '/agents', {
-    data: { name: 'Pip', provider: 'fake', model: 'fake-1' },
-  })).json()
+  const { agent } = await (
+    await page.request.post(api + '/agents', {
+      data: { name: 'Pip', provider: 'fake', model: 'fake-1' },
+    })
+  ).json()
   const remote = { ...task, title: 'Verify remote draft' }
   const state = { online: true, paired: true }
   let createdRemote: TaskDetail | undefined
   const writes: string[] = []
-  await page.route('**/api/delegations/local/machines', route => route.fulfill({ json: { machines: [
-    { nodeId: 'home', label: 'Home', online: true, current: true },
-    { nodeId: 'air', label: 'Office', online: state.online, current: false, paired: state.paired },
-    { nodeId: 'off', label: 'Studio', online: false, current: false, paired: true },
-    { nodeId: 'unpaired', label: 'Private', online: true, current: false, paired: false },
-  ] } }))
-  await page.route('**/api/remote/air/**', route => {
+  await page.route('**/api/delegations/local/machines', (route) =>
+    route.fulfill({
+      json: {
+        machines: [
+          { nodeId: 'home', label: 'Home', online: true, current: true },
+          { nodeId: 'air', label: 'Office', online: state.online, current: false, paired: state.paired },
+          { nodeId: 'off', label: 'Studio', online: false, current: false, paired: true },
+          { nodeId: 'unpaired', label: 'Private', online: true, current: false, paired: false },
+        ],
+      },
+    }),
+  )
+  await page.route('**/api/remote/air/**', (route) => {
     const request = route.request()
     const path = new URL(request.url()).pathname.slice('/api/remote/air'.length)
     if (request.method() !== 'GET') writes.push(request.method() + ' ' + path)
-    if (path === '/inbox') return route.fulfill({ json: { notifications: fromFocus ? [{
-      id: 87, taskId: task.id, chatId: null, title: remote.title, severity: 'action', kind: 'task_in_review',
-      createdAt: Date.now(), updatedAt: Date.now(),
-    }] : [] } })
+    if (path === '/inbox')
+      return route.fulfill({
+        json: {
+          notifications: fromFocus
+            ? [
+                {
+                  id: 87,
+                  taskId: task.id,
+                  chatId: null,
+                  title: remote.title,
+                  severity: 'action',
+                  kind: 'task_in_review',
+                  createdAt: Date.now(),
+                  updatedAt: Date.now(),
+                },
+              ]
+            : [],
+        },
+      })
     if (path === '/inbox/read') return route.fulfill({ json: { ids: [87] } })
     if (path === '/chat-history') return route.fulfill({ json: [] })
     if (path === '/projects') return route.fulfill({ json: { projects: [{ ...project, name: 'Office repo' }] } })
     if (path === '/agents') return route.fulfill({ json: { agents: [agent] } })
     if (path === '/tasks/labels') return route.fulfill({ json: { labels: [] } })
     if (path === '/tasks/' + task.id + '/comments') {
-      const activity = { id: 101, actorType: 'human' as const, actorId: null, actorName: 'Owner', kind: 'comment' as const,
-        taskId: task.id, meta: null, body: request.postDataJSON().body, createdAt: Date.now() }
+      const activity = {
+        id: 101,
+        actorType: 'human' as const,
+        actorId: null,
+        actorName: 'Owner',
+        kind: 'comment' as const,
+        taskId: task.id,
+        meta: null,
+        body: request.postDataJSON().body,
+        createdAt: Date.now(),
+      }
       remote.activity = [...remote.activity, activity]
       return route.fulfill({ json: { activity } })
     }
@@ -71,7 +107,10 @@ async function setup(page: Page, fromFocus = false) {
 test('Focus opens the remote task despite a matching local id', async ({ page }) => {
   fakeOnly()
   const { task, writes } = await setup(page, true)
-  await page.getByTestId('sidebar-focus').getByRole('button', { name: /Verify remote draft/ }).click()
+  await page
+    .getByTestId('sidebar-focus')
+    .getByRole('button', { name: /Verify remote draft/ })
+    .click()
   const comment = page.getByRole('textbox', { name: 'Comment' })
   await comment.fill('Only on Office')
   await comment.press('Control+Enter')
@@ -89,8 +128,10 @@ test('the board keeps tasks with matching ids on separate machines', async ({ pa
   await expect(page.getByText('Studio is unavailable')).toHaveCount(0)
   await machine.click()
   const offline = page.getByRole('option', { name: /Studio.*Offline/ })
-  await expect(offline.getByText('Studio', { exact: true })).not.toHaveCSS('color',
-    await page.getByRole('option', { name: 'Office', exact: true }).evaluate(el => getComputedStyle(el).color))
+  await expect(offline.getByText('Studio', { exact: true })).not.toHaveCSS(
+    'color',
+    await page.getByRole('option', { name: 'Office', exact: true }).evaluate((el) => getComputedStyle(el).color),
+  )
   await offline.click()
   await expect(page.getByText('Studio is unavailable')).toBeVisible()
   await machine.click()
@@ -113,7 +154,10 @@ test('the board keeps tasks with matching ids on separate machines', async ({ pa
   await page.getByRole('option', { name: 'Office' }).click()
   await expect(remote).toBeVisible()
   await expect(local).toHaveCount(0)
-  await expect(page.getByTestId('machine-strip').getByRole('button', { name: 'Home' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('machine-strip').getByRole('button', { name: 'Home' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
 })
 
 test('assignment and dispatch stay on the task host even with a same-named local bot', async ({ page }) => {

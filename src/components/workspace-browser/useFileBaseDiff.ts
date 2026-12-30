@@ -1,13 +1,13 @@
-import { useMemo } from "react"
-import { useQuery } from "@tanstack/react-query"
-import { parseDiffFromFile, type FileDiffMetadata } from "@pierre/diffs"
-import { PIERRE_PARSE_DIFF_OPTIONS } from "@shared/tool-rendering/diff"
-import type { GitStatusEntry } from "@pierre/trees"
-import { onNode, useChatApi, useChatNodeId } from "@/lib/chat-api-context"
-import { gitKeys, resolveDefaultBase } from "@/lib/git-queries"
-import { PIERRE_GIT_STATUS } from "@/components/app-shell/content/review/constants"
-import { isUntracked } from "@/components/app-shell/content/review/diff-utils"
-import { useFilePreviewDiffStore } from "@/stores/file-preview-diff-store"
+import { useMemo } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { parseDiffFromFile, type FileDiffMetadata } from '@pierre/diffs'
+import { PIERRE_PARSE_DIFF_OPTIONS } from '@shared/tool-rendering/diff'
+import type { GitStatusEntry } from '@pierre/trees'
+import { onNode, useChatApi, useChatNodeId } from '@/lib/chat-api-context'
+import { gitKeys, resolveDefaultBase } from '@/lib/git-queries'
+import { PIERRE_GIT_STATUS } from '@/components/app-shell/content/review/constants'
+import { isUntracked } from '@/components/app-shell/content/review/diff-utils'
+import { useFilePreviewDiffStore } from '@/stores/file-preview-diff-store'
 
 /** Past this, either side is too big to diff on the main thread (Codex's cap). */
 const MAX_DIFF_CHARS = 2 * 1024 * 1024
@@ -30,32 +30,31 @@ export interface DiffBase {
 export function useDiffBase(rootPath: string | null | undefined, enabled: boolean): DiffBase {
   const api = useChatApi()
   const nodeId = useChatNodeId()
-  const root = rootPath ?? ""
+  const root = rootPath ?? ''
   const remembered = useFilePreviewDiffStore((s) => (rootPath ? s.baseByRoot[rootPath] : undefined))
   // Same key as `mergeQuery` below once it settles on this base, so no extra request.
   const rememberedQuery = useQuery({
-    queryKey: onNode(gitKeys.mergeBase(root, remembered ?? ""), nodeId),
-    queryFn: () => api.gitMergeBase(root, remembered ?? ""),
-    enabled: enabled && root !== "" && remembered != null,
+    queryKey: onNode(gitKeys.mergeBase(root, remembered ?? ''), nodeId),
+    queryFn: () => api.gitMergeBase(root, remembered ?? ''),
+    enabled: enabled && root !== '' && remembered != null,
     staleTime: 5_000,
   })
   // A picked base that no longer shares history with HEAD (deleted, or the
   // history was rewritten) falls back to the default. Otherwise the diff toggle
   // and the base pill both hide, leaving no way to pick another one.
-  const rememberedStale =
-    rememberedQuery.isError || (rememberedQuery.isSuccess && rememberedQuery.data == null)
+  const rememberedStale = rememberedQuery.isError || (rememberedQuery.isSuccess && rememberedQuery.data == null)
   const chosen = rememberedStale ? undefined : remembered
   const defaultQuery = useQuery({
     queryKey: onNode(gitKeys.defaultBase(root), nodeId),
     queryFn: () => resolveDefaultBase(root, api),
-    enabled: enabled && root !== "" && chosen == null,
+    enabled: enabled && root !== '' && chosen == null,
     staleTime: 60_000,
   })
-  const base = chosen ?? (defaultQuery.isSuccess ? defaultQuery.data : defaultQuery.isError ? "HEAD" : null)
+  const base = chosen ?? (defaultQuery.isSuccess ? defaultQuery.data : defaultQuery.isError ? 'HEAD' : null)
   const mergeQuery = useQuery({
-    queryKey: onNode(gitKeys.mergeBase(root, base ?? ""), nodeId),
-    queryFn: () => api.gitMergeBase(root, base ?? ""),
-    enabled: enabled && root !== "" && base != null,
+    queryKey: onNode(gitKeys.mergeBase(root, base ?? ''), nodeId),
+    queryFn: () => api.gitMergeBase(root, base ?? ''),
+    enabled: enabled && root !== '' && base != null,
     staleTime: 5_000,
   })
   return {
@@ -82,18 +81,15 @@ export interface ChangedFileEntry extends GitStatusEntry {
   deletions?: number
 }
 
-export function useChangedFiles(
-  rootPath: string | null | undefined,
-  enabled: boolean
-): ChangedFileEntry[] | null {
+export function useChangedFiles(rootPath: string | null | undefined, enabled: boolean): ChangedFileEntry[] | null {
   const api = useChatApi()
   const nodeId = useChatNodeId()
-  const root = rootPath ?? ""
-  const active = enabled && root !== ""
+  const root = rootPath ?? ''
+  const active = enabled && root !== ''
   const { mergeBase } = useDiffBase(rootPath, active)
   const rangeQuery = useQuery({
-    queryKey: onNode(gitKeys.changedFiles(root, mergeBase ?? ""), nodeId),
-    queryFn: () => api.gitDiffRange(root, mergeBase ?? "", null),
+    queryKey: onNode(gitKeys.changedFiles(root, mergeBase ?? ''), nodeId),
+    queryFn: () => api.gitDiffRange(root, mergeBase ?? '', null),
     enabled: active && mergeBase != null,
     staleTime: 5_000,
   })
@@ -111,7 +107,7 @@ export function useChangedFiles(
     if (range == null || status == null) return null
     const entries: ChangedFileEntry[] = range.map((file) => ({
       path: file.path,
-      status: PIERRE_GIT_STATUS[file.status.charAt(0)] ?? "modified",
+      status: PIERRE_GIT_STATUS[file.status.charAt(0)] ?? 'modified',
       additions: file.additions,
       deletions: file.deletions,
     }))
@@ -119,7 +115,7 @@ export function useChangedFiles(
     for (const file of [...status.untracked, ...status.unstaged.filter(isUntracked)]) {
       if (seen.has(file.path)) continue
       seen.add(file.path)
-      entries.push({ path: file.path, status: "untracked" })
+      entries.push({ path: file.path, status: 'untracked' })
     }
     return entries
   }, [range, status])
@@ -134,12 +130,12 @@ export interface DiffChange {
 }
 
 export type FileBaseDiff =
-  | { status: "off" }
-  | { status: "loading" }
+  | { status: 'off' }
+  | { status: 'loading' }
   /** Same as the base (or gitignored): the file reads plain. */
-  | { status: "unchanged" }
-  | { status: "too-large" }
-  | { status: "ready"; fileDiff: FileDiffMetadata; changes: DiffChange[] }
+  | { status: 'unchanged' }
+  | { status: 'too-large' }
+  | { status: 'ready'; fileDiff: FileDiffMetadata; changes: DiffChange[] }
 
 /**
  * Diff the previewed file's current contents against the comparison base,
@@ -161,50 +157,49 @@ export function useFileBaseDiff({
 }): { base: DiffBase; diff: FileBaseDiff } {
   const api = useChatApi()
   const nodeId = useChatNodeId()
-  const root = rootPath ?? ""
+  const root = rootPath ?? ''
   const changedFiles = useChangedFiles(rootPath, enabled && relativePath != null)
-  const changed =
-    changedFiles != null && relativePath != null && changedFiles.some((f) => f.path === relativePath)
-  const active = enabled && root !== "" && relativePath != null
+  const changed = changedFiles != null && relativePath != null && changedFiles.some((f) => f.path === relativePath)
+  const active = enabled && root !== '' && relativePath != null
   const base = useDiffBase(rootPath, active)
   const mergeBase = base.mergeBase
   const blobQuery = useQuery({
-    queryKey: onNode(gitKeys.blob(root, mergeBase ?? "", relativePath ?? ""), nodeId),
+    queryKey: onNode(gitKeys.blob(root, mergeBase ?? '', relativePath ?? ''), nodeId),
     // `./` makes the path relative to the root rather than the repo top level,
     // which differ when the workspace is a subfolder. Empty = not at that commit.
-    queryFn: () => api.gitShow(root, mergeBase ?? "", `./${relativePath}`),
+    queryFn: () => api.gitShow(root, mergeBase ?? '', `./${relativePath}`),
     enabled: active && changed && mergeBase != null,
     staleTime: Infinity,
   })
   const oldText = blobQuery.data
 
   const diff = useMemo<FileBaseDiff>(() => {
-    if (!active || !base.available) return { status: "off" }
-    if (changedFiles == null) return { status: "loading" }
+    if (!active || !base.available) return { status: 'off' }
+    if (changedFiles == null) return { status: 'loading' }
     // Not in the tree's changed set (unchanged, or gitignored): read it plain.
-    if (!changed) return { status: "unchanged" }
-    if (contents == null || oldText == null) return { status: "loading" }
+    if (!changed) return { status: 'unchanged' }
+    if (contents == null || oldText == null) return { status: 'loading' }
     if (contents.length > MAX_DIFF_CHARS || oldText.length > MAX_DIFF_CHARS) {
-      return { status: "too-large" }
+      return { status: 'too-large' }
     }
-    const name = relativePath ?? ""
+    const name = relativePath ?? ''
     let fileDiff: FileDiffMetadata
     try {
       fileDiff = parseDiffFromFile({ name, contents: oldText }, { name, contents }, PIERRE_PARSE_DIFF_OPTIONS)
     } catch {
-      return { status: "too-large" }
+      return { status: 'too-large' }
     }
     const changes: DiffChange[] = []
     for (const hunk of fileDiff.hunks) {
       for (const block of hunk.hunkContent) {
-        if (block.type !== "change") continue
+        if (block.type !== 'change') continue
         changes.push({
           deletionLine: block.deletions > 0 ? block.deletionLineIndex + 1 : null,
           additionLine: block.additions > 0 ? block.additionLineIndex + 1 : null,
         })
       }
     }
-    return { status: "ready", fileDiff, changes }
+    return { status: 'ready', fileDiff, changes }
   }, [active, base.available, changedFiles, changed, contents, oldText, relativePath])
 
   return { base, diff }

@@ -1,9 +1,9 @@
-import { useEffect } from "react"
-import { useNavigationStore } from "@/stores/navigation-store"
+import { useEffect } from 'react'
+import { useNavigationStore } from '@/stores/navigation-store'
 
 export function requestProjectBoard(logicalProjectId: string, taskId?: number, nodeId?: string) {
   const navigation = useNavigationStore.getState()
-  navigation.showMain({ kind: "board", view: "board", logicalProjectId, nodeId }, taskId)
+  navigation.showMain({ kind: 'board', view: 'board', logicalProjectId, nodeId }, taskId)
 }
 
 /** Jump to a task's detail page. Raised by surfaces shared by both shells. */

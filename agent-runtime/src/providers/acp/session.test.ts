@@ -6,8 +6,7 @@ import { AcpRuntimeSession, normalizeAcpError } from './session.js'
 
 describe('normalizeAcpError', () => {
   it('preserves the message from a JSON-RPC error response', () => {
-    const message =
-      'Rate limited: "API error (status 429 Too Many Requests): subscription:free-usage-exhausted"'
+    const message = 'Rate limited: "API error (status 429 Too Many Requests): subscription:free-usage-exhausted"'
 
     const error = normalizeAcpError({
       code: -32000,
@@ -61,31 +60,48 @@ it('streams ACP window updates and per-turn usage through stdio for a generic pr
       }
     })
   `
-  const session = new AcpRuntimeSession({ cwd: process.cwd() }, {
-    providerId: 'test', cliId: 'test', label: 'Test', logo: '', fallbackCommand: process.execPath,
-    agentArgs: ['-e', agent], defaultModelId: 'model', defaultModeId: 'default', modes: [], modelProbe: 'none',
-    features: { permissions: false, attachments: false, injection: false, sessionResume: false },
-    extractModels: () => ({ models: [], currentModelId: 'model' }),
-  }, createRuntimeContext())
+  const session = new AcpRuntimeSession(
+    { cwd: process.cwd() },
+    {
+      providerId: 'test',
+      cliId: 'test',
+      label: 'Test',
+      logo: '',
+      fallbackCommand: process.execPath,
+      agentArgs: ['-e', agent],
+      defaultModelId: 'model',
+      defaultModeId: 'default',
+      modes: [],
+      modelProbe: 'none',
+      features: { permissions: false, attachments: false, injection: false, sessionResume: false },
+      extractModels: () => ({ models: [], currentModelId: 'model' }),
+    },
+    createRuntimeContext(),
+  )
   try {
     const parts: RuntimeStreamPart[] = []
     const ids: string[] = []
-    session.onSessionId(id => ids.push(id))
+    session.onSessionId((id) => ids.push(id))
     for await (const part of session.send('hello')) {
       if (part.type === 'message-metadata') expect(ids).toEqual(['s'])
       parts.push(part)
     }
-    const updates = parts.filter(part => part.type === 'message-metadata')
-    expect(updates.map(part => part.metadata.contextUsage)).toEqual([
+    const updates = parts.filter((part) => part.type === 'message-metadata')
+    expect(updates.map((part) => part.metadata.contextUsage)).toEqual([
       { promptTokens: 0, contextWindow: 1000, percentUsed: 0 },
       { promptTokens: 900, contextWindow: 1000, percentUsed: 0.9 },
       { promptTokens: 200, contextWindow: 2000, percentUsed: 0.1 },
       { promptTokens: 200, contextWindow: 2000, percentUsed: 0.1 },
     ])
-    expect(parts.find(part => part.type === 'finish-step')).toMatchObject({ usage: {
-      inputTokens: 3000, outputTokens: 100, totalTokens: 3100,
-      inputTokenDetails: { cacheReadTokens: 2500 }, outputTokenDetails: { reasoningTokens: 50 },
-    } })
+    expect(parts.find((part) => part.type === 'finish-step')).toMatchObject({
+      usage: {
+        inputTokens: 3000,
+        outputTokens: 100,
+        totalTokens: 3100,
+        inputTokenDetails: { cacheReadTokens: 2500 },
+        outputTokenDetails: { reasoningTokens: 50 },
+      },
+    })
   } finally {
     await session.close()
   }
@@ -111,31 +127,48 @@ describe('stopping a turn while the agent is still starting', () => {
       }
     })
   `
-  const createSession = () => new AcpRuntimeSession({ cwd: process.cwd() }, {
-    providerId: 'test', cliId: 'test', label: 'Test', logo: '', fallbackCommand: process.execPath,
-    agentArgs: ['-e', agent], defaultModelId: 'model', defaultModeId: 'default', modes: [], modelProbe: 'none',
-    features: { permissions: false, attachments: false, injection: false, sessionResume: false },
-    extractModels: () => ({ models: [], currentModelId: 'model' }),
-  }, createRuntimeContext())
+  const createSession = () =>
+    new AcpRuntimeSession(
+      { cwd: process.cwd() },
+      {
+        providerId: 'test',
+        cliId: 'test',
+        label: 'Test',
+        logo: '',
+        fallbackCommand: process.execPath,
+        agentArgs: ['-e', agent],
+        defaultModelId: 'model',
+        defaultModeId: 'default',
+        modes: [],
+        modelProbe: 'none',
+        features: { permissions: false, attachments: false, injection: false, sessionResume: false },
+        extractModels: () => ({ models: [], currentModelId: 'model' }),
+      },
+      createRuntimeContext(),
+    )
   const read = async (stream: AsyncIterable<RuntimeStreamPart>) => {
     const parts: RuntimeStreamPart[] = []
     for await (const part of stream) parts.push(part)
     return parts
   }
 
-  it.each(['signal', 'abort()'])('never sends the prompt, so the next message runs (%s)', async (how) => {
-    const session = createSession()
-    try {
-      const controller = new AbortController()
-      const first = read(session.send('first', { signal: controller.signal }))
-      await new Promise(resolve => setTimeout(resolve, 50))
-      if (how === 'signal') controller.abort()
-      else session.abort()
-      const second = await read(session.send('second'))
-      expect(second.flatMap(part => part.type === 'text-delta' ? [part.text] : [])).toEqual(['got second'])
-      expect((await first).some(part => part.type === 'error')).toBe(false)
-    } finally {
-      await session.close()
-    }
-  }, 10_000)
+  it.each(['signal', 'abort()'])(
+    'never sends the prompt, so the next message runs (%s)',
+    async (how) => {
+      const session = createSession()
+      try {
+        const controller = new AbortController()
+        const first = read(session.send('first', { signal: controller.signal }))
+        await new Promise((resolve) => setTimeout(resolve, 50))
+        if (how === 'signal') controller.abort()
+        else session.abort()
+        const second = await read(session.send('second'))
+        expect(second.flatMap((part) => (part.type === 'text-delta' ? [part.text] : []))).toEqual(['got second'])
+        expect((await first).some((part) => part.type === 'error')).toBe(false)
+      } finally {
+        await session.close()
+      }
+    },
+    10_000,
+  )
 })

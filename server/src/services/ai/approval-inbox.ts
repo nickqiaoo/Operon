@@ -24,7 +24,10 @@ export function botInputContext(chatId: number) {
   if (owner?.kind !== 'bot') return
   const bot = store.storage.getAgent(owner.botId)
   return {
-    id: owner.botId, name: bot?.name || 'Bot', avatarId: bot?.avatarId, homeChatId,
+    id: owner.botId,
+    name: bot?.name || 'Bot',
+    avatarId: bot?.avatarId,
+    homeChatId,
     threadTitle: binding && (binding.description || meta?.title),
     quiet: quietUntil(store, homeChatId) !== undefined,
   }
@@ -62,9 +65,13 @@ function announce(chatId: number, approval: PendingApproval, firstPending: boole
         ? `Sub-agent ${origin} asked you a question`
         : `Sub-agent ${origin} is waiting for approval · ${toolName}`
       : toolName === 'AskUserQuestion' || toolName === 'ask_user'
-        ? bot ? 'Question for you' : 'The agent asked you a question'
+        ? bot
+          ? 'Question for you'
+          : 'The agent asked you a question'
         : toolName === 'ExitPlanMode'
-          ? bot ? 'Plan ready for review' : 'The agent proposed a plan for review'
+          ? bot
+            ? 'Plan ready for review'
+            : 'The agent proposed a plan for review'
           : `Waiting for approval · ${toolName}`,
   })
 }

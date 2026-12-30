@@ -24,10 +24,20 @@ import type { NotificationStorageAdapter, TaskStorageAdapter } from '../storage/
 import type { Workspace } from '../types/project.js'
 import type { Task, TaskActor, TaskStatus, TaskWorkspaceMode } from '../types/task.js'
 import { runChatTurn } from './ai/chat-flow.js'
-import { isChatTurnBusy, onChatTurnFinished, onChatTurnStarted, type ChatTurnFinished } from './ai/chat-turn-lifecycle.js'
+import {
+  isChatTurnBusy,
+  onChatTurnFinished,
+  onChatTurnStarted,
+  type ChatTurnFinished,
+} from './ai/chat-turn-lifecycle.js'
 import { getProviders } from './ai/providers.js'
 import { getChatStorage } from './ai/state.js'
-import { assertTaskReady, checkoutTaskWorktree, resolveSharedWorkspace, scheduleTask } from './channel/agent-orchestrator.js'
+import {
+  assertTaskReady,
+  checkoutTaskWorktree,
+  resolveSharedWorkspace,
+  scheduleTask,
+} from './channel/agent-orchestrator.js'
 import { isChatBeingViewed } from './chat-viewers.js'
 import { resolveAgentConfig } from './external-agent.js'
 import { getDefaultBaseBranch, getDefaultLocalBranch, getHeadSha, localBranchExists } from './git.js'
@@ -76,15 +86,27 @@ export function assertConversationDispatch(storage: Storage, taskId: number): Ta
   const task = storage.taskGet(taskId)
   if (!task) throw new CoordinatorError('task_not_found', 404, 'Task not found')
   if (task.archivedAt != null || task.status === 'cancelled') {
-    throw new CoordinatorError('task_closed', 409, `Task #${task.number} is ${task.archivedAt != null ? 'archived' : 'cancelled'}. Restore it first.`)
+    throw new CoordinatorError(
+      'task_closed',
+      409,
+      `Task #${task.number} is ${task.archivedAt != null ? 'archived' : 'cancelled'}. Restore it first.`,
+    )
   }
   const parent = task.parentTaskId != null ? storage.taskGet(task.parentTaskId) : null
   if (task.specStage != null || parent?.specStage != null) {
-    throw new CoordinatorError('spec_task', 409, 'This card is a record of the retired Spec workflow. Create a new card to carry on with the work.')
+    throw new CoordinatorError(
+      'spec_task',
+      409,
+      'This card is a record of the retired Spec workflow. Create a new card to carry on with the work.',
+    )
   }
   assertTaskReady(storage, task)
   if (task.executionChatId != null && isChatTurnBusy(task.executionChatId)) {
-    throw new CoordinatorError('task_running', 409, `Task #${task.number} is still being worked on. Stop that conversation first.`)
+    throw new CoordinatorError(
+      'task_running',
+      409,
+      `Task #${task.number} is still being worked on. Stop that conversation first.`,
+    )
   }
   return task
 }
@@ -96,7 +118,10 @@ export function assertConversationDispatch(storage: Storage, taskId: number): Ta
  * `base` is set only when the worktree was made now.
  */
 export async function taskWorkspace(
-  storage: Storage, task: Task, mode: TaskWorkspaceMode, options: { workspaceId?: number; originChatId?: number } = {},
+  storage: Storage,
+  task: Task,
+  mode: TaskWorkspaceMode,
+  options: { workspaceId?: number; originChatId?: number } = {},
 ): Promise<{ workspace: Workspace; base?: string }> {
   if (mode === 'shared') return { workspace: resolveSharedWorkspace(storage, task, options.workspaceId) }
   const own = task.workspaceMode === 'new' && task.workspaceId != null ? storage.getWorkspace(task.workspaceId) : null
@@ -108,41 +133,76 @@ export async function taskWorkspace(
   const reused = existsSync(worktreePath)
   // Done merges into the local default branch, so the work starts from it.
   const local = await getDefaultLocalBranch(project.rootPath)
-  const baseBranch = (local && await localBranchExists(project.rootPath, local) ? local : await getDefaultBaseBranch(project.rootPath)) ?? undefined
+  const baseBranch =
+    (local && (await localBranchExists(project.rootPath, local))
+      ? local
+      : await getDefaultBaseBranch(project.rootPath)) ?? undefined
   const workspace = await checkoutTaskWorktree(storage, project, {
-    branchName, worktreePath, baseBranch, workspaceName: `#${task.number} ${task.title}`, originChatId: options.originChatId,
+    branchName,
+    worktreePath,
+    baseBranch,
+    workspaceName: `#${task.number} ${task.title}`,
+    originChatId: options.originChatId,
   })
-  return { workspace, base: reused ? undefined : await getHeadSha(worktreePath) ?? undefined }
+  return { workspace, base: reused ? undefined : ((await getHeadSha(worktreePath)) ?? undefined) }
 }
 
 /** The workspace a dispatch names: the one to share, or any of the repository's to branch from. */
 export function taskPlace(storage: Storage, task: Task, mode: TaskWorkspaceMode, workspaceId?: number): Workspace {
-  const place = mode === 'shared' ? resolveSharedWorkspace(storage, task, workspaceId) : storage.listWorkspaces(task.projectId)[0]
-  if (!place) throw new CoordinatorError('workspace_unavailable', 422, 'Open this repository once before dispatching its tasks')
+  const place =
+    mode === 'shared' ? resolveSharedWorkspace(storage, task, workspaceId) : storage.listWorkspaces(task.projectId)[0]
+  if (!place)
+    throw new CoordinatorError('workspace_unavailable', 422, 'Open this repository once before dispatching its tasks')
   return place
 }
 
 /** Point the card at the conversation just made for it. Call inside the transaction that made it. */
-export function bindTaskConversation(storage: Storage, task: Task, input: {
-  chatId: number; workspace: Workspace; mode: TaskWorkspaceMode; providerId: string; model?: string; effort?: string
-}): void {
+export function bindTaskConversation(
+  storage: Storage,
+  task: Task,
+  input: {
+    chatId: number
+    workspace: Workspace
+    mode: TaskWorkspaceMode
+    providerId: string
+    model?: string
+    effort?: string
+  },
+): void {
   const { chatId, workspace, mode, providerId, model, effort } = input
   const latest = storage.taskGet(task.id)
   if (!latest || latest.executionChatId !== task.executionChatId || latest.assignedAgentId !== task.assignedAgentId) {
     throw new CoordinatorError('task_changed', 409, 'The task changed while its workspace was being prepared')
   }
   const shared = mode === 'shared'
-  storage.taskUpdate(task.id, {
-    status: 'in_progress', assignedAgentId: null, executionChatId: chatId,
-    // A shared workspace's branch is not this task's: Done has nothing of its own to merge.
-    branchName: shared ? null : workspace.branchName, workspaceId: workspace.id, workspaceMode: mode,
-  }, ACTOR)
+  storage.taskUpdate(
+    task.id,
+    {
+      status: 'in_progress',
+      assignedAgentId: null,
+      executionChatId: chatId,
+      // A shared workspace's branch is not this task's: Done has nothing of its own to merge.
+      branchName: shared ? null : workspace.branchName,
+      workspaceId: workspace.id,
+      workspaceMode: mode,
+    },
+    ACTOR,
+  )
   const runner = [providerName(providerId), model].filter(Boolean).join(' · ')
   storage.taskAppendActivity(task.id, {
-    kind: 'dispatch', actorType: 'system', actorName: 'system',
+    kind: 'dispatch',
+    actorType: 'system',
+    actorName: 'system',
     body: shared ? `Dispatched to ${runner} in shared workspace ${workspace.name}` : `Dispatched to ${runner}`,
-    meta: { chatId, providerId, model, effort,
-      ...(shared ? { workspaceMode: 'shared', workspaceId: workspace.id, workspaceName: workspace.name } : { branch: workspace.branchName }) },
+    meta: {
+      chatId,
+      providerId,
+      model,
+      effort,
+      ...(shared
+        ? { workspaceMode: 'shared', workspaceId: workspace.id, workspaceName: workspace.name }
+        : { branch: workspace.branchName }),
+    },
   })
 }
 
@@ -154,21 +214,31 @@ export const taskConversationTitle = (task: Pick<Task, 'number' | 'title'>) => `
  * thread of a Project, which can ask the threads on the sibling cards.
  */
 export function taskConversationPrompt(
-  storage: TaskStorageAdapter, task: Task, run: { workspace: Workspace; mode: TaskWorkspaceMode; note?: string; thread?: boolean },
+  storage: TaskStorageAdapter,
+  task: Task,
+  run: { workspace: Workspace; mode: TaskWorkspaceMode; note?: string; thread?: boolean },
 ): string {
   const { workspace, mode, note, thread } = run
   const parent = task.parentTaskId != null ? storage.taskGet(task.parentTaskId) : null
-  const siblings = parent ? storage.taskListChildren(parent.id).filter((t) => t.id !== task.id && t.archivedAt == null) : []
+  const siblings = parent
+    ? storage.taskListChildren(parent.id).filter((t) => t.id !== task.id && t.archivedAt == null)
+    : []
   const comments = storage.taskListActivity(task.id).filter((a) => a.kind === 'comment' && a.body.trim())
   return [
     `# Task #${task.number}: ${task.title}`,
     task.description.trim() || (note?.trim() ? '' : '(no description)'),
     note?.trim(),
     parent && `## Parent task #${parent.number}: ${parent.title}\n${parent.description.trim() || '(no description)'}`,
-    parent && 'What the parent task says applies to your work too. If it conflicts with your own task, stop and ask.' +
-      (siblings.length ? ` Others work on the sibling tasks, so leave these alone: ${siblings.map((t) => `#${t.number} ${t.title}`).join('; ')}.` +
-        (thread ? ' If you have a question about one of them, find the thread working on it with project_task_list and ask it with project_thread_send.' : '') : ''),
-    comments.length > 0 && `## Comments on this task\n${comments.map((a) => `- ${a.actorName}: ${a.body.trim()}`).join('\n')}`,
+    parent &&
+      'What the parent task says applies to your work too. If it conflicts with your own task, stop and ask.' +
+        (siblings.length
+          ? ` Others work on the sibling tasks, so leave these alone: ${siblings.map((t) => `#${t.number} ${t.title}`).join('; ')}.` +
+            (thread
+              ? ' If you have a question about one of them, find the thread working on it with project_task_list and ask it with project_thread_send.'
+              : '')
+          : ''),
+    comments.length > 0 &&
+      `## Comments on this task\n${comments.map((a) => `- ${a.actorName}: ${a.body.trim()}`).join('\n')}`,
     '## Working on it',
     mode === 'shared'
       ? `You are in the shared workspace "${workspace.name}", currently on \`${workspace.branchName}\`. The user and other agents may be ` +
@@ -177,17 +247,24 @@ export function taskConversationPrompt(
       : `You are on branch \`${workspace.branchName}\` in a worktree of this task's own. The branch is merged when the user marks the task done, so do not merge it yourself.`,
     'The board follows this conversation: it moves the task as you work and posts the last message of each of your turns on it. ' +
       'End with what you did, how you checked it and what is left. If you need a decision from the user, ask with your question tool.',
-  ].filter(Boolean).join('\n\n')
+  ]
+    .filter(Boolean)
+    .join('\n\n')
 }
 
 /** Images on the card, its parent and its comments: the prompt has their text only. */
 export function taskConversationFiles(storage: TaskStorageAdapter, task: Task): FileUIPart[] {
   const parent = task.parentTaskId != null ? storage.taskGet(task.parentTaskId) : null
-  return taskAttachmentFiles([
-    ...task.attachments,
-    ...(parent?.attachments ?? []),
-    ...storage.taskListActivity(task.id).filter((a) => a.kind === 'comment').flatMap(activityAttachments),
-  ].slice(0, 20))
+  return taskAttachmentFiles(
+    [
+      ...task.attachments,
+      ...(parent?.attachments ?? []),
+      ...storage
+        .taskListActivity(task.id)
+        .filter((a) => a.kind === 'comment')
+        .flatMap(activityAttachments),
+    ].slice(0, 20),
+  )
 }
 
 /**
@@ -205,25 +282,43 @@ export async function dispatchTaskConversation(taskId: number, input: Conversati
   const mode = input.workspaceMode ?? task.workspaceMode
   const nodeId = selfNodeId()
   const project = store.projectOfTask(nodeId, task)
-  if (input.logicalProjectId && !project) return dispatchOntoProject(store, task, { ...input, logicalProjectId: input.logicalProjectId })
+  if (input.logicalProjectId && !project)
+    return dispatchOntoProject(store, task, { ...input, logicalProjectId: input.logicalProjectId })
   if (input.logicalProjectId && project?.logicalProjectId !== input.logicalProjectId) {
     throw new CoordinatorError('task_on_project', 409, `Task #${task.number} is already on ${project?.name}`)
   }
   if (project) {
     const { CoordinatorService } = await import('./coordinator/service.js')
     const place = taskPlace(storage, task, mode, input.workspaceId)
-    const receipt = await new CoordinatorService(store, nodeId).dispatch(store.get(nodeId, project.logicalProjectId).coordinatorRef.chatId, {
-      operationId: randomUUID(), prompt: '', taskId: task.id, worktree: mode,
-      place: { kind: 'workspace', nodeId, workspaceId: place.id },
-      assignee: { kind: 'provider', providerId: input.providerId, model: input.model, effort: input.effort, modeId: input.modeId },
-    }, taskConversationTitle(task))
+    const receipt = await new CoordinatorService(store, nodeId).dispatch(
+      store.get(nodeId, project.logicalProjectId).coordinatorRef.chatId,
+      {
+        operationId: randomUUID(),
+        prompt: '',
+        taskId: task.id,
+        worktree: mode,
+        place: { kind: 'workspace', nodeId, workspaceId: place.id },
+        assignee: {
+          kind: 'provider',
+          providerId: input.providerId,
+          model: input.model,
+          effort: input.effort,
+          modeId: input.modeId,
+        },
+      },
+      taskConversationTitle(task),
+    )
     // Once a conversation exists the card shows how it went, a failed start included.
     if (receipt.state === 'failed' && !receipt.chat) throw new CoordinatorError(receipt.code, 422)
     return
   }
 
   if (!getProviders().some((p) => p.id === input.providerId && p.available)) {
-    throw new CoordinatorError('provider_unavailable', 422, `${providerName(input.providerId)} is not available on this machine`)
+    throw new CoordinatorError(
+      'provider_unavailable',
+      422,
+      `${providerName(input.providerId)} is not available on this machine`,
+    )
   }
   const { modelId, effort, modeId } = await resolveAgentConfig(input, true)
   const { workspace } = await taskWorkspace(storage, task, mode, { workspaceId: input.workspaceId })
@@ -232,31 +327,50 @@ export async function dispatchTaskConversation(taskId: number, input: Conversati
     const notification = taskConversationPrompt(storage, current, { workspace, mode })
     const files = taskConversationFiles(storage, current)
     const chatId = storage.createChat({
-      tp: 'chat', title: taskConversationTitle(current), workspaceId: workspace.id,
-      providerId: input.providerId, model: modelId, thinkingLevel: effort, updatedAt: Date.now(),
+      tp: 'chat',
+      title: taskConversationTitle(current),
+      workspaceId: workspace.id,
+      providerId: input.providerId,
+      model: modelId,
+      thinkingLevel: effort,
+      updatedAt: Date.now(),
       metadata: { modeId },
     })
-    bindTaskConversation(storage, task, { chatId, workspace, mode, providerId: input.providerId, model: modelId, effort })
+    bindTaskConversation(storage, task, {
+      chatId,
+      workspace,
+      mode,
+      providerId: input.providerId,
+      model: modelId,
+      effort,
+    })
     const key = 'task/dispatch/' + randomUUID()
     new AgentInbox(store.db).enqueue('task', chatId, key, { notification, files })
     return { chatId, key }
   })
   broadcastTask(storage, taskId)
-  if (!await scheduleTask(store, chatId, key)) {
+  if (!(await scheduleTask(store, chatId, key))) {
     settleTurn(storage, { chatId, turnId: key, status: 'failed', error: 'The conversation could not be started.' })
   }
 }
 
 /** Put the card on a Project and dispatch it there. One that got no conversation goes back to being on none. */
-async function dispatchOntoProject(store: CoordinatorStore, task: Task, input: ConversationDispatch & { logicalProjectId: string }): Promise<void> {
+async function dispatchOntoProject(
+  store: CoordinatorStore,
+  task: Task,
+  input: ConversationDispatch & { logicalProjectId: string },
+): Promise<void> {
   const { logicalProjectId } = input
   const { storage } = store
   const nodeId = selfNodeId()
-  const { linkId } = store.write(() => store.link(nodeId, logicalProjectId, { kind: 'task', nodeId, id: task.id }, randomUUID()))
+  const { linkId } = store.write(() =>
+    store.link(nodeId, logicalProjectId, { kind: 'task', nodeId, id: task.id }, randomUUID()),
+  )
   try {
     await dispatchTaskConversation(task.id, input)
   } catch (error) {
-    if (storage.taskGet(task.id)?.executionChatId === task.executionChatId) store.write(() => store.unlink(nodeId, logicalProjectId, linkId))
+    if (storage.taskGet(task.id)?.executionChatId === task.executionChatId)
+      store.write(() => store.unlink(nodeId, logicalProjectId, linkId))
     throw error
   } finally {
     store.publish({ type: 'links-changed', logicalProjectId })
@@ -268,15 +382,34 @@ async function dispatchOntoProject(store: CoordinatorStore, task: Task, input: C
  * with the same agent context, so the person's next message reuses the session
  * instead of rebuilding it.
  */
-export async function startTaskConversationTurn(storage: Storage, chatId: number, message: UIMessage, beforeSend: () => void): Promise<void> {
+export async function startTaskConversationTurn(
+  storage: Storage,
+  chatId: number,
+  message: UIMessage,
+  beforeSend: () => void,
+): Promise<void> {
   const meta = storage.getChatMeta(chatId)
   if (!meta) throw new Error('Conversation not found')
-  await runChatTurn({
-    chatId, requestId: message.id, messages: [message], providerId: meta.providerId, modelId: meta.model,
-    modeId: meta.metadata?.modeId, thinkingLevel: meta.thinkingLevel, workspaceId: meta.workspaceId,
-    serviceTier: meta.metadata?.chatRuntimeOptions?.serviceTier === 'fast' ? 'fast' : undefined,
-    agentContext: workspaceChatAgentContext(storage, { chatId, workspaceId: meta.workspaceId, providerId: meta.providerId, modelId: meta.model }),
-  }, { userFacing: true, notifyInbox: true, admission: 'idle-only', beforeSend })
+  await runChatTurn(
+    {
+      chatId,
+      requestId: message.id,
+      messages: [message],
+      providerId: meta.providerId,
+      modelId: meta.model,
+      modeId: meta.metadata?.modeId,
+      thinkingLevel: meta.thinkingLevel,
+      workspaceId: meta.workspaceId,
+      serviceTier: meta.metadata?.chatRuntimeOptions?.serviceTier === 'fast' ? 'fast' : undefined,
+      agentContext: workspaceChatAgentContext(storage, {
+        chatId,
+        workspaceId: meta.workspaceId,
+        providerId: meta.providerId,
+        modelId: meta.model,
+      }),
+    },
+    { userFacing: true, notifyInbox: true, admission: 'idle-only', beforeSend },
+  )
 }
 
 // ---------------------------------------------------------------------------
@@ -298,7 +431,12 @@ export function lastReply(message: UIMessage | undefined): string {
   return text.length > MAX_REPLY_CHARS ? `${text.slice(0, MAX_REPLY_CHARS)}…` : text
 }
 
-function moveTask(storage: Storage & NotificationStorageAdapter, task: Task, status: 'in_progress' | 'in_review' | 'needs_input', notify: boolean) {
+function moveTask(
+  storage: Storage & NotificationStorageAdapter,
+  task: Task,
+  status: 'in_progress' | 'in_review' | 'needs_input',
+  notify: boolean,
+) {
   if (task.status === status) return
   storage.taskUpdate(task.id, { status }, ACTOR)
   // Said to nobody who is looking at the conversation: they just saw it happen.
@@ -321,7 +459,10 @@ function settleTurn(storage: Storage, event: ChatTurnFinished, before?: TaskStat
   const busy = isChatTurnBusy(event.chatId)
   const post = (actorType: 'agent' | 'system', body: string, extra: Record<string, unknown> = {}) =>
     storage.taskAppendActivity(task.id, {
-      kind: 'comment', actorType, body, meta: { chatId: event.chatId, turnId: event.turnId, ...extra },
+      kind: 'comment',
+      actorType,
+      body,
+      meta: { chatId: event.chatId, turnId: event.turnId, ...extra },
       actorName: actorType === 'agent' ? providerName(storage.getChatMeta(event.chatId)?.providerId) : 'system',
     })
   if (event.status === 'completed') {
@@ -333,7 +474,8 @@ function settleTurn(storage: Storage, event: ChatTurnFinished, before?: TaskStat
     if (!busy) moveTask(storage, task, 'in_review', true)
   } else if (!busy) {
     // Stopped or failed, nobody is working on it until the person says something.
-    if (event.status === 'failed') post('system', event.error?.trim() || 'The conversation ended with an error.', { event: 'conversation.failed' })
+    if (event.status === 'failed')
+      post('system', event.error?.trim() || 'The conversation ended with an error.', { event: 'conversation.failed' })
     moveTask(storage, task, 'needs_input', event.status === 'failed')
   }
   broadcastTask(storage, task.id)
@@ -344,15 +486,27 @@ function settleTurn(storage: Storage, event: ChatTurnFinished, before?: TaskStat
  * message is still queued for the conversation: that one is about to be sent.
  */
 function sweepInterrupted(storage: Storage, store: CoordinatorStore): void {
-  const queued = store.db.prepare("SELECT 1 FROM agent_inbox WHERE recipient_chat_id=? AND state IN ('pending','claimed') LIMIT 1")
+  const queued = store.db.prepare(
+    "SELECT 1 FROM agent_inbox WHERE recipient_chat_id=? AND state IN ('pending','claimed') LIMIT 1",
+  )
   for (const task of storage.taskList({ status: 'in_progress' })) {
     const chatId = task.executionChatId
-    if (chatId == null || isChatTurnBusy(chatId) || !storage.taskGetByConversation(chatId) || queued.get(chatId)) continue
+    if (chatId == null || isChatTurnBusy(chatId) || !storage.taskGetByConversation(chatId) || queued.get(chatId))
+      continue
     // Put there by hand, it is in progress because the person says so.
-    if (storage.taskListActivity(task.id).filter((a) => a.kind === 'status').at(-1)?.actorType !== 'system') continue
+    if (
+      storage
+        .taskListActivity(task.id)
+        .filter((a) => a.kind === 'status')
+        .at(-1)?.actorType !== 'system'
+    )
+      continue
     storage.taskAppendActivity(task.id, {
-      kind: 'comment', actorType: 'system', actorName: 'system',
-      body: 'Operon restarted while this was being worked on. Reply to carry on.', meta: { chatId, event: 'conversation.interrupted' },
+      kind: 'comment',
+      actorType: 'system',
+      actorName: 'system',
+      body: 'Operon restarted while this was being worked on. Reply to carry on.',
+      meta: { chatId, event: 'conversation.interrupted' },
     })
     storage.taskUpdate(task.id, { status: 'needs_input' }, ACTOR)
     broadcastTask(storage, task.id)
@@ -379,6 +533,10 @@ export function initTaskConversations(store: CoordinatorStore): () => void {
     settleTurn(storage, event, before.get(event.turnId))
     before.delete(event.turnId)
   })
-  stop = () => { stopStarted(); stopFinished(); stop = null }
+  stop = () => {
+    stopStarted()
+    stopFinished()
+    stop = null
+  }
   return stop
 }

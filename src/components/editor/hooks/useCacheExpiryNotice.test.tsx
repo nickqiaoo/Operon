@@ -11,7 +11,10 @@ const reply = { role: 'assistant' }
 
 function Notice({ messages, generating }: { messages: { role: string }[]; generating: boolean }) {
   const { showCacheExpiredNotice } = useCacheExpiryNotice({
-    isClaudeCode: true, messages, isGenerating: generating, lastMessageAt: 1,
+    isClaudeCode: true,
+    messages,
+    isGenerating: generating,
+    lastMessageAt: 1,
   })
   return showCacheExpiredNotice ? 'expired' : null
 }

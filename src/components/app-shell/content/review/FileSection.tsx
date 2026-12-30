@@ -1,7 +1,7 @@
-import { memo, useCallback, useContext, useMemo } from "react"
-import { useIntl } from "react-intl"
-import { useQueryClient } from "@tanstack/react-query"
-import { FileDiff } from "@pierre/diffs/react"
+import { memo, useCallback, useContext, useMemo } from 'react'
+import { useIntl } from 'react-intl'
+import { useQueryClient } from '@tanstack/react-query'
+import { FileDiff } from '@pierre/diffs/react'
 import {
   DEFAULT_VIRTUAL_FILE_METRICS,
   getSingularPatch,
@@ -9,23 +9,23 @@ import {
   type FileDiffLoadedChangedFiles,
   type FileDiffOptions,
   type SelectedLineRange,
-} from "@pierre/diffs"
-import { ChevronDown, Minus, Plus, Undo2 } from "lucide-react"
-import { cn } from "@/lib/utils"
-import { api as localApi, type Api } from "@/lib/api"
-import { onNode, useChatApi, useChatNodeId } from "@/lib/chat-api-context"
-import { gitKeys } from "@/lib/git-queries"
-import { usePanelComposerScope } from "@/stores/composer-scope"
-import { useLineComments, type CommentMeta } from "@/components/editor/comments/useLineComments"
-import type { DiffScope, FileAction, FileChange, ReviewRefs } from "./types"
+} from '@pierre/diffs'
+import { ChevronDown, Minus, Plus, Undo2 } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { api as localApi, type Api } from '@/lib/api'
+import { onNode, useChatApi, useChatNodeId } from '@/lib/chat-api-context'
+import { gitKeys } from '@/lib/git-queries'
+import { usePanelComposerScope } from '@/stores/composer-scope'
+import { useLineComments, type CommentMeta } from '@/components/editor/comments/useLineComments'
+import type { DiffScope, FileAction, FileChange, ReviewRefs } from './types'
 import {
   FULL_FILE_CHANGED_BYTE_THRESHOLD,
   FULL_FILE_CHANGED_LINE_THRESHOLD,
   FULL_FILE_MAX_CHANGED_LINE_BYTE_THRESHOLD,
-} from "./constants"
-import { joinPath, normalizePatch } from "./diff-utils"
-import { DiffStats } from "./DiffStats"
-import { ReviewExtrasContext } from "./review-extras"
+} from './constants'
+import { joinPath, normalizePatch } from './diff-utils'
+import { DiffStats } from './DiffStats'
+import { ReviewExtrasContext } from './review-extras'
 
 export interface CappedDiffProps {
   workspaceId?: number
@@ -118,7 +118,7 @@ export const FileSection = memo(function FileSection({
       ...DEFAULT_VIRTUAL_FILE_METRICS,
       lineHeight: 18,
       spacing: 4,
-      ...(diffOptions.diffStyle === "unified" ? { hunkSeparatorHeight: 28 } : {}),
+      ...(diffOptions.diffStyle === 'unified' ? { hunkSeparatorHeight: 28 } : {}),
     }),
     [diffOptions.diffStyle],
   )
@@ -127,21 +127,24 @@ export const FileSection = memo(function FileSection({
   const { entries, renderCard, selectedLines, onGutterUtilityClick } = useLineComments({
     workspaceId,
     path: file.path,
-    mode: "diff",
+    mode: 'diff',
   })
   const extras = useContext(ReviewExtrasContext)
   const ownAnnotations = useMemo<DiffLineAnnotation<CommentMeta>[]>(
     () =>
       entries.map((entry) => ({
-        side: entry.side === "left" ? "deletions" : "additions",
+        side: entry.side === 'left' ? 'deletions' : 'additions',
         lineNumber: entry.line,
         metadata: entry.meta,
       })),
     [entries],
   )
-  const lineAnnotations = extras ? extras.annotations.get(file.path) ?? NO_ANNOTATIONS : ownAnnotations
+  const lineAnnotations = extras ? (extras.annotations.get(file.path) ?? NO_ANNOTATIONS) : ownAnnotations
   const onAddComment = extras?.onAddComment
-  const addExtraComment = useCallback((range: SelectedLineRange) => onAddComment?.(file.path, range), [onAddComment, file.path])
+  const addExtraComment = useCallback(
+    (range: SelectedLineRange) => onAddComment?.(file.path, range),
+    [onAddComment, file.path],
+  )
   const onGutterClick = onAddComment ? addExtraComment : onGutterUtilityClick
   // The diff renders straight from the git patch. Its unchanged regions still
   // get expand controls: Pierre calls `loadDiffFiles` the first time one is
@@ -164,7 +167,7 @@ export const FileSection = memo(function FileSection({
       // its own layout/cache when the custom file header is collapsed.
       collapsed,
       enableGutterUtility: true,
-      lineHoverHighlight: "line" as const,
+      lineHoverHighlight: 'line' as const,
       onGutterUtilityClick: onGutterClick,
       loadDiffFiles: canLoadFullFiles ? loadDiffFiles : undefined,
     }),
@@ -173,7 +176,7 @@ export const FileSection = memo(function FileSection({
 
   // Stage/unstage/revert only apply to working-tree scopes; range scopes
   // (branch/commit) are a read-only review of history.
-  const showFileActions = scope === "unstaged" || scope === "staged"
+  const showFileActions = scope === 'unstaged' || scope === 'staged'
 
   return (
     <section
@@ -184,10 +187,14 @@ export const FileSection = memo(function FileSection({
         <button
           type="button"
           onClick={() => onCollapsedChange(file.path, !collapsed)}
-          aria-label={collapsed ? intl.formatMessage({ id: "review.expandDiff", defaultMessage: "Expand diff" }) : intl.formatMessage({ id: "review.collapseDiff", defaultMessage: "Collapse diff" })}
+          aria-label={
+            collapsed
+              ? intl.formatMessage({ id: 'review.expandDiff', defaultMessage: 'Expand diff' })
+              : intl.formatMessage({ id: 'review.collapseDiff', defaultMessage: 'Collapse diff' })
+          }
           className="flex h-4 w-4 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground"
         >
-          <ChevronDown className={cn("h-3 w-3 transition-transform", collapsed && "-rotate-90")} />
+          <ChevronDown className={cn('h-3 w-3 transition-transform', collapsed && '-rotate-90')} />
         </button>
         <div className="min-w-0 flex-1 truncate font-medium">{file.path}</div>
         {showFileActions && onFileAction && (
@@ -205,9 +212,11 @@ export const FileSection = memo(function FileSection({
           options={commentDiffOptions}
           lineAnnotations={lineAnnotations}
           selectedLines={selectedLines}
-          renderAnnotation={(annotation) => extras
-            ? annotation.metadata && extras.render(file.path, annotation.metadata.commentId)
-            : renderCard(annotation.metadata)}
+          renderAnnotation={(annotation) =>
+            extras
+              ? annotation.metadata && extras.render(file.path, annotation.metadata.commentId)
+              : renderCard(annotation.metadata)
+          }
         />
       </div>
     </section>
@@ -219,40 +228,34 @@ export const FileSection = memo(function FileSection({
  * revert/stage). Unstaged scope shows revert + stage; staged scope shows
  * unstage. Kept out of the tab order until the row is hovered/focused.
  */
-export function FileActionButtons({
-  scope,
-  onAction,
-}: {
-  scope: DiffScope
-  onAction: (action: FileAction) => void
-}) {
+export function FileActionButtons({ scope, onAction }: { scope: DiffScope; onAction: (action: FileAction) => void }) {
   const intl = useIntl()
-  const isStaged = scope === "staged"
+  const isStaged = scope === 'staged'
   const unstageLabel = intl.formatMessage({
-    id: "review.unstageFile",
-    defaultMessage: "Unstage file",
+    id: 'review.unstageFile',
+    defaultMessage: 'Unstage file',
   })
   const revertLabel = intl.formatMessage({
-    id: "review.revertFile",
-    defaultMessage: "Revert file",
+    id: 'review.revertFile',
+    defaultMessage: 'Revert file',
   })
   const stageLabel = intl.formatMessage({
-    id: "review.stageFile",
-    defaultMessage: "Stage file",
+    id: 'review.stageFile',
+    defaultMessage: 'Stage file',
   })
   const fire = (action: FileAction) => (event: React.MouseEvent) => {
     event.stopPropagation()
     onAction(action)
   }
   const buttonClass =
-    "flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent-hover hover:text-foreground"
+    'flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent-hover hover:text-foreground'
 
   return (
     <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover/file-diff:opacity-100">
       {isStaged ? (
         <button
           type="button"
-          onClick={fire("unstage")}
+          onClick={fire('unstage')}
           aria-label={unstageLabel}
           title={unstageLabel}
           className={buttonClass}
@@ -263,7 +266,7 @@ export function FileActionButtons({
         <>
           <button
             type="button"
-            onClick={fire("revert")}
+            onClick={fire('revert')}
             aria-label={revertLabel}
             title={revertLabel}
             className={buttonClass}
@@ -272,7 +275,7 @@ export function FileActionButtons({
           </button>
           <button
             type="button"
-            onClick={fire("stage")}
+            onClick={fire('stage')}
             aria-label={stageLabel}
             title={stageLabel}
             className={buttonClass}
@@ -305,31 +308,31 @@ export async function loadReviewFileContents(
   /** The machine the repo lives on; this one by default. */
   api: Api = localApi,
 ): Promise<FileDiffLoadedChangedFiles> {
-  const isUntracked = file.status === "?"
-  const isDeleted = file.status === "D"
-  const isAdded = file.status === "A" || isUntracked
+  const isUntracked = file.status === '?'
+  const isDeleted = file.status === 'D'
+  const isAdded = file.status === 'A' || isUntracked
 
   let oldRef: string
   let newRef: string | null // null = read from disk
-  if (refs.scope === "staged") {
-    oldRef = "HEAD"
-    newRef = ""
-  } else if (refs.scope === "unstaged") {
-    oldRef = ""
+  if (refs.scope === 'staged') {
+    oldRef = 'HEAD'
+    newRef = ''
+  } else if (refs.scope === 'unstaged') {
+    oldRef = ''
     newRef = null
   } else {
     // branch / commit — resolved refs come from loadReview.
-    oldRef = refs.oldRef ?? ""
+    oldRef = refs.oldRef ?? ''
     newRef = refs.newRef ?? null
   }
 
   const [oldText, newText] = await Promise.all([
-    isAdded ? Promise.resolve("") : api.gitShow(rootPath, oldRef, file.path).catch(() => ""),
+    isAdded ? Promise.resolve('') : api.gitShow(rootPath, oldRef, file.path).catch(() => ''),
     newRef == null
       ? isDeleted
-        ? Promise.resolve("")
-        : api.readFile(joinPath(rootPath, file.path)).catch(() => "")
-      : api.gitShow(rootPath, newRef, file.path).catch(() => ""),
+        ? Promise.resolve('')
+        : api.readFile(joinPath(rootPath, file.path)).catch(() => '')
+      : api.gitShow(rootPath, newRef, file.path).catch(() => ''),
   ])
   return {
     oldFile: { name: file.path, contents: oldText },
@@ -344,7 +347,7 @@ function useLoadReviewFiles(file: FileChange, rootPath: string, refs: ReviewRefs
   const queryClient = useQueryClient()
   // The range refs are part of the key so switching base/commit refetches.
   // `file.status` too: added/deleted/staged pick different old/new refs.
-  const variant = `${refs.oldRef ?? ""}:${refs.newRef ?? ""}`
+  const variant = `${refs.oldRef ?? ''}:${refs.newRef ?? ''}`
   return useCallback(
     () =>
       queryClient.fetchQuery({

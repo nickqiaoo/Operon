@@ -94,7 +94,7 @@ export const chat = {
     if (scriptName) await setFakeScript(scriptName)
     const newTab = page.getByTestId('new-tab-button')
     const tabCount = () => page.evaluate(() => window.__operon?.tabs().length ?? 0)
-    if (await tabCount() === 0) {
+    if ((await tabCount()) === 0) {
       // No tabs yet, so no "+": the first chat comes from the sidebar's New
       // chat, which opens on the last-used agent. Read from the store, not
       // the DOM: a tab opened a moment ago may not have rendered its "+" yet.
@@ -130,11 +130,7 @@ export const chat = {
   },
 
   /** Assert that a message of the given role contains text matching `matcher`. */
-  async expectMessage(
-    page: Page,
-    role: 'user' | 'assistant',
-    matcher: string | RegExp,
-  ): Promise<void> {
+  async expectMessage(page: Page, role: 'user' | 'assistant', matcher: string | RegExp): Promise<void> {
     const msg = page.locator(`[data-testid="message-${role}"]`).first()
     await expect(msg).toBeVisible()
     await expect(msg).toContainText(matcher)
@@ -167,7 +163,10 @@ export const settings = {
       return
     }
     // Fallback to text-based selection until all tabs have testids.
-    await page.getByRole('tab', { name: new RegExp(tabName, 'i') }).first().click()
+    await page
+      .getByRole('tab', { name: new RegExp(tabName, 'i') })
+      .first()
+      .click()
   },
 
   /** Close the settings panel. */

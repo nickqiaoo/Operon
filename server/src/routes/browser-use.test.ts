@@ -8,7 +8,9 @@ vi.mock('node:fs', () => ({
   default: {
     promises: {
       readdir: async () => sessionFiles,
-      rm: async (path: string) => { removedSessionFiles.push(path) },
+      rm: async (path: string) => {
+        removedSessionFiles.push(path)
+      },
     },
   },
 }))
@@ -16,11 +18,16 @@ vi.mock('node:fs', () => ({
 vi.mock('@operon/computer-use', () => ({
   createTomlConfigStore: () => ({
     readToml: async (path: string) => files.get(path) ?? {},
-    writeToml: async (path: string, value: Record<string, unknown>) => { files.set(path, value) },
+    writeToml: async (path: string, value: Record<string, unknown>) => {
+      files.set(path, value)
+    },
   }),
 }))
 vi.mock('@operon/agent-runtime', () => ({ createRuntimeLogger: () => ({ info: () => {}, error: () => {} }) }))
-vi.mock('../services/browser-use-config.js', () => ({ getBrowserUseConfig: () => ({ enabled: true }), updateBrowserUseConfig: () => {} }))
+vi.mock('../services/browser-use-config.js', () => ({
+  getBrowserUseConfig: () => ({ enabled: true }),
+  updateBrowserUseConfig: () => {},
+}))
 vi.mock('../services/browser-use-skill.js', () => ({ syncBrowserUseSkill: async () => {} }))
 const syncSiteAdaptersSkill = vi.hoisted(() => vi.fn())
 const chrome = vi.hoisted(() => ({ enabled: false }))
@@ -56,24 +63,31 @@ describe('browser permission settings', () => {
 
   it('adds and changes an exact site rule without dropping other browser permissions', async () => {
     const allow = await post('/approvals/rule', {
-      resource: 'downloads', origin: 'https://files.example/path', decision: 'allow',
+      resource: 'downloads',
+      origin: 'https://files.example/path',
+      decision: 'allow',
     })
     expect(allow.status).toBe(200)
     expect(await allow.json()).toMatchObject({ origin: 'https://files.example' })
 
     const deny = await post('/approvals/rule', {
-      resource: 'downloads', origin: 'https://files.example', decision: 'deny',
+      resource: 'downloads',
+      origin: 'https://files.example',
+      decision: 'deny',
     })
     expect(deny.status).toBe(200)
     expect(files.get('browser/config.toml')).toEqual({
       full_cdp_access_enabled: true,
       origins: { allowed: ['https://existing.example'] },
       downloads: {
-        allowed: [], denied: ['https://blocked.example', 'https://files.example'],
+        allowed: [],
+        denied: ['https://blocked.example', 'https://files.example'],
       },
     })
 
-    expect((await post('/approvals/rule/revoke', { resource: 'downloads', origin: 'https://files.example' })).status).toBe(200)
+    expect(
+      (await post('/approvals/rule/revoke', { resource: 'downloads', origin: 'https://files.example' })).status,
+    ).toBe(200)
     expect(files.get('browser/config.toml')).toMatchObject({
       downloads: { denied: ['https://blocked.example'] },
     })
@@ -92,7 +106,9 @@ describe('browser permission settings', () => {
     expect(files.get('browser/config.toml')).not.toHaveProperty('approval_mode')
     expect((await post('/approvals/mode', { resource: 'downloads', mode: 'never_ask' })).status).toBe(200)
     expect(files.get('browser/config.toml')).toMatchObject({ download_approval_mode: 'never_ask' })
-    expect((await post('/approvals/rule', { resource: 'origins', origin: 'file:///etc/passwd', decision: 'allow' })).status).toBe(400)
+    expect(
+      (await post('/approvals/rule', { resource: 'origins', origin: 'file:///etc/passwd', decision: 'allow' })).status,
+    ).toBe(400)
     expect((await post('/approvals/mode', { resource: 'unknown', mode: 'never_ask' })).status).toBe(400)
   })
 

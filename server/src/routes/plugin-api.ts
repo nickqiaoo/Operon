@@ -68,14 +68,17 @@ export function pluginApiRoutes(storage: ProjectStorageAdapter) {
       createdAt: new Date(),
     }
 
-    return aiService.handleChat({
-      chatId: body.chatId,
-      messages: [userMessage],
-      providerId: body.providerId ?? 'claude-code',
-      modelId: body.modelId,
-      workspaceId: body.workspaceId,
-      skipSnapshot: true,
-    }, c.req.raw.signal)
+    return aiService.handleChat(
+      {
+        chatId: body.chatId,
+        messages: [userMessage],
+        providerId: body.providerId ?? 'claude-code',
+        modelId: body.modelId,
+        workspaceId: body.workspaceId,
+        skipSnapshot: true,
+      },
+      c.req.raw.signal,
+    )
   })
 
   /**
@@ -92,11 +95,12 @@ export function pluginApiRoutes(storage: ProjectStorageAdapter) {
       return c.json({ success: false }, 400)
     }
     const result = aiService.handlePermissionResponse(
-      c.req.param('approvalId'), { outcome: body.type, optionId: body.optionId }, Number(rawChatId),
+      c.req.param('approvalId'),
+      { outcome: body.type, optionId: body.optionId },
+      Number(rawChatId),
     )
     return c.json({ success: result })
   })
 
   return router
 }
-

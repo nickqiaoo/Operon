@@ -1,9 +1,10 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useIntl } from 'react-intl'
 import { toast } from 'sonner'
 import { useChatApi } from '@/lib/chat-api-context'
 import { useProviders } from '@/lib/provider-queries'
 import type { DynamicModel } from './useModelManagement'
+import { useMutation } from '@tanstack/react-query'
 
 const NO_MODELS: DynamicModel[] = []
 
@@ -32,7 +33,6 @@ export function useAgentSwitch({
   const api = useChatApi()
   const providers = useProviders({ enabled }).data
   const [pending, setPending] = useState<DynamicModel | null>(null)
-  const [saving, setSaving] = useState(false)
 
   const otherAgentModels = useMemo(() => {
     if (!enabled || !chatId || !providerId || !providers) return NO_MODELS
@@ -43,32 +43,40 @@ export function useAgentSwitch({
     })
   }, [enabled, chatId, providers, models, providerId])
 
-  const confirm = useCallback(async () => {
-    if (!pending || !chatId) return
-    setSaving(true)
-    try {
-      const result = await api.aiCCDynamicSet({ chatId, providerId: pending.providerId, modelId: pending.id })
-      if (!result.success) {
-        toast.error(result.error ?? intl.formatMessage({ id: 'editor.agentSwitch.failed', defaultMessage: 'Could not move this chat to another agent.' }))
-        return
-      }
-      onSwitched(pending)
+  const { mutate: moveTo, isPending: saving } = useMutation({
+    mutationFn: async ({ chatId, model }: { chatId: number; model: DynamicModel }) => {
+      const result = await api.aiCCDynamicSet({ chatId, providerId: model.providerId, modelId: model.id })
+      if (!result.success) throw new Error(result.error)
+    },
+    onSuccess: (_result, { model }) => {
+      onSwitched(model)
       setPending(null)
-    } finally {
-      setSaving(false)
-    }
-  }, [api, chatId, intl, onSwitched, pending])
+    },
+    onError: (error) =>
+      toast.error(
+        error.message ||
+          intl.formatMessage({
+            id: 'editor.agentSwitch.failed',
+            defaultMessage: 'Could not move this chat to another agent.',
+          }),
+      ),
+  })
 
   const currentAgent = providers?.find((provider) => provider.id === providerId)?.label
-  return useMemo(() => ({
-    otherAgentModels,
-    currentAgent,
-    requestSwitch: setPending,
-    dialog: {
-      target: pending,
-      saving,
-      onCancel: () => setPending(null),
-      onConfirm: () => void confirm(),
-    },
-  }), [otherAgentModels, currentAgent, pending, saving, confirm])
+  return useMemo(
+    () => ({
+      otherAgentModels,
+      currentAgent,
+      requestSwitch: setPending,
+      dialog: {
+        target: pending,
+        saving,
+        onCancel: () => setPending(null),
+        onConfirm: () => {
+          if (pending && chatId) moveTo({ chatId, model: pending })
+        },
+      },
+    }),
+    [otherAgentModels, currentAgent, pending, saving, chatId, moveTo],
+  )
 }

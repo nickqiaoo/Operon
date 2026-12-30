@@ -2,14 +2,24 @@ import crypto from 'node:crypto'
 import { hkdf } from '@noble/hashes/hkdf'
 import { sha256 } from '@noble/hashes/sha256'
 import {
-  DELEGATION_NODE_ID, MACHINE_PEER_SYNC_PATH,
-  type MachinePairHello, type MachinePairingCode, type MachinePairingCodeStatus, type MachinePeer, type MachinePeerSync,
+  DELEGATION_NODE_ID,
+  MACHINE_PEER_SYNC_PATH,
+  type MachinePairHello,
+  type MachinePairingCode,
+  type MachinePairingCodeStatus,
+  type MachinePeer,
+  type MachinePeerSync,
   type MachinePeerSyncAnswer,
 } from '@shared/delegations'
 import { open, seal } from '@shared/e2ee/crypto'
 import { base64ToBytes, bytesToBase64, decodeEnvelope, utf8, type SealedEnvelope } from '@shared/e2ee/protocol'
 import { getSaasConfig } from '../gateway/saas/config.js'
-import { DelegationHttpError, delegationRequest, listDelegationNodes, pairingClaimRequest } from './delegation-transport.js'
+import {
+  DelegationHttpError,
+  delegationRequest,
+  listDelegationNodes,
+  pairingClaimRequest,
+} from './delegation-transport.js'
 import { ownDirectAddress, recordPeerAddress } from './direct-link.js'
 import { cleanLabel, mergePeerRecords, peerRecords, pinPairedPeer, trustedPeerIds } from './machine-peers.js'
 import { getDelegationKeypair, getDesktopIdentity } from './mobile/identity.js'
@@ -87,7 +97,12 @@ export function pairingSecrets(secret: Uint8Array): { pairingId: string; key: Ui
   }
 }
 
-export function pairingAad(pairingId: string, purpose: 'claim' | 'answer', claimer: string, shower: string): Uint8Array {
+export function pairingAad(
+  pairingId: string,
+  purpose: 'claim' | 'answer',
+  claimer: string,
+  shower: string,
+): Uint8Array {
   return utf8(`operon.machine-pair.v1\n${pairingId}\n${purpose}\n${claimer}\n${shower}`)
 }
 
@@ -123,19 +138,33 @@ function ownHello(challenge: string): MachinePairHello {
   }
 }
 
-function parseHello(bytes: Uint8Array): (Omit<MachinePairHello, 'publicKey' | 'label'> & { publicKey: Uint8Array; label: string | null }) | null {
+function parseHello(
+  bytes: Uint8Array,
+): (Omit<MachinePairHello, 'publicKey' | 'label'> & { publicKey: Uint8Array; label: string | null }) | null {
   let value: Partial<MachinePairHello>
-  try { value = JSON.parse(new TextDecoder().decode(bytes)) as Partial<MachinePairHello> } catch { return null }
+  try {
+    value = JSON.parse(new TextDecoder().decode(bytes)) as Partial<MachinePairHello>
+  } catch {
+    return null
+  }
   if (typeof value.nodeId !== 'string' || !DELEGATION_NODE_ID.test(value.nodeId)) return null
   if (typeof value.challenge !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/.test(value.challenge)) return null
   let publicKey: Uint8Array
-  try { publicKey = base64ToBytes(typeof value.publicKey === 'string' ? value.publicKey : '') } catch { return null }
+  try {
+    publicKey = base64ToBytes(typeof value.publicKey === 'string' ? value.publicKey : '')
+  } catch {
+    return null
+  }
   if (publicKey.length !== 32) return null
   return { nodeId: value.nodeId, publicKey, label: cleanLabel(value.label), challenge: value.challenge }
 }
 
 function paired(peer: MachinePeer, addedServer = false): void {
-  try { hooks.onPaired?.(peer, addedServer) } catch (error) { console.error('[machine-pairing] onPaired failed:', error) }
+  try {
+    hooks.onPaired?.(peer, addedServer)
+  } catch (error) {
+    console.error('[machine-pairing] onPaired failed:', error)
+  }
   schedulePeerSync()
 }
 
@@ -166,9 +195,12 @@ export function cancelPairingCode(): void {
  * 404 to a claim for a code this machine is not showing, which is how the
  * machine entering a code finds the one showing it.
  */
-export function answerPairingClaim(source: string, body: unknown): { status: 200 | 400 | 404; body: Record<string, unknown> } {
+export function answerPairingClaim(
+  source: string,
+  body: unknown,
+): { status: 200 | 400 | 404; body: Record<string, unknown> } {
   const self = selfNodeId()
-  const input = body && typeof body === 'object' ? body as { pairingId?: unknown; envelope?: unknown } : {}
+  const input = body && typeof body === 'object' ? (body as { pairingId?: unknown; envelope?: unknown }) : {}
   const current = pending
   if (!current || current.peer || current.expiresAt <= Date.now() || input.pairingId !== current.pairingId) {
     return { status: 404, body: { error: 'pairing_not_found' } }
@@ -177,7 +209,9 @@ export function answerPairingClaim(source: string, body: unknown): { status: 200
   try {
     const envelope = decodeEnvelope(JSON.stringify(input.envelope))
     hello = parseHello(open(envelope, current.key, pairingAad(current.pairingId, 'claim', source, self)))
-  } catch { /* counted below */ }
+  } catch {
+    /* counted below */
+  }
   if (!hello || hello.nodeId !== source || source === self) {
     current.failures += 1
     if (current.failures >= MAX_FAILED_CLAIMS) pending = null
@@ -185,7 +219,11 @@ export function answerPairingClaim(source: string, body: unknown): { status: 200
   }
   const peer = pinPairedPeer({ nodeId: source, publicKey: hello.publicKey, label: hello.label })
   current.peer = peer
-  const answer = seal(utf8(JSON.stringify(ownHello(hello.challenge))), current.key, pairingAad(current.pairingId, 'answer', source, self))
+  const answer = seal(
+    utf8(JSON.stringify(ownHello(hello.challenge))),
+    current.key,
+    pairingAad(current.pairingId, 'answer', source, self),
+  )
   paired(peer, current.forServer)
   return { status: 200, body: { envelope: answer } }
 }
@@ -195,11 +233,17 @@ export function answerPairingClaim(source: string, body: unknown): { status: 200
 /** Pair with whichever online machine of the account is showing `code`. */
 export async function joinWithPairingCode(code: string): Promise<MachinePeer> {
   const secret = decodePairingCode(code)
-  if (!secret) throw new DelegationHttpError(400, 'That is not a pairing code. It has 16 letters and digits.', 'pairing_code_invalid')
+  if (!secret)
+    throw new DelegationHttpError(
+      400,
+      'That is not a pairing code. It has 16 letters and digits.',
+      'pairing_code_invalid',
+    )
   const self = selfNodeId()
   const { pairingId, key } = pairingSecrets(secret)
   const machines = (await listDelegationNodes()).filter((machine) => !machine.current && machine.online)
-  if (!machines.length) throw new DelegationHttpError(404, 'No other machine of this account is online', 'pairing_not_found')
+  if (!machines.length)
+    throw new DelegationHttpError(404, 'No other machine of this account is online', 'pairing_not_found')
   const challenge = crypto.randomBytes(18).toString('base64url')
   const hello = utf8(JSON.stringify(ownHello(challenge)))
 
@@ -208,7 +252,13 @@ export async function joinWithPairingCode(code: string): Promise<MachinePeer> {
       const envelope = seal(hello, key, pairingAad(pairingId, 'claim', self, target))
       const response = await pairingClaimRequest<{ envelope?: SealedEnvelope }>(target, { pairingId, envelope })
       if (response.status !== 200 || !response.body?.envelope) return null
-      const answer = parseHello(open(decodeEnvelope(JSON.stringify(response.body.envelope)), key, pairingAad(pairingId, 'answer', self, target)))
+      const answer = parseHello(
+        open(
+          decodeEnvelope(JSON.stringify(response.body.envelope)),
+          key,
+          pairingAad(pairingId, 'answer', self, target),
+        ),
+      )
       return answer && answer.nodeId === target && answer.challenge === challenge ? answer : null
     } catch {
       return null
@@ -216,7 +266,11 @@ export async function joinWithPairingCode(code: string): Promise<MachinePeer> {
   }
   const found = (await Promise.all(machines.map((machine) => claim(machine.nodeId)))).find((answer) => answer !== null)
   if (!found) {
-    throw new DelegationHttpError(404, 'No machine is showing this code. Check the code, and that the machine showing it is online.', 'pairing_not_found')
+    throw new DelegationHttpError(
+      404,
+      'No machine is showing this code. Check the code, and that the machine showing it is online.',
+      'pairing_not_found',
+    )
   }
   const peer = pinPairedPeer({ nodeId: found.nodeId, publicKey: found.publicKey, label: found.label })
   paired(peer)
@@ -247,11 +301,17 @@ export async function pushPeerSync(): Promise<void> {
     const targets = trustedPeerIds()
     if (!targets.length) return
     const body = ownPeerSync()
-    await Promise.all(targets.map(async (target) => {
-      let answer: MachinePeerSyncAnswer
-      try { answer = await delegationRequest<MachinePeerSyncAnswer>(target, MACHINE_PEER_SYNC_PATH, body) } catch { return }
-      takePeerSync(target, answer)
-    }))
+    await Promise.all(
+      targets.map(async (target) => {
+        let answer: MachinePeerSyncAnswer
+        try {
+          answer = await delegationRequest<MachinePeerSyncAnswer>(target, MACHINE_PEER_SYNC_PATH, body)
+        } catch {
+          return
+        }
+        takePeerSync(target, answer)
+      }),
+    )
   } catch (error) {
     console.error('[machine-pairing] peer sync failed:', error)
   }
@@ -262,9 +322,10 @@ export async function pushPeerSync(): Promise<void> {
  * something. Null when it holds no records.
  */
 function takePeerSync(from: string, body: unknown): boolean | null {
-  const peers = body && typeof body === 'object' && Array.isArray((body as { peers?: unknown }).peers)
-    ? (body as { peers: unknown[] }).peers
-    : null
+  const peers =
+    body && typeof body === 'object' && Array.isArray((body as { peers?: unknown }).peers)
+      ? (body as { peers: unknown[] }).peers
+      : null
   if (!peers) return null
   // Only about the sender itself: a machine says where it listens, never where another does.
   if ('direct' in (body as object)) recordPeerAddress(from, (body as { direct?: unknown }).direct)

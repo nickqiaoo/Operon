@@ -7,11 +7,20 @@ import type { Task } from '../../types/task.js'
 
 /** What each agent answers, by the prompt it gets. */
 const replies = {
-  branch: { findings: [] as unknown[], evidence: [{ criterion: 'T1.1', check: 'npm test', observed: 'green', result: 'PASS' }] },
+  branch: {
+    findings: [] as unknown[],
+    evidence: [{ criterion: 'T1.1', check: 'npm test', observed: 'green', result: 'PASS' }],
+  },
   actOn: [] as unknown[],
 }
 const prompts: string[] = []
-const reviewItem = { title: 'Swallowed error', where: 'a.ts:9', detail: 'the catch drops it', highConfidence: true, raisedBy: ['codex', 'claude-code'] }
+const reviewItem = {
+  title: 'Swallowed error',
+  where: 'a.ts:9',
+  detail: 'the catch drops it',
+  highConfidence: true,
+  raisedBy: ['codex', 'claude-code'],
+}
 
 const seats: string[] = []
 vi.mock('../workflow/dispatch.js', () => ({
@@ -52,7 +61,10 @@ vi.mock('../git.js', () => ({
   filesChangedBeyondMerge: vi.fn(async () => ['a.ts']),
   diffBeyondMerge: vi.fn(async () => '-<<<<<<< ours\n+resolved'),
 }))
-const coordinator = vi.hoisted(() => ({ wakeCoordinator: vi.fn(async () => true), onStepFailed: vi.fn(async () => undefined) }))
+const coordinator = vi.hoisted(() => ({
+  wakeCoordinator: vi.fn(async () => true),
+  onStepFailed: vi.fn(async () => undefined),
+}))
 vi.mock('./coordinator.js', () => coordinator)
 vi.mock('../workflow/store.js', () => ({
   appendEvent: vi.fn(),
@@ -62,7 +74,10 @@ vi.mock('../workflow/store.js', () => ({
 }))
 vi.mock('../workflow/registry.js', () => ({ registerWorkflowAbort: vi.fn(), unregisterWorkflowAbort: vi.fn() }))
 const delivered = vi.hoisted(() => [] as unknown[])
-vi.mock('../workflow/completion.js', () => ({ deliverChatNotice: vi.fn(async () => true), deliverWorkflowResult: vi.fn(async (v: unknown) => delivered.push(v)) }))
+vi.mock('../workflow/completion.js', () => ({
+  deliverChatNotice: vi.fn(async () => true),
+  deliverWorkflowResult: vi.fn(async (v: unknown) => delivered.push(v)),
+}))
 vi.mock('../task-events.js', () => ({ broadcastTask: vi.fn() }))
 const orchestrator = vi.hoisted(() => ({
   dispatchProjectTask: vi.fn(async () => undefined),
@@ -75,8 +90,14 @@ const notify = vi.hoisted(() => vi.fn())
 vi.mock('../notification-service.js', () => ({ notify }))
 vi.mock('./spec-service.js', () => ({ specDesignChanged: vi.fn(async () => false) }))
 
-const { branchReviewers, integrationReviewer, onAllTicketsMerged, isReviewActive, requestSignoffChanges, startIntegration } =
-  await import('./review-run.js')
+const {
+  branchReviewers,
+  integrationReviewer,
+  onAllTicketsMerged,
+  isReviewActive,
+  requestSignoffChanges,
+  startIntegration,
+} = await import('./review-run.js')
 const { readSpecFile, readSpecJson } = await import('./files.js')
 
 // ---- Fixture: spec #7, ticket T1 merged -------------------------------------
@@ -91,12 +112,40 @@ const config: SpecRunConfig = {
 let dir: string
 
 function makeStorage() {
-  const spec = { id: 1, number: 7, projectId: 1, title: 'Snooze', workspaceId: 9, branchName: 'operon/task-7', sourceChatId: 42, status: 'in_progress' } as Task
-  const tasks = new Map<number, Task>([[101, { id: 101, number: 8, parentTaskId: 1, status: 'done', blockedBy: [] } as unknown as Task]])
-  const merged: SpecTicketBuild = { key: 'T1', taskId: 101, implementer: 'codex', reviewer: 'claude-code', rounds: 0, state: 'merged' }
+  const spec = {
+    id: 1,
+    number: 7,
+    projectId: 1,
+    title: 'Snooze',
+    workspaceId: 9,
+    branchName: 'operon/task-7',
+    sourceChatId: 42,
+    status: 'in_progress',
+  } as Task
+  const tasks = new Map<number, Task>([
+    [101, { id: 101, number: 8, parentTaskId: 1, status: 'done', blockedBy: [] } as unknown as Task],
+  ])
+  const merged: SpecTicketBuild = {
+    key: 'T1',
+    taskId: 101,
+    implementer: 'codex',
+    reviewer: 'claude-code',
+    rounds: 0,
+    state: 'merged',
+  }
   let run: SpecRun = {
-    taskId: 1, stage: 'building', config, designSha: 'signed', workflowRunId: 'spec-1', runIds: ['spec-1'],
-    build: [merged], rulings: [], error: null, proposal: null, createdAt: 0, updatedAt: 0,
+    taskId: 1,
+    stage: 'building',
+    config,
+    designSha: 'signed',
+    workflowRunId: 'spec-1',
+    runIds: ['spec-1'],
+    build: [merged],
+    rulings: [],
+    error: null,
+    proposal: null,
+    createdAt: 0,
+    updatedAt: 0,
   }
   const artifacts: Record<string, string> = {}
   const storage = {
@@ -107,7 +156,7 @@ function makeStorage() {
         else artifacts[file] = content
       }
     },
-    taskGet: (id: number) => (id === 1 ? spec : tasks.get(id) ?? null),
+    taskGet: (id: number) => (id === 1 ? spec : (tasks.get(id) ?? null)),
     taskUpdate: (id: number, patch: Partial<Task>) => Object.assign(id === 1 ? spec : (tasks.get(id) as Task), patch),
     taskCreate: (input: Partial<Task>) => {
       const child = { id: 200 + tasks.size, number: 20 + tasks.size, status: 'todo', blockedBy: [], ...input } as Task
@@ -128,7 +177,14 @@ function makeStorage() {
 }
 
 const loc = () => ({ taskId: 1, taskNumber: 7, worktreePath: dir })
-const ticket: SpecTicket = { key: 'T1', title: 'storage', delivers: 'd', acceptance: ['snoozes persist'], blockedBy: [], interfaces: [] }
+const ticket: SpecTicket = {
+  key: 'T1',
+  title: 'storage',
+  delivers: 'd',
+  acceptance: ['snoozes persist'],
+  blockedBy: [],
+  interfaces: [],
+}
 
 async function settled() {
   await vi.waitFor(() => expect(isReviewActive(1)).toBe(false))
@@ -158,7 +214,11 @@ describe('branchReviewers', () => {
     expect(branchReviewers(config)).toEqual(['codex', 'claude-code'])
   })
   it('takes one when the spec has only one family', () => {
-    const one = { ...config, lead: { providerId: 'codex' }, candidates: [{ providerId: 'codex' }, { providerId: 'codex' }] }
+    const one = {
+      ...config,
+      lead: { providerId: 'codex' },
+      candidates: [{ providerId: 'codex' }, { providerId: 'codex' }],
+    }
     expect(branchReviewers(one)).toEqual(['codex'])
   })
 })
@@ -248,7 +308,11 @@ describe('a conflict at sign-off', () => {
 
     expect(run().stage).toBe('integrating')
     expect(await readSpecJson(loc(), 'integration.json')).toMatchObject({ target: 'release/2.x', files: ['a.ts'] })
-    expect(coordinator.wakeCoordinator).toHaveBeenCalledWith(storage, spec, expect.stringContaining('git merge release/2.x'))
+    expect(coordinator.wakeCoordinator).toHaveBeenCalledWith(
+      storage,
+      spec,
+      expect.stringContaining('git merge release/2.x'),
+    )
   })
 
   it('stays at gate 2 when there is no coordinator to take it', async () => {
@@ -301,7 +365,7 @@ describe('a conflict at sign-off', () => {
 })
 
 describe('integrationReviewer', () => {
-  it('is a reviewer outside the lead\'s family', () => {
+  it("is a reviewer outside the lead's family", () => {
     expect(integrationReviewer(config)).toEqual({ providerId: 'codex' })
     expect(integrationReviewer({ ...config, lead: { providerId: 'codex' } })).toEqual({ providerId: 'claude-code' })
   })

@@ -4,10 +4,26 @@ import { bytesToBase64, utf8, type SealedEnvelope } from '@shared/e2ee/protocol'
 import type { MachinePeerRecord } from '@shared/delegations'
 import type { MachinePeerRow, MachinePeerStorageAdapter, MachinePeerWrite } from '../storage/interface.js'
 import { ReplayGuard, parseE2EETime } from './replay-guard.js'
-import { initMachinePeers, isTrustedPeer, listMachinePeers, mergePeerRecords, pinPairedPeer, revokePeer } from './machine-peers.js'
 import {
-  answerPairingClaim, decodePairingCode, encodePairingCode, initMachinePairing, machinePairingTestUtils, pairingAad, pairingCodeStatus,
-  pairingSecrets, pushPeerSync, receivePeerSync, startPairingCode,
+  initMachinePeers,
+  isTrustedPeer,
+  listMachinePeers,
+  mergePeerRecords,
+  pinPairedPeer,
+  revokePeer,
+} from './machine-peers.js'
+import {
+  answerPairingClaim,
+  decodePairingCode,
+  encodePairingCode,
+  initMachinePairing,
+  machinePairingTestUtils,
+  pairingAad,
+  pairingCodeStatus,
+  pairingSecrets,
+  pushPeerSync,
+  receivePeerSync,
+  startPairingCode,
 } from './machine-pairing.js'
 import { delegationRequest } from './delegation-transport.js'
 
@@ -18,22 +34,31 @@ vi.mock('../gateway/saas/config.js', () => ({
   getSaasConfig: () => ({ nodeId: 'a'.repeat(32), nodeToken: 'token', userId: 'u'.repeat(32), label: 'This Mac' }),
 }))
 vi.mock('./mobile/identity.js', async (importOriginal) => ({
-  ...await importOriginal<typeof import('./mobile/identity.js')>(),
+  ...(await importOriginal<typeof import('./mobile/identity.js')>()),
   getDelegationKeypair: () => ({ ...ownKey, fingerprint: fingerprintPublicKey(ownKey.publicKey) }),
 }))
 vi.mock('./delegation-transport.js', async (importOriginal) => ({
-  ...await importOriginal<typeof import('./delegation-transport.js')>(),
+  ...(await importOriginal<typeof import('./delegation-transport.js')>()),
   delegationRequest: vi.fn(),
 }))
 
 class MemoryPeers implements MachinePeerStorageAdapter {
   rows = new Map<string, MachinePeerRow>()
   private nextId = 1
-  getMachinePeer(nodeId: string) { return this.rows.get(nodeId) ?? null }
-  listMachinePeers() { return [...this.rows.values()].sort((a, b) => b.changedAt - a.changedAt) }
+  getMachinePeer(nodeId: string) {
+    return this.rows.get(nodeId) ?? null
+  }
+  listMachinePeers() {
+    return [...this.rows.values()].sort((a, b) => b.changedAt - a.changedAt)
+  }
   upsertMachinePeer(input: MachinePeerWrite) {
     const previous = this.rows.get(input.nodeId)
-    const row: MachinePeerRow = { ...input, id: previous?.id ?? this.nextId++, createdAt: previous?.createdAt ?? Date.now(), lastSeenAt: previous?.lastSeenAt ?? null }
+    const row: MachinePeerRow = {
+      ...input,
+      id: previous?.id ?? this.nextId++,
+      createdAt: previous?.createdAt ?? Date.now(),
+      lastSeenAt: previous?.lastSeenAt ?? null,
+    }
     this.rows.set(input.nodeId, row)
     return row
   }
@@ -51,8 +76,12 @@ beforeEach(() => {
 })
 
 const machine = (c: string) => c.repeat(32)
-const record = (nodeId: string, key: Uint8Array, status: MachinePeerRecord['status'], changedAt: number): MachinePeerRecord =>
-  ({ nodeId, publicKey: bytesToBase64(key), status, changedAt })
+const record = (
+  nodeId: string,
+  key: Uint8Array,
+  status: MachinePeerRecord['status'],
+  changedAt: number,
+): MachinePeerRecord => ({ nodeId, publicKey: bytesToBase64(key), status, changedAt })
 
 describe('ReplayGuard', () => {
   it('takes a request once, and refuses one outside the window', () => {
@@ -96,8 +125,20 @@ describe('answering a pairing claim', () => {
   const claimerKey = createDeviceKeypair()
   const claimFor = (code: string, sealedBy = claimer, shower = self) => {
     const { pairingId, key } = pairingSecrets(decodePairingCode(code)!)
-    const hello = { nodeId: claimer, publicKey: bytesToBase64(claimerKey.publicKey), label: 'Laptop', challenge: 'c'.repeat(24) }
-    return { pairingId, key, body: { pairingId, envelope: seal(utf8(JSON.stringify(hello)), key, pairingAad(pairingId, 'claim', sealedBy, shower)) } }
+    const hello = {
+      nodeId: claimer,
+      publicKey: bytesToBase64(claimerKey.publicKey),
+      label: 'Laptop',
+      challenge: 'c'.repeat(24),
+    }
+    return {
+      pairingId,
+      key,
+      body: {
+        pairingId,
+        envelope: seal(utf8(JSON.stringify(hello)), key, pairingAad(pairingId, 'claim', sealedBy, shower)),
+      },
+    }
   }
 
   it('tells pairing two machines from adding a server', () => {
@@ -108,15 +149,27 @@ describe('answering a pairing claim', () => {
     expect(onPaired.mock.calls.map(([, addedServer]) => addedServer)).toEqual([false, true])
   })
 
-  it('pins the claimer and answers with this machine\'s key, bound to the claim', () => {
+  it("pins the claimer and answers with this machine's key, bound to the claim", () => {
     const { code } = startPairingCode()
     const { pairingId, key, body } = claimFor(code)
     const answer = answerPairingClaim(claimer, body)
     expect(answer.status).toBe(200)
-    const opened = JSON.parse(new TextDecoder().decode(open(answer.body.envelope as SealedEnvelope, key, pairingAad(pairingId, 'answer', claimer, self))))
-    expect(opened).toMatchObject({ nodeId: self, publicKey: bytesToBase64(ownKey.publicKey), label: 'This Mac', challenge: 'c'.repeat(24) })
+    const opened = JSON.parse(
+      new TextDecoder().decode(
+        open(answer.body.envelope as SealedEnvelope, key, pairingAad(pairingId, 'answer', claimer, self)),
+      ),
+    )
+    expect(opened).toMatchObject({
+      nodeId: self,
+      publicKey: bytesToBase64(ownKey.publicKey),
+      label: 'This Mac',
+      challenge: 'c'.repeat(24),
+    })
     expect(isTrustedPeer(claimer)).toBe(true)
-    expect(pairingCodeStatus()).toMatchObject({ status: 'paired', peer: { nodeId: claimer, label: 'Laptop', source: 'paired' } })
+    expect(pairingCodeStatus()).toMatchObject({
+      status: 'paired',
+      peer: { nodeId: claimer, label: 'Laptop', source: 'paired' },
+    })
     // The code is spent.
     expect(answerPairingClaim(claimer, body).status).toBe(404)
   })
@@ -160,7 +213,11 @@ describe('what paired machines tell each other', () => {
 
   it('learns a machine a trusted one paired with, and records who vouched', () => {
     expect(mergePeerRecords(friend, self, [record(third, thirdKey.publicKey, 'trusted', 2_000)])).toBe(true)
-    expect(listMachinePeers().find((p) => p.nodeId === third)).toMatchObject({ status: 'trusted', source: 'introduced', introducedBy: friend })
+    expect(listMachinePeers().find((p) => p.nodeId === third)).toMatchObject({
+      status: 'trusted',
+      source: 'introduced',
+      introducedBy: friend,
+    })
     expect(isTrustedPeer(third)).toBe(true)
     // Nothing new the second time.
     expect(mergePeerRecords(friend, self, [record(third, thirdKey.publicKey, 'trusted', 2_000)])).toBe(false)
@@ -172,10 +229,12 @@ describe('what paired machines tell each other', () => {
   })
 
   it('ignores records about itself and about the sender', () => {
-    expect(mergePeerRecords(friend, self, [
-      record(self, createDeviceKeypair().publicKey, 'revoked', 9_000),
-      record(friend, createDeviceKeypair().publicKey, 'revoked', 9_000),
-    ])).toBe(false)
+    expect(
+      mergePeerRecords(friend, self, [
+        record(self, createDeviceKeypair().publicKey, 'revoked', 9_000),
+        record(friend, createDeviceKeypair().publicKey, 'revoked', 9_000),
+      ]),
+    ).toBe(false)
     expect(isTrustedPeer(friend)).toBe(true)
   })
 
@@ -195,23 +254,33 @@ describe('what paired machines tell each other', () => {
     const repaired = createDeviceKeypair()
     expect(mergePeerRecords(friend, self, [record(third, repaired.publicKey, 'trusted', 4_000)])).toBe(true)
     expect(listMachinePeers().find((p) => p.nodeId === third)).toMatchObject({
-      status: 'trusted', source: 'introduced', fingerprint: fingerprintPublicKey(repaired.publicKey),
+      status: 'trusted',
+      source: 'introduced',
+      fingerprint: fingerprintPublicKey(repaired.publicKey),
     })
   })
 
   it('keeps a machine paired here "paired" when only its label or status changes', () => {
     pinPairedPeer({ nodeId: third, publicKey: thirdKey.publicKey, label: 'Third', at: 2_000 })
     mergePeerRecords(friend, self, [{ ...record(third, thirdKey.publicKey, 'revoked', 3_000), label: 'Renamed' }])
-    expect(listMachinePeers().find((p) => p.nodeId === third)).toMatchObject({ status: 'revoked', source: 'paired', label: 'Renamed' })
+    expect(listMachinePeers().find((p) => p.nodeId === third)).toMatchObject({
+      status: 'revoked',
+      source: 'paired',
+      label: 'Renamed',
+    })
   })
 
   it('drops malformed and far-future records', () => {
-    expect(mergePeerRecords(friend, self, [
-      null, 'x', { nodeId: 'short', publicKey: bytesToBase64(thirdKey.publicKey), status: 'trusted', changedAt: 1 },
-      { ...record(third, new Uint8Array(31), 'trusted', 2_000) },
-      { ...record(third, thirdKey.publicKey, 'trusted', 2_000), status: 'admin' },
-      record(third, thirdKey.publicKey, 'trusted', Date.now() + 7 * 24 * 60 * 60_000),
-    ])).toBe(false)
+    expect(
+      mergePeerRecords(friend, self, [
+        null,
+        'x',
+        { nodeId: 'short', publicKey: bytesToBase64(thirdKey.publicKey), status: 'trusted', changedAt: 1 },
+        { ...record(third, new Uint8Array(31), 'trusted', 2_000) },
+        { ...record(third, thirdKey.publicKey, 'trusted', 2_000), status: 'admin' },
+        record(third, thirdKey.publicKey, 'trusted', Date.now() + 7 * 24 * 60 * 60_000),
+      ]),
+    ).toBe(false)
     expect(peers.rows.has(third)).toBe(false)
   })
 })
@@ -228,9 +297,17 @@ describe('syncing with paired machines', () => {
   })
 
   it('learns from the answer what it missed while it was away', async () => {
-    request.mockResolvedValue({ changed: false, peers: [record(third, thirdKey.publicKey, 'trusted', 2_000)], direct: null })
+    request.mockResolvedValue({
+      changed: false,
+      peers: [record(third, thirdKey.publicKey, 'trusted', 2_000)],
+      direct: null,
+    })
     await pushPeerSync()
-    expect(listMachinePeers().find((p) => p.nodeId === third)).toMatchObject({ status: 'trusted', source: 'introduced', introducedBy: friend })
+    expect(listMachinePeers().find((p) => p.nodeId === third)).toMatchObject({
+      status: 'trusted',
+      source: 'introduced',
+      introducedBy: friend,
+    })
   })
 
   it('learns a revocation it missed', async () => {

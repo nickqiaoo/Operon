@@ -24,7 +24,12 @@ export class LocalWS {
   private closed = false
   private paused = false
 
-  constructor(f: WSOpenFrame, private readonly stream: UplinkStream, ctx: ForwardContext, onClosed: () => void) {
+  constructor(
+    f: WSOpenFrame,
+    private readonly stream: UplinkStream,
+    ctx: ForwardContext,
+    onClosed: () => void,
+  ) {
     const url = ctx.localBase.replace(/^http/, 'ws') + f.path + (f.query ?? '')
     // Another machine of the account opening this one's terminal: Broker stamps
     // which machine (and its key); the tunnel token vouches the stamp came through here.
@@ -34,11 +39,13 @@ export class LocalWS {
       headers: {
         'x-operon-remote-tunnel': '1',
         ...(ctx.localToken ? { 'x-operon-token': ctx.localToken } : {}),
-        ...(source && sourceKey && ctx.delegationTunnelToken ? {
-          'x-operon-delegation-source': source,
-          'x-operon-delegation-public-key': sourceKey,
-          'x-operon-delegation-tunnel': ctx.delegationTunnelToken,
-        } : {}),
+        ...(source && sourceKey && ctx.delegationTunnelToken
+          ? {
+              'x-operon-delegation-source': source,
+              'x-operon-delegation-public-key': sourceKey,
+              'x-operon-delegation-tunnel': ctx.delegationTunnelToken,
+            }
+          : {}),
       },
     })
     this.local.on('open', () => {

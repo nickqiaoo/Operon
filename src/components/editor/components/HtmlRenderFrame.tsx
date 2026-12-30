@@ -1,7 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Trace, TraceIcon, TraceLine, TraceTitle } from '@/components/ui/trace'
 import { FormattedMessage, useIntl } from 'react-intl'
-import { AppWindowIcon, ChevronRightIcon, ChevronUpIcon, DownloadIcon, Maximize2Icon, MinusIcon, PlusIcon, XIcon } from 'lucide-react'
+import {
+  AppWindowIcon,
+  ChevronRightIcon,
+  ChevronUpIcon,
+  DownloadIcon,
+  Maximize2Icon,
+  MinusIcon,
+  PlusIcon,
+  XIcon,
+} from 'lucide-react'
 import {
   HTML_RENDER_MAX_FIT_HEIGHT,
   HTML_RENDER_MIN_HEIGHT,
@@ -27,6 +36,7 @@ import { useHtmlRenderTheme } from '@/hooks/useHtmlRenderTheme'
 import { useIsMobileShell } from '@/hooks/useIsMobile'
 import { resultText, toolNameOf } from './TaskCreatedRenderer'
 import type { ToolPartLike } from './toolName'
+import { useLatest } from '@/hooks/useLatest'
 
 /** The page an `html_render` call published, or null while it streams or when it failed. */
 export function htmlRenderRefOf(toolPart: ToolPartLike): HtmlRenderRef | null {
@@ -34,8 +44,10 @@ export function htmlRenderRefOf(toolPart: ToolPartLike): HtmlRenderRef | null {
   if (!toolNameOf(toolPart).endsWith(HTML_RENDER_TOOL_NAME)) return null
   // Claude Code surfaces the MCP `structuredContent` as the output itself; the
   // other providers keep only the JSON text.
-  const output = (toolPart as { output?: unknown; result?: unknown }).output ?? (toolPart as { result?: unknown }).result
-  const structured = visualOf(output) ?? visualOf((output as { structuredContent?: unknown } | null | undefined)?.structuredContent)
+  const output =
+    (toolPart as { output?: unknown; result?: unknown }).output ?? (toolPart as { result?: unknown }).result
+  const structured =
+    visualOf(output) ?? visualOf((output as { structuredContent?: unknown } | null | undefined)?.structuredContent)
   if (structured) return structured
   try {
     return visualOf(JSON.parse(resultText(toolPart)))
@@ -81,7 +93,11 @@ async function loadPage(url: string, transport: ApiTransport): Promise<string> {
 
 function usePage(url: string): { page: string | null; failed: boolean } {
   const transport = useChatTransport()
-  const [state, setState] = useState<{ url: string; page: string | null; failed: boolean }>({ url, page: null, failed: false })
+  const [state, setState] = useState<{ url: string; page: string | null; failed: boolean }>({
+    url,
+    page: null,
+    failed: false,
+  })
   useEffect(() => {
     let alive = true
     loadPage(url, transport).then(
@@ -120,10 +136,16 @@ function writeCollapsed(url: string, collapsed: boolean) {
 
 // Icon-only actions over the page: color alone marks hover. A filled square
 // inside the glass bar read as a box in a box, and sticks after a tap on touch.
-const FRAME_ACTION = 'h-7 w-7 rounded-lg text-muted-foreground hover:bg-transparent hover:text-foreground active:bg-transparent active:opacity-70'
+const FRAME_ACTION =
+  'h-7 w-7 rounded-lg text-muted-foreground hover:bg-transparent hover:text-foreground active:bg-transparent active:opacity-70'
 
 const fileNameFor = (title: string) =>
-  `${title.replace(/[\\/:*?"<>|\p{Cc}]+/gu, ' ').trim().slice(0, 120) || 'Page'}.html`
+  `${
+    title
+      .replace(/[\\/:*?"<>|\p{Cc}]+/gu, ' ')
+      .trim()
+      .slice(0, 120) || 'Page'
+  }.html`
 
 /** Saves the page as a file that opens on its own, in the theme it is shown in now. */
 function savePage(page: string, title: string, theme: HtmlRenderTheme) {
@@ -185,8 +207,7 @@ function HtmlRenderDocument({
   // the frame. Theme changes are posted to it to preserve interaction state.
   const [initialTheme] = useState(theme)
   const srcDoc = useMemo(() => buildHtmlRenderDocument(page, initialTheme), [page, initialTheme])
-  const latest = useRef({ theme, zoom, onContentHeight, onOpenImage })
-  latest.current = { theme, zoom, onContentHeight, onOpenImage }
+  const latestRef = useLatest({ theme, zoom, onContentHeight, onOpenImage })
 
   const post = (message: unknown) => frameRef.current?.contentWindow?.postMessage(message, '*')
 
@@ -203,7 +224,7 @@ function HtmlRenderDocument({
       const frame = frameRef.current
       if (!frame || event.source !== frame.contentWindow) return
       const height = readHtmlRenderContentHeight(event.data)
-      if (height !== undefined) return latest.current.onContentHeight?.(height)
+      if (height !== undefined) return latestRef.current.onContentHeight?.(height)
       const link = readHtmlRenderLinkRequest(event.data)
       if (link) {
         if (!clickedInFrame(frame) || Date.now() - lastLinkOpenedAt < LINK_OPEN_INTERVAL_MS) return
@@ -211,11 +232,11 @@ function HtmlRenderDocument({
         return openExternalUrl(link)
       }
       const image = readHtmlRenderImageRequest(event.data)
-      if (image && clickedInFrame(frame)) return latest.current.onOpenImage(image)
+      if (image && clickedInFrame(frame)) return latestRef.current.onOpenImage(image)
     }
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
-  }, [])
+  }, [latestRef])
 
   return (
     <iframe
@@ -229,8 +250,8 @@ function HtmlRenderDocument({
       style={{ colorScheme: theme.appearance }}
       // The theme or zoom may have changed between building srcdoc and the load.
       onLoad={() => {
-        post(htmlRenderThemeMessage(latest.current.theme))
-        if (latest.current.zoom !== 1) post(htmlRenderZoomMessage(latest.current.zoom))
+        post(htmlRenderThemeMessage(latestRef.current.theme))
+        if (latestRef.current.zoom !== 1) post(htmlRenderZoomMessage(latestRef.current.zoom))
       }}
     />
   )
@@ -263,7 +284,11 @@ function HtmlRenderFullScreen({
     >
       <header className="flex shrink-0 items-center gap-2 border-b border-border/40 px-4 py-2.5">
         <DialogTitle className="min-w-0 flex-1 truncate text-sm font-medium">{title}</DialogTitle>
-        <div className="flex items-center gap-0.5" role="group" aria-label={intl.formatMessage({ id: 'editor.htmlRender.zoomControls', defaultMessage: 'Zoom' })}>
+        <div
+          className="flex items-center gap-0.5"
+          role="group"
+          aria-label={intl.formatMessage({ id: 'editor.htmlRender.zoomControls', defaultMessage: 'Zoom' })}
+        >
           <Button
             variant="ghost"
             size="icon-sm"
@@ -330,7 +355,13 @@ export function HtmlRenderFrame({ visual }: { visual: HtmlRenderRef }) {
 }
 
 /** Both published attachments and workspace visualizations use this sandbox. */
-export function HtmlPageFrame({ id, title, height: initialHeight, page, failed }: {
+export function HtmlPageFrame({
+  id,
+  title,
+  height: initialHeight,
+  page,
+  failed,
+}: {
   id: string
   title: string
   height: number
@@ -364,10 +395,14 @@ export function HtmlPageFrame({ id, title, height: initialHeight, page, failed }
           aria-label={intl.formatMessage({ id: 'editor.htmlRender.expand', defaultMessage: 'Show {title}' }, { title })}
         >
           <TraceLine>
-            <TraceIcon><AppWindowIcon /></TraceIcon>
+            <TraceIcon>
+              <AppWindowIcon />
+            </TraceIcon>
             <TraceTitle>{title}</TraceTitle>
           </TraceLine>
-          <TraceIcon><ChevronRightIcon /></TraceIcon>
+          <TraceIcon>
+            <ChevronRightIcon />
+          </TraceIcon>
         </button>
       </Trace>
     )
@@ -376,16 +411,21 @@ export function HtmlPageFrame({ id, title, height: initialHeight, page, failed }
   if (failed) {
     return (
       <p className="my-2 text-xs text-muted-foreground">
-        <FormattedMessage id="editor.htmlRender.unavailable" defaultMessage="Unable to load {title}" values={{ title }} />
+        <FormattedMessage
+          id="editor.htmlRender.unavailable"
+          defaultMessage="Unable to load {title}"
+          values={{ title }}
+        />
       </p>
     )
   }
 
   // The page's own height wins over the agent's guess: fonts here often wrap it
   // taller, and a frame even a few pixels short scrolls and steals the reader's wheel.
-  const height = contentHeight === undefined
-    ? initialHeight
-    : Math.min(HTML_RENDER_MAX_FIT_HEIGHT, Math.max(HTML_RENDER_MIN_HEIGHT, Math.ceil(contentHeight)))
+  const height =
+    contentHeight === undefined
+      ? initialHeight
+      : Math.min(HTML_RENDER_MAX_FIT_HEIGHT, Math.max(HTML_RENDER_MIN_HEIGHT, Math.ceil(contentHeight)))
   const save = () => page !== null && savePage(page, title, theme)
 
   return (
@@ -431,7 +471,10 @@ export function HtmlPageFrame({ id, title, height: initialHeight, page, failed }
                 variant="ghost"
                 size="icon-sm"
                 className={FRAME_ACTION}
-                aria-label={intl.formatMessage({ id: 'editor.htmlRender.fullScreen', defaultMessage: 'Open full screen' })}
+                aria-label={intl.formatMessage({
+                  id: 'editor.htmlRender.fullScreen',
+                  defaultMessage: 'Open full screen',
+                })}
                 title={intl.formatMessage({ id: 'editor.htmlRender.fullScreen', defaultMessage: 'Open full screen' })}
                 onClick={() => setFullScreen(true)}
               >
@@ -440,7 +483,9 @@ export function HtmlPageFrame({ id, title, height: initialHeight, page, failed }
             )}
           </div>
           <Dialog open={fullScreen && !phone} onOpenChange={setFullScreen}>
-            {fullScreen && !phone && <HtmlRenderFullScreen title={title} page={page} theme={theme} onSave={save} onOpenImage={setImage} />}
+            {fullScreen && !phone && (
+              <HtmlRenderFullScreen title={title} page={page} theme={theme} onSave={save} onOpenImage={setImage} />
+            )}
           </Dialog>
         </>
       )}

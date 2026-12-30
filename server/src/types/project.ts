@@ -39,7 +39,6 @@ export interface Workspace {
  */
 export type WorkspaceNameSource = 'user' | 'placeholder' | 'auto'
 
-
 /** The board task whose agent runs in a workspace — a dispatched task, a spec or one of its tickets. */
 export interface WorkspaceTask {
   id: number

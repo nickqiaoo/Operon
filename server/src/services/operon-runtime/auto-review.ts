@@ -34,7 +34,9 @@ export function withAutoReviewModel(
       try {
         model = await resolve(modelId)
       } catch (error) {
-        console.warn(`[operon] auto-review model ${modelId} is unavailable, using the session's: ${error instanceof Error ? error.message : String(error)}`)
+        console.warn(
+          `[operon] auto-review model ${modelId} is unavailable, using the session's: ${error instanceof Error ? error.message : String(error)}`,
+        )
         return sessionJudge.classify(input)
       }
       return judgeFor(model).classify(input)

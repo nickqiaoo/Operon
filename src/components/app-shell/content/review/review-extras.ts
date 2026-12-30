@@ -1,7 +1,7 @@
-import { createContext, type ReactNode } from "react"
-import type { DiffLineAnnotation, FileDiffLoadedChangedFiles, SelectedLineRange } from "@pierre/diffs"
-import type { CommentMeta } from "@/components/editor/comments/useLineComments"
-import type { FileChange } from "./types"
+import { createContext, type ReactNode } from 'react'
+import type { DiffLineAnnotation, FileDiffLoadedChangedFiles, SelectedLineRange } from '@pierre/diffs'
+import type { CommentMeta } from '@/components/editor/comments/useLineComments'
+import type { FileChange } from './types'
 
 /**
  * What a host puts into the diffs in place of the workspace's own: its cards
@@ -29,7 +29,7 @@ export const ReviewExtrasContext = createContext<ReviewExtras | null>(null)
 /** A place to scroll to. `nonce` makes going to the same one again count. */
 export interface ReviewJump {
   path: string
-  side: "LEFT" | "RIGHT"
+  side: 'LEFT' | 'RIGHT'
   line?: number
   nonce: number
 }
@@ -38,12 +38,12 @@ const ROW_HEIGHT = 18
 const SEPARATOR_HEIGHT = 28
 
 /** Roughly how far down its file a line is drawn: enough for the virtualizer to render it. */
-export function lineOffset(patch: string, side: "LEFT" | "RIGHT", line: number): number {
+export function lineOffset(patch: string, side: 'LEFT' | 'RIGHT', line: number): number {
   let left = 0
   let right = 0
   let offset = 0
   let inHunk = false
-  for (const text of patch.split("\n")) {
+  for (const text of patch.split('\n')) {
     const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(text)
     if (hunk) {
       left = Number(hunk[1])
@@ -52,10 +52,10 @@ export function lineOffset(patch: string, side: "LEFT" | "RIGHT", line: number):
       offset += SEPARATOR_HEIGHT
       continue
     }
-    if (!inHunk || text.startsWith("\\")) continue
-    if ((side === "LEFT" ? left : right) >= line) return offset
-    if (!text.startsWith("+")) left++
-    if (!text.startsWith("-")) right++
+    if (!inHunk || text.startsWith('\\')) continue
+    if ((side === 'LEFT' ? left : right) >= line) return offset
+    if (!text.startsWith('+')) left++
+    if (!text.startsWith('-')) right++
     offset += ROW_HEIGHT
   }
   return offset

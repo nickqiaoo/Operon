@@ -1,6 +1,6 @@
-import { useEffect } from "react"
-import { goForward, startNavigationHistory } from "@/stores/navigation-history"
-import { canNavigateBack, canNavigateForward, navigateBack } from "@/lib/shortcuts/commands"
+import { useEffect } from 'react'
+import { goForward, startNavigationHistory } from '@/stores/navigation-history'
+import { canNavigateBack, canNavigateForward, navigateBack } from '@/lib/shortcuts/commands'
 
 /** `MouseEvent.button` of a mouse's side buttons. */
 const MOUSE_BACK = 3
@@ -28,13 +28,13 @@ export function useBackForwardNavigation(): void {
         goForward()
       }
     }
-    window.addEventListener("mousedown", swallow, true)
-    window.addEventListener("auxclick", swallow, true)
-    window.addEventListener("mouseup", onMouseUp, true)
+    window.addEventListener('mousedown', swallow, true)
+    window.addEventListener('auxclick', swallow, true)
+    window.addEventListener('mouseup', onMouseUp, true)
     return () => {
-      window.removeEventListener("mousedown", swallow, true)
-      window.removeEventListener("auxclick", swallow, true)
-      window.removeEventListener("mouseup", onMouseUp, true)
+      window.removeEventListener('mousedown', swallow, true)
+      window.removeEventListener('auxclick', swallow, true)
+      window.removeEventListener('mouseup', onMouseUp, true)
     }
   }, [])
 }

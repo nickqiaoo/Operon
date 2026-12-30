@@ -19,5 +19,5 @@ export function inputText(input: AgentInput): string {
 /** Several inputs as one, in order, with a blank line between texts. */
 export function joinInputs(inputs: AgentInput[]): AgentInput {
   if (inputs.every((input) => typeof input === 'string')) return inputs.join('\n\n')
-  return inputs.flatMap((input) => typeof input === 'string' ? [{ type: 'text' as const, text: input }] : input)
+  return inputs.flatMap((input) => (typeof input === 'string' ? [{ type: 'text' as const, text: input }] : input))
 }

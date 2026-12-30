@@ -1,14 +1,14 @@
 import { useChatApi } from '@/lib/chat-api-context'
-import { useCallback, useEffect, useState } from "react"
-import { FormattedMessage, useIntl } from "react-intl"
-import { Loader2, CheckCircle2, Trash2, Link2, ExternalLink, XCircle, Download } from "lucide-react"
-import { Button } from "@/components/ui/button"
-import { runIntegrationFlow } from "@/lib/integration-flow"
-import { isMacPlatform } from "@/lib/shortcuts/accelerator"
-import { openExternalUrl } from "@/lib/open-external"
-import type { GithubCoverageProject, IntegrationAppStatus } from "@/types/integrations"
-import { FIELD_LABEL } from "@/components/ui/form-styles"
-import { cn } from "@/lib/utils"
+import { FormattedMessage } from 'react-intl'
+import { Loader2, CheckCircle2, Trash2, Link2, ExternalLink, XCircle, Download } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { runIntegrationFlow } from '@/lib/integration-flow'
+import { isMacPlatform } from '@/lib/shortcuts/accelerator'
+import { openExternalUrl } from '@/lib/open-external'
+import { useGithubCli, useGithubCoverage, useIntegrationStatus } from '@/lib/settings-queries'
+import { FIELD_LABEL } from '@/components/ui/form-styles'
+import { cn } from '@/lib/utils'
+import { useKeyedAction } from '@/hooks/useKeyedAction'
 
 export function GithubSettings() {
   return (
@@ -25,62 +25,31 @@ export function GithubSettings() {
 // the broker, this machine only borrows one-hour repo-scoped tokens.
 function GithubAppCard() {
   const api = useChatApi()
-  const intl = useIntl()
-  const [status, setStatus] = useState<IntegrationAppStatus | null>(null)
-  const [coverage, setCoverage] = useState<GithubCoverageProject[]>([])
-  const [loading, setLoading] = useState(true)
-  const [busy, setBusy] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const { data: status, isPending, error: loadError, refetch: refetchStatus } = useIntegrationStatus()
+  const { data: coverage = [], error: coverageError, refetch: refetchCoverage } = useGithubCoverage()
+  const { busy, error: actionError, run } = useKeyedAction()
+  const error = (actionError ?? loadError ?? coverageError)?.message ?? status?.brokerError
+  const refresh = () => Promise.all([refetchStatus(), refetchCoverage()])
 
-  const refresh = useCallback(async () => {
-    try {
-      const [s, c] = await Promise.all([api.integrationAppStatus(), api.integrationGithubCoverage()])
-      setStatus(s)
-      setCoverage(c.projects)
-      setError(s.brokerError ?? null)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : intl.formatMessage({ id: "settings.loadFailed", defaultMessage: "Failed to load" }))
-    } finally {
-      setLoading(false)
-    }
-  }, [intl])
-
-  useEffect(() => {
-    void refresh()
-  }, [refresh])
-
-  const runFlow = async (kind: "github/install" | "github/link") => {
-    setBusy(kind)
-    setError(null)
-    try {
-      await runIntegrationFlow(kind, () =>
-        kind === "github/install" ? api.integrationGithubAppInstall() : api.integrationGithubAppLink(),
+  const runFlow = (kind: 'github/install' | 'github/link') =>
+    run(kind, async () => {
+      await runIntegrationFlow(
+        kind,
+        () => (kind === 'github/install' ? api.integrationGithubAppInstall() : api.integrationGithubAppLink()),
         api,
       )
       await refresh()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Authorization failed")
-    } finally {
-      setBusy(null)
-    }
-  }
+    })
 
-  const forget = async (installationId: number) => {
-    setBusy(`forget:${installationId}`)
-    setError(null)
-    try {
+  const forget = (installationId: number) =>
+    run(`forget:${installationId}`, async () => {
       await api.integrationGithubForgetInstallation(installationId)
       await refresh()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to forget installation")
-    } finally {
-      setBusy(null)
-    }
-  }
+    })
 
   const saasConnected = status?.saasConnected ?? false
   const installs = status?.github.installs ?? []
-  const login = status?.github.login ?? ""
+  const login = status?.github.login ?? ''
 
   return (
     <section className="space-y-4 settings-section">
@@ -104,7 +73,7 @@ function GithubAppCard() {
         )}
       </div>
 
-      {loading ? (
+      {isPending ? (
         <div className="flex items-center gap-2 text-muted-foreground text-sm">
           <Loader2 className="h-4 w-4 animate-spin" />
           <FormattedMessage id="common.loading" defaultMessage="Loading…" />
@@ -113,7 +82,10 @@ function GithubAppCard() {
         <>
           {!saasConnected && (
             <p className="text-xs text-muted-foreground">
-              <FormattedMessage id="settings.github.app.signInFirst" defaultMessage="Sign in on the Remote tab first." />
+              <FormattedMessage
+                id="settings.github.app.signInFirst"
+                defaultMessage="Sign in on the Remote tab first."
+              />
             </p>
           )}
 
@@ -139,7 +111,7 @@ function GithubAppCard() {
                     variant="ghost"
                     className="h-7 gap-1.5 text-xs text-muted-foreground hover:text-destructive"
                     disabled={busy !== null}
-                    onClick={() => void forget(i.installationId)}
+                    onClick={() => forget(i.installationId)}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                     <FormattedMessage id="settings.github.app.forget" defaultMessage="Forget" />
@@ -149,14 +121,14 @@ function GithubAppCard() {
             </div>
           )}
 
-          <div className={cn("flex flex-wrap items-center gap-2", installs.length > 0 && "-ml-2.5")}>
+          <div className={cn('flex flex-wrap items-center gap-2', installs.length > 0 && '-ml-2.5')}>
             {/* Installed: the page's one filled button would only send you to install it again. */}
             {installs.length > 0 && (
               <Button
                 size="sm"
                 variant="ghost"
                 className="h-7 gap-1.5 text-xs"
-                onClick={() => openExternalUrl("https://github.com/settings/installations")}
+                onClick={() => openExternalUrl('https://github.com/settings/installations')}
               >
                 <ExternalLink className="h-3.5 w-3.5" />
                 <FormattedMessage id="settings.github.app.manage" defaultMessage="Manage on GitHub" />
@@ -164,15 +136,21 @@ function GithubAppCard() {
             )}
             <Button
               size="sm"
-              variant={installs.length > 0 ? "ghost" : "secondary"}
-              className={installs.length > 0 ? "h-7 gap-1.5 text-xs" : "h-8 gap-1.5"}
+              variant={installs.length > 0 ? 'ghost' : 'secondary'}
+              className={installs.length > 0 ? 'h-7 gap-1.5 text-xs' : 'h-8 gap-1.5'}
               disabled={!saasConnected || busy !== null}
-              onClick={() => void runFlow("github/install")}
+              onClick={() => runFlow('github/install')}
             >
-              {busy === "github/install" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-              {installs.length > 0
-                ? <FormattedMessage id="settings.github.app.installMore" defaultMessage="Add another account" />
-                : <FormattedMessage id="settings.github.app.install" defaultMessage="Install GitHub App" />}
+              {busy === 'github/install' ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Download className="h-3.5 w-3.5" />
+              )}
+              {installs.length > 0 ? (
+                <FormattedMessage id="settings.github.app.installMore" defaultMessage="Add another account" />
+              ) : (
+                <FormattedMessage id="settings.github.app.install" defaultMessage="Install GitHub App" />
+              )}
             </Button>
             {saasConnected && !login && (
               <Button
@@ -180,15 +158,23 @@ function GithubAppCard() {
                 variant="ghost"
                 className="h-7 gap-1.5 text-xs"
                 disabled={busy !== null}
-                onClick={() => void runFlow("github/link")}
+                onClick={() => runFlow('github/link')}
               >
-                {busy === "github/link" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Link2 className="h-3.5 w-3.5" />}
+                {busy === 'github/link' ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Link2 className="h-3.5 w-3.5" />
+                )}
                 <FormattedMessage id="settings.github.app.link" defaultMessage="Link GitHub account" />
               </Button>
             )}
             {login && (
               <span className="text-[11px] text-muted-foreground">
-                <FormattedMessage id="settings.github.app.asLogin" defaultMessage="Acting as @{login}" values={{ login }} />
+                <FormattedMessage
+                  id="settings.github.app.asLogin"
+                  defaultMessage="Acting as @{login}"
+                  values={{ login }}
+                />
               </span>
             )}
           </div>
@@ -217,7 +203,10 @@ function GithubAppCard() {
                     ) : (
                       <span className="flex items-center gap-1 text-status-warn shrink-0">
                         <XCircle className="h-3.5 w-3.5" />
-                        <FormattedMessage id="settings.github.app.notCovered" defaultMessage="Not covered — install the App on this repo" />
+                        <FormattedMessage
+                          id="settings.github.app.notCovered"
+                          defaultMessage="Not covered — install the App on this repo"
+                        />
                       </span>
                     )}
                   </div>
@@ -239,33 +228,7 @@ function GithubAppCard() {
  * that replaced it: why is "Create Pull Request" greyed out?
  */
 function GithubCliCard() {
-  const api = useChatApi()
-  const intl = useIntl()
-  const [loading, setLoading] = useState(true)
-  const [status, setStatus] = useState<{ isInstalled: boolean; isAuthenticated: boolean } | null>(
-    null,
-  )
-  const [error, setError] = useState<string | null>(null)
-
-  const load = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      setStatus(await api.integrationGithubCliStatus())
-    } catch (e) {
-      setError(
-        e instanceof Error
-          ? e.message
-          : intl.formatMessage({ id: "settings.loadFailed", defaultMessage: "Failed to load" }),
-      )
-    } finally {
-      setLoading(false)
-    }
-  }, [intl])
-
-  useEffect(() => {
-    void load()
-  }, [load])
+  const { data: status, isPending, isFetching, error, refetch } = useGithubCli()
 
   return (
     <section className="space-y-4 settings-section">
@@ -283,13 +246,13 @@ function GithubCliCard() {
         </div>
       </div>
 
-      {loading ? (
+      {isPending ? (
         <div className="flex items-center gap-2 text-muted-foreground text-sm">
           <Loader2 className="h-4 w-4 animate-spin" />
           <FormattedMessage id="common.loading" defaultMessage="Loading…" />
         </div>
       ) : error ? (
-        <div className="flex items-center gap-2 text-xs text-destructive">{error}</div>
+        <div className="flex items-center gap-2 text-xs text-destructive">{error.message}</div>
       ) : (
         <>
           {status?.isAuthenticated ? (
@@ -302,23 +265,17 @@ function GithubCliCard() {
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
                 <XCircle className="h-4 w-4" />
                 {status?.isInstalled ? (
-                  <FormattedMessage
-                    id="settings.github.cli.notSignedIn"
-                    defaultMessage="Not signed in"
-                  />
+                  <FormattedMessage id="settings.github.cli.notSignedIn" defaultMessage="Not signed in" />
                 ) : (
-                  <FormattedMessage
-                    id="settings.github.cli.notInstalled"
-                    defaultMessage="Not installed"
-                  />
+                  <FormattedMessage id="settings.github.cli.notInstalled" defaultMessage="Not installed" />
                 )}
               </div>
               <code className="block border-b border-border/40 py-2 last:border-b-0 font-mono text-xs text-muted-foreground">
                 {status?.isInstalled
-                  ? "gh auth login"
+                  ? 'gh auth login'
                   : isMacPlatform()
-                    ? "brew install gh && gh auth login"
-                    : "gh auth login"}
+                    ? 'brew install gh && gh auth login'
+                    : 'gh auth login'}
               </code>
               {!status?.isInstalled && !isMacPlatform() && (
                 <p className="text-xs text-muted-foreground">
@@ -334,7 +291,8 @@ function GithubCliCard() {
             <Button
               size="sm"
               variant="ghost"
-              onClick={() => void load()}
+              disabled={isFetching}
+              onClick={() => void refetch()}
               className="h-7 gap-1.5 text-xs"
             >
               <FormattedMessage id="common.refresh" defaultMessage="Refresh" />
@@ -342,7 +300,7 @@ function GithubCliCard() {
             <Button
               size="sm"
               variant="ghost"
-              onClick={() => openExternalUrl("https://cli.github.com")}
+              onClick={() => openExternalUrl('https://cli.github.com')}
               className="h-7 gap-1.5 text-xs text-muted-foreground"
             >
               <ExternalLink className="h-3.5 w-3.5" />

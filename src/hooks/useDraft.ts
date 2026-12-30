@@ -1,4 +1,5 @@
-import { useCallback, useRef, useState, type SetStateAction } from 'react'
+import { useCallback, useState, type SetStateAction } from 'react'
+import { useLatest } from '@/hooks/useLatest'
 
 /**
  * Local edits over a saved value that comes from a query. Until the user edits,
@@ -8,15 +9,17 @@ import { useCallback, useRef, useState, type SetStateAction } from 'react'
  */
 export function useDraft<T>(saved: T) {
   const [draft, setDraft] = useState<{ value: T } | null>(null)
-  const savedRef = useRef(saved)
-  savedRef.current = saved
+  const savedRef = useLatest(saved)
 
-  const setValue = useCallback((update: SetStateAction<T>) => {
-    setDraft((prev) => {
-      const base = prev ? prev.value : savedRef.current
-      return { value: typeof update === 'function' ? (update as (prev: T) => T)(base) : update }
-    })
-  }, [])
+  const setValue = useCallback(
+    (update: SetStateAction<T>) => {
+      setDraft((prev) => {
+        const base = prev ? prev.value : savedRef.current
+        return { value: typeof update === 'function' ? (update as (prev: T) => T)(base) : update }
+      })
+    },
+    [savedRef],
+  )
   const reset = useCallback(() => setDraft(null), [])
 
   return [draft ? draft.value : saved, setValue, reset, draft != null] as const

@@ -96,13 +96,19 @@ export function listActiveChatTurns(): ChatTurnStatus[] {
 /** Told every time any chat's status changes. */
 export function onChatTurnStatus(listener: (status: ChatTurnStatus) => void): () => void {
   statusListeners.add(listener)
-  return () => { statusListeners.delete(listener) }
+  return () => {
+    statusListeners.delete(listener)
+  }
 }
 
 function emitStatus(chatId: number): void {
   const status = getChatTurnStatus(chatId)
   for (const listener of statusListeners) {
-    try { listener(status) } catch (error) { console.warn('[chat-turn] status observer failed', error) }
+    try {
+      listener(status)
+    } catch (error) {
+      console.warn('[chat-turn] status observer failed', error)
+    }
   }
 }
 
@@ -152,19 +158,29 @@ export function markChatTurnReady(chatId: number, turnId: string): void {
   if (!record) return
   record.phase = 'running'
   for (const listener of readyListeners) {
-    try { listener(chatId) } catch (error) { console.warn('[chat-turn] ready observer failed', error) }
+    try {
+      listener(chatId)
+    } catch (error) {
+      console.warn('[chat-turn] ready observer failed', error)
+    }
   }
 }
 
 export function registerChatTurnAbort(chatId: number, abort: () => void): () => void {
   aborters.set(chatId, abort)
-  return () => { if (aborters.get(chatId) === abort) aborters.delete(chatId) }
+  return () => {
+    if (aborters.get(chatId) === abort) aborters.delete(chatId)
+  }
 }
 
 /** Also covers provider setup, before SessionManager has an active request. */
 export function abortManagedChatTurn(chatId: number): boolean {
   for (const listener of abortListeners) {
-    try { listener(chatId) } catch (error) { console.warn('[chat-turn] abort observer failed', error) }
+    try {
+      listener(chatId)
+    } catch (error) {
+      console.warn('[chat-turn] abort observer failed', error)
+    }
   }
   const abort = aborters.get(chatId)
   abort?.()
@@ -187,27 +203,39 @@ export function isChatTurnStarting(chatId: number): boolean {
 
 export function onChatTurnReady(listener: (chatId: number) => void): () => void {
   readyListeners.add(listener)
-  return () => { readyListeners.delete(listener) }
+  return () => {
+    readyListeners.delete(listener)
+  }
 }
 
 export function onChatTurnAborted(listener: (chatId: number) => void): () => void {
   abortListeners.add(listener)
-  return () => { abortListeners.delete(listener) }
+  return () => {
+    abortListeners.delete(listener)
+  }
 }
 
 export function onChatTurnFinished(listener: (event: ChatTurnFinished) => void): () => void {
   finishListeners.add(listener)
-  return () => { finishListeners.delete(listener) }
+  return () => {
+    finishListeners.delete(listener)
+  }
 }
 
 export function onChatTurnStarted(listener: (payload: AiChatRequest) => void): () => void {
   startListeners.add(listener)
-  return () => { startListeners.delete(listener) }
+  return () => {
+    startListeners.delete(listener)
+  }
 }
 
 export function emitChatTurnStarted(payload: AiChatRequest): void {
   for (const listener of startListeners) {
-    try { listener(payload) } catch (error) { console.warn('[chat-turn] start observer failed', error) }
+    try {
+      listener(payload)
+    } catch (error) {
+      console.warn('[chat-turn] start observer failed', error)
+    }
   }
 }
 
@@ -227,7 +255,11 @@ export function emitChatTurnFinished(event: ChatTurnFinished): void {
     emitStatus(event.chatId)
   }
   for (const listener of finishListeners) {
-    try { listener(event) } catch (error) { console.warn('[chat-turn] finish observer failed', error) }
+    try {
+      listener(event)
+    } catch (error) {
+      console.warn('[chat-turn] finish observer failed', error)
+    }
   }
 }
 

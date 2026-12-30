@@ -5,11 +5,13 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const host = vi.hoisted(() => ({ storage: undefined as unknown }))
-vi.mock('../local-identity.js', async original => ({
-  ...await original<typeof import('../local-identity.js')>(), selfNodeId: () => 'studio',
+vi.mock('../local-identity.js', async (original) => ({
+  ...(await original<typeof import('../local-identity.js')>()),
+  selfNodeId: () => 'studio',
 }))
-vi.mock('../ai/state.js', async original => ({
-  ...await original<typeof import('../ai/state.js')>(), getChatStorage: () => host.storage,
+vi.mock('../ai/state.js', async (original) => ({
+  ...(await original<typeof import('../ai/state.js')>()),
+  getChatStorage: () => host.storage,
 }))
 
 import type { DispatchInput, CoordinatorMemory } from '@shared/coordinators'
@@ -46,7 +48,10 @@ beforeEach(() => {
   storage = new SqliteStorage(':memory:')
   host.storage = storage
   main = storage.coordinators.create('studio', {
-    logicalProjectId, name: 'Shop', instructions: INSTRUCTIONS, ...provider,
+    logicalProjectId,
+    name: 'Shop',
+    instructions: INSTRUCTIONS,
+    ...provider,
   }).coordinatorRef.chatId
   repository = storage.createProject({ name: 'shop', rootPath: join(home, 'repo') }).id
 })
@@ -58,14 +63,30 @@ afterEach(() => {
 })
 
 describe('project rules in a turn', () => {
-  const thread = (binding: Record<string, unknown>) => storage.createChat({
-    tp: 'chat', title: 'Thread', updatedAt: 1, ...provider,
-    metadata: { externalAgent: { agentId: 'a', description: 'Thread', model: 'gpt-6', operationId: 'op', parentChatId: main, ...binding } },
-  })
+  const thread = (binding: Record<string, unknown>) =>
+    storage.createChat({
+      tp: 'chat',
+      title: 'Thread',
+      updatedAt: 1,
+      ...provider,
+      metadata: {
+        externalAgent: {
+          agentId: 'a',
+          description: 'Thread',
+          model: 'gpt-6',
+          operationId: 'op',
+          parentChatId: main,
+          ...binding,
+        },
+      },
+    })
 
   it('gives the project chat its instructions, the rules and how to keep them', () => {
     saveRules(RULE)
-    const { sections, turn: { instructions } } = turn(main)
+    const {
+      sections,
+      turn: { instructions },
+    } = turn(main)
     expect(sections['project instructions']).toBe(INSTRUCTIONS)
     expect(sections['rules.md']).toContain(RULE)
     expect(instructions).toContain('## Project rules')
@@ -73,7 +94,10 @@ describe('project rules in a turn', () => {
 
   it('gives a thread the rules but not the instructions', () => {
     saveRules(RULE)
-    const { sections, turn: { instructions } } = turn(thread({}))
+    const {
+      sections,
+      turn: { instructions },
+    } = turn(thread({}))
     expect(sections['rules.md']).toContain(RULE)
     expect(sections).not.toHaveProperty('project instructions')
     expect(instructions).not.toContain(INSTRUCTIONS)
@@ -94,10 +118,22 @@ describe('project rules in a turn', () => {
     const root = home
     const workspace = storage.createWorkspace(repository, { name: 'main', branchName: 'main', worktreePath: root })
     const chatId = storage.createChat({
-      tp: 'chat', title: 'Thread', updatedAt: 1, ...provider, workspaceId: workspace.id,
-      metadata: { externalAgent: {
-        agentId: 'a', description: 'Thread', model: 'gpt-6', operationId: 'op', parentChatId: 0, remoteParent, projectRules: RULE,
-      } },
+      tp: 'chat',
+      title: 'Thread',
+      updatedAt: 1,
+      ...provider,
+      workspaceId: workspace.id,
+      metadata: {
+        externalAgent: {
+          agentId: 'a',
+          description: 'Thread',
+          model: 'gpt-6',
+          operationId: 'op',
+          parentChatId: 0,
+          remoteParent,
+          projectRules: RULE,
+        },
+      },
     })
     vi.spyOn(storage.coordinators, 'mirroredProject').mockReturnValue({ logicalProjectId: randomUUID() })
     const { sections } = turn(chatId)
@@ -108,15 +144,27 @@ describe('project rules in a turn', () => {
   it('sends the rules, not the instructions, to another machine', async () => {
     saveRules(RULE)
     const air = 'a'.repeat(32)
-    storage.coordinators.link('studio', logicalProjectId, { nodeId: air, kind: 'repository', id: 1 }, randomUUID(), 'manual', true)
+    storage.coordinators.link(
+      'studio',
+      logicalProjectId,
+      { nodeId: air, kind: 'repository', id: 1 },
+      randomUUID(),
+      'manual',
+      true,
+    )
     vi.spyOn(remote, 'fetchRemoteCatalog').mockResolvedValue({
-      label: 'Air', bots: [], providers: [{ providerId: 'codex', name: 'Codex', models: [{ id: 'gpt-6', efforts: [] }] }],
+      label: 'Air',
+      bots: [],
+      providers: [{ providerId: 'codex', name: 'Codex', models: [{ id: 'gpt-6', efforts: [] }] }],
       workspaces: [{ id: 3, project: 'App', projectId: 1, name: 'main' }],
     })
     const call = vi.spyOn(remote, 'callPeer').mockRejectedValue(new Error('offline'))
     const input: DispatchInput = {
-      operationId: randomUUID(), prompt: 'Fix it', assignee: { kind: 'provider', ...provider },
-      place: { kind: 'workspace', nodeId: air, workspaceId: 3 }, worktree: 'shared',
+      operationId: randomUUID(),
+      prompt: 'Fix it',
+      assignee: { kind: 'provider', ...provider },
+      place: { kind: 'workspace', nodeId: air, workspaceId: 3 },
+      worktree: 'shared',
     }
     await new CoordinatorService(storage.coordinators, 'studio').dispatch(main, input)
     expect(call).toHaveBeenCalledWith(air, 'dispatch', expect.objectContaining({ instructions: RULE }))
@@ -124,7 +172,7 @@ describe('project rules in a turn', () => {
 })
 
 describe('project rules on the Board', () => {
-  it('come from the card\'s own project link, or its parent\'s', () => {
+  it("come from the card's own project link, or its parent's", () => {
     saveRules(RULE)
     const parent = storage.taskCreate({ projectId: repository, title: 'Checkout' })
     const child = storage.taskCreate({ projectId: repository, title: 'API', parentTaskId: parent.id })
@@ -150,7 +198,12 @@ describe('get_project_task on a sub-task', () => {
   it('shows the parent description, the siblings and the rules', async () => {
     saveRules(RULE)
     const parent = storage.taskCreate({ projectId: repository, title: 'Checkout', description: 'Prices are in cents.' })
-    const child = storage.taskCreate({ projectId: repository, title: 'API', description: 'Add the endpoint', parentTaskId: parent.id })
+    const child = storage.taskCreate({
+      projectId: repository,
+      title: 'API',
+      description: 'Add the endpoint',
+      parentTaskId: parent.id,
+    })
     const sibling = storage.taskCreate({ projectId: repository, title: 'Page', parentTaskId: parent.id })
     link(parent)
     const text = await read(child)
@@ -165,7 +218,9 @@ describe('get_project_task on a sub-task', () => {
 
   it('leaves the tickets of a spec to their design.md', async () => {
     const spec = storage.taskCreate({ projectId: repository, title: 'Spec', description: 'The request' })
-    storage.specRunCreate({ taskId: spec.id, stage: 'building', config: {} } as unknown as Parameters<SqliteStorage['specRunCreate']>[0])
+    storage.specRunCreate({ taskId: spec.id, stage: 'building', config: {} } as unknown as Parameters<
+      SqliteStorage['specRunCreate']
+    >[0])
     const ticket = storage.taskCreate({ projectId: repository, title: 'Ticket', parentTaskId: spec.id })
     const text = await read(ticket)
     expect(text).toContain(`ticket of spec #${spec.number}`)
@@ -174,11 +229,14 @@ describe('get_project_task on a sub-task', () => {
 })
 
 describe('the rules route', () => {
-  const request = (chatId: number, body?: CoordinatorMemory) => coordinatorRoutes(storage.coordinators).request(
-    `/coordinators/${chatId}/rules`, body && { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json' } })
+  const request = (chatId: number, body?: CoordinatorMemory) =>
+    coordinatorRoutes(storage.coordinators).request(
+      `/coordinators/${chatId}/rules`,
+      body && { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json' } },
+    )
 
   it('saves against the revision it read', async () => {
-    const empty = await (await request(main)).json() as CoordinatorMemory
+    const empty = (await (await request(main)).json()) as CoordinatorMemory
     expect(empty.text).toBe('')
     expect((await request(main, { text: RULE, revision: empty.revision })).status).toBe(200)
     expect(turn(main).sections['rules.md']).toContain(RULE)
@@ -186,7 +244,9 @@ describe('the rules route', () => {
   })
 
   it('exists for projects only', async () => {
-    const bot = storage.coordinators.openBot(storage.createAgent({ name: 'Mira', provider: 'codex', model: 'default' }).id)
+    const bot = storage.coordinators.openBot(
+      storage.createAgent({ name: 'Mira', provider: 'codex', model: 'default' }).id,
+    )
     expect((await request(bot)).status).toBe(404)
   })
 })

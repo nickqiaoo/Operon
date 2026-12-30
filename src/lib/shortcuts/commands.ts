@@ -1,16 +1,16 @@
-import { defineMessages, type MessageDescriptor } from "react-intl"
-import { useAppShellStore } from "@/stores/app-shell-store"
-import { useTabsStore } from "@/stores/tabs-store"
-import { useNavigationStore } from "@/stores/navigation-store"
-import { goBack, goForward, useNavigationHistory } from "@/stores/navigation-history"
-import { startNewChat } from "@/lib/new-chat"
+import { defineMessages, type MessageDescriptor } from 'react-intl'
+import { useAppShellStore } from '@/stores/app-shell-store'
+import { useTabsStore } from '@/stores/tabs-store'
+import { useNavigationStore } from '@/stores/navigation-store'
+import { goBack, goForward, useNavigationHistory } from '@/stores/navigation-history'
+import { startNewChat } from '@/lib/new-chat'
 import {
   activeWorkspaceRoot,
   newTabEntries,
   openTabEntry,
   toggleBottomPanelWithTerminal,
-} from "@/components/app-shell/tabs/tab-entries"
-import type { PanelId, TabType } from "@/components/app-shell/tabs/types"
+} from '@/components/app-shell/tabs/tab-entries'
+import type { PanelId, TabType } from '@/components/app-shell/tabs/types'
 
 /**
  * Every keyboard-bindable action, in one table.
@@ -26,73 +26,73 @@ import type { PanelId, TabType } from "@/components/app-shell/tabs/types"
  */
 
 const M = defineMessages({
-  searchTitle: { id: "chatSearch.title", defaultMessage: "Search all chats" },
-  searchDesc: { id: "chatSearch.description", defaultMessage: "Find and open a conversation on this machine" },
-  newChatTitle: { id: "shortcut.newChat.title", defaultMessage: "New chat" },
+  searchTitle: { id: 'chatSearch.title', defaultMessage: 'Search all chats' },
+  searchDesc: { id: 'chatSearch.description', defaultMessage: 'Find and open a conversation on this machine' },
+  newChatTitle: { id: 'shortcut.newChat.title', defaultMessage: 'New chat' },
   newChatDesc: {
-    id: "shortcut.newChat.desc",
-    defaultMessage: "Start a chat, then pick its agent and workspace before sending",
+    id: 'shortcut.newChat.desc',
+    defaultMessage: 'Start a chat, then pick its agent and workspace before sending',
   },
-  openFilesTitle: { id: "shortcut.openFiles.title", defaultMessage: "Files" },
+  openFilesTitle: { id: 'shortcut.openFiles.title', defaultMessage: 'Files' },
   openFilesDesc: {
-    id: "shortcut.openFiles.desc",
-    defaultMessage: "Open the file browser in the right panel",
+    id: 'shortcut.openFiles.desc',
+    defaultMessage: 'Open the file browser in the right panel',
   },
-  openReviewTitle: { id: "shortcut.openReview.title", defaultMessage: "Review" },
+  openReviewTitle: { id: 'shortcut.openReview.title', defaultMessage: 'Review' },
   openReviewDesc: {
-    id: "shortcut.openReview.desc",
-    defaultMessage: "Open the review tab for the current workspace",
+    id: 'shortcut.openReview.desc',
+    defaultMessage: 'Open the review tab for the current workspace',
   },
-  openBrowserTitle: { id: "shortcut.openBrowser.title", defaultMessage: "Browser" },
+  openBrowserTitle: { id: 'shortcut.openBrowser.title', defaultMessage: 'Browser' },
   openBrowserDesc: {
-    id: "shortcut.openBrowser.desc",
-    defaultMessage: "Open a new in-app browser tab",
+    id: 'shortcut.openBrowser.desc',
+    defaultMessage: 'Open a new in-app browser tab',
   },
-  openTerminalTitle: { id: "shortcut.openTerminal.title", defaultMessage: "Terminal" },
+  openTerminalTitle: { id: 'shortcut.openTerminal.title', defaultMessage: 'Terminal' },
   openTerminalDesc: {
-    id: "shortcut.openTerminal.desc",
-    defaultMessage: "Open a terminal in the bottom panel",
+    id: 'shortcut.openTerminal.desc',
+    defaultMessage: 'Open a terminal in the bottom panel',
   },
-  openSideChatTitle: { id: "shortcut.openSideChat.title", defaultMessage: "Side chat" },
+  openSideChatTitle: { id: 'shortcut.openSideChat.title', defaultMessage: 'Side chat' },
   openSideChatDesc: {
-    id: "shortcut.openSideChat.desc",
-    defaultMessage: "Ask something without disturbing the main chat",
+    id: 'shortcut.openSideChat.desc',
+    defaultMessage: 'Ask something without disturbing the main chat',
   },
   toggleRightPanelTitle: {
-    id: "shortcut.toggleRightPanel.title",
-    defaultMessage: "Toggle right panel",
+    id: 'shortcut.toggleRightPanel.title',
+    defaultMessage: 'Toggle right panel',
   },
   toggleRightPanelDesc: {
-    id: "shortcut.toggleRightPanel.desc",
-    defaultMessage: "Show or hide the right panel",
+    id: 'shortcut.toggleRightPanel.desc',
+    defaultMessage: 'Show or hide the right panel',
   },
   toggleBottomPanelTitle: {
-    id: "shortcut.toggleBottomPanel.title",
-    defaultMessage: "Toggle bottom panel",
+    id: 'shortcut.toggleBottomPanel.title',
+    defaultMessage: 'Toggle bottom panel',
   },
   toggleBottomPanelDesc: {
-    id: "shortcut.toggleBottomPanel.desc",
-    defaultMessage: "Show or hide the bottom panel — opening it empty starts a terminal",
+    id: 'shortcut.toggleBottomPanel.desc',
+    defaultMessage: 'Show or hide the bottom panel — opening it empty starts a terminal',
   },
-  navigateBackTitle: { id: "shortcut.navigateBack.title", defaultMessage: "Back" },
+  navigateBackTitle: { id: 'shortcut.navigateBack.title', defaultMessage: 'Back' },
   navigateBackDesc: {
-    id: "shortcut.navigateBack.desc",
-    defaultMessage: "Go back to the page, workspace or chat you were on before",
+    id: 'shortcut.navigateBack.desc',
+    defaultMessage: 'Go back to the page, workspace or chat you were on before',
   },
-  navigateForwardTitle: { id: "shortcut.navigateForward.title", defaultMessage: "Forward" },
+  navigateForwardTitle: { id: 'shortcut.navigateForward.title', defaultMessage: 'Forward' },
   navigateForwardDesc: {
-    id: "shortcut.navigateForward.desc",
-    defaultMessage: "Go forward again after going back",
+    id: 'shortcut.navigateForward.desc',
+    defaultMessage: 'Go forward again after going back',
   },
-  closeTabTitle: { id: "shortcut.closeTab.title", defaultMessage: "Close tab" },
+  closeTabTitle: { id: 'shortcut.closeTab.title', defaultMessage: 'Close tab' },
   closeTabDesc: {
-    id: "shortcut.closeTab.desc",
-    defaultMessage: "Close the active tab in the focused panel",
+    id: 'shortcut.closeTab.desc',
+    defaultMessage: 'Close the active tab in the focused panel',
   },
 })
 
 /** Groups the settings page renders under, in this order. */
-export const SHORTCUT_SECTIONS = ["navigation", "tabs", "panels"] as const
+export const SHORTCUT_SECTIONS = ['navigation', 'tabs', 'panels'] as const
 export type ShortcutSection = (typeof SHORTCUT_SECTIONS)[number]
 
 export interface ShortcutCommand {
@@ -121,7 +121,7 @@ const entryAvailable = (type: TabType) => (): boolean => {
   const entry = newTabEntries.find((e) => e.type === type)
   if (entry == null) return false
   if (entry.isAvailable?.() === false) return false
-  if (__APP_TARGET__ === "web" && type === "browser") return false
+  if (__APP_TARGET__ === 'web' && type === 'browser') return false
   if (entry.requiresWorkspace && activeWorkspaceRoot() == null) return false
   return true
 }
@@ -132,10 +132,10 @@ const entryAvailable = (type: TabType) => (): boolean => {
  * this is an availability check and not something `run` decides.
  */
 function focusedPanelWithTab(): PanelId | null {
-  const area = document.activeElement?.closest?.("[data-app-shell-focus-area]")
-  const name = area?.getAttribute("data-app-shell-focus-area")
-  if (name !== "right-panel" && name !== "bottom-panel") return null
-  const panelId: PanelId = name === "right-panel" ? "right" : "bottom"
+  const area = document.activeElement?.closest?.('[data-app-shell-focus-area]')
+  const name = area?.getAttribute('data-app-shell-focus-area')
+  if (name !== 'right-panel' && name !== 'bottom-panel') return null
+  const panelId: PanelId = name === 'right-panel' ? 'right' : 'bottom'
   return useTabsStore.getState()[panelId].activeTabId == null ? null : panelId
 }
 
@@ -145,7 +145,7 @@ function focusedPanelWithTab(): PanelId | null {
  * of the page they would change.
  */
 function navigationBlocked(): boolean {
-  if (document.activeElement?.closest?.(".cm-editor") != null) return true
+  if (document.activeElement?.closest?.('.cm-editor') != null) return true
   return document.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]') != null
 }
 
@@ -153,7 +153,7 @@ const settingsOpen = () => useNavigationStore.getState().pages.length > 0
 
 /** Back from Settings closes it: it has no history of its own. */
 export function navigateBack(): void {
-  if (settingsOpen()) useNavigationStore.getState().closePage("settings")
+  if (settingsOpen()) useNavigationStore.getState().closePage('settings')
   else goBack()
 }
 
@@ -165,106 +165,106 @@ export const canNavigateForward = (): boolean =>
 
 export const shortcutCommands: ShortcutCommand[] = [
   {
-    id: "navigateBack",
-    section: "navigation",
+    id: 'navigateBack',
+    section: 'navigation',
     title: M.navigateBackTitle,
     description: M.navigateBackDesc,
-    defaultKeys: ["CmdOrCtrl+["],
+    defaultKeys: ['CmdOrCtrl+['],
     isAvailable: canNavigateBack,
     run: navigateBack,
   },
   {
-    id: "navigateForward",
-    section: "navigation",
+    id: 'navigateForward',
+    section: 'navigation',
     title: M.navigateForwardTitle,
     description: M.navigateForwardDesc,
-    defaultKeys: ["CmdOrCtrl+]"],
+    defaultKeys: ['CmdOrCtrl+]'],
     isAvailable: canNavigateForward,
     run: goForward,
   },
   {
-    id: "searchChats",
-    section: "tabs",
+    id: 'searchChats',
+    section: 'tabs',
     title: M.searchTitle,
     description: M.searchDesc,
-    defaultKeys: ["CmdOrCtrl+K"],
+    defaultKeys: ['CmdOrCtrl+K'],
     run: () => useAppShellStore.getState().setChatSearchOpen(true),
   },
   {
-    id: "newChat",
-    section: "tabs",
+    id: 'newChat',
+    section: 'tabs',
     title: M.newChatTitle,
     description: M.newChatDesc,
-    defaultKeys: ["CmdOrCtrl+N"],
+    defaultKeys: ['CmdOrCtrl+N'],
     run: () => void startNewChat(),
   },
   {
-    id: "openFiles",
-    section: "tabs",
+    id: 'openFiles',
+    section: 'tabs',
     title: M.openFilesTitle,
     description: M.openFilesDesc,
-    defaultKeys: ["CmdOrCtrl+P"],
-    run: openEntry("workspace-browser", "right"),
-    isAvailable: entryAvailable("workspace-browser"),
+    defaultKeys: ['CmdOrCtrl+P'],
+    run: openEntry('workspace-browser', 'right'),
+    isAvailable: entryAvailable('workspace-browser'),
   },
   {
-    id: "openReviewTab",
-    section: "tabs",
+    id: 'openReviewTab',
+    section: 'tabs',
     title: M.openReviewTitle,
     description: M.openReviewDesc,
-    defaultKeys: ["Ctrl+Shift+G"],
-    run: openEntry("review", "right"),
-    isAvailable: entryAvailable("review"),
+    defaultKeys: ['Ctrl+Shift+G'],
+    run: openEntry('review', 'right'),
+    isAvailable: entryAvailable('review'),
   },
   {
-    id: "openBrowserTab",
-    section: "tabs",
+    id: 'openBrowserTab',
+    section: 'tabs',
     title: M.openBrowserTitle,
     description: M.openBrowserDesc,
-    defaultKeys: ["CmdOrCtrl+T"],
-    run: openEntry("browser", "right"),
-    isAvailable: entryAvailable("browser"),
+    defaultKeys: ['CmdOrCtrl+T'],
+    run: openEntry('browser', 'right'),
+    isAvailable: entryAvailable('browser'),
   },
   {
-    id: "openTerminal",
-    section: "tabs",
+    id: 'openTerminal',
+    section: 'tabs',
     title: M.openTerminalTitle,
     description: M.openTerminalDesc,
-    defaultKeys: ["Control+`"],
-    run: openEntry("terminal", "bottom"),
-    isAvailable: entryAvailable("terminal"),
+    defaultKeys: ['Control+`'],
+    run: openEntry('terminal', 'bottom'),
+    isAvailable: entryAvailable('terminal'),
   },
   {
-    id: "openSideChat",
-    section: "tabs",
+    id: 'openSideChat',
+    section: 'tabs',
     title: M.openSideChatTitle,
     description: M.openSideChatDesc,
-    defaultKeys: ["CmdOrCtrl+Alt+S"],
-    run: openEntry("side-chat", "right"),
-    isAvailable: entryAvailable("side-chat"),
+    defaultKeys: ['CmdOrCtrl+Alt+S'],
+    run: openEntry('side-chat', 'right'),
+    isAvailable: entryAvailable('side-chat'),
   },
   {
-    id: "toggleRightPanel",
-    section: "panels",
+    id: 'toggleRightPanel',
+    section: 'panels',
     title: M.toggleRightPanelTitle,
     description: M.toggleRightPanelDesc,
-    defaultKeys: ["CmdOrCtrl+\\"],
+    defaultKeys: ['CmdOrCtrl+\\'],
     run: () => useAppShellStore.getState().toggleRightPanel(),
   },
   {
-    id: "toggleBottomPanel",
-    section: "panels",
+    id: 'toggleBottomPanel',
+    section: 'panels',
     title: M.toggleBottomPanelTitle,
     description: M.toggleBottomPanelDesc,
-    defaultKeys: ["CmdOrCtrl+J"],
+    defaultKeys: ['CmdOrCtrl+J'],
     run: toggleBottomPanelWithTerminal,
   },
   {
-    id: "closeTab",
-    section: "panels",
+    id: 'closeTab',
+    section: 'panels',
     title: M.closeTabTitle,
     description: M.closeTabDesc,
-    defaultKeys: ["CmdOrCtrl+W"],
+    defaultKeys: ['CmdOrCtrl+W'],
     isAvailable: () => focusedPanelWithTab() != null,
     run: () => {
       const panelId = focusedPanelWithTab()
@@ -277,18 +277,16 @@ export const shortcutCommands: ShortcutCommand[] = [
 
 /** The command a new-tab entry is bound to, so both menus can print its badge. */
 const COMMAND_BY_TAB_TYPE: Partial<Record<TabType, string>> = {
-  "workspace-browser": "openFiles",
-  review: "openReviewTab",
-  browser: "openBrowserTab",
-  terminal: "openTerminal",
-  "side-chat": "openSideChat",
+  'workspace-browser': 'openFiles',
+  review: 'openReviewTab',
+  browser: 'openBrowserTab',
+  terminal: 'openTerminal',
+  'side-chat': 'openSideChat',
 }
 
-export const commandIdForTabType = (type: TabType): string | undefined =>
-  COMMAND_BY_TAB_TYPE[type]
+export const commandIdForTabType = (type: TabType): string | undefined => COMMAND_BY_TAB_TYPE[type]
 
-export const findCommand = (id: string): ShortcutCommand | undefined =>
-  shortcutCommands.find((c) => c.id === id)
+export const findCommand = (id: string): ShortcutCommand | undefined => shortcutCommands.find((c) => c.id === id)
 
 const NO_KEYS: string[] = []
 
@@ -296,5 +294,4 @@ const NO_KEYS: string[] = []
  * A command's default bindings, as a stable reference — selectors compare by
  * identity, so returning a fresh array here would re-render on every store tick.
  */
-export const defaultKeysFor = (commandId: string): string[] =>
-  findCommand(commandId)?.defaultKeys ?? NO_KEYS
+export const defaultKeysFor = (commandId: string): string[] => findCommand(commandId)?.defaultKeys ?? NO_KEYS

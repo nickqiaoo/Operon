@@ -9,9 +9,16 @@ const input = { ctx: { model: sessionModel }, transcript: [], approvalRule: 'Bas
 
 function setup(picked: string, resolve: (id: string) => Promise<ChatModel> = async () => pickedModel) {
   const sessionJudge: AutoApprover = { classify: vi.fn(async () => ({ decision: 'allow' as const })) }
-  const pickedJudge: AutoApprover = { classify: vi.fn(async () => ({ decision: 'escalate' as const, reason: 'unsure' })) }
+  const pickedJudge: AutoApprover = {
+    classify: vi.fn(async () => ({ decision: 'escalate' as const, reason: 'unsure' })),
+  }
   const createJudge = vi.fn(() => pickedJudge)
-  return { sessionJudge, pickedJudge, createJudge, wrapped: withAutoReviewModel(sessionJudge, () => picked, resolve, createJudge) }
+  return {
+    sessionJudge,
+    pickedJudge,
+    createJudge,
+    wrapped: withAutoReviewModel(sessionJudge, () => picked, resolve, createJudge),
+  }
 }
 
 describe('withAutoReviewModel', () => {
@@ -39,7 +46,9 @@ describe('withAutoReviewModel', () => {
 
   it("falls back to the session's judge when the pick can't be resolved", async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    const { sessionJudge, createJudge, wrapped } = setup('gone/model', async () => { throw new Error('no such provider') })
+    const { sessionJudge, createJudge, wrapped } = setup('gone/model', async () => {
+      throw new Error('no such provider')
+    })
     await wrapped.classify(input)
     expect(sessionJudge.classify).toHaveBeenCalledWith(input)
     expect(createJudge).not.toHaveBeenCalled()

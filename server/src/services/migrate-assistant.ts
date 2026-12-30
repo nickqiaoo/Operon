@@ -1,4 +1,17 @@
-import { closeSync, constants, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import { parseIdentity, type AssistantConfig } from '../../../shared/assistant.js'
 import { getOperonHome } from '../../../shared/operon-home.js'
@@ -32,10 +45,16 @@ export function migrateAssistantMemory(storage: SqliteStorage) {
   const memory = note(join(source, 'memory.md'), 64000)
   const days = join(source, 'days')
   const dates = lstatSync(days, { throwIfNoEntry: false })?.isDirectory()
-    ? readdirSync(days, { withFileTypes: true }).filter(e => e.isFile() && /^\d{4}-\d{2}-\d{2}\.md$/.test(e.name))
+    ? readdirSync(days, { withFileTypes: true }).filter((e) => e.isFile() && /^\d{4}-\d{2}-\d{2}\.md$/.test(e.name))
     : []
   // Old builds also initialized blank profiles for users who never set up an assistant.
-  if (!previous && !identity.name && !dates.length && (!memory?.trim() || memory.trim() === LEGACY_MEMORY_TEMPLATE.trim())) return
+  if (
+    !previous &&
+    !identity.name &&
+    !dates.length &&
+    (!memory?.trim() || memory.trim() === LEGACY_MEMORY_TEMPLATE.trim())
+  )
+    return
 
   const root = join(home, 'bots')
   mkdirSync(root, { recursive: true, mode: 0o700 })
@@ -51,10 +70,15 @@ export function migrateAssistantMemory(storage: SqliteStorage) {
     let name = base
     for (let i = 2; storage.getAgentByName(name); i++) name = base + '-' + i
     const bot = storage.createAgent({
-      name, provider: old?.main?.providerId || 'custom', model: old?.main?.modelId || old?.mainModel || 'default',
-      thinkingLevel: old?.main?.effort, canDelegate: true, hidden: true,
+      name,
+      provider: old?.main?.providerId || 'custom',
+      model: old?.main?.modelId || old?.mainModel || 'default',
+      thinkingLevel: old?.main?.effort,
+      canDelegate: true,
+      hidden: true,
     })
-    if (lstatSync(join(root, String(bot.id)), { throwIfNoEntry: false })) throw new Error('Bot directory already exists')
+    if (lstatSync(join(root, String(bot.id)), { throwIfNoEntry: false }))
+      throw new Error('Bot directory already exists')
     const reserved = { id: bot.id, done: false }
     storage.set(marker, reserved)
     return reserved

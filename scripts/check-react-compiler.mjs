@@ -41,10 +41,14 @@ function unreadDependencies(ast, code) {
       const [fn, deps] = path.get('arguments')
       if (!deps?.isArrayExpression() || !fn.isFunction()) return
       const read = new Set()
-      fn.traverse({ Identifier: ({ node }) => void read.add(node.name), JSXIdentifier: ({ node }) => void read.add(node.name) })
+      fn.traverse({
+        Identifier: ({ node }) => void read.add(node.name),
+        JSXIdentifier: ({ node }) => void read.add(node.name),
+      })
       for (const dep of deps.node.elements) {
         const names = code.slice(dep.start, dep.end).match(/[A-Za-z_$][\w$]*/g) ?? []
-        if (!names.some((name) => read.has(name))) found.push({ line: path.node.loc.start.line, name: code.slice(dep.start, dep.end) })
+        if (!names.some((name) => read.has(name)))
+          found.push({ line: path.node.loc.start.line, name: code.slice(dep.start, dep.end) })
       }
     },
   })
@@ -74,7 +78,8 @@ for (const file of files) {
       const detail = event.detail.options ?? event.detail
       const line = event.fnLoc?.start.line ?? 1
       // The name survives edits above it; a line number would not.
-      const name = lines[line - 1].match(/(?:function|const|let)\s+([A-Za-z_$][\w$]*)/)?.[1] ?? lines[line - 1].trim().slice(0, 60)
+      const name =
+        lines[line - 1].match(/(?:function|const|let)\s+([A-Za-z_$][\w$]*)/)?.[1] ?? lines[line - 1].trim().slice(0, 60)
       const key = `${relative(root, file)}#${name}`
       const at = (detail.loc ?? detail.details?.find((part) => part.loc)?.loc)?.start?.line ?? line
       if (!skipped.has(key)) skipped.set(key, { file: relative(root, file), at, name, reason: detail.reason })

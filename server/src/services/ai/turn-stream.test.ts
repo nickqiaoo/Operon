@@ -58,7 +58,9 @@ describe('turn stream', () => {
 
     const snapshot = await collect(turn.subscribe())
     expect(snapshot.length).toBeLessThan(reply.length)
-    expect(snapshot.filter((c) => c.type === 'text-delta')).toEqual([{ type: 'text-delta', id: 't1', delta: 'Hello world' }])
+    expect(snapshot.filter((c) => c.type === 'text-delta')).toEqual([
+      { type: 'text-delta', id: 't1', delta: 'Hello world' },
+    ])
     expect(snapshot.filter((c) => c.type === 'tool-output-available')).toHaveLength(1)
     expect(await rebuild(snapshot)).toEqual(await rebuild(reply))
   })
@@ -106,7 +108,10 @@ describe('turn stream', () => {
   it('cuts off a subscriber that stops reading, so its backlog cannot grow without bound', async () => {
     const turn = new TurnStream('t1', 'm1')
     const stalled = turn.subscribe().getReader()
-    const closed = stalled.closed.then(() => undefined, (error: unknown) => error)
+    const closed = stalled.closed.then(
+      () => undefined,
+      (error: unknown) => error,
+    )
     const reading = collect(turn.subscribe())
     turn.publish({ type: 'start', messageId: 'm1' })
     turn.publish({ type: 'text-start', id: 't' })
@@ -155,10 +160,14 @@ describe('turn stream', () => {
     turn.end()
 
     const snapshot = await collect(turn.subscribe())
-    expect(snapshot.filter((c) => c.type === 'text-delta')).toEqual([{ type: 'text-delta', id: 't2', delta: 'final answer' }])
+    expect(snapshot.filter((c) => c.type === 'text-delta')).toEqual([
+      { type: 'text-delta', id: 't2', delta: 'final answer' },
+    ])
     expect(snapshot.filter((c) => c.type === 'reasoning-delta')).toEqual([])
     const rebuilt = await rebuild(snapshot)
-    expect(rebuilt?.parts.filter((p) => p.type === 'text')).toEqual([{ type: 'text', text: 'final answer', state: 'done' }])
+    expect(rebuilt?.parts.filter((p) => p.type === 'text')).toEqual([
+      { type: 'text', text: 'final answer', state: 'done' },
+    ])
     expect(rebuilt?.parts.filter((p) => p.type === 'reasoning')).toEqual([])
   })
 })

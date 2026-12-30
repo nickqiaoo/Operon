@@ -8,7 +8,12 @@ import type { MobilePairingStorageAdapter } from '../storage/interface.js'
 import type { MobilePairingRow, MobilePairingSummary } from '../types/mobile.js'
 import { BROKER_URL } from '../gateway/saas/broker.js'
 import { getSaasConfig } from '../gateway/saas/config.js'
-import { DELEGATION_NODE_ID, DEVICE_INTRODUCTION_PATH, MACHINE_PAIR_CLAIM_PATH, nodeDelegationRoute } from '@shared/delegations'
+import {
+  DELEGATION_NODE_ID,
+  DEVICE_INTRODUCTION_PATH,
+  MACHINE_PAIR_CLAIM_PATH,
+  nodeDelegationRoute,
+} from '@shared/delegations'
 import { deriveDelegationKeys, deviceIntroductionKey } from '@shared/e2ee/crypto'
 import { trustedDelegationTunnel } from './delegation-tunnel.js'
 import { touchPeer, trustedPeerKey } from './machine-peers.js'
@@ -105,15 +110,18 @@ const pendingPairings = new Map<string, PendingRemotePairing>()
 // headers and pairing-code requests cannot stand in for a paired phone.
 const approvedDevices = new WeakMap<Request, Pick<MobilePairingRow, 'mobileDeviceId' | 'mobileLabel'>>()
 const introducingPeers = new WeakMap<Request, string>()
-const introductions = new Map<string, {
-  expiresAt: number
-  source: string
-  fingerprint: string
-  deviceId: string
-  label: string
-  publicKey: Uint8Array
-  accepting: () => boolean
-}>()
+const introductions = new Map<
+  string,
+  {
+    expiresAt: number
+    source: string
+    fingerprint: string
+    deviceId: string
+    label: string
+    publicKey: Uint8Array
+    accepting: () => boolean
+  }
+>()
 
 export function approvedDevice(request: Request) {
   return approvedDevices.get(request)
@@ -121,8 +129,13 @@ export function approvedDevice(request: Request) {
 
 /** An introduction can only create a missing pairing, never replace a
  * pending approval, rotate an existing key or erase a revocation. */
-export function offerDeviceIntroduction(request: Request, deviceId: string, label: string, publicKey: Uint8Array,
-  accepting: () => boolean): DeviceIntroduction | null {
+export function offerDeviceIntroduction(
+  request: Request,
+  deviceId: string,
+  label: string,
+  publicKey: Uint8Array,
+  accepting: () => boolean,
+): DeviceIntroduction | null {
   const source = introducingPeers.get(request)
   const peer = source && trustedPeerKey(source)
   if (!source || !peer || !accepting() || publicKey.length !== 32) return null
@@ -136,16 +149,34 @@ export function offerDeviceIntroduction(request: Request, deviceId: string, labe
   }
   if (introductions.size >= 200) return null
   const pairingId = 'intro:' + crypto.randomUUID()
-  introductions.set(pairingId, { source, fingerprint: peer.fingerprint, deviceId, label, publicKey, accepting, expiresAt: now + 60_000 })
-  return { nodeId: selfNodeId(), desktopId: identity.desktopId, desktopName: identity.desktopName,
-    nodePublicKey: bytesToBase64(identity.publicKey), pairingId }
+  introductions.set(pairingId, {
+    source,
+    fingerprint: peer.fingerprint,
+    deviceId,
+    label,
+    publicKey,
+    accepting,
+    expiresAt: now + 60_000,
+  })
+  return {
+    nodeId: selfNodeId(),
+    desktopId: identity.desktopId,
+    desktopName: identity.desktopName,
+    nodePublicKey: bytesToBase64(identity.publicKey),
+    pairingId,
+  }
 }
 
 /** Called directly by the device, never through the introducing machine. */
 export function confirmDeviceIntroduction(pairingId: string, envelope: SealedEnvelope): SealedEnvelope | null {
   const offer = introductions.get(pairingId)
-  if (!offer || offer.expiresAt <= Date.now() || !offer.accepting() ||
-      trustedPeerKey(offer.source)?.fingerprint !== offer.fingerprint) return null
+  if (
+    !offer ||
+    offer.expiresAt <= Date.now() ||
+    !offer.accepting() ||
+    trustedPeerKey(offer.source)?.fingerprint !== offer.fingerprint
+  )
+    return null
   const { publicKey, deviceId } = offer
   const desktop = getDesktopIdentity()
   const key = deviceIntroductionKey(getDesktopPrivateKey(), publicKey, pairingId, selfNodeId(), deviceId)
@@ -159,10 +190,17 @@ export function confirmDeviceIntroduction(pairingId: string, envelope: SealedEnv
     if (existing.status !== 'confirmed' || existing.mobileFingerprint !== mobileFingerprint) return null
   } else {
     const row = storage.insertMobilePairing({
-      desktopId: desktop.desktopId, mobileDeviceId: deviceId, mobilePublicKey: publicKey, mobileFingerprint,
-      mobileLabel: offer.label, pairingNonce: pairingId, status: 'confirmed',
+      desktopId: desktop.desktopId,
+      mobileDeviceId: deviceId,
+      mobilePublicKey: publicKey,
+      mobileFingerprint,
+      mobileLabel: offer.label,
+      pairingNonce: pairingId,
+      status: 'confirmed',
     })
-    try { onPairingConfirmed?.(toSummary(row)) } catch (error) {
+    try {
+      onPairingConfirmed?.(toSummary(row))
+    } catch (error) {
       console.error('[E2EE] pairing-confirmed listener failed:', error)
     }
   }
@@ -225,10 +263,7 @@ export function startRemotePairing(options: { broker?: boolean } = {}): RemotePa
   }
 }
 
-export function claimRemotePairing(input: {
-  pairingId: string
-  envelope: SealedEnvelope
-}): RemotePairingStatus {
+export function claimRemotePairing(input: { pairingId: string; envelope: SealedEnvelope }): RemotePairingStatus {
   gcPendingPairings()
   const session = pendingPairings.get(input.pairingId)
   if (!session) return { status: 'expired' }
@@ -271,10 +306,7 @@ export function claimRemotePairing(input: {
   return { status: 'pending' }
 }
 
-export function getRemotePairingStatus(input: {
-  pairingId: string
-  proof: SealedEnvelope
-}): SealedEnvelope {
+export function getRemotePairingStatus(input: { pairingId: string; proof: SealedEnvelope }): SealedEnvelope {
   gcPendingPairings()
   const session = pendingPairings.get(input.pairingId)
   if (!session) throw new Error('Pairing session expired')
@@ -349,7 +381,7 @@ export function approveRemotePairing(pairingId: string, approvalNonce: string): 
     throw new Error('Pairing request is missing or expired')
   }
   if (!approvalNonce || !nonceMatches(approvalNonce, session.approvalNonce)) {
-    throw new Error('Pairing approval must come from this machine\'s operon window')
+    throw new Error("Pairing approval must come from this machine's operon window")
   }
   const row = requireState().storage.confirmMobilePairing(pairingId, Date.now())
   if (!row) throw new Error('Pairing request is no longer available')
@@ -408,8 +440,12 @@ export function createRemoteE2EEMiddleware(options: RemoteE2EEMiddlewareOptions 
       return
     }
     const source = c.req.header(DELEGATION_SOURCE_HEADER)
-    if (source && (!DELEGATION_NODE_ID.test(source) || !trustedDelegationTunnel(c.req.header(DELEGATION_TUNNEL_HEADER)) ||
-        !nodeDelegationRoute(c.req.method, c.req.path))) {
+    if (
+      source &&
+      (!DELEGATION_NODE_ID.test(source) ||
+        !trustedDelegationTunnel(c.req.header(DELEGATION_TUNNEL_HEADER)) ||
+        !nodeDelegationRoute(c.req.method, c.req.path))
+    ) {
       return c.json({ error: 'delegation_scope_denied' }, 403)
     }
     // A pairing claim comes from a machine that shares no key with this one yet;
@@ -419,7 +455,10 @@ export function createRemoteE2EEMiddleware(options: RemoteE2EEMiddlewareOptions 
       return
     }
     if (source && !options.acceptsMachines?.() && !options.alwaysFromMachines?.(c.req.path)) {
-      return c.json({ error: 'delegations_disabled', message: 'This machine is not accepting requests from other machines' }, 403)
+      return c.json(
+        { error: 'delegations_disabled', message: 'This machine is not accepting requests from other machines' },
+        403,
+      )
     }
     // WebSocket messages have their own ordered frame wrapper. The HTTP
     // handshake cannot carry a browser-defined header, so the terminal route
@@ -428,7 +467,8 @@ export function createRemoteE2EEMiddleware(options: RemoteE2EEMiddlewareOptions 
       await next()
       return
     }
-    const isPairingRequest = c.req.path.startsWith('/api/e2ee/pair/') && c.req.header(PAIRING_HEADER) === REMOTE_E2EE_VERSION
+    const isPairingRequest =
+      c.req.path.startsWith('/api/e2ee/pair/') && c.req.header(PAIRING_HEADER) === REMOTE_E2EE_VERSION
     if (isPairingRequest) {
       await next()
       return
@@ -467,7 +507,13 @@ export function createRemoteE2EEMiddleware(options: RemoteE2EEMiddlewareOptions 
     if (source) {
       const delegation = delegationKeysFor(source, deviceId, keyId)
       if (!delegation) {
-        return c.json({ error: 'machine_not_paired', message: 'This machine is not paired with the one that sent the request. Pair them in Settings → Remote.' }, 403)
+        return c.json(
+          {
+            error: 'machine_not_paired',
+            message: 'This machine is not paired with the one that sent the request. Pair them in Settings → Remote.',
+          },
+          403,
+        )
       }
       keys = delegation
     } else {
@@ -497,9 +543,15 @@ export function createRemoteE2EEMiddleware(options: RemoteE2EEMiddlewareOptions 
       const verdict = remoteReplayGuard.check(`${deviceId}:${envelope.nonce}`, time)
       if (verdict !== 'fresh') {
         // Not 401: that would send the client off to refresh a sign-in that is fine.
-        c.res = c.json(verdict === 'stale'
-          ? { error: 'e2ee_stale', message: 'The request is too old, or the two clocks differ by more than 5 minutes' }
-          : { error: 'e2ee_replayed', message: 'This request was already received' }, 409)
+        c.res = c.json(
+          verdict === 'stale'
+            ? {
+                error: 'e2ee_stale',
+                message: 'The request is too old, or the two clocks differ by more than 5 minutes',
+              }
+            : { error: 'e2ee_replayed', message: 'This request was already received' },
+          409,
+        )
         return
       }
       const headers = new Headers(raw.headers)
@@ -515,8 +567,12 @@ export function createRemoteE2EEMiddleware(options: RemoteE2EEMiddlewareOptions 
       }
       // Kept where a route must tell remote callers apart: machine-to-machine calls,
       // pairing, and the relay to other machines (which only this machine's own UI may use).
-      if (!c.req.path.startsWith('/api/delegations') && !c.req.path.startsWith('/api/e2ee/') &&
-          !c.req.path.startsWith('/api/remote/')) headers.delete(REMOTE_TUNNEL_HEADER)
+      if (
+        !c.req.path.startsWith('/api/delegations') &&
+        !c.req.path.startsWith('/api/e2ee/') &&
+        !c.req.path.startsWith('/api/remote/')
+      )
+        headers.delete(REMOTE_TUNNEL_HEADER)
       if (innerContentType) headers.set('content-type', innerContentType)
       else headers.delete('content-type')
       headers.delete('content-length')
@@ -536,10 +592,13 @@ export function createRemoteE2EEMiddleware(options: RemoteE2EEMiddlewareOptions 
         requestNonce: envelope.nonce,
       })
     } catch (error) {
-      c.res = c.json({
-        error: 'e2ee_invalid',
-        message: error instanceof Error ? error.message : 'Encrypted request failed',
-      }, 400)
+      c.res = c.json(
+        {
+          error: 'e2ee_invalid',
+          message: error instanceof Error ? error.message : 'Encrypted request failed',
+        },
+        400,
+      )
       return
     }
 
@@ -547,9 +606,12 @@ export function createRemoteE2EEMiddleware(options: RemoteE2EEMiddlewareOptions 
       await next()
     } catch (error) {
       console.error('Server error:', error)
-      c.res = c.json({
-        error: error instanceof Error ? error.message : 'Internal server error',
-      }, 500)
+      c.res = c.json(
+        {
+          error: error instanceof Error ? error.message : 'Internal server error',
+        },
+        500,
+      )
     }
     if (desktopId) requireState().storage.touchMobilePairingLastSeen(desktopId, deviceId, Date.now())
     else if (source) touchPeer(source)
@@ -682,9 +744,7 @@ export function sealRemoteEnvelope(plaintext: Uint8Array, key: Uint8Array, aad: 
 }
 
 export function openRemoteEnvelope(envelope: SealedEnvelope, key: Uint8Array, aad: Uint8Array): Uint8Array {
-  return xchacha20poly1305(key, base64ToBytes(envelope.nonce), aad).decrypt(
-    base64ToBytes(envelope.ciphertext),
-  )
+  return xchacha20poly1305(key, base64ToBytes(envelope.nonce), aad).decrypt(base64ToBytes(envelope.ciphertext))
 }
 
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {

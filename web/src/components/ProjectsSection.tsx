@@ -82,7 +82,8 @@ export function ProjectsSection() {
         <div className="max-w-2xl">
           <Eyebrow>{t.eyebrow}</Eyebrow>
           <Title>
-            {t.titleA}<Muted>{t.titleB}</Muted>
+            {t.titleA}
+            <Muted>{t.titleB}</Muted>
           </Title>
           <Lead>{t.lead}</Lead>
         </div>
@@ -94,7 +95,6 @@ export function ProjectsSection() {
         <div className="mt-10">
           <FeatureList items={t.features} columns={3} />
         </div>
-
       </Reveal>
     </Section>
   )

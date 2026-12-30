@@ -57,12 +57,12 @@ function createStorage(current?: CronjobTask) {
   const runs: CronjobExecutionHistoryItem[] = []
   const storage = new Proxy({} as CronjobStorage, {
     get: (_target, property) => {
-      if (property === 'listCronjobs') return () => saved ? [saved] : []
+      if (property === 'listCronjobs') return () => (saved ? [saved] : [])
       if (property === 'getCanvasWorkflow') {
-        return (id: number) => id === workflow.id ? workflow : null
+        return (id: number) => (id === workflow.id ? workflow : null)
       }
       if (property === 'getCronjobById') {
-        return (id: number) => saved?.id === id ? saved : undefined
+        return (id: number) => (saved?.id === id ? saved : undefined)
       }
       if (property === 'upsertCronjob') {
         return (job: CronjobTask) => {
@@ -89,8 +89,16 @@ function createStorage(current?: CronjobTask) {
 it('leaves the legacy assistant schedule untouched on startup and subsequent ticks', async () => {
   const { startCronjobScheduler } = await import('./cronjob-scheduler.js')
   const legacy: CronjobTask = {
-    id: 1, enabled: true, taskType: 'assistant', name: 'Heartbeat', providerId: 'fake',
-    schedule, prompt: 'Check', createdAt: 1, updatedAt: 1, nextRunAt: Date.now() - 1000,
+    id: 1,
+    enabled: true,
+    taskType: 'assistant',
+    name: 'Heartbeat',
+    providerId: 'fake',
+    schedule,
+    prompt: 'Check',
+    createdAt: 1,
+    updatedAt: 1,
+    nextRunAt: Date.now() - 1000,
   }
   const { storage, getSaved } = createStorage(legacy)
   vi.useFakeTimers()
@@ -140,10 +148,12 @@ describe('canvas workflow cronjob workspace ownership', () => {
   it('rejects a schedule that references a missing workflow', () => {
     const { storage } = createStorage()
 
-    expect(() => createCronjob(storage, {
-      ...workflowInput,
-      canvasWorkflowId: 999,
-    })).toThrow('Canvas workflow not found: 999')
+    expect(() =>
+      createCronjob(storage, {
+        ...workflowInput,
+        canvasWorkflowId: 999,
+      }),
+    ).toThrow('Canvas workflow not found: 999')
   })
 })
 
@@ -186,8 +196,14 @@ describe('cronjob execution lifecycle', () => {
     const firstEnded = new Promise<{ status: 'failed'; error: string; message: undefined }>((resolve) => {
       resolveFirst = resolve
     })
-    let resolveSecond!: (value: { status: 'completed'; message: { id: string; role: 'assistant'; parts: Array<{ type: 'text'; text: string }> } }) => void
-    const secondEnded = new Promise<{ status: 'completed'; message: { id: string; role: 'assistant'; parts: Array<{ type: 'text'; text: string }> } }>((resolve) => {
+    let resolveSecond!: (value: {
+      status: 'completed'
+      message: { id: string; role: 'assistant'; parts: Array<{ type: 'text'; text: string }> }
+    }) => void
+    const secondEnded = new Promise<{
+      status: 'completed'
+      message: { id: string; role: 'assistant'; parts: Array<{ type: 'text'; text: string }> }
+    }>((resolve) => {
       resolveSecond = resolve
     })
     aiMocks.runChatTurn
@@ -238,7 +254,9 @@ describe('cronjob execution lifecycle', () => {
 
       // Second run is still visible as running until it settles.
       expect(getRunningCronjobIds()).toEqual([42])
-      expect(getCronjobExecutionHistory(storage, job.id).some((r) => r.chatId === 902 && r.status === 'running')).toBe(true)
+      expect(getCronjobExecutionHistory(storage, job.id).some((r) => r.chatId === 902 && r.status === 'running')).toBe(
+        true,
+      )
 
       resolveSecond({
         status: 'completed',

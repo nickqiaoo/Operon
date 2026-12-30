@@ -33,7 +33,13 @@
  * approve/deny inline.
  */
 
-import type { ApprovalOption, PermissionDecision, AgentSession, RuntimeStreamPart, RuntimeTextStreamPart } from '@operon/agent-runtime'
+import type {
+  ApprovalOption,
+  PermissionDecision,
+  AgentSession,
+  RuntimeStreamPart,
+  RuntimeTextStreamPart,
+} from '@operon/agent-runtime'
 import { observePendingInputPart, resolvePendingApproval } from '../ai/chat-pending-input.js'
 
 type ApprovalRequestPart = Extract<RuntimeTextStreamPart, { type: 'tool-approval-request' }>
@@ -220,9 +226,7 @@ export function watchDetachedApprovals(params: {
     }
 
     const timer = setTimeout(() => {
-      console.warn(
-        `[Workflow] ${agentId}: no answer for ${toolName} after ${APPROVAL_TIMEOUT_MS / 1000}s — denying`,
-      )
+      console.warn(`[Workflow] ${agentId}: no answer for ${toolName} after ${APPROVAL_TIMEOUT_MS / 1000}s — denying`)
       settleOnce(req.approvalId, {
         type: 'deny',
         reason:
@@ -306,13 +310,10 @@ export function watchDetachedApprovals(params: {
  * id alone is an unguessable UUID, but the parent link is what the UI acted on.
  * The sub-agent's own chat may answer too: its tab shows the request.
  */
-export function resolveDetachedApproval(
-  chatId: number,
-  approvalId: string,
-  decision: PermissionDecision,
-): boolean {
+export function resolveDetachedApproval(chatId: number, approvalId: string, decision: PermissionDecision): boolean {
   const entry = pending.get(approvalId)
-  if (!entry || (entry.parentChatId !== chatId && (entry.childChatId <= 0 || entry.childChatId !== chatId))) return false
+  if (!entry || (entry.parentChatId !== chatId && (entry.childChatId <= 0 || entry.childChatId !== chatId)))
+    return false
   entry.settle(decision)
   return true
 }

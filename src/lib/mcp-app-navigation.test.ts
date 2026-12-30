@@ -13,7 +13,8 @@ beforeEach(() => {
     right: { tabs: [], activeTabId: null },
     bottom: { tabs: [], activeTabId: null },
     byWorkspace: {},
-    currentWorkspaceId: null, coordinator: undefined,
+    currentWorkspaceId: null,
+    coordinator: undefined,
   })
   useAppShellStore.setState({ rightPanelOpen: false })
 })
@@ -51,7 +52,13 @@ describe('openThreadApp without chatId', () => {
       activeTabId: 'draft-1',
     })
 
-    openThreadApp({ id: 'drawio', tool: 'diagram', uri: 'ui://drawio/app.html', title: 'draw.io', editorTabId: 'draft-1' })
+    openThreadApp({
+      id: 'drawio',
+      tool: 'diagram',
+      uri: 'ui://drawio/app.html',
+      title: 'draw.io',
+      editorTabId: 'draft-1',
+    })
 
     const firstTab = useTabsStore.getState().right.tabs[0]
     expect(firstTab).toBeDefined()
@@ -63,7 +70,13 @@ describe('openThreadApp without chatId', () => {
     expect(useAppShellStore.getState().rightPanelOpen).toBe(true)
 
     // Re-opening on the same draft chat focuses the existing tab rather than duplicating.
-    openThreadApp({ id: 'drawio', tool: 'diagram', uri: 'ui://drawio/app.html', title: 'draw.io', editorTabId: 'draft-1' })
+    openThreadApp({
+      id: 'drawio',
+      tool: 'diagram',
+      uri: 'ui://drawio/app.html',
+      title: 'draw.io',
+      editorTabId: 'draft-1',
+    })
     expect(useTabsStore.getState().right.tabs).toHaveLength(1)
 
     // Sending the first message assigns a real chatId and promotes the panel in-place.

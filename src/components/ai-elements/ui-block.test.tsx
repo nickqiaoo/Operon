@@ -25,7 +25,8 @@ describe('ui block in a reply', () => {
     const html = render(diagram)
     expect(html).toContain('data-ui-block')
     expect(html).toContain('data-ui-dropped="0"')
-    for (const text of ['Node A', 'Cluster Controller', 'Raft · versioned state', 'Takes over the partitions']) expect(html).toContain(text)
+    for (const text of ['Node A', 'Cluster Controller', 'Raft · versioned state', 'Takes over the partitions'])
+      expect(html).toContain(text)
     expect(html).not.toMatch(/&lt;(box|title|link)\b/)
   })
 
@@ -60,7 +61,9 @@ describe('ui block in a reply', () => {
     const html = render(diagram)
     expect(html).toContain('--ui-cols:3;--ui-cols-narrow:3')
     expect(html).toContain('--ui-cols:2;--ui-cols-narrow:2')
-    expect(render('<row columns="3"><box border><text>A</text></box><box border><text>B</text></box></row>')).toContain('--ui-cols-narrow:1')
+    expect(render('<row columns="3"><box border><text>A</text></box><box border><text>B</text></box></row>')).toContain(
+      '--ui-cols-narrow:1',
+    )
   })
 
   it('draws no empty frame for a box that has just opened', () => {
@@ -92,7 +95,16 @@ describe('ui block in a reply', () => {
   it('draws every data block', () => {
     const html = render(data)
     expect(html).toContain('data-ui-dropped="0"')
-    for (const text of ['Requests', '1.2M', 'Latency by region', '>EU<', 'Traffic', 'Recommended', 'Harder to cache', 'Clean up']) {
+    for (const text of [
+      'Requests',
+      '1.2M',
+      'Latency by region',
+      '>EU<',
+      'Traffic',
+      'Recommended',
+      'Harder to cache',
+      'Clean up',
+    ]) {
       expect(html).toContain(text)
     }
   })
@@ -114,7 +126,9 @@ describe('ui block in a reply', () => {
   })
 
   it('does not run or echo what the catalog refuses', () => {
-    const html = render('<metric label="A" value="1"/>\n<script>alert(1)</script>\n<img src="https://x.test/a.png"/>\n```')
+    const html = render(
+      '<metric label="A" value="1"/>\n<script>alert(1)</script>\n<img src="https://x.test/a.png"/>\n```',
+    )
     expect(html).toContain('>A<')
     expect(html).not.toContain('<script')
     expect(html).not.toContain('x.test')

@@ -1,4 +1,4 @@
-import { drawsMonospace, quoteFamily } from "./system-fonts"
+import { drawsMonospace, quoteFamily } from './system-fonts'
 
 /**
  * The common programming fonts, showing only the ones this device can actually
@@ -7,10 +7,10 @@ import { drawsMonospace, quoteFamily } from "./system-fonts"
  */
 
 /** `ui-monospace` is how WebKit hands out the system's SF Mono, which it can't reach by name. Chromium doesn't support it. */
-export const SYSTEM_MONO = "ui-monospace"
+export const SYSTEM_MONO = 'ui-monospace'
 
 /** Default, and the stack every choice falls back through. */
-export const DEFAULT_CODE_FONT = "Monaco"
+export const DEFAULT_CODE_FONT = 'Monaco'
 const FALLBACK_STACK = `Monaco, "SF Mono", ui-monospace, Menlo, monospace`
 
 /** Nerd Fonts patches rename a face (JetBrains Mono → "JetBrainsMono Nerd Font", "JetBrainsMono NF", …). */
@@ -23,18 +23,21 @@ function nerdVariants(compact: string): string[] {
  * under; the first one that draws is the one stored.
  */
 const BUILT_IN_FONTS: ReadonlyArray<{ label: string; families: readonly string[] }> = [
-  { label: "Monaco", families: [DEFAULT_CODE_FONT] },
+  { label: 'Monaco', families: [DEFAULT_CODE_FONT] },
   // By name only where someone installed it; macOS keeps its own copy hidden.
   // `ui-monospace` reaches that copy in WebKit (not Chromium).
-  { label: "SF Mono", families: ["SF Mono", SYSTEM_MONO] },
-  { label: "Menlo", families: ["Menlo"] },
-  { label: "JetBrains Mono", families: ["JetBrains Mono", ...nerdVariants("JetBrainsMono"), ...nerdVariants("JetBrainsMonoNL")] },
-  { label: "Fira Code", families: ["Fira Code", ...nerdVariants("FiraCode")] },
-  { label: "Cascadia Code", families: ["Cascadia Code", "Cascadia Mono", ...nerdVariants("CaskaydiaCove")] },
-  { label: "Source Code Pro", families: ["Source Code Pro", ...nerdVariants("SauceCodePro")] },
-  { label: "IBM Plex Mono", families: ["IBM Plex Mono", ...nerdVariants("BlexMono")] },
-  { label: "Hack", families: ["Hack", ...nerdVariants("Hack")] },
-  { label: "Consolas", families: ["Consolas"] },
+  { label: 'SF Mono', families: ['SF Mono', SYSTEM_MONO] },
+  { label: 'Menlo', families: ['Menlo'] },
+  {
+    label: 'JetBrains Mono',
+    families: ['JetBrains Mono', ...nerdVariants('JetBrainsMono'), ...nerdVariants('JetBrainsMonoNL')],
+  },
+  { label: 'Fira Code', families: ['Fira Code', ...nerdVariants('FiraCode')] },
+  { label: 'Cascadia Code', families: ['Cascadia Code', 'Cascadia Mono', ...nerdVariants('CaskaydiaCove')] },
+  { label: 'Source Code Pro', families: ['Source Code Pro', ...nerdVariants('SauceCodePro')] },
+  { label: 'IBM Plex Mono', families: ['IBM Plex Mono', ...nerdVariants('BlexMono')] },
+  { label: 'Hack', families: ['Hack', ...nerdVariants('Hack')] },
+  { label: 'Consolas', families: ['Consolas'] },
 ]
 
 export interface CodeFontOption {
@@ -46,7 +49,9 @@ export interface CodeFontOption {
 export function codeFontLabel(family: string): string {
   // By exact family: "JetBrainsMono Nerd Font Mono" picked from the full list
   // is not the "JetBrains Mono" entry, which stands for another family.
-  return family === SYSTEM_MONO ? "SF Mono" : availableCodeFonts().find((font) => font.family === family)?.label ?? family
+  return family === SYSTEM_MONO
+    ? 'SF Mono'
+    : (availableCodeFonts().find((font) => font.family === family)?.label ?? family)
 }
 
 function cssFamily(family: string): string {
@@ -63,7 +68,7 @@ let detected: CodeFontOption[] | undefined
 /** The built-in fonts this device can draw. Synchronous (system fonts need no loading), computed once. */
 export function availableCodeFonts(): CodeFontOption[] {
   if (detected) return detected
-  const ctx = document.createElement("canvas").getContext("2d")
+  const ctx = document.createElement('canvas').getContext('2d')
   detected = []
   if (ctx) {
     for (const font of BUILT_IN_FONTS) {

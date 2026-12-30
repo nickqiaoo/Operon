@@ -1,4 +1,4 @@
-import { usePageBack } from "@/hooks/useAndroidBackButton"
+import { usePageBack } from '@/hooks/useAndroidBackButton'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { Users, ChevronDown, Hash, X } from 'lucide-react'
@@ -6,14 +6,20 @@ import { AgentAvatar } from '@/components/icons/AgentAvatar'
 import { BotAvatar } from '@/components/icons/BotAvatar'
 import { botAvatarId } from '@shared/bot-avatars'
 import { MentionPicker, detectMentionToken, useMentionMatches, useMentionState } from './MentionPicker'
-import type { Agent } from '@/types/channel'
+import type { Agent, ChannelMember } from '@/types/channel'
 import { useScopedChannelStore } from '@/stores/channel-store'
 import { taskNumbersIn } from '@/lib/task-mentions'
 import { useScopedTaskStore } from '@/stores/task-store'
 import type { TaskListItem } from '@/types/task'
 import { useChannel } from '@/hooks/useChannel'
 import { usePageVisible } from '@/lib/page-visibility'
-import { useAutoMarkRead, useChannelThreadMap, useChannelUnreadMap, useChannelWaitingSessions, useChannelWorkingAgents } from '@/lib/channel-queries'
+import {
+  useAutoMarkRead,
+  useChannelThreadMap,
+  useChannelUnreadMap,
+  useChannelWaitingSessions,
+  useChannelWorkingAgents,
+} from '@/lib/channel-queries'
 import { SessionApprovals } from './SessionApprovals'
 import { ChannelMessageItem } from './ChannelMessageItem'
 import { ChannelWorkingIndicator, useWorkingAfterReply } from './ChannelWorkingIndicator'
@@ -64,11 +70,20 @@ const FOCUS_FLASH_MS = 2000
 const THREAD_PANEL_MIN_WIDTH = 320
 const THREAD_PANEL_MAX_WIDTH = 760
 const THREAD_PANEL_DEFAULT_WIDTH = 440
+const NO_MEMBERS: ChannelMember[] = []
 const THREAD_PANEL_WIDTH_KEY = 'operon.channelThreadWidth'
-const clampThreadWidth = (v: number) =>
-  Math.max(THREAD_PANEL_MIN_WIDTH, Math.min(THREAD_PANEL_MAX_WIDTH, v))
+const clampThreadWidth = (v: number) => Math.max(THREAD_PANEL_MIN_WIDTH, Math.min(THREAD_PANEL_MAX_WIDTH, v))
 
-export function ChannelChat({ channelId, mobileKeyboardOpen = false, onClose, onBack, floatingHeaderOffset, onOpenTask, focusMessageId = null, onFocusConsumed }: ChannelChatProps) {
+export function ChannelChat({
+  channelId,
+  mobileKeyboardOpen = false,
+  onClose,
+  onBack,
+  floatingHeaderOffset,
+  onOpenTask,
+  focusMessageId = null,
+  onFocusConsumed,
+}: ChannelChatProps) {
   const intl = useIntl()
   const [atBottom, setAtBottom] = useState(true)
   const [newCount, setNewCount] = useState(0)
@@ -115,15 +130,26 @@ export function ChannelChat({ channelId, mobileKeyboardOpen = false, onClose, on
   const setThreadRootId = useScopedChannelStore((s) => s.setThreadRootId)
   const loadMembers = useScopedChannelStore((s) => s.loadMembers)
   const channel = channels.find((c) => c.id === channelId) ?? null
-  const channelMembers = members[channelId] ?? []
+  const channelMembers = members[channelId] ?? NO_MEMBERS
   const memberAgents = useMemo(
-    () => channelMembers
-      .map((m) => agents.find((a) => a.id === m.agentId))
-      .filter((a): a is NonNullable<typeof a> => !!a),
+    () =>
+      channelMembers.map((m) => agents.find((a) => a.id === m.agentId)).filter((a): a is NonNullable<typeof a> => !!a),
     [channelMembers, agents],
   )
 
-  const { messages, threadMessages, typingAgentIds, loading, loadingMore, hasMore, loadMore, sendMessage, sendThreadReply, retrySend, discardSend } = useChannel({
+  const {
+    messages,
+    threadMessages,
+    typingAgentIds,
+    loading,
+    loadingMore,
+    hasMore,
+    loadMore,
+    sendMessage,
+    sendThreadReply,
+    retrySend,
+    discardSend,
+  } = useChannel({
     channelId,
   })
   const threads = useChannelThreadMap(channelId)
@@ -190,6 +216,19 @@ export function ChannelChat({ channelId, mobileKeyboardOpen = false, onClose, on
   // Auto-scroll: initial load goes to bottom; new tail messages only auto-scroll
   // when the user is near the bottom; prepended history must not be counted as
   // "new" or trigger an auto-scroll.
+  const firstId = messages[0]?.id ?? null
+  const [counted, setCounted] = useState<{ length: number; firstId: number | null }>({ length: 0, firstId: null })
+  if (counted.length !== messages.length || counted.firstId !== firstId) {
+    setCounted({ length: messages.length, firstId })
+    const added = messages.length - counted.length
+    const prepended = counted.firstId !== null && firstId !== null && firstId < counted.firstId
+    if (counted.length === 0) {
+      setAtBottom(true)
+      setNewCount(0)
+    } else if (added > 0 && !prepended) {
+      setNewCount(atBottom ? 0 : newCount + added)
+    }
+  }
   const prevLengthRef = useRef(0)
   const prevFirstIdRef = useRef<number | null>(null)
   const prevScrollHeightRef = useRef(0)
@@ -197,28 +236,20 @@ export function ChannelChat({ channelId, mobileKeyboardOpen = false, onClose, on
     const prev = prevLengthRef.current
     const cur = messages.length
     const prevFirstId = prevFirstIdRef.current
-    const firstId = messages[0]?.id ?? null
     const isFirstLoad = prev === 0 && cur > 0
     const diff = cur - prev
     const isPrepend = prev > 0 && diff > 0 && prevFirstId !== null && firstId !== null && firstId < prevFirstId
 
     if (isFirstLoad) {
       bottomRef.current?.scrollIntoView({ behavior: 'instant' })
-      setAtBottom(true)
-      setNewCount(0)
     } else if (isPrepend) {
       // Older messages prepended — keep the same content under the viewport.
       const el = scrollRef.current
       if (el) {
         el.scrollTop += el.scrollHeight - prevScrollHeightRef.current
       }
-    } else if (diff > 0) {
-      if (atBottom) {
-        bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-        setNewCount(0)
-      } else {
-        setNewCount((n) => n + diff)
-      }
+    } else if (diff > 0 && atBottom) {
+      bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
     }
 
     // Snapshot at the end so the next run compares against this run's values.
@@ -227,7 +258,7 @@ export function ChannelChat({ channelId, mobileKeyboardOpen = false, onClose, on
     if (scrollRef.current) {
       prevScrollHeightRef.current = scrollRef.current.scrollHeight
     }
-  }, [messages, atBottom])
+  }, [messages, firstId, atBottom])
 
   // A growing composer shrinks the transcript from below (desktop: it's a flex
   // sibling; phone: it floats and pads the transcript's end). Shift scrollTop by
@@ -299,18 +330,21 @@ export function ChannelChat({ channelId, mobileKeyboardOpen = false, onClose, on
   }, [flashId])
 
   // Track whether scroll viewport is at the bottom, and load more at top
-  const handleScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
-    const el = e.currentTarget
-    const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight
-    const isNearBottom = distFromBottom < 80
-    setAtBottom(isNearBottom)
-    if (isNearBottom) setNewCount(0)
+  const handleScroll = useCallback(
+    (e: React.UIEvent<HTMLDivElement>) => {
+      const el = e.currentTarget
+      const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight
+      const isNearBottom = distFromBottom < 80
+      setAtBottom(isNearBottom)
+      if (isNearBottom) setNewCount(0)
 
-    // Load more when scrolled near the top
-    if (el.scrollTop < 100 && hasMore && !loadingMore) {
-      void loadMore()
-    }
-  }, [hasMore, loadingMore, loadMore])
+      // Load more when scrolled near the top
+      if (el.scrollTop < 100 && hasMore && !loadingMore) {
+        void loadMore()
+      }
+    },
+    [hasMore, loadingMore, loadMore],
+  )
 
   const scrollToBottom = () => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -320,37 +354,43 @@ export function ChannelChat({ channelId, mobileKeyboardOpen = false, onClose, on
 
   const { input, setInput, images, canSend, submit } = useChannelComposer(sendMessage)
 
-  const handleSend = useCallback((text?: string) => {
-    if (submit(text)) {
-      setMention((s) => ({ ...s, open: false }))
-      if (isMobile) textareaRef.current?.blur()
-    }
-  }, [isMobile, setMention, submit])
+  const handleSend = useCallback(
+    (text?: string) => {
+      if (submit(text)) {
+        setMention((s) => ({ ...s, open: false }))
+        if (isMobile) textareaRef.current?.blur()
+      }
+    },
+    [isMobile, setMention, submit],
+  )
 
   const mentionMatches = useMentionMatches(memberAgents, mention.query)
 
-  const insertMention = useCallback((agent: Agent) => {
-    const el = textareaRef.current
-    if (!el && !nativeComposer) return
-    const value = el?.value ?? input
-    const caret = el?.selectionStart ?? nativeCursor.current
-    const detected = detectMentionToken(value, caret)
-    const atIndex = detected?.atIndex ?? mention.atIndex
-    if (atIndex < 0) return
-    const before = value.slice(0, atIndex)
-    const after = value.slice(caret)
-    const insertion = `@${agent.name} `
-    const next = before + insertion + after
-    setInput(next)
-    setMention({ open: false, query: '', atIndex: -1, selectedIndex: 0 })
-    requestAnimationFrame(() => {
-      const node = textareaRef.current
-      if (!node) return
-      const cursor = before.length + insertion.length
-      node.focus()
-      node.setSelectionRange(cursor, cursor)
-    })
-  }, [mention.atIndex, setInput, setMention, input, nativeComposer])
+  const insertMention = useCallback(
+    (agent: Agent) => {
+      const el = textareaRef.current
+      if (!el && !nativeComposer) return
+      const value = el?.value ?? input
+      const caret = el?.selectionStart ?? nativeCursor.current
+      const detected = detectMentionToken(value, caret)
+      const atIndex = detected?.atIndex ?? mention.atIndex
+      if (atIndex < 0) return
+      const before = value.slice(0, atIndex)
+      const after = value.slice(caret)
+      const insertion = `@${agent.name} `
+      const next = before + insertion + after
+      setInput(next)
+      setMention({ open: false, query: '', atIndex: -1, selectedIndex: 0 })
+      requestAnimationFrame(() => {
+        const node = textareaRef.current
+        if (!node) return
+        const cursor = before.length + insertion.length
+        node.focus()
+        node.setSelectionRange(cursor, cursor)
+      })
+    },
+    [mention.atIndex, setInput, setMention, input, nativeComposer],
+  )
 
   const updateMentionFromCaret = useCallback(() => {
     const el = textareaRef.current
@@ -369,11 +409,14 @@ export function ChannelChat({ channelId, mobileKeyboardOpen = false, onClose, on
     }))
   }, [setMention])
 
-  const handleInputChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    setInput(e.target.value)
-    // Defer to next tick so selectionStart reflects post-change caret position.
-    requestAnimationFrame(updateMentionFromCaret)
-  }, [updateMentionFromCaret])
+  const handleInputChange = useCallback(
+    (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+      setInput(e.target.value)
+      // Defer to next tick so selectionStart reflects post-change caret position.
+      requestAnimationFrame(updateMentionFromCaret)
+    },
+    [setInput, updateMentionFromCaret],
+  )
 
   // Fallback for WebViews without field-sizing.
   useEffect(() => {
@@ -384,36 +427,42 @@ export function ChannelChat({ channelId, mobileKeyboardOpen = false, onClose, on
     el.style.height = `${el.scrollHeight}px`
   }, [input])
 
-  const handleKeyDown = useCallback((e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (mention.open && mentionMatches.length > 0) {
-      if (e.key === 'ArrowDown') {
-        e.preventDefault()
-        setMention((s) => ({ ...s, selectedIndex: (s.selectedIndex + 1) % mentionMatches.length }))
-        return
-      }
-      if (e.key === 'ArrowUp') {
-        e.preventDefault()
-        setMention((s) => ({ ...s, selectedIndex: (s.selectedIndex - 1 + mentionMatches.length) % mentionMatches.length }))
-        return
-      }
-      if (e.key === 'Enter' || e.key === 'Tab') {
-        if (!e.nativeEvent.isComposing) {
+  const handleKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+      if (mention.open && mentionMatches.length > 0) {
+        if (e.key === 'ArrowDown') {
           e.preventDefault()
-          insertMention(mentionMatches[mention.selectedIndex] ?? mentionMatches[0])
+          setMention((s) => ({ ...s, selectedIndex: (s.selectedIndex + 1) % mentionMatches.length }))
+          return
+        }
+        if (e.key === 'ArrowUp') {
+          e.preventDefault()
+          setMention((s) => ({
+            ...s,
+            selectedIndex: (s.selectedIndex - 1 + mentionMatches.length) % mentionMatches.length,
+          }))
+          return
+        }
+        if (e.key === 'Enter' || e.key === 'Tab') {
+          if (!e.nativeEvent.isComposing) {
+            e.preventDefault()
+            insertMention(mentionMatches[mention.selectedIndex] ?? mentionMatches[0])
+            return
+          }
+        }
+        if (e.key === 'Escape') {
+          e.preventDefault()
+          setMention((s) => ({ ...s, open: false }))
           return
         }
       }
-      if (e.key === 'Escape') {
+      if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
         e.preventDefault()
-        setMention((s) => ({ ...s, open: false }))
-        return
+        void handleSend()
       }
-    }
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-      e.preventDefault()
-      void handleSend()
-    }
-  }, [mention.open, mention.selectedIndex, mentionMatches, insertMention, setMention, handleSend])
+    },
+    [mention.open, mention.selectedIndex, mentionMatches, insertMention, setMention, handleSend],
+  )
 
   const handleReply = useCallback((id: number) => setThreadRootId(id), [setThreadRootId])
 
@@ -429,29 +478,24 @@ export function ChannelChat({ channelId, mobileKeyboardOpen = false, onClose, on
     return () => clearTimeout(timer)
   }, [threadRootId])
   const [resizingThread, setResizingThread] = useState(false)
-  const [threadComposerReady, setThreadComposerReady] = useState(false)
+  const [threadSettled, setThreadSettled] = useState(false)
+  const threadComposerReady = nativeComposer && threadOpen && threadSettled
   useLayoutEffect(() => {
-    if (!nativeComposer || !threadOpen) {
-      setThreadComposerReady(false)
-      return
-    }
+    if (!nativeComposer || !threadOpen) return
     // UIKit draws outside the sliding panel. Give it the settled anchor on its
     // first visible frame, including when reduced motion skips the transition.
     const transitions = threadWrapperRef.current?.getAnimations() ?? []
-    if (!transitions.length) {
-      setThreadComposerReady(true)
-      return
-    }
+    setThreadSettled(transitions.length === 0)
     let current = true
     void Promise.allSettled(transitions.map((transition) => transition.finished)).then(() => {
-      if (current) setThreadComposerReady(true)
+      if (current) setThreadSettled(true)
     })
-    return () => { current = false }
+    return () => {
+      current = false
+    }
   }, [nativeComposer, threadOpen])
 
-  const rootMessage = panelRootId
-    ? messages.find((m) => m.id === panelRootId) ?? null
-    : null
+  const rootMessage = panelRootId ? (messages.find((m) => m.id === panelRootId) ?? null) : null
 
   // Fade the transcript's edges where it meets the header and the composer
   // (like the main chat) instead of cutting a row of text in half. Not on a
@@ -487,224 +531,279 @@ export function ChannelChat({ channelId, mobileKeyboardOpen = false, onClose, on
   useNativeShellOverlay(showingThread && !floatingHeaderOffset)
   const channelTitle = channel?.name ?? intl.formatMessage({ id: 'channel.untitled', defaultMessage: 'channel' })
   const membersLabel = intl.formatMessage({ id: 'channel.manageMembers', defaultMessage: 'Manage members' })
-  const botCount = memberAgents.length ? intl.formatMessage(
-    { id: 'channel.agentCount', defaultMessage: '{count, plural, one {# bot} other {# bots}}' },
-    { count: memberAgents.length },
-  ) : undefined
+  const botCount = memberAgents.length
+    ? intl.formatMessage(
+        { id: 'channel.agentCount', defaultMessage: '{count, plural, one {# bot} other {# bots}}' },
+        { count: memberAgents.length },
+      )
+    : undefined
   const phoneTitle = {
     title: '#' + channelTitle,
     subtitle: [botCount, channel?.description].filter(Boolean).join(' · ') || undefined,
   }
-  const phoneActions = channel ? [{
-    id: 'channel-members', label: membersLabel, symbol: 'AgentStack',
-    icon: <Users />, onClick: () => setMembersOpen(true),
-  }] : []
+  const phoneActions = channel
+    ? [
+        {
+          id: 'channel-members',
+          label: membersLabel,
+          symbol: 'AgentStack',
+          icon: <Users />,
+          onClick: () => setMembersOpen(true),
+        },
+      ]
+    : []
 
   return (
     <div className="flex h-full min-h-0">
       {/* Main area */}
       <div className="relative flex-1 flex flex-col min-h-0 min-w-0">
-        {floatingHeaderOffset && onBack ? <MobileHeader
-          navigation={showingThread ? {
-            title: intl.formatMessage({ id: 'channel.thread.title', defaultMessage: 'Thread' }),
-            subtitle: '#' + channelTitle,
-            onBack: () => setThreadRootId(null),
-          } : { ...phoneTitle, onBack }}
-          actions={showingThread ? [] : phoneActions}
-        /> : isMobile && onBack ? <MobilePageHeader {...phoneTitle} onBack={onBack} actions={phoneActions} />
-        : <TitlebarDetail>
-          {onBack && <TitlebarCrumb onClick={onBack}><FormattedMessage id="sidebar.channels" defaultMessage="Channels" /></TitlebarCrumb>}
-          <Hash className="size-3.5 shrink-0 text-muted-foreground/70" />
-          <TitlebarTitle className="-ml-0.5">{channelTitle}</TitlebarTitle>
-          <span className="ml-1 min-w-0 flex-1 truncate text-xs text-muted-foreground" title={channel?.description ?? undefined}>{channel?.description}</span>
-          <button
-            type="button"
-            onClick={() => setMembersOpen(true)}
-            disabled={!channel}
-            className="no-drag group/members flex h-7 shrink-0 items-center gap-2 rounded-lg px-2 text-xs text-muted-foreground transition-colors hover:bg-secondary-hover hover:text-foreground"
-            title={membersLabel}
-          >
-            <MemberStack agents={memberAgents} />
-            {memberAgents.length === 0 ? (
-              <>
-                <Users className="w-3.5 h-3.5" />
-                <span className="font-medium">
-                  <FormattedMessage id="channel.addAgents" defaultMessage="Add bots" />
-                </span>
-              </>
-            ) : (
-              <span className="font-medium tabular-nums">{memberAgents.length}</span>
+        {floatingHeaderOffset && onBack ? (
+          <MobileHeader
+            navigation={
+              showingThread
+                ? {
+                    title: intl.formatMessage({ id: 'channel.thread.title', defaultMessage: 'Thread' }),
+                    subtitle: '#' + channelTitle,
+                    onBack: () => setThreadRootId(null),
+                  }
+                : { ...phoneTitle, onBack }
+            }
+            actions={showingThread ? [] : phoneActions}
+          />
+        ) : isMobile && onBack ? (
+          <MobilePageHeader {...phoneTitle} onBack={onBack} actions={phoneActions} />
+        ) : (
+          <TitlebarDetail>
+            {onBack && (
+              <TitlebarCrumb onClick={onBack}>
+                <FormattedMessage id="sidebar.channels" defaultMessage="Channels" />
+              </TitlebarCrumb>
             )}
-          </button>
-          {onClose && (
+            <Hash className="size-3.5 shrink-0 text-muted-foreground/70" />
+            <TitlebarTitle className="-ml-0.5">{channelTitle}</TitlebarTitle>
+            <span
+              className="ml-1 min-w-0 flex-1 truncate text-xs text-muted-foreground"
+              title={channel?.description ?? undefined}
+            >
+              {channel?.description}
+            </span>
             <button
               type="button"
-              onClick={onClose}
-              className="no-drag -mr-1.5 flex size-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary-hover hover:text-foreground"
-              title={intl.formatMessage({ id: 'common.close', defaultMessage: 'Close' })}
+              onClick={() => setMembersOpen(true)}
+              disabled={!channel}
+              className="no-drag group/members flex h-7 shrink-0 items-center gap-2 rounded-lg px-2 text-xs text-muted-foreground transition-colors hover:bg-secondary-hover hover:text-foreground"
+              title={membersLabel}
             >
-              <X className="h-4 w-4" />
+              <MemberStack agents={memberAgents} />
+              {memberAgents.length === 0 ? (
+                <>
+                  <Users className="w-3.5 h-3.5" />
+                  <span className="font-medium">
+                    <FormattedMessage id="channel.addAgents" defaultMessage="Add bots" />
+                  </span>
+                </>
+              ) : (
+                <span className="font-medium tabular-nums">{memberAgents.length}</span>
+              )}
             </button>
-          )}
-        </TitlebarDetail>}
+            {onClose && (
+              <button
+                type="button"
+                onClick={onClose}
+                className="no-drag -mr-1.5 flex size-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary-hover hover:text-foreground"
+                title={intl.formatMessage({ id: 'common.close', defaultMessage: 'Close' })}
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </TitlebarDetail>
+        )}
 
         {/* Messages */}
-            <div className="flex-1 min-h-0 relative overflow-hidden">
+        <div className="flex-1 min-h-0 relative overflow-hidden">
+          <div
+            ref={scrollRef}
+            className={`h-full overflow-y-auto overflow-x-hidden transcript-scrollbar${fadeEdges ? ' scroll-fade-y' : ''}`}
+            style={{ paddingTop: floatingHeaderOffset, scrollPaddingTop: floatingHeaderOffset }}
+            onScroll={handleScroll}
+          >
+            {loading ? (
+              <div className="flex items-center justify-center h-24 text-xs text-muted-foreground">
+                <FormattedMessage id="common.loading" defaultMessage="Loading…" />
+              </div>
+            ) : messages.length === 0 ? (
+              <EmptyState title={<FormattedMessage id="channel.empty.noMessages" defaultMessage="No messages yet" />} />
+            ) : (
               <div
-                ref={scrollRef}
-                className={`h-full overflow-y-auto overflow-x-hidden transcript-scrollbar${fadeEdges ? ' scroll-fade-y' : ''}`}
-                style={{ paddingTop: floatingHeaderOffset, scrollPaddingTop: floatingHeaderOffset }}
-                onScroll={handleScroll}
+                ref={transcriptContentRef}
+                className="mx-auto max-w-4xl px-2 pb-6 pt-2 md:px-4"
+                style={isMobile ? { paddingBottom: `${composerHeight + 16}px` } : undefined}
               >
-                {loading ? (
-                  <div className="flex items-center justify-center h-24 text-xs text-muted-foreground">
-                    <FormattedMessage id="common.loading" defaultMessage="Loading…" />
-                  </div>
-                ) : messages.length === 0 ? (
-                  <EmptyState title={<FormattedMessage id="channel.empty.noMessages" defaultMessage="No messages yet" />} />
-                ) : (
-                  <div
-                    ref={transcriptContentRef}
-                    className="mx-auto max-w-4xl px-2 pb-6 pt-2 md:px-4"
-                    style={isMobile ? { paddingBottom: `${composerHeight + 16}px` } : undefined}
-                  >
-                    {loadingMore && (
-                      <div className="flex items-center justify-center h-10 text-xs text-muted-foreground">
-                        <FormattedMessage id="channel.loadingOlder" defaultMessage="Loading older messages…" />
-                      </div>
-                    )}
-                    {messages.map((msg, idx) => {
-                      const prev = messages[idx - 1]
-                      const grouped = !!prev
-                        && prev.senderType === msg.senderType
-                        && prev.senderId === msg.senderId
-                        && prev.senderType !== 'system'
-                        && msg.createdAt - prev.createdAt < 5 * 60 * 1000
-                      return (
-                        <ChannelMessageItem
-                          key={msg.id}
-                          message={msg}
-                          agents={agents}
-                          grouped={grouped}
-                          onReply={handleReply}
-                          tasks={tasksByMessage.get(msg.id)}
-                          onOpenTask={onOpenTask}
-                          highlighted={flashId === msg.id}
-                          thread={threads.get(msg.id)}
-                          threadUnread={msg.id === threadRootId ? 0 : (threadUnread?.[msg.id] ?? 0)}
-                          onRetrySend={retrySend}
-                          onDiscardSend={discardSend}
-                        />
-                      )
-                    })}
-                    <ChannelWorkingIndicator agents={workingAgents} />
-                    <div ref={bottomRef} />
+                {loadingMore && (
+                  <div className="flex items-center justify-center h-10 text-xs text-muted-foreground">
+                    <FormattedMessage id="channel.loadingOlder" defaultMessage="Loading older messages…" />
                   </div>
                 )}
+                {messages.map((msg, idx) => {
+                  const prev = messages[idx - 1]
+                  const grouped =
+                    !!prev &&
+                    prev.senderType === msg.senderType &&
+                    prev.senderId === msg.senderId &&
+                    prev.senderType !== 'system' &&
+                    msg.createdAt - prev.createdAt < 5 * 60 * 1000
+                  return (
+                    <ChannelMessageItem
+                      key={msg.id}
+                      message={msg}
+                      agents={agents}
+                      grouped={grouped}
+                      onReply={handleReply}
+                      tasks={tasksByMessage.get(msg.id)}
+                      onOpenTask={onOpenTask}
+                      highlighted={flashId === msg.id}
+                      thread={threads.get(msg.id)}
+                      threadUnread={msg.id === threadRootId ? 0 : (threadUnread?.[msg.id] ?? 0)}
+                      onRetrySend={retrySend}
+                      onDiscardSend={discardSend}
+                    />
+                  )
+                })}
+                <ChannelWorkingIndicator agents={workingAgents} />
+                <div ref={bottomRef} />
               </div>
+            )}
+          </div>
 
-              {/* "N new messages" pill */}
-              {!atBottom && newCount > 0 && (
-                <button
-                  onClick={scrollToBottom}
-                  className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-1.5 bg-tint text-white text-xs font-medium px-3 py-1.5 rounded-full shadow-float hover:opacity-90 transition-opacity"
-                  style={isMobile ? { bottom: `${composerHeight + 12}px` } : undefined}
-                >
-                  <ChevronDown className="w-3.5 h-3.5" />
-                  <FormattedMessage
-                    id="channel.newMessages"
-                    defaultMessage="{count, plural, one {# new message} other {# new messages}}"
-                    values={{ count: newCount }}
-                  />
-                </button>
-              )}
+          {/* "N new messages" pill */}
+          {!atBottom && newCount > 0 && (
+            <button
+              onClick={scrollToBottom}
+              className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-1.5 bg-tint text-white text-xs font-medium px-3 py-1.5 rounded-full shadow-float hover:opacity-90 transition-opacity"
+              style={isMobile ? { bottom: `${composerHeight + 12}px` } : undefined}
+            >
+              <ChevronDown className="w-3.5 h-3.5" />
+              <FormattedMessage
+                id="channel.newMessages"
+                defaultMessage="{count, plural, one {# new message} other {# new messages}}"
+                values={{ count: newCount }}
+              />
+            </button>
+          )}
 
-              {/* Scroll to bottom button when not at bottom (no new msgs) */}
-              {!atBottom && newCount === 0 && (
-                <button
-                  onClick={scrollToBottom}
-                  className="absolute bottom-3 right-4 flex items-center justify-center w-8 h-8 bg-popover/90 border border-border/40 rounded-full shadow-card text-muted-foreground hover:text-foreground transition-colors"
-                  style={isMobile ? { bottom: `${composerHeight + 12}px` } : undefined}
-                >
-                  <ChevronDown className="w-4 h-4" />
-                </button>
-              )}
-            </div>
+          {/* Scroll to bottom button when not at bottom (no new msgs) */}
+          {!atBottom && newCount === 0 && (
+            <button
+              onClick={scrollToBottom}
+              className="absolute bottom-3 right-4 flex items-center justify-center w-8 h-8 bg-popover/90 border border-border/40 rounded-full shadow-card text-muted-foreground hover:text-foreground transition-colors"
+              style={isMobile ? { bottom: `${composerHeight + 12}px` } : undefined}
+            >
+              <ChevronDown className="w-4 h-4" />
+            </button>
+          )}
+        </div>
 
-            {/* Input */}
-            {/* Same frame as the thread composer (ComposerFrame): the input's own border is the edge. */}
-            {/* The extra bottom padding is the phone keyboard (0 everywhere
+        {/* Input */}
+        {/* Same frame as the thread composer (ComposerFrame): the input's own border is the edge. */}
+        {/* The extra bottom padding is the phone keyboard (0 everywhere
                 else): the shell keeps its full height with the keyboard as an
                 overlay, so the composer has to make room for it itself. The
                 transcript above is `flex-1`, so it gives up exactly that much. */}
-            <div
-              ref={composerRef}
-              // With the keyboard down the home indicator, with it up the keyboard:
-              // it covers that strip, so the two never stack (0 on desktop).
-              // No top padding on desktop: the transcript fades into the composer
-              // there, and a padded strip read as a blank band between the two.
-              className="shrink-0 px-3 pt-0 phone:pt-3 pb-[calc(0.75rem+max(env(safe-area-inset-bottom),var(--keyboard-height)))] phone:absolute phone:inset-x-0 phone:bottom-0 phone:z-20"
-            >
-              {waitingSessions.length > 0 && (
-                <div className="mx-auto mb-2 max-w-4xl">
-                  <SessionApprovals waiting={waitingSessions} agents={agents} />
-                </div>
-              )}
-              {images.items.length > 0 && (
-                <div className="mx-auto mb-2 max-w-4xl">
-                  <PendingImageStrip uploads={images} />
-                </div>
-              )}
-              {nativeComposer ? <NativeChatComposer
-                active={!showingThread && !membersOpen}
-                value={input}
-                onChange={(text, cursor) => {
-                  setInput(text)
-                  nativeCursor.current = cursor
-                  const token = detectMentionToken(text, cursor)
-                  setMention({ open: !!token, query: token?.query ?? '', atIndex: token?.atIndex ?? -1, selectedIndex: 0 })
-                }}
-                onSubmit={(text) => void handleSend(text)}
-                onFiles={images.addFiles}
-                hasContext={images.items.length > 0}
-                keepTextOnSend
-                submitting={images.uploading}
-                placeholder={intl.formatMessage({ id: "channel.inputPlaceholderShort", defaultMessage: "Message this channel…" })}
-                icons={mention.open ? Object.fromEntries(mentionMatches.map(agent => [`bot:${botAvatarId(agent)}`, <BotAvatar bot={agent} />])) : undefined}
-                suggestions={mention.open ? mentionMatches.map((agent) => ({
-                  id: String(agent.id), title: agent.name, subtitle: `${agent.provider} · ${agent.model}`, icon: `bot:${botAvatarId(agent)}`,
-                })) : []}
-                onAction={(action) => {
-                  const agent = mentionMatches.find((item) => `suggestion:${item.id}` === action)
-                  if (agent) insertMention(agent)
-                }}
-              /> :
-              <ComposerFrame className="max-w-4xl mx-auto" floating={isMobile} {...images.inputProps}>
-                {mention.open && (
-                  <MentionPicker
-                    agents={mentionMatches}
-                    query={mention.query}
-                    selectedIndex={mention.selectedIndex}
-                    onSelect={insertMention}
-                    onHoverIndex={(idx) => setMention((s) => ({ ...s, selectedIndex: idx }))}
-                  />
-                )}
-                <ComposerAttachButton onFiles={images.addFiles} />
-                <textarea
-                  ref={textareaRef}
-                  value={input}
-                  onChange={handleInputChange}
-                  onKeyDown={handleKeyDown}
-                  onKeyUp={updateMentionFromCaret}
-                  onClick={updateMentionFromCaret}
-                  onBlur={() => setMention((s) => ({ ...s, open: false }))}
-                  placeholder={intl.formatMessage({ id: 'channel.inputPlaceholder', defaultMessage: 'Message this channel… (type @ to mention)' })}
-                  rows={1}
-                  className={COMPOSER_TEXTAREA_CLASS}
-                />
-                <ComposerSendButton disabled={!canSend} onClick={() => void handleSend()} />
-              </ComposerFrame>}
+        <div
+          ref={composerRef}
+          // With the keyboard down the home indicator, with it up the keyboard:
+          // it covers that strip, so the two never stack (0 on desktop).
+          // No top padding on desktop: the transcript fades into the composer
+          // there, and a padded strip read as a blank band between the two.
+          className="shrink-0 px-3 pt-0 phone:pt-3 pb-[calc(0.75rem+max(env(safe-area-inset-bottom),var(--keyboard-height)))] phone:absolute phone:inset-x-0 phone:bottom-0 phone:z-20"
+        >
+          {waitingSessions.length > 0 && (
+            <div className="mx-auto mb-2 max-w-4xl">
+              <SessionApprovals waiting={waitingSessions} agents={agents} />
             </div>
+          )}
+          {images.items.length > 0 && (
+            <div className="mx-auto mb-2 max-w-4xl">
+              <PendingImageStrip uploads={images} />
+            </div>
+          )}
+          {nativeComposer ? (
+            <NativeChatComposer
+              active={!showingThread && !membersOpen}
+              value={input}
+              onChange={(text, cursor) => {
+                setInput(text)
+                nativeCursor.current = cursor
+                const token = detectMentionToken(text, cursor)
+                setMention({
+                  open: !!token,
+                  query: token?.query ?? '',
+                  atIndex: token?.atIndex ?? -1,
+                  selectedIndex: 0,
+                })
+              }}
+              onSubmit={(text) => void handleSend(text)}
+              onFiles={images.addFiles}
+              hasContext={images.items.length > 0}
+              keepTextOnSend
+              submitting={images.uploading}
+              placeholder={intl.formatMessage({
+                id: 'channel.inputPlaceholderShort',
+                defaultMessage: 'Message this channel…',
+              })}
+              icons={
+                mention.open
+                  ? Object.fromEntries(
+                      mentionMatches.map((agent) => [`bot:${botAvatarId(agent)}`, <BotAvatar bot={agent} />]),
+                    )
+                  : undefined
+              }
+              suggestions={
+                mention.open
+                  ? mentionMatches.map((agent) => ({
+                      id: String(agent.id),
+                      title: agent.name,
+                      subtitle: `${agent.provider} · ${agent.model}`,
+                      icon: `bot:${botAvatarId(agent)}`,
+                    }))
+                  : []
+              }
+              onAction={(action) => {
+                const agent = mentionMatches.find((item) => `suggestion:${item.id}` === action)
+                if (agent) insertMention(agent)
+              }}
+            />
+          ) : (
+            <ComposerFrame className="max-w-4xl mx-auto" floating={isMobile} {...images.inputProps}>
+              {mention.open && (
+                <MentionPicker
+                  agents={mentionMatches}
+                  query={mention.query}
+                  selectedIndex={mention.selectedIndex}
+                  onSelect={insertMention}
+                  onHoverIndex={(idx) => setMention((s) => ({ ...s, selectedIndex: idx }))}
+                />
+              )}
+              <ComposerAttachButton onFiles={images.addFiles} />
+              <textarea
+                ref={textareaRef}
+                value={input}
+                onChange={handleInputChange}
+                onKeyDown={handleKeyDown}
+                onKeyUp={updateMentionFromCaret}
+                onClick={updateMentionFromCaret}
+                onBlur={() => setMention((s) => ({ ...s, open: false }))}
+                placeholder={intl.formatMessage({
+                  id: 'channel.inputPlaceholder',
+                  defaultMessage: 'Message this channel… (type @ to mention)',
+                })}
+                rows={1}
+                className={COMPOSER_TEXTAREA_CLASS}
+              />
+              <ComposerSendButton disabled={!canSend} onClick={() => void handleSend()} />
+            </ComposerFrame>
+          )}
+        </div>
       </div>
 
       {/* Thread — side panel at md+, full-screen overlay on phones (a narrow
@@ -730,14 +829,16 @@ export function ChannelChat({ channelId, mobileKeyboardOpen = false, onClose, on
           !threadOpen && 'pointer-events-none translate-x-full',
           panelRootId == null && 'invisible',
         )}
-        style={{
-          // With the phone keyboard up, it covers the home-indicator strip, so
-          // the two insets don't stack — take whichever is taller.
-          paddingBottom: "max(env(safe-area-inset-bottom), var(--keyboard-height))",
-          transitionDuration: `${PANEL_ANIMATION_DURATION * 1000}ms`,
-          "--thread-w": threadOpen ? `${threadWidth}px` : '0px',
-          "--thread-full-w": `${threadWidth}px`,
-        } as React.CSSProperties}
+        style={
+          {
+            // With the phone keyboard up, it covers the home-indicator strip, so
+            // the two insets don't stack — take whichever is taller.
+            paddingBottom: 'max(env(safe-area-inset-bottom), var(--keyboard-height))',
+            transitionDuration: `${PANEL_ANIMATION_DURATION * 1000}ms`,
+            '--thread-w': threadOpen ? `${threadWidth}px` : '0px',
+            '--thread-full-w': `${threadWidth}px`,
+          } as React.CSSProperties
+        }
       >
         {/* Drag the left edge to resize (desktop only; phones show it full-screen). */}
         {threadOpen && (
@@ -790,15 +891,12 @@ function MemberStack({ agents }: { agents: Agent[] }) {
     // Separate overlapping avatars with a ring that follows the button hover fill.
     <div className="flex items-center -space-x-1.5">
       {visible.map((a) => (
-        <AgentAvatar
-          key={a.id}
-          agent={a}
-          size="sm"
-          className={`${STACK_DISC} [&>svg]:size-5`}
-        />
+        <AgentAvatar key={a.id} agent={a} size="sm" className={`${STACK_DISC} [&>svg]:size-5`} />
       ))}
       {extra > 0 && (
-        <span className={`${STACK_DISC} flex size-6 flex-none items-center justify-center rounded-full text-[10px] font-semibold tabular-nums text-muted-foreground`}>
+        <span
+          className={`${STACK_DISC} flex size-6 flex-none items-center justify-center rounded-full text-[10px] font-semibold tabular-nums text-muted-foreground`}
+        >
           +{extra}
         </span>
       )}

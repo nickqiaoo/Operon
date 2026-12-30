@@ -16,9 +16,16 @@ vi.mock('@operon/agent-runtime/opencode', async (importOriginal) => ({
 
 // Stand-in kernel sessions: each remembers which conversation built it and what
 // it was asked to run, which is all routing has to get right.
-const built = vi.hoisted(() => [] as Array<{
-  sessionId: string; calls: Array<Record<string, unknown>>; turnIds: string[]; hasHostElicitation: boolean; stops: number
-}>)
+const built = vi.hoisted(
+  () =>
+    [] as Array<{
+      sessionId: string
+      calls: Array<Record<string, unknown>>
+      turnIds: string[]
+      hasHostElicitation: boolean
+      stops: number
+    }>,
+)
 vi.mock('@operon/computer-use', () => {
   class CuaDriverService {
     socketPath = '/tmp/cua.sock'
@@ -30,7 +37,9 @@ vi.mock('@operon/computer-use', () => {
     async dispose() {}
   }
   class UserInputMonitor {
-    query() { return {} }
+    query() {
+      return {}
+    }
     stop() {}
   }
   const listNodeReplTools = () => ({
@@ -61,7 +70,9 @@ vi.mock('@operon/computer-use', () => {
       return {
         server: {},
         listTools: listNodeReplTools,
-        stop: () => { session.stops += 1 },
+        stop: () => {
+          session.stops += 1
+        },
         callTool: async (req: { params: { arguments?: Record<string, unknown> } }) => {
           session.calls.push({ ...(req.params.arguments ?? {}) })
           session.turnIds.push(opts.turnMetadataAugment().turn_id)
@@ -73,7 +84,12 @@ vi.mock('@operon/computer-use', () => {
     },
   }
 })
-vi.mock('@operon/browser-use', () => ({ OPERON_BUILD_FLAVOR: 'dev', BUILD_FLAVOR_ENV: 'F', OPERON_BROWSER_CLIENT_PATH_ENV: 'B', endBrowserTurn }))
+vi.mock('@operon/browser-use', () => ({
+  OPERON_BUILD_FLAVOR: 'dev',
+  BUILD_FLAVOR_ENV: 'F',
+  OPERON_BROWSER_CLIENT_PATH_ENV: 'B',
+  endBrowserTurn,
+}))
 vi.mock('../services/browser-use-config.js', () => ({ getBrowserUseConfig: () => ({ enabled: true }) }))
 vi.mock('../services/computer-use-config.js', () => ({ getComputerUseConfig: () => ({ enabled: false }) }))
 vi.mock('../services/chrome-use-config.js', () => ({ getChromeUseConfig: () => ({ enabled: false }) }))
@@ -82,7 +98,8 @@ vi.mock('../services/computer-use-lifecycle.js', () => ({ setComputerUseServiceS
 
 const { nodeReplMcpRoutes, disposeAllNodeReplSessions } = await import('./node-repl-mcp.js')
 const { UNKNOWN_CALLER_MESSAGE } = await import('./mcp-caller.js')
-const { abortManagedChatTurn, beginChatTurn, emitChatTurnFinished } = await import('../services/ai/chat-turn-lifecycle.js')
+const { abortManagedChatTurn, beginChatTurn, emitChatTurnFinished } =
+  await import('../services/ai/chat-turn-lifecycle.js')
 const { setChatBackgroundTasks } = await import('../services/ai/chat-background-tasks.js')
 
 describe('operon_cua_repl caller-routed endpoint', () => {
@@ -100,7 +117,7 @@ describe('operon_cua_repl caller-routed endpoint', () => {
 
   async function connect(url?: URL): Promise<Client> {
     const client = new Client({ name: 'node-repl-test', version: '1' })
-    await client.connect(new StreamableHTTPClientTransport(url ?? await endpoint()))
+    await client.connect(new StreamableHTTPClientTransport(url ?? (await endpoint())))
     closers.push(() => client.close())
     return client
   }
@@ -117,16 +134,22 @@ describe('operon_cua_repl caller-routed endpoint', () => {
     await disposeAllNodeReplSessions()
   })
 
-  it('runs each OpenCode session in its own conversation\'s kernel', async () => {
+  it("runs each OpenCode session in its own conversation's kernel", async () => {
     bindings.set('ses_a', '101')
     bindings.set('ses_b', '202')
     const client = await connect()
     expect(client.getServerVersion()?.name).toBe('operon_cua_repl')
     expect((await client.listTools()).tools.map((tool) => tool.name)).toEqual(['js'])
 
-    expect(text(await client.callTool({ name: 'js', arguments: { source: 'a = 1', [CALLER_ARG]: 'ses_a' } }))).toContain('ran in 101')
-    expect(text(await client.callTool({ name: 'js', arguments: { source: 'b = 2', [CALLER_ARG]: 'ses_b' } }))).toContain('ran in 202')
-    expect(text(await client.callTool({ name: 'js', arguments: { source: 'a', [CALLER_ARG]: 'ses_a' } }))).toContain('ran in 101')
+    expect(
+      text(await client.callTool({ name: 'js', arguments: { source: 'a = 1', [CALLER_ARG]: 'ses_a' } })),
+    ).toContain('ran in 101')
+    expect(
+      text(await client.callTool({ name: 'js', arguments: { source: 'b = 2', [CALLER_ARG]: 'ses_b' } })),
+    ).toContain('ran in 202')
+    expect(text(await client.callTool({ name: 'js', arguments: { source: 'a', [CALLER_ARG]: 'ses_a' } }))).toContain(
+      'ran in 101',
+    )
 
     // One session per conversation, reused, never seeing the routing argument,
     // and asking for consent through the host rather than the MCP client.
@@ -140,7 +163,9 @@ describe('operon_cua_repl caller-routed endpoint', () => {
     const url = await endpoint('?sessionId=42')
     const agent = await connect(url)
     let finishCall!: () => void
-    const gate = new Promise<void>((resolve) => { finishCall = resolve })
+    const gate = new Promise<void>((resolve) => {
+      finishCall = resolve
+    })
     beforeCallReturns.mockReturnValueOnce(gate)
     const call = agent.callTool({ name: 'js', arguments: { code: 'first' } })
     try {
@@ -206,7 +231,9 @@ describe('operon_cua_repl caller-routed endpoint', () => {
       finish('a')
       expect(endBrowserTurn).not.toHaveBeenCalled()
 
-      setChatBackgroundTasks(42, [{ taskId: 't', taskType: 'local_agent', status: 'running', description: '' }] as never)
+      setChatBackgroundTasks(42, [
+        { taskId: 't', taskType: 'local_agent', status: 'running', description: '' },
+      ] as never)
       finish('b')
       expect(endBrowserTurn).not.toHaveBeenCalled()
 

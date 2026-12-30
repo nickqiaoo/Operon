@@ -104,10 +104,11 @@ describe.skipIf(!opened)('channel unread for the person', () => {
     expect(storage.listChannels(channel.projectId)).toEqual([])
     expect(storage.listChannels(channel.projectId, true)).toEqual([channel])
     expect(storage.getChannelUnread(channel.id)).toBeNull()
-    expect(storage.listChannelUnread().some(u => u.channelId === channel.id)).toBe(false)
+    expect(storage.listChannelUnread().some((u) => u.channelId === channel.id)).toBe(false)
     expect((await send('/messages')).status).toBe(409)
     const duplicate = await router.request('/', {
-      method: 'POST', body: JSON.stringify({ projectId: channel.projectId, name: channel.name }),
+      method: 'POST',
+      body: JSON.stringify({ projectId: channel.projectId, name: channel.name }),
     })
     expect(duplicate.status).toBe(409)
     expect(await duplicate.text()).toContain('archived')
@@ -115,7 +116,11 @@ describe.skipIf(!opened)('channel unread for the person', () => {
     expect(storage.getChannel(channel.id)).toEqual(channel)
     expect(storage.listMembers(channel.id)[0].agentId).toBe(agent.id)
     expect(storage.listThreadReplies(root.id)[0].id).toBe(reply.id)
-    expect(storage.getChannelUnread(channel.id)).toEqual({ channelId: channel.id, unread: 1, threads: { [root.id]: 1 } })
+    expect(storage.getChannelUnread(channel.id)).toEqual({
+      channelId: channel.id,
+      unread: 1,
+      threads: { [root.id]: 1 },
+    })
     expect((await router.request(url, { method: 'DELETE' })).status).toBe(200)
     expect(storage.listChannels(channel.projectId, true)).toEqual([channel])
   })

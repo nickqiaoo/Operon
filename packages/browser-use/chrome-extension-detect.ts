@@ -1,9 +1,9 @@
-import { chromeProfileDir } from "./chrome-platform.ts";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-import { isAccessDenied } from "./chrome-fs-access.ts";
-import { DEFAULT_EXTENSION_IDS } from "./chrome-native-host-install.ts";
+import { chromeProfileDir } from './chrome-platform.ts'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { isAccessDenied } from './chrome-fs-access.ts'
+import { DEFAULT_EXTENSION_IDS } from './chrome-native-host-install.ts'
 
 /**
  * Is our extension installed, and in which Chrome profile?
@@ -31,32 +31,32 @@ import { DEFAULT_EXTENSION_IDS } from "./chrome-native-host-install.ts";
  */
 
 /** Chrome's Manifest::Location for an unpacked extension — a dev build, not a Store install. */
-const LOCATION_UNPACKED = 4;
+const LOCATION_UNPACKED = 4
 
 export interface ProfileDetection {
   /** Profile directory name, e.g. "Default" or "Profile 1". */
-  directory: string;
-  installed: boolean;
-  enabled: boolean;
+  directory: string
+  installed: boolean
+  enabled: boolean
   /** Loaded unpacked rather than installed from the Web Store. */
-  unpacked: boolean;
+  unpacked: boolean
   /** True for the profile Chrome would open, per Local State. */
-  selected: boolean;
+  selected: boolean
 }
 
 export interface ChromeDetection {
   /** A Chrome-family user data directory exists at all. */
-  browserInstalled: boolean;
-  profiles: ProfileDetection[];
+  browserInstalled: boolean
+  profiles: ProfileDetection[]
   /** Installed *and* enabled in at least one profile — the extension can actually connect. */
-  installed: boolean;
+  installed: boolean
   /** Present somewhere but disabled everywhere: a different problem, with different advice. */
-  disabled: boolean;
+  disabled: boolean
   /**
    * Which of the scanned extension ids is installed (enabled preferred). Null if none.
    * Settings UI shows this so a Store install is not mistaken for the dev id.
    */
-  matchedExtensionId: string | null;
+  matchedExtensionId: string | null
   /**
    * macOS refused the read, so nothing below `browserInstalled` was observed.
    *
@@ -64,47 +64,47 @@ export interface ChromeDetection {
    * here because we could not look, not because we looked and found nothing.
    * The UI has to say "grant access", not "install the extension".
    */
-  permissionDenied: boolean;
+  permissionDenied: boolean
 }
 
 export interface DetectOptions {
   /** Single id to look for. Ignored when `extensionIds` is set. */
-  extensionId?: string;
+  extensionId?: string
   /** Ids to look for (dev + Store by default). First enabled match wins per profile. */
-  extensionIds?: readonly string[];
-  homeDir?: string;
+  extensionIds?: readonly string[]
+  homeDir?: string
   /** Which Chrome-family browser to scan. Defaults to Chrome itself. */
-  browser?: string;
+  browser?: string
   /** Overrides the user data directory outright. For tests. */
-  userDataDir?: string;
+  userDataDir?: string
 }
 
 interface ExtensionEntry {
-  disable_reasons?: unknown;
-  location?: unknown;
-  manifest?: unknown;
-  path?: unknown;
+  disable_reasons?: unknown
+  location?: unknown
+  manifest?: unknown
+  path?: unknown
 }
 
 export function chromeUserDataDir(options: DetectOptions = {}): string {
-  if (options.userDataDir != null) return options.userDataDir;
-  const homeDir = options.homeDir ?? os.homedir();
-  return chromeProfileDir(options.browser ?? "chrome", homeDir);
+  if (options.userDataDir != null) return options.userDataDir
+  const homeDir = options.homeDir ?? os.homedir()
+  return chromeProfileDir(options.browser ?? 'chrome', homeDir)
 }
 
 function resolveExtensionIds(options: DetectOptions): readonly string[] {
   if (options.extensionIds != null && options.extensionIds.length > 0) {
-    return options.extensionIds;
+    return options.extensionIds
   }
-  if (options.extensionId != null && options.extensionId !== "") {
-    return [options.extensionId];
+  if (options.extensionId != null && options.extensionId !== '') {
+    return [options.extensionId]
   }
-  return DEFAULT_EXTENSION_IDS;
+  return DEFAULT_EXTENSION_IDS
 }
 
 export function detectChromeExtension(options: DetectOptions = {}): ChromeDetection {
-  const extensionIds = resolveExtensionIds(options);
-  const userDataDir = chromeUserDataDir(options);
+  const extensionIds = resolveExtensionIds(options)
+  const userDataDir = chromeUserDataDir(options)
   if (!fs.existsSync(userDataDir)) {
     return {
       browserInstalled: false,
@@ -113,16 +113,16 @@ export function detectChromeExtension(options: DetectOptions = {}): ChromeDetect
       disabled: false,
       matchedExtensionId: null,
       permissionDenied: false,
-    };
+    }
   }
 
   // `existsSync` is a stat and passes even when TCC will refuse the listing, so the
   // denial lands here rather than on the early return above.
-  let profileDirs: string[];
+  let profileDirs: string[]
   try {
-    profileDirs = listProfileDirs(userDataDir);
+    profileDirs = listProfileDirs(userDataDir)
   } catch (e) {
-    if (!isAccessDenied(e)) throw e;
+    if (!isAccessDenied(e)) throw e
     return {
       browserInstalled: true,
       profiles: [],
@@ -130,35 +130,35 @@ export function detectChromeExtension(options: DetectOptions = {}): ChromeDetect
       disabled: false,
       matchedExtensionId: null,
       permissionDenied: true,
-    };
+    }
   }
 
-  const selectedProfile = readSelectedProfile(userDataDir);
-  const profiles: ProfileDetection[] = [];
-  let matchedEnabled: string | null = null;
-  let matchedInstalled: string | null = null;
+  const selectedProfile = readSelectedProfile(userDataDir)
+  const profiles: ProfileDetection[] = []
+  let matchedEnabled: string | null = null
+  let matchedInstalled: string | null = null
 
   for (const directory of profileDirs) {
-    let best: { entry: ExtensionEntry; id: string } | null = null;
+    let best: { entry: ExtensionEntry; id: string } | null = null
     for (const id of extensionIds) {
-      const entry = readExtensionEntry(path.join(userDataDir, directory), id);
-      if (entry == null || !isInstalled(entry)) continue;
+      const entry = readExtensionEntry(path.join(userDataDir, directory), id)
+      if (entry == null || !isInstalled(entry)) continue
       // Prefer an enabled install if both dev and Store are present in one profile.
       if (best == null || (isEnabled(entry) && !isEnabled(best.entry))) {
-        best = { entry, id };
+        best = { entry, id }
       }
     }
     if (best != null) {
-      const enabled = isEnabled(best.entry);
-      if (matchedInstalled == null) matchedInstalled = best.id;
-      if (enabled && matchedEnabled == null) matchedEnabled = best.id;
+      const enabled = isEnabled(best.entry)
+      if (matchedInstalled == null) matchedInstalled = best.id
+      if (enabled && matchedEnabled == null) matchedEnabled = best.id
       profiles.push({
         directory,
         installed: true,
         enabled,
         unpacked: best.entry.location === LOCATION_UNPACKED,
         selected: directory === selectedProfile,
-      });
+      })
     } else {
       profiles.push({
         directory,
@@ -166,7 +166,7 @@ export function detectChromeExtension(options: DetectOptions = {}): ChromeDetect
         enabled: false,
         unpacked: false,
         selected: directory === selectedProfile,
-      });
+      })
     }
   }
 
@@ -177,7 +177,7 @@ export function detectChromeExtension(options: DetectOptions = {}): ChromeDetect
     disabled: profiles.some((p) => p.installed) && !profiles.some((p) => p.enabled),
     matchedExtensionId: matchedEnabled ?? matchedInstalled,
     permissionDenied: false,
-  };
+  }
 }
 
 /**
@@ -191,7 +191,7 @@ export function detectChromeExtension(options: DetectOptions = {}): ChromeDetect
  * manifest, no path, and no location).
  */
 function isInstalled(entry: ExtensionEntry): boolean {
-  return entry.manifest != null || (typeof entry.path === "string" && entry.path !== "");
+  return entry.manifest != null || (typeof entry.path === 'string' && entry.path !== '')
 }
 
 /**
@@ -201,55 +201,56 @@ function isInstalled(entry: ExtensionEntry): boolean {
  * writes `[]` for others, and the two mean the same thing.
  */
 function isEnabled(entry: ExtensionEntry): boolean {
-  const reasons = entry.disable_reasons;
-  if (reasons == null) return true;
-  return Array.isArray(reasons) ? reasons.length === 0 : false;
+  const reasons = entry.disable_reasons
+  if (reasons == null) return true
+  return Array.isArray(reasons) ? reasons.length === 0 : false
 }
 
 function listProfileDirs(userDataDir: string): string[] {
-  return fs
-    .readdirSync(userDataDir, { withFileTypes: true })
-    .filter((e) => e.isDirectory() && (e.name === "Default" || e.name.startsWith("Profile ")))
-    // A directory without a Preferences file is not a usable profile.
-    .filter((e) => hasAnyPrefs(path.join(userDataDir, e.name)))
-    .map((e) => e.name)
-    .sort();
+  return (
+    fs
+      .readdirSync(userDataDir, { withFileTypes: true })
+      .filter((e) => e.isDirectory() && (e.name === 'Default' || e.name.startsWith('Profile ')))
+      // A directory without a Preferences file is not a usable profile.
+      .filter((e) => hasAnyPrefs(path.join(userDataDir, e.name)))
+      .map((e) => e.name)
+      .sort()
+  )
 }
 
 function hasAnyPrefs(profileDir: string): boolean {
-  return prefsFiles(profileDir).some((file) => fs.existsSync(file));
+  return prefsFiles(profileDir).some((file) => fs.existsSync(file))
 }
 
 /** Both files, newest layout first. Chrome has moved extensions between them before. */
 function prefsFiles(profileDir: string): string[] {
-  return [path.join(profileDir, "Secure Preferences"), path.join(profileDir, "Preferences")];
+  return [path.join(profileDir, 'Secure Preferences'), path.join(profileDir, 'Preferences')]
 }
 
 function readExtensionEntry(profileDir: string, extensionId: string): ExtensionEntry | null {
   for (const file of prefsFiles(profileDir)) {
-    const prefs = readJson(file);
-    if (prefs == null) continue;
-    const settings = (prefs as { extensions?: { settings?: Record<string, unknown> } }).extensions
-      ?.settings;
-    const entry = settings?.[extensionId];
-    if (entry != null && typeof entry === "object") return entry as ExtensionEntry;
+    const prefs = readJson(file)
+    if (prefs == null) continue
+    const settings = (prefs as { extensions?: { settings?: Record<string, unknown> } }).extensions?.settings
+    const entry = settings?.[extensionId]
+    if (entry != null && typeof entry === 'object') return entry as ExtensionEntry
   }
-  return null;
+  return null
 }
 
 function readSelectedProfile(userDataDir: string): string | null {
-  const state = readJson(path.join(userDataDir, "Local State"));
-  const profile = (state as { profile?: { last_used?: unknown } } | null)?.profile;
-  if (typeof profile?.last_used === "string" && profile.last_used !== "") return profile.last_used;
+  const state = readJson(path.join(userDataDir, 'Local State'))
+  const profile = (state as { profile?: { last_used?: unknown } } | null)?.profile
+  if (typeof profile?.last_used === 'string' && profile.last_used !== '') return profile.last_used
   // A Chrome that has only ever used one profile records no last_used; it means Default.
-  return "Default";
+  return 'Default'
 }
 
 function readJson(file: string): unknown {
   try {
-    return JSON.parse(fs.readFileSync(file, "utf8")) as unknown;
+    return JSON.parse(fs.readFileSync(file, 'utf8')) as unknown
   } catch {
     // Missing, or being rewritten by a running Chrome. Either way we have nothing to say.
-    return null;
+    return null
   }
 }

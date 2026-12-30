@@ -200,7 +200,6 @@ test("Layer 1 — getContentBottom scan stays sub-frame as message count grows",
     container = null
   }
 
-  // eslint-disable-next-line no-console
   console.log(
     "\n[Layer 1] getMessageScrollerScrollable cost per scroll commit (real reflow):\n" +
       rows
@@ -279,7 +278,6 @@ test("Layer 2 — real top-to-bottom scroll on 1000 messages holds frame budget"
     longTaskMaxMs: longTasks.length ? round(Math.max(...longTasks)) : 0,
   }
 
-  // eslint-disable-next-line no-console
   console.log(
     `\n[Layer 2] scrolling ${COUNT} messages top-to-bottom over ${STEPS} steps` +
       " (scroll state + visibility live):\n" +
@@ -324,7 +322,6 @@ test("Regression guard — one scroll commit does O(items) layout reads, not O(i
 
   const perItem = round(calls / ITEMS)
 
-  // eslint-disable-next-line no-console
   console.log(
     `\n[Regression guard] ${calls} getBoundingClientRect calls for ${ITEMS} items` +
       ` (${perItem}/item) in one scroll commit\n`
@@ -534,7 +531,6 @@ test("Layer 3 — streaming a heavy reply: scroller overhead vs plain baseline",
     scroller.commitMedianMs - baseline.commitMedianMs
   )
 
-  // eslint-disable-next-line no-console
   console.log(
     `\n[Layer 3] streaming a reply to ${STREAM_CHUNKS} chunks below ${PRIOR_TURNS} memoized heavy turns,` +
       " per-token commit (render + scroller content-change handling):\n" +
@@ -761,7 +757,6 @@ test("Layer 1 (heavy markdown) — commit cost over full markdown subtrees", asy
     container = null
   }
 
-  // eslint-disable-next-line no-console
   console.log(
     "\n[Layer 1 · heavy markdown] getMessageScrollerScrollable cost per commit:\n" +
       rows
@@ -825,7 +820,6 @@ test("Layer 2 (heavy markdown) — real scroll over 300 markdown turns", async (
     longTaskMaxMs: longTasks.length ? round(Math.max(...longTasks)) : 0,
   }
 
-  // eslint-disable-next-line no-console
   console.log(
     `\n[Layer 2 · heavy markdown] scrolling ${TURNS} turns (${
       TURNS * 2

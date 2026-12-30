@@ -13,6 +13,5 @@ export const workspaceDirKeys = {
   /** Prefix for every directory under a root — used to invalidate on refresh. */
   all: (root: string) => ['workspace-dir', root] as const,
   /** One directory's children. `treeDir` is the tree-relative path ("" = root). */
-  dir: (root: string, treeDir: string) =>
-    ['workspace-dir', root, treeDir] as const,
+  dir: (root: string, treeDir: string) => ['workspace-dir', root, treeDir] as const,
 }

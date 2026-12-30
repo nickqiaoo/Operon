@@ -1,11 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AgentSession, RuntimeStreamPart } from '@operon/agent-runtime'
 import { runAgentTurn } from './agent-turn.js'
-import {
-  requestHostElicitation,
-  resetHostApprovalBroker,
-  resolveHostApproval,
-} from './host-approval-broker.js'
+import { requestHostElicitation, resetHostApprovalBroker, resolveHostApproval } from './host-approval-broker.js'
 
 afterEach(() => {
   resetHostApprovalBroker()

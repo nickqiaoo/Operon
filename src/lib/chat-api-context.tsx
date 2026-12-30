@@ -36,15 +36,16 @@ export function apiOn(nodeId: string | undefined): Api {
  * invalidation (`['git', root]`, `['fs']`…) still reaches both.
  */
 export function onNode<K extends readonly unknown[]>(key: K, nodeId: string | undefined): K | readonly [...K, string] {
-  return nodeId ? [...key, nodeId] as const : key
+  return nodeId ? ([...key, nodeId] as const) : key
 }
 
 /** Binds everything below to the machine `nodeId` (undefined: this machine). */
 export function ChatApiProvider({ nodeId, children }: { nodeId: string | undefined; children: ReactNode }) {
   const value = useMemo<ChatBackend>(
-    () => (nodeId
-      ? { nodeId, transport: transportFor(nodeId), api: apiOn(nodeId) }
-      : { nodeId: undefined, transport: localTransport, api: localApi }),
+    () =>
+      nodeId
+        ? { nodeId, transport: transportFor(nodeId), api: apiOn(nodeId) }
+        : { nodeId: undefined, transport: localTransport, api: localApi },
     [nodeId],
   )
   return <ChatApiContext.Provider value={value}>{children}</ChatApiContext.Provider>

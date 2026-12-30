@@ -1,9 +1,6 @@
 import type { SlashCommandItem } from '../../types.js'
 import type { CopilotSessionEvent } from './types.js'
-import type {
-  CommandsChangedCommand,
-  SkillsLoadedSkill,
-} from '@github/copilot-sdk'
+import type { CommandsChangedCommand, SkillsLoadedSkill } from '@github/copilot-sdk'
 
 export interface CopilotSlashCommandState {
   skills: SlashCommandItem[]
@@ -21,10 +18,7 @@ export function createCopilotSlashCommandState(): CopilotSlashCommandState {
   }
 }
 
-export function captureCopilotSlashCommands(
-  state: CopilotSlashCommandState,
-  event: CopilotSessionEvent,
-): boolean {
+export function captureCopilotSlashCommands(state: CopilotSlashCommandState, event: CopilotSessionEvent): boolean {
   if (event.type === 'session.skills_loaded') {
     state.skills = event.data.skills
       .filter((skill: SkillsLoadedSkill) => skill.userInvocable && skill.enabled)

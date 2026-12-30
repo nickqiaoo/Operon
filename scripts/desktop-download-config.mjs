@@ -2,7 +2,7 @@ import { basename } from 'node:path'
 
 // Local Mac-only builds must never advertise artifacts they didn't produce.
 const [version, ...files] = process.argv.slice(2)
-const assets = new Set(files.map(file => basename(file)))
+const assets = new Set(files.map((file) => basename(file)))
 const config = {
   version,
   github: { owner: 'Nickqiaoo', repo: 'Operon', tagPrefix: 'v' },

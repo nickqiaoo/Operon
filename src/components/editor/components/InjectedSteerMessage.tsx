@@ -1,9 +1,9 @@
-import { createContext, useContext } from 'react';
-import type { FileUIPart } from 'ai';
-import { Message, MessageContent } from '@/components/ai-elements/message';
-import { Attachment, AttachmentPreview, Attachments } from '@/components/ai-elements/attachments';
-import { UserMessageWithContext } from './UserContextBlocks';
-import type { InjectedInputData } from './steer-message';
+import { createContext, useContext } from 'react'
+import type { FileUIPart } from 'ai'
+import { Message, MessageContent } from '@/components/ai-elements/message'
+import { Attachment, AttachmentPreview, Attachments } from '@/components/ai-elements/attachments'
+import { UserMessageWithContext } from './UserContextBlocks'
+import type { InjectedInputData } from './steer-message'
 
 /**
  * Attachments of the follow-ups sent mid-turn, by steer message id. The reply marks
@@ -11,11 +11,11 @@ import type { InjectedInputData } from './steer-message';
  * the steer row that holds the images is hidden in its favour, so the bubble looks
  * them up here.
  */
-export const SteerAttachmentsContext = createContext<ReadonlyMap<string, readonly FileUIPart[]>>(new Map());
+export const SteerAttachmentsContext = createContext<ReadonlyMap<string, readonly FileUIPart[]>>(new Map())
 
 /** A follow-up the user sent mid-turn, at the point the agent read it. */
 export function InjectedSteerMessage({ injected }: { injected: InjectedInputData }) {
-  const files = useContext(SteerAttachmentsContext).get(injected.id);
+  const files = useContext(SteerAttachmentsContext).get(injected.id)
   return (
     <>
       {files && files.length > 0 ? (
@@ -24,7 +24,10 @@ export function InjectedSteerMessage({ injected }: { injected: InjectedInputData
           <MessageContent variant="none">
             <Attachments>
               {files.map((file, index) => (
-                <Attachment key={`${injected.id}-attachment-${index}`} data={{ ...file, id: `${injected.id}-attachment-${index}` }}>
+                <Attachment
+                  key={`${injected.id}-attachment-${index}`}
+                  data={{ ...file, id: `${injected.id}-attachment-${index}` }}
+                >
                   <AttachmentPreview />
                 </Attachment>
               ))}
@@ -40,5 +43,5 @@ export function InjectedSteerMessage({ injected }: { injected: InjectedInputData
         </Message>
       ) : null}
     </>
-  );
+  )
 }

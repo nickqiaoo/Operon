@@ -1,8 +1,20 @@
 import { existsSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
 import { Hono } from 'hono'
-import type { ScopedChatStorageAdapter, ChatStorageAdapter, ProjectStorageAdapter, TaskStorageAdapter } from '../storage/interface.js'
-import type { CreateProjectInput, CreateWorkspaceInput, TaskChildSession, Workspace, WorkspaceChat, WorkspaceTask } from '../types/project.js'
+import type {
+  ScopedChatStorageAdapter,
+  ChatStorageAdapter,
+  ProjectStorageAdapter,
+  TaskStorageAdapter,
+} from '../storage/interface.js'
+import type {
+  CreateProjectInput,
+  CreateWorkspaceInput,
+  TaskChildSession,
+  Workspace,
+  WorkspaceChat,
+  WorkspaceTask,
+} from '../types/project.js'
 import type { Task } from '../types/task.js'
 import { specChatRef } from '../services/spec/chats.js'
 import { RewindService } from '../services/rewind/index.js'
@@ -10,7 +22,9 @@ import { provisionAutoWorkspace } from '../services/workspace-provision.js'
 import { streamSSE } from 'hono/streaming'
 import { onProjectTreeEvent } from '../services/channel-bus.js'
 
-export function projectRoutes(storage: ProjectStorageAdapter & ScopedChatStorageAdapter & ChatStorageAdapter & TaskStorageAdapter) {
+export function projectRoutes(
+  storage: ProjectStorageAdapter & ScopedChatStorageAdapter & ChatStorageAdapter & TaskStorageAdapter,
+) {
   const router = new Hono()
 
   // ---- Project tree changes (SSE), served on /api/events as `projects` ----
@@ -38,7 +52,9 @@ export function projectRoutes(storage: ProjectStorageAdapter & ScopedChatStorage
   // the sidebar can show a spec's ticket worktrees under the spec.
   const chatOf = (chatId: number | null | undefined, fallbackWorkspaceId: number | null): WorkspaceChat | null => {
     const ref = chatId != null ? specChatRef(storage, chatId, fallbackWorkspaceId) : null
-    return ref ? { chatId: ref.chatId, workspaceId: ref.workspaceId, title: ref.title, providerId: ref.providerId } : null
+    return ref
+      ? { chatId: ref.chatId, workspaceId: ref.workspaceId, title: ref.title, providerId: ref.providerId }
+      : null
   }
 
   // What a spec's folder in the sidebar holds besides its live ticket worktrees:
@@ -51,18 +67,23 @@ export function projectRoutes(storage: ProjectStorageAdapter & ScopedChatStorage
       const child = storage.taskGet(entry.taskId)
       if (!child || child.workspaceId != null) continue
       const chat = chatOf(entry.chatIds?.at(-1), specWs)
-      if (chat) finishedTickets.push({ id: child.id, number: child.number, title: child.title, status: child.status, chat })
+      if (chat)
+        finishedTickets.push({ id: child.id, number: child.number, title: child.title, status: child.status, chat })
     }
     return {
       sourceChat: chatOf(t.sourceChatId, null),
-      coordinatorChat: coordinator?.scopeKind === 'task' && coordinator.scopeKey === String(t.id) ? chatOf(coordinator.id, specWs) : null,
+      coordinatorChat:
+        coordinator?.scopeKind === 'task' && coordinator.scopeKey === String(t.id)
+          ? chatOf(coordinator.id, specWs)
+          : null,
       finishedTickets,
     }
   }
   // Sub-tasks whose session nests under their parent task's session in the tree.
   const taskChildrenOf = (tasks: Task[]): TaskChildSession[] => {
     const byId = new Map(tasks.map((t) => [t.id, t]))
-    const chatIdOf = (t: Task) => (t.executionChatId != null ? storage.getScopedChat(t.executionChatId)?.id ?? null : null)
+    const chatIdOf = (t: Task) =>
+      t.executionChatId != null ? (storage.getScopedChat(t.executionChatId)?.id ?? null) : null
     const out: TaskChildSession[] = []
     for (const t of tasks) {
       const parent = t.parentTaskId != null ? byId.get(t.parentTaskId) : undefined
@@ -125,16 +146,21 @@ export function projectRoutes(storage: ProjectStorageAdapter & ScopedChatStorage
       projects: projects.map((project) => {
         const tasks = storage.taskList({ projectId: project.id, includeArchived: true })
         return {
-        ...project,
-        workspaces: workspacesOf(project.id),
-        taskChildren: taskChildrenOf(tasks),
-        // Keep specs discoverable after completion reclaims their workspaces.
-        specs: tasks
-          .filter((task) => task.specStage != null)
-          .map((task) => ({
-            id: task.id, number: task.number, title: task.title, status: task.status,
-            parentTaskId: task.parentTaskId, specStage: task.specStage, archivedAt: task.archivedAt,
-          })),
+          ...project,
+          workspaces: workspacesOf(project.id),
+          taskChildren: taskChildrenOf(tasks),
+          // Keep specs discoverable after completion reclaims their workspaces.
+          specs: tasks
+            .filter((task) => task.specStage != null)
+            .map((task) => ({
+              id: task.id,
+              number: task.number,
+              title: task.title,
+              status: task.status,
+              parentTaskId: task.parentTaskId,
+              specStage: task.specStage,
+              archivedAt: task.archivedAt,
+            })),
         }
       }),
     })
@@ -157,14 +183,23 @@ export function projectRoutes(storage: ProjectStorageAdapter & ScopedChatStorage
 
   // Import a checkout and its project together so retrying `operon project add` reuses them.
   router.post('/import', async (c) => {
-    const input = await c.req.json<{ project?: CreateProjectInput; workspace?: CreateWorkspaceInput }>().catch(() => null)
+    const input = await c.req
+      .json<{ project?: CreateProjectInput; workspace?: CreateWorkspaceInput }>()
+      .catch(() => null)
     const project = input?.project
     const workspace = input?.workspace
-    if (typeof project?.name !== 'string' || !project.name.trim()
-      || typeof project.rootPath !== 'string' || !isAbsolute(project.rootPath)
-      || typeof workspace?.name !== 'string' || !workspace.name.trim()
-      || typeof workspace.branchName !== 'string' || !workspace.branchName.trim()
-      || typeof workspace.worktreePath !== 'string' || !isAbsolute(workspace.worktreePath)) {
+    if (
+      typeof project?.name !== 'string' ||
+      !project.name.trim() ||
+      typeof project.rootPath !== 'string' ||
+      !isAbsolute(project.rootPath) ||
+      typeof workspace?.name !== 'string' ||
+      !workspace.name.trim() ||
+      typeof workspace.branchName !== 'string' ||
+      !workspace.branchName.trim() ||
+      typeof workspace.worktreePath !== 'string' ||
+      !isAbsolute(workspace.worktreePath)
+    ) {
       return c.json({ error: 'Expected a named project and workspace with absolute paths and a branch.' }, 400)
     }
     return c.json(storage.importProjectWorkspace(project, workspace))

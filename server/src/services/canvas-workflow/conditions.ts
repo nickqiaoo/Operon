@@ -20,19 +20,32 @@ export function compileConditionRow(row: CanvasCondition): string {
   const literal = isNumeric(value) ? Number(value).toString() : quote(value)
 
   switch (row.operator) {
-    case 'is_true': return `(${variable})`
-    case 'is_false': return `(not ${variable})`
-    case 'is_empty': return `(not ${variable})`
-    case 'not_empty': return `(${variable})`
-    case 'equals': return isNumeric(value) ? `(${variable} == ${literal})` : `((${variable} | string) == ${literal})`
-    case 'not_equals': return isNumeric(value) ? `(${variable} != ${literal})` : `((${variable} | string) != ${literal})`
-    case 'contains': return `(${quote(value)} in ((${variable} | string) if (${variable} is string) else (${variable} or [])))`
-    case 'not_contains': return `(not (${quote(value)} in ((${variable} | string) if (${variable} is string) else (${variable} or []))))`
-    case 'gt': return `((${variable} | float) > ${Number(value) || 0})`
-    case 'gte': return `((${variable} | float) >= ${Number(value) || 0})`
-    case 'lt': return `((${variable} | float) < ${Number(value) || 0})`
-    case 'lte': return `((${variable} | float) <= ${Number(value) || 0})`
-    case 'matches': return `((${variable} | string) | regex_test(${quote(value)}))`
+    case 'is_true':
+      return `(${variable})`
+    case 'is_false':
+      return `(not ${variable})`
+    case 'is_empty':
+      return `(not ${variable})`
+    case 'not_empty':
+      return `(${variable})`
+    case 'equals':
+      return isNumeric(value) ? `(${variable} == ${literal})` : `((${variable} | string) == ${literal})`
+    case 'not_equals':
+      return isNumeric(value) ? `(${variable} != ${literal})` : `((${variable} | string) != ${literal})`
+    case 'contains':
+      return `(${quote(value)} in ((${variable} | string) if (${variable} is string) else (${variable} or [])))`
+    case 'not_contains':
+      return `(not (${quote(value)} in ((${variable} | string) if (${variable} is string) else (${variable} or []))))`
+    case 'gt':
+      return `((${variable} | float) > ${Number(value) || 0})`
+    case 'gte':
+      return `((${variable} | float) >= ${Number(value) || 0})`
+    case 'lt':
+      return `((${variable} | float) < ${Number(value) || 0})`
+    case 'lte':
+      return `((${variable} | float) <= ${Number(value) || 0})`
+    case 'matches':
+      return `((${variable} | string) | regex_test(${quote(value)}))`
     default:
       throw new Error(`unknown operator "${row.operator as string}"`)
   }

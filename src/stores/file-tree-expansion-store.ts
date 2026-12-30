@@ -1,4 +1,4 @@
-import { create } from "zustand"
+import { create } from 'zustand'
 
 interface FileTreeExpansionStore {
   /** Open folders of the file tree per workspace root (tree paths, ending in "/"). */
@@ -13,6 +13,5 @@ interface FileTreeExpansionStore {
  */
 export const useFileTreeExpansionStore = create<FileTreeExpansionStore>()((set) => ({
   expandedByRoot: {},
-  setExpanded: (rootPath, paths) =>
-    set((s) => ({ expandedByRoot: { ...s.expandedByRoot, [rootPath]: paths } })),
+  setExpanded: (rootPath, paths) => set((s) => ({ expandedByRoot: { ...s.expandedByRoot, [rootPath]: paths } })),
 }))

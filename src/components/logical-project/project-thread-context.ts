@@ -1,7 +1,7 @@
-import { createContext, useMemo } from "react"
-import type { ProjectMachine } from "@/lib/coordinator-machines"
-import { createStore } from "zustand"
-import type { WorkItem, WireChatRef } from "@shared/coordinators"
+import { createContext, useMemo } from 'react'
+import type { ProjectMachine } from '@/lib/coordinator-machines'
+import { createStore } from 'zustand'
+import type { WorkItem, WireChatRef } from '@shared/coordinators'
 
 // Route child receipts to the owning Project's Overview or the Bot's Activity pane.
 export const ProjectThreads = createContext<{
@@ -16,6 +16,9 @@ export const ProjectThreads = createContext<{
 // re-render on selection. Keep a separate selection for each mounted owner: the
 // owner is part of the store, or React Compiler would see one store for them all.
 export function useThreadSelection(nodeId: string, chatId: number) {
-  return useMemo(() => createStore<{ owner?: WireChatRef; chat?: WireChatRef }>(() => ({ owner: { nodeId, chatId } })), [nodeId, chatId])
+  return useMemo(
+    () => createStore<{ owner?: WireChatRef; chat?: WireChatRef }>(() => ({ owner: { nodeId, chatId } })),
+    [nodeId, chatId],
+  )
 }
 export type ThreadSelection = ReturnType<typeof useThreadSelection>

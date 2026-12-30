@@ -174,13 +174,13 @@ export function notifyNodeOffline(message?: string): void {
   window.dispatchEvent(
     new CustomEvent<NodeOfflineEventDetail>(NODE_OFFLINE_EVENT, {
       detail: { code: NODE_OFFLINE_CODE, message },
-    })
+    }),
   )
 }
 
 export function getUserId(): string | null {
   const t = getAccessToken()
-  return t ? decode(t)?.sub ?? null : null
+  return t ? (decode(t)?.sub ?? null) : null
 }
 
 export function isAuthed(): boolean {
@@ -208,7 +208,9 @@ let documentNode: Pick<WebNode, 'nodeId' | 'label'> | undefined
 export function setDocumentNode(node: Pick<WebNode, 'nodeId' | 'label'>) {
   documentNode = node
 }
-export function hasDocumentNode() { return !!documentNode }
+export function hasDocumentNode() {
+  return !!documentNode
+}
 
 export function getSelectedNodeId(): string | null {
   return documentNode?.nodeId ?? localStorage.getItem(NODE_KEY)
@@ -503,7 +505,7 @@ function deliverNativeAuthResult(result: CallbackResult): void {
 
 export function installNativeAuthListener(
   onResult: (result: CallbackResult) => void,
-  onPending?: () => void
+  onPending?: () => void,
 ): () => void {
   if (!isNativeApp()) return () => {}
   nativeAuthSink = onResult
@@ -617,9 +619,7 @@ export function isCallbackRoute(): boolean {
 
 // ---- nodes ----
 
-type NodeListResult =
-  | { ok: true; nodes: WebNode[] }
-  | { ok: false; message: string }
+type NodeListResult = { ok: true; nodes: WebNode[] } | { ok: false; message: string }
 
 export async function fetchNodes(): Promise<NodeListResult> {
   if (!(await ensureAccessToken())) {
@@ -732,8 +732,14 @@ export function brokerNodeIdOf(url: string): string | null {
 /** Without an account, the selected machine is offline when all direct routes fail. */
 async function notifyIfDirectUnreachable(url: string, res: Response): Promise<void> {
   if (res.status !== 503 || brokerNodeIdOf(url) !== getSelectedNodeId()) return
-  const body = asRecord(await res.clone().json().catch(() => null))
-  if (body?.error === 'direct_unreachable') notifyNodeOffline(typeof body.message === 'string' ? body.message : undefined)
+  const body = asRecord(
+    await res
+      .clone()
+      .json()
+      .catch(() => null),
+  )
+  if (body?.error === 'direct_unreachable')
+    notifyNodeOffline(typeof body.message === 'string' ? body.message : undefined)
 }
 
 /**
@@ -751,7 +757,12 @@ async function notifyIfNodeOffline(url: string, res: Response): Promise<void> {
     return
   }
 
-  const body = asRecord(await res.clone().json().catch(() => null))
+  const body = asRecord(
+    await res
+      .clone()
+      .json()
+      .catch(() => null),
+  )
   const code = stringValue(body?.code)
   const error = stringValue(body?.error)
   if (code !== NODE_OFFLINE_CODE && error !== NODE_OFFLINE_CODE && error !== 'agent_offline') return

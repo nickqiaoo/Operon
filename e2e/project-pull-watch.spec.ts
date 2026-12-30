@@ -17,7 +17,10 @@ test('override PR watching and restore project defaults', async ({ appPage: page
   await openMonitoring()
   await expect(bar.getByRole('button', { name: 'Pull request watch settings' })).toHaveCount(0)
   await expect(page.getByRole('tablist', { name: 'Pull request details' }).getByRole('tab')).toHaveText([
-    'Overview', 'Checks', 'Comments', 'Monitoring',
+    'Overview',
+    'Checks',
+    'Comments',
+    'Monitoring',
   ])
   const tabs = page.getByRole('tablist', { name: 'Pull request details' })
   const panel = page.getByRole('tabpanel')

@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react"
-import { IntlProvider } from "react-intl"
-import { useLocaleStore, resolveLocale } from "@/stores/locale-store"
-import { loadMessages } from "./messages"
+import { useEffect, useState } from 'react'
+import { IntlProvider } from 'react-intl'
+import { useLocaleStore, resolveLocale } from '@/stores/locale-store'
+import { loadMessages } from './messages'
 
 /** Swallow missing-translation warnings — missing keys fall back to the
  *  inline English `defaultMessage`, which is the intended behaviour. */
@@ -16,9 +16,7 @@ const noop = () => {}
 export function I18nProvider({ children }: { children: React.ReactNode }) {
   const pref = useLocaleStore((s) => s.localeOverride)
   const locale = resolveLocale(pref)
-  const [loaded, setLoaded] = useState<{ locale: string; messages: Record<string, string> } | null>(
-    null
-  )
+  const [loaded, setLoaded] = useState<{ locale: string; messages: Record<string, string> } | null>(null)
 
   useEffect(() => {
     let cancelled = false

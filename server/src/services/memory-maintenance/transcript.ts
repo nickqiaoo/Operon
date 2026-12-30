@@ -21,7 +21,7 @@ export function loadMessagesAfter(
   storage: MemoryMaintenanceStorageAdapter,
   chatId: number,
   afterIndex: number | null,
-  limit = 2000
+  limit = 2000,
 ): LoadedMessage[] {
   const rows = storage.getChatMessagesWithIndex(chatId, { afterIndex, limit })
   return rows.map((row) => ({

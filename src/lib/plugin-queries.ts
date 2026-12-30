@@ -7,6 +7,7 @@ import { queryClient } from './query-client'
 import { providerKeys } from './provider-queries'
 import { settingsKeys } from './settings-queries'
 import { skillKeys } from './skill-queries'
+import { unwrap } from '@/lib/unwrap'
 
 /**
  * TanStack Query layer for the plugin marketplace page: the installed store, the
@@ -24,17 +25,17 @@ export const pluginKeys = {
   marketInfo: (source: string) => ['plugins', 'market-info', source] as const,
   mcpTools: (id: string, server: string) => ['plugins', 'mcp-tools', id, server] as const,
   skillContent: (origin: SkillOrigin, skill: string) =>
-    ['plugins', 'skill-content', origin.kind, origin.kind === 'installed' ? origin.pluginId : origin.source, skill] as const,
+    [
+      'plugins',
+      'skill-content',
+      origin.kind,
+      origin.kind === 'installed' ? origin.pluginId : origin.source,
+      skill,
+    ] as const,
 }
 
 /** Where a skill's SKILL.md is read from: an installed plugin's store, or a marketplace entry's cached repo. */
 export type SkillOrigin = { kind: 'installed'; pluginId: string } | { kind: 'marketplace'; source: string }
-
-/** The API answers errors in the body; turn them into query errors. */
-function unwrap<T extends { error?: string }>(res: T): T {
-  if (res.error) throw new Error(res.error)
-  return res
-}
 
 const DETAILS_CHUNK = 24
 // Registry entries and their decoration change rarely; refresh is explicit.
@@ -188,9 +189,10 @@ export function usePluginSkillContent(origin: SkillOrigin, skill: string, { enab
   return useQuery({
     queryKey: pluginKeys.skillContent(origin, skill),
     queryFn: async () => {
-      const res = origin.kind === 'installed'
-        ? await api.pluginsSkill(origin.pluginId, skill)
-        : await api.pluginsMarketplaceSkill(origin.source, skill)
+      const res =
+        origin.kind === 'installed'
+          ? await api.pluginsSkill(origin.pluginId, skill)
+          : await api.pluginsMarketplaceSkill(origin.source, skill)
       return unwrap(res).content ?? ''
     },
     enabled,

@@ -68,11 +68,18 @@ export async function saasLogin(provider: SaasAuthProvider, label: string): Prom
       const res = await fetch(`${base}/auth/nodes`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${accessToken}` },
-        body: JSON.stringify({ label, nodeId: reuseNodeId, delegationPublicKey: bytesToBase64(getDelegationKeypair().publicKey) }),
+        body: JSON.stringify({
+          label,
+          nodeId: reuseNodeId,
+          delegationPublicKey: bytesToBase64(getDelegationKeypair().publicKey),
+        }),
       })
       if (res.status === 409) {
-        const body = await res.json().catch(() => null) as { message?: string } | null
-        throw new SaasLoginError(SAAS_LOGIN_ERROR.nodeRegistrationFailed, body?.message ?? 'This machine is registered to another account')
+        const body = (await res.json().catch(() => null)) as { message?: string } | null
+        throw new SaasLoginError(
+          SAAS_LOGIN_ERROR.nodeRegistrationFailed,
+          body?.message ?? 'This machine is registered to another account',
+        )
       }
       if (!res.ok) {
         throw new SaasLoginError(SAAS_LOGIN_ERROR.nodeRegistrationFailed, `Node registration failed: ${res.status}`)

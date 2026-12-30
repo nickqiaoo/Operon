@@ -10,11 +10,19 @@ const sseHandles: Array<{
 }> = []
 
 vi.mock('./event-stream', () => ({
-  subscribeEvents: (channel: string, { onEvent, onError }: { onEvent: (e: unknown) => void; onError?: () => void }, nodeId?: string) => {
+  subscribeEvents: (
+    channel: string,
+    { onEvent, onError }: { onEvent: (e: unknown) => void; onError?: () => void },
+    nodeId?: string,
+  ) => {
     expect(channel).toBe('chat-status')
     const handle = { nodeId, emit: onEvent, fail: () => onError?.(), closed: false }
     sseHandles.push(handle)
-    return { close: () => { handle.closed = true } }
+    return {
+      close: () => {
+        handle.closed = true
+      },
+    }
   },
 }))
 
@@ -28,7 +36,12 @@ const { chatKey } = await import('./chat-ref')
 type Status = { chatId: number; active: boolean; turnId: string | null; startedAt: number | null }
 const running = (chatId: number, turnId = 't1'): Status => ({ chatId, active: true, turnId, startedAt: 1 })
 /** A `sync` frame: the whole picture, every list present. */
-const sync = (frame: { turns: Status[]; pendingInput?: unknown[]; backgroundTasks?: unknown[]; promptSuggestions?: unknown[] }) => ({
+const sync = (frame: {
+  turns: Status[]
+  pendingInput?: unknown[]
+  backgroundTasks?: unknown[]
+  promptSuggestions?: unknown[]
+}) => ({
   type: 'sync',
   pendingInput: [],
   backgroundTasks: [],
@@ -62,7 +75,9 @@ describe('subscribeChatTurnStatus', () => {
     const offC = subscribeChatTurnStatus({ chatId: 3 }, { onStatus: () => {} })
 
     expect(open()).toHaveLength(1)
-    offA(); offB(); offC()
+    offA()
+    offB()
+    offC()
   })
 
   it('routes an event only to the chat it names', () => {
@@ -77,7 +92,8 @@ describe('subscribeChatTurnStatus', () => {
 
     expect(a).toEqual([running(10)])
     expect(b).toEqual([])
-    offA(); offB()
+    offA()
+    offB()
   })
 
   it('gives a chat subscribed later the turn it missed, without asking the server', () => {
@@ -89,7 +105,8 @@ describe('subscribeChatTurnStatus', () => {
 
     // The old design got this from connecting; here it comes from the cached sync.
     expect(seen).toEqual([running(31, 'inflight')])
-    first(); second()
+    first()
+    second()
   })
 
   it('reports a turn that ended while the stream was down', () => {
@@ -121,14 +138,31 @@ describe('subscribeChatTurnStatus', () => {
   it('tells every watcher when the stream errors', () => {
     let aFailed = false
     let bFailed = false
-    const offA = subscribeChatTurnStatus({ chatId: 60 }, { onStatus: () => {}, onError: () => { aFailed = true } })
-    const offB = subscribeChatTurnStatus({ chatId: 61 }, { onStatus: () => {}, onError: () => { bFailed = true } })
+    const offA = subscribeChatTurnStatus(
+      { chatId: 60 },
+      {
+        onStatus: () => {},
+        onError: () => {
+          aFailed = true
+        },
+      },
+    )
+    const offB = subscribeChatTurnStatus(
+      { chatId: 61 },
+      {
+        onStatus: () => {},
+        onError: () => {
+          bFailed = true
+        },
+      },
+    )
 
     open()[0].fail()
 
     expect(aFailed).toBe(true)
     expect(bFailed).toBe(true)
-    offA(); offB()
+    offA()
+    offB()
   })
 })
 
@@ -136,12 +170,20 @@ describe('watchChatStatus', () => {
   const ask = (approvalId: string) => ({ approvalId, toolName: 'Bash', requestedAt: 1, userFacing: true })
   const pendingOf = (chatId: number) => useChatPendingInputStore.getState().pendingByChat.get(chatKey({ chatId }))
 
-  it('mirrors every chat\'s pending input and holds the shared stream open', () => {
+  it("mirrors every chat's pending input and holds the shared stream open", () => {
     const release = watchChatStatus()
     const offChat = subscribeChatTurnStatus({ chatId: 50 }, { onStatus: () => {} })
     expect(open()).toHaveLength(1)
 
-    open()[0].emit(sync({ turns: [], pendingInput: [{ chatId: 51, pending: [ask('a')] }, { chatId: 52, pending: [] }] }))
+    open()[0].emit(
+      sync({
+        turns: [],
+        pendingInput: [
+          { chatId: 51, pending: [ask('a')] },
+          { chatId: 52, pending: [] },
+        ],
+      }),
+    )
     expect(pendingOf(51)).toEqual([ask('a')])
     expect(pendingOf(52)).toBeUndefined()
 
@@ -173,7 +215,7 @@ describe('several machines', () => {
   const ask = (approvalId: string) => ({ approvalId, toolName: 'Bash', requestedAt: 1, userFacing: true })
   const task = (id: string) => ({ id, description: id, status: 'running' })
 
-  it("keeps the same chat id on two machines apart", () => {
+  it('keeps the same chat id on two machines apart', () => {
     const local: Status[] = []
     const remote: Status[] = []
     const offLocal = subscribeChatTurnStatus({ chatId: 5 }, { onStatus: (s) => local.push(s) })
@@ -196,18 +238,22 @@ describe('several machines', () => {
   it("writes a machine's sync into the stores without touching the other machine's entries", () => {
     const releaseLocal = watchChatStatus()
     const releaseRemote = watchChatStatus(NODE)
-    streamOn(undefined).emit(sync({
-      turns: [running(1)],
-      pendingInput: [{ chatId: 1, pending: [ask('local')] }],
-      backgroundTasks: [{ chatId: 1, tasks: [task('local')] }],
-      promptSuggestions: [{ chatId: 1, text: 'local next' }],
-    }))
-    streamOn(NODE).emit(sync({
-      turns: [running(1)],
-      pendingInput: [{ chatId: 1, pending: [ask('remote')] }],
-      backgroundTasks: [{ chatId: 1, tasks: [task('remote')] }],
-      promptSuggestions: [{ chatId: 1, text: 'remote next' }],
-    }))
+    streamOn(undefined).emit(
+      sync({
+        turns: [running(1)],
+        pendingInput: [{ chatId: 1, pending: [ask('local')] }],
+        backgroundTasks: [{ chatId: 1, tasks: [task('local')] }],
+        promptSuggestions: [{ chatId: 1, text: 'local next' }],
+      }),
+    )
+    streamOn(NODE).emit(
+      sync({
+        turns: [running(1)],
+        pendingInput: [{ chatId: 1, pending: [ask('remote')] }],
+        backgroundTasks: [{ chatId: 1, tasks: [task('remote')] }],
+        promptSuggestions: [{ chatId: 1, text: 'remote next' }],
+      }),
+    )
 
     const here = chatKey({ chatId: 1 })
     const there = chatKey({ nodeId: NODE, chatId: 1 })
@@ -245,7 +291,7 @@ describe('several machines', () => {
     releaseLocal()
   })
 
-  it("starts a re-watched machine from its own fresh snapshot", () => {
+  it('starts a re-watched machine from its own fresh snapshot', () => {
     const first = watchChatStatus(NODE)
     const chat: Status[] = []
     streamOn(NODE).emit({ type: 'turn', status: running(4) })

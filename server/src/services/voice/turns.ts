@@ -1,5 +1,11 @@
 import type { UIMessageChunk } from 'ai'
-import { getChatTurnStatus, getChatTurnStream, onChatTurnFinished, onChatTurnStatus, type ChatTurnFinished } from '../ai/chat-turn-lifecycle.js'
+import {
+  getChatTurnStatus,
+  getChatTurnStream,
+  onChatTurnFinished,
+  onChatTurnStatus,
+  type ChatTurnFinished,
+} from '../ai/chat-turn-lifecycle.js'
 import { subscribePendingInput } from '../ai/chat-pending-input.js'
 import { observeTypedInput } from './background.js'
 import { messageText } from './transcript.js'
@@ -19,7 +25,11 @@ export class VoiceTurn {
   private readonly sentIds = new Set<string>()
   private lastSent = ''
 
-  constructor(private mapping: Map<string, string>, turnId: string, private send: (update: VoiceUpdate) => void) {
+  constructor(
+    private mapping: Map<string, string>,
+    turnId: string,
+    private send: (update: VoiceUpdate) => void,
+  ) {
     this.select(turnId)
   }
 
@@ -54,7 +64,7 @@ export class VoiceTurn {
       return
     }
     if (part.type !== 'text-start' && part.type !== 'text-delta' && part.type !== 'text-end') return
-    if (Object.values(part.providerMetadata ?? {}).some(meta => meta.parentToolCallId)) this.children.add(part.id)
+    if (Object.values(part.providerMetadata ?? {}).some((meta) => meta.parentToolCallId)) this.children.add(part.id)
     if (this.children.has(part.id)) return
     if (part.type === 'text-start') {
       if (hasSentMark(part)) this.sentIds.add(part.id)
@@ -75,21 +85,38 @@ export class VoiceTurn {
     this.sealedSegment += piece
   }
 
-  get delegationId() { return this.ids.at(-1) }
+  get delegationId() {
+    return this.ids.at(-1)
+  }
 
   finish(event: ChatTurnFinished) {
     const completed = event.status === 'completed'
-    const result = completed ? this.takeSegment() || this.lastSent || 'The turn ended without a text reply.'
-      : event.status === 'cancelled' ? 'Task cancelled.' : 'Task failed. ' + (event.error ?? '')
+    const result = completed
+      ? this.takeSegment() || this.lastSent || 'The turn ended without a text reply.'
+      : event.status === 'cancelled'
+        ? 'Task cancelled.'
+        : 'Task failed. ' + (event.error ?? '')
     const scope = this.ids.length > 1 ? ' (covers ' + this.ids.length + ' requests this turn)' : ''
-    this.send({ kind: completed ? 'result' : 'error', delegationId: this.delegationId,
-      completedIds: this.ids.slice(0, -1), text: 'Agent final message: ' + result + scope })
+    this.send({
+      kind: completed ? 'result' : 'error',
+      delegationId: this.delegationId,
+      completedIds: this.ids.slice(0, -1),
+      text: 'Agent final message: ' + result + scope,
+    })
   }
 }
 
-export function watchTurns(chatId: number, mapping: Map<string, string>, send: (update: VoiceUpdate) => void, typed: (text: string, messageId: string) => void) {
+export function watchTurns(
+  chatId: number,
+  mapping: Map<string, string>,
+  send: (update: VoiceUpdate) => void,
+  typed: (text: string, messageId: string) => void,
+) {
   let closed = false
-  const turns = new Map<string, { turn: VoiceTurn; reader: ReadableStreamDefaultReader<UIMessageChunk>; drained: Promise<void> }>()
+  const turns = new Map<
+    string,
+    { turn: VoiceTurn; reader: ReadableStreamDefaultReader<UIMessageChunk>; drained: Promise<void> }
+  >()
   const attach = (status: ReturnType<typeof getChatTurnStatus>) => {
     if (status.chatId !== chatId || !status.turnId || turns.has(status.turnId)) return
     const stream = getChatTurnStream(chatId)
@@ -107,21 +134,28 @@ export function watchTurns(chatId: number, mapping: Map<string, string>, send: (
   }
   const offStatus = onChatTurnStatus(attach)
   attach(getChatTurnStatus(chatId))
-  const offFinish = onChatTurnFinished(event => {
+  const offFinish = onChatTurnFinished((event) => {
     if (event.chatId !== chatId) return
     const state = turns.get(event.turnId)
     if (!state) return
     turns.delete(event.turnId)
-    void state.drained.then(() => { if (!closed) state.turn.finish(event) })
+    void state.drained.then(() => {
+      if (!closed) state.turn.finish(event)
+    })
   })
-  const offPending = subscribePendingInput(change => {
+  const offPending = subscribePendingInput((change) => {
     if (change.chatId !== chatId || change.reason !== 'requested') return
     const name = change.approval.toolName
-    const what = name === 'AskUserQuestion' ? 'a question' : name === 'ExitPlanMode' ? 'a plan to review' : 'an approval request'
-    send({ kind: 'result', ongoing: true, text: 'Please check Chat for ' + what + '.',
-      delegationId: turns.get(getChatTurnStatus(chatId).turnId ?? '')?.turn.delegationId })
+    const what =
+      name === 'AskUserQuestion' ? 'a question' : name === 'ExitPlanMode' ? 'a plan to review' : 'an approval request'
+    send({
+      kind: 'result',
+      ongoing: true,
+      text: 'Please check Chat for ' + what + '.',
+      delegationId: turns.get(getChatTurnStatus(chatId).turnId ?? '')?.turn.delegationId,
+    })
   })
-  const offTyped = observeTypedInput(chatId, message => {
+  const offTyped = observeTypedInput(chatId, (message) => {
     const text = messageText(message)
     if (text) typed(text, message.id)
   })

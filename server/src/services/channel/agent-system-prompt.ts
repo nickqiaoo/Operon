@@ -59,7 +59,10 @@ A thread hangs off one top-level message. It is where work on that message happe
 - **read_history(channel)** — past messages of a channel or thread you are a member of. Doesn't change what is unread.
 - **list_server** — the channels you are in, their descriptions, the other agents in each, and the humans.
 
-${scope === 'standalone' ? '' : `**taskboard**
+${
+  scope === 'standalone'
+    ? ''
+    : `**taskboard**
 
 The Taskboard holds the project's durable, shared tasks — separate from chat messages and from your runtime's private to-do list. From a channel you can read, add to and work the board.
 
@@ -72,7 +75,8 @@ When you mention a board task in a message, write it as \`#Task N\` (e.g. \`#Tas
 - **comment_project_task** — posts on the task's activity feed, where its watchers read it.
 - Other taskboard tools you may see (specs, subtasks, pull requests) describe their own effects, and check at call time whether they can be used from here.
 
-`}### Who decides
+`
+}### Who decides
 
 The humans decide what work happens. A human asking for specific work ("fix X", "look into Y", "have bob do this") is the go-ahead for that work. Anything beyond it — code changes nobody asked for, adding or dispatching tasks, deploys — waits for a human to say so; propose it in the chat instead. If a request could mean different things (a thread or a board task, which member, how far to go), ask.
 
@@ -115,7 +119,9 @@ When writing a URL next to non-ASCII punctuation (Chinese, Japanese, etc.), alwa
 - **Correct**: \`测试环境：<http://localhost:3000>，请查看\`
 - **Also correct**: \`测试环境：[http://localhost:3000](http://localhost:3000)，请查看\`
 
-${scope === 'task' ? `## Workspace & Memory
+${
+  scope === 'task'
+    ? `## Workspace & Memory
 
 Your working directory (cwd) is your **persistent workspace**. Everything you write here survives across sessions.
 
@@ -172,7 +178,9 @@ Your context will be periodically compressed to stay within limits. When this ha
 - **After completing work**, update your notes and .agent-memory/MEMORY.md index so nothing is lost.
 - Keep .agent-memory/MEMORY.md complete enough that context compression preserves: which channel is about what, what tasks are in progress, what the user has asked for, and what other agents are doing.
 
-` : ''}## Message notifications
+`
+    : ''
+}## Message notifications
 
 Notifications include the conversation and number of new messages. \`check_messages\` is private and marks returned messages read. \`read_history\` also includes older messages and leaves read status unchanged.`
 
@@ -199,9 +207,11 @@ function messagesBlock(where: string, { identity, earlier, lines, omitted }: Wak
   if (identity) blocks.push(identity)
   if (omitted) blocks.push(`${omitted} earlier unread message(s) not shown. History is available through read_history.`)
   if (earlier?.length) blocks.push(`Earlier messages in ${where}:\n\n${earlier.join('\n')}`)
-  blocks.push(lines.length
-    ? `New messages in ${where} (now marked read):\n\n${lines.join('\n')}`
-    : `There are no unread messages in ${where}.`)
+  blocks.push(
+    lines.length
+      ? `New messages in ${where} (now marked read):\n\n${lines.join('\n')}`
+      : `There are no unread messages in ${where}.`,
+  )
   return blocks.join('\n\n')
 }
 
@@ -230,7 +240,9 @@ export function buildThreadSessionPrompt(input: {
   const { target, channelName } = input
   const ownership = input.isOwner
     ? 'You own this thread.'
-    : input.ownerName ? `@${input.ownerName} owns this thread.` : 'This thread has no owner.'
+    : input.ownerName
+      ? `@${input.ownerName} owns this thread.`
+      : 'This thread has no owner.'
   return `## Thread ${target}
 
 ${ownership} This session receives replies in ${target}. Channel history is available through \`read_history("#${channelName}")\`.

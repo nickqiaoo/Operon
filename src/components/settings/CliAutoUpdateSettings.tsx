@@ -1,22 +1,26 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useChatApi } from '@/lib/chat-api-context'
-import { useMutation } from "@tanstack/react-query"
-import { FormattedMessage } from "react-intl"
-import { AlertCircle, Check, Loader2, RefreshCw } from "lucide-react"
+import { useMutation } from '@tanstack/react-query'
+import { FormattedMessage } from 'react-intl'
+import { AlertCircle, Check, Loader2, RefreshCw } from 'lucide-react'
 
-import type { CliAutoUpdateAdapterId, CliAutoUpdateState, CliAutoUpdateStatus } from "@shared/cli-auto-update"
-import { Button } from "@/components/ui/button"
-import { Switch } from "@/components/ui/switch"
-import { useRelativeTime } from "@/hooks/useRelativeTime"
-import { settingsKeys, useCliAutoUpdate } from "@/lib/settings-queries"
-import { SettingsRow, SettingsSection } from "./SettingsSection"
+import type { CliAutoUpdateAdapterId, CliAutoUpdateState, CliAutoUpdateStatus } from '@shared/cli-auto-update'
+import { Button } from '@/components/ui/button'
+import { Switch } from '@/components/ui/switch'
+import { useRelativeTime } from '@/hooks/useRelativeTime'
+import { settingsKeys, useCliAutoUpdate } from '@/lib/settings-queries'
+import { SettingsRow, SettingsSection } from './SettingsSection'
 
 const COMMANDS: Record<CliAutoUpdateAdapterId, string> = {
-  "claude-code": "claude update",
-  codex: "codex update",
+  'claude-code': 'claude update',
+  codex: 'codex update',
 }
 
-function writeStatus(queryClient: ReturnType<typeof useQueryClient>, adapterId: CliAutoUpdateAdapterId, status: CliAutoUpdateStatus) {
+function writeStatus(
+  queryClient: ReturnType<typeof useQueryClient>,
+  adapterId: CliAutoUpdateAdapterId,
+  status: CliAutoUpdateStatus,
+) {
   queryClient.setQueryData<CliAutoUpdateState>(settingsKeys.cliAutoUpdate(), (prev) =>
     prev ? { ...prev, [adapterId]: status } : prev,
   )
@@ -81,17 +85,23 @@ export function CliAutoUpdateSettings({ adapterId, name }: { adapterId: CliAutoU
     >
       {isLoading ? (
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 className="h-4 w-4 animate-spin" /> <FormattedMessage id="common.loading" defaultMessage="Loading…" />
+          <Loader2 className="h-4 w-4 animate-spin" />{' '}
+          <FormattedMessage id="common.loading" defaultMessage="Loading…" />
         </div>
       ) : error || !status ? (
         <div className="flex items-center gap-2 text-xs text-destructive">
-          <FormattedMessage id="settings.cliAutoUpdate.loadError" defaultMessage="Couldn't load auto-update settings." />
+          <FormattedMessage
+            id="settings.cliAutoUpdate.loadError"
+            defaultMessage="Couldn't load auto-update settings."
+          />
         </div>
       ) : (
         <div className="space-y-3">
           <div>
             <SettingsRow
-              title={<FormattedMessage id="settings.cliAutoUpdate.toggle.title" defaultMessage="Update automatically" />}
+              title={
+                <FormattedMessage id="settings.cliAutoUpdate.toggle.title" defaultMessage="Update automatically" />
+              }
               description={
                 <FormattedMessage
                   id="settings.cliAutoUpdate.toggle.desc"
@@ -111,7 +121,10 @@ export function CliAutoUpdateSettings({ adapterId, name }: { adapterId: CliAutoU
           {(toggle.isError || runNow.isError) && (
             <div className="flex items-center gap-2 text-xs text-destructive">
               <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-              <FormattedMessage id="settings.cliAutoUpdate.saveError" defaultMessage="Couldn't reach the server. Try again." />
+              <FormattedMessage
+                id="settings.cliAutoUpdate.saveError"
+                defaultMessage="Couldn't reach the server. Try again."
+              />
             </div>
           )}
         </div>
@@ -142,7 +155,7 @@ function LastRunLine({ status, running }: { status: CliAutoUpdateStatus; running
 
   const when = relativeTime(last.finishedAt)
 
-  if (last.outcome === "failed") {
+  if (last.outcome === 'failed') {
     return (
       <div className="flex items-start gap-2 text-xs text-destructive">
         <AlertCircle className="mt-px h-3.5 w-3.5 shrink-0" />
@@ -157,7 +170,7 @@ function LastRunLine({ status, running }: { status: CliAutoUpdateStatus; running
   return (
     <div className="flex items-center gap-2 text-xs text-muted-foreground">
       <Check className="h-3.5 w-3.5 shrink-0 text-status-ok" />
-      {last.outcome === "updated" ? (
+      {last.outcome === 'updated' ? (
         <FormattedMessage
           id="settings.cliAutoUpdate.updated"
           defaultMessage="Updated {from} → {to} · {when}"

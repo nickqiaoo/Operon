@@ -26,8 +26,9 @@ vi.mock('./device-store', () => ({
   removeRemotePairing: async (id: string) => store.delete(id),
 }))
 vi.mock('../remote-route', () => ({
-  getRouteMode: () => accountless ? 'direct' : 'auto',
-  isAccountless: () => accountless, saveDirectAddress: vi.fn(),
+  getRouteMode: () => (accountless ? 'direct' : 'auto'),
+  isAccountless: () => accountless,
+  saveDirectAddress: vi.fn(),
   rememberLocalMachine: (...args: unknown[]) => remember(...args),
 }))
 vi.mock('../api-client', () => ({
@@ -42,8 +43,12 @@ vi.mock('../api-client', () => ({
     expect(body.target).toBe(target)
     publications.push(body.publicKey)
     return {
-      nodeId: target, nodePublicKey: bytesToBase64(desktop.publicKey), desktopId: 'air',
-      desktopName: 'Air', direct, pairingId: 'intro:' + crypto.randomUUID(),
+      nodeId: target,
+      nodePublicKey: bytesToBase64(desktop.publicKey),
+      desktopId: 'air',
+      desktopName: 'Air',
+      direct,
+      pairingId: 'intro:' + crypto.randomUUID(),
     }
   },
 }))
@@ -54,20 +59,38 @@ beforeEach(() => {
   publications.length = 0
   drop = accountless = legacy = false
   store.set(source, {
-    v: 1, nodeId: source, desktopId: 'mini', nodePublicKey: 'mini', nodeFingerprint: 'mini',
-    deviceId, devicePublicKey: bytesToBase64(primary.publicKey), devicePrivateKey: bytesToBase64(primary.privateKey),
-    keyId: fingerprintPublicKey(primary.publicKey), pairedAt: 1,
+    v: 1,
+    nodeId: source,
+    desktopId: 'mini',
+    nodePublicKey: 'mini',
+    nodeFingerprint: 'mini',
+    deviceId,
+    devicePublicKey: bytesToBase64(primary.publicKey),
+    devicePrivateKey: bytesToBase64(primary.privateKey),
+    keyId: fingerprintPublicKey(primary.publicKey),
+    pairedAt: 1,
   })
-  vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
-    expect(url).toBe((accountless ? direct : 'https://broker.example/' + target) + '/api/e2ee/pair/claim')
-    const { pairingId, envelope } = JSON.parse(String(init.body))
-    const key = deviceIntroductionKey(desktop.privateKey, base64ToBytes(publications.at(-1)!), pairingId, target, deviceId)
-    expect(open(envelope, key, pairingAad(pairingId, 'claim'))).toHaveLength(0)
-    if (drop) throw new Error('Lost confirmation')
-    return Response.json(seal(utf8('air'), key, pairingAad(pairingId, 'status-response')))
-  }))
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init: RequestInit) => {
+      expect(url).toBe((accountless ? direct : 'https://broker.example/' + target) + '/api/e2ee/pair/claim')
+      const { pairingId, envelope } = JSON.parse(String(init.body))
+      const key = deviceIntroductionKey(
+        desktop.privateKey,
+        base64ToBytes(publications.at(-1)!),
+        pairingId,
+        target,
+        deviceId,
+      )
+      expect(open(envelope, key, pairingAad(pairingId, 'claim'))).toHaveLength(0)
+      if (drop) throw new Error('Lost confirmation')
+      return Response.json(seal(utf8('air'), key, pairingAad(pairingId, 'status-response')))
+    }),
+  )
 })
-afterEach(() => { vi.unstubAllGlobals() })
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
 
 const sync = () => syncDevicePairings(machines, new AbortController().signal)
 it('only contacts a trusted online account peer and retries with its own key after losing the confirmation', async () => {
@@ -92,7 +115,9 @@ it('discovers a Tailscale-only peer without contacting Broker', async () => {
 })
 
 it('skips an offline target and never uses an introduced pairing to authorize another', async () => {
-  expect(await syncDevicePairings([machines[0], { ...machines[1], online: false }], new AbortController().signal)).toBe(false)
+  expect(await syncDevicePairings([machines[0], { ...machines[1], online: false }], new AbortController().signal)).toBe(
+    false,
+  )
   store.get(source)!.introducedBy = other
   expect(await sync()).toBe(false)
   expect(fetch).not.toHaveBeenCalled()

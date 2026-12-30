@@ -1,21 +1,27 @@
-import { FormattedMessage, useIntl } from "react-intl"
-import { useEffect, useState } from "react"
-import { CheckCircle2, AlertCircle, Loader2, Clock, ChevronDown, ChevronRight, MinusCircle, Layers, XCircle } from "lucide-react"
-import { toast } from "sonner"
-import { api } from "@/lib/api"
-import { useNow } from "@/hooks/useNow"
-import { Button } from "@/components/ui/button"
-import { ScrollArea } from "@/components/ui/scroll-area"
+import { FormattedMessage, useIntl } from 'react-intl'
+import { useEffect, useState } from 'react'
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import type { CanvasWorkflowRun } from "@/types/canvas-workflow"
-import { cn } from "@/lib/utils"
-import { formatDuration } from "@/lib/format"
-import { useRelativeTime } from "@/hooks/useRelativeTime"
+  CheckCircle2,
+  AlertCircle,
+  Loader2,
+  Clock,
+  ChevronDown,
+  ChevronRight,
+  MinusCircle,
+  Layers,
+  XCircle,
+} from 'lucide-react'
+import { toast } from 'sonner'
+import { api } from '@/lib/api'
+import { useNow } from '@/hooks/useNow'
+import { Button } from '@/components/ui/button'
+import { ScrollArea } from '@/components/ui/scroll-area'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import type { CanvasWorkflowRun } from '@/types/canvas-workflow'
+import { cn } from '@/lib/utils'
+import { formatDuration } from '@/lib/format'
+import { useRelativeTime } from '@/hooks/useRelativeTime'
+import { useMutation } from '@tanstack/react-query'
 
 interface RunResultPanelProps {
   run: CanvasWorkflowRun | null
@@ -38,7 +44,9 @@ export function RunResultPanel({ run, runs, selectedRunId, onSelectRun }: RunRes
               <button className="flex items-center gap-2 text-sm hover:bg-row-hover rounded-md px-2 py-1 -ml-2 transition-colors">
                 {run && <RunStatusIcon status={run.status} size="sm" />}
                 <span className="text-foreground/80">
-                  {run ? relativeTime(run.startedAt, { dateAfterDays: 1 }) : intl.formatMessage({ id: "canvas.run.select", defaultMessage: "Select a run" })}
+                  {run
+                    ? relativeTime(run.startedAt, { dateAfterDays: 1 })
+                    : intl.formatMessage({ id: 'canvas.run.select', defaultMessage: 'Select a run' })}
                 </span>
                 <ChevronDown className="h-3 w-3 text-muted-foreground/70" />
               </button>
@@ -52,14 +60,14 @@ export function RunResultPanel({ run, runs, selectedRunId, onSelectRun }: RunRes
                   key={r.id}
                   onClick={() => onSelectRun(r.id)}
                   className={cn(
-                    "flex items-center gap-2 text-xs cursor-pointer",
-                    selectedRunId === r.id && "bg-tint-muted text-foreground font-medium"
+                    'flex items-center gap-2 text-xs cursor-pointer',
+                    selectedRunId === r.id && 'bg-tint-muted text-foreground font-medium',
                   )}
                 >
                   <RunStatusIcon status={r.status} size="sm" />
                   <span className="flex-1">{relativeTime(r.startedAt, { dateAfterDays: 1 })}</span>
                   <span className="text-[10px] text-muted-foreground">
-                    {r.finishedAt ? formatDuration(r.finishedAt - r.startedAt) : "..."}
+                    {r.finishedAt ? formatDuration(r.finishedAt - r.startedAt) : '...'}
                   </span>
                 </DropdownMenuItem>
               ))}
@@ -88,11 +96,15 @@ export function RunResultPanel({ run, runs, selectedRunId, onSelectRun }: RunRes
                   <div className="flex items-center gap-2 px-3 py-2 border-b border-border/40 bg-muted/20">
                     <NodeResultStatusIcon status={result.status} />
                     <span className="text-xs font-medium">{result.nodeId}</span>
-                    {result.status === "skipped" && (
-                      <span className="text-[10px] text-muted-foreground"><FormattedMessage id="codeReview.check.skipped" defaultMessage="Skipped" /></span>
+                    {result.status === 'skipped' && (
+                      <span className="text-[10px] text-muted-foreground">
+                        <FormattedMessage id="codeReview.check.skipped" defaultMessage="Skipped" />
+                      </span>
                     )}
-                    {result.status === "waiting" && (
-                      <span className="text-[10px] text-status-warn"><FormattedMessage id="canvas.run.waitingApproval" defaultMessage="Waiting for approval" /></span>
+                    {result.status === 'waiting' && (
+                      <span className="text-[10px] text-status-warn">
+                        <FormattedMessage id="canvas.run.waitingApproval" defaultMessage="Waiting for approval" />
+                      </span>
                     )}
                     {result.startedAt && result.finishedAt && (
                       <span className="text-[10px] text-muted-foreground ml-auto">
@@ -102,17 +114,11 @@ export function RunResultPanel({ run, runs, selectedRunId, onSelectRun }: RunRes
                   </div>
                   {result.output && (
                     <div className="px-3 py-2 text-xs text-foreground/80 whitespace-pre-wrap max-h-[200px] overflow-y-auto code-scrollbar">
-                      {result.output.length > 500 ? result.output.slice(0, 500) + "..." : result.output}
+                      {result.output.length > 500 ? result.output.slice(0, 500) + '...' : result.output}
                     </div>
                   )}
-                  {result.status === "waiting" && (
-                    <ApprovalActions runId={run.id} nodeId={result.nodeId} />
-                  )}
-                  {result.error && (
-                    <div className="px-3 py-2 text-xs text-status-error">
-                      {result.error}
-                    </div>
-                  )}
+                  {result.status === 'waiting' && <ApprovalActions runId={run.id} nodeId={result.nodeId} />}
+                  {result.error && <div className="px-3 py-2 text-xs text-status-error">{result.error}</div>}
                 </div>
               ))}
 
@@ -148,8 +154,8 @@ export function RunResultPanel({ run, runs, selectedRunId, onSelectRun }: RunRes
       ) : (
         <div className="flex-1 flex items-center justify-center text-sm text-muted-foreground p-6">
           {runs.length > 0
-            ? intl.formatMessage({ id: "canvas.run.selectHint", defaultMessage: "Select a run to view details" })
-            : intl.formatMessage({ id: "canvas.run.executeHint", defaultMessage: "Execute a workflow to see results" })}
+            ? intl.formatMessage({ id: 'canvas.run.selectHint', defaultMessage: 'Select a run to view details' })
+            : intl.formatMessage({ id: 'canvas.run.executeHint', defaultMessage: 'Execute a workflow to see results' })}
         </div>
       )}
     </div>
@@ -157,24 +163,23 @@ export function RunResultPanel({ run, runs, selectedRunId, onSelectRun }: RunRes
 }
 
 function ApprovalActions({ runId, nodeId }: { runId: number; nodeId: string }) {
-  const [busy, setBusy] = useState(false)
-  const decide = async (approved: boolean) => {
-    setBusy(true)
-    try {
-      await api.canvasWorkflowDecide(runId, nodeId, approved)
-    } catch (error) {
-      toast.error("Could not record the decision", { description: error instanceof Error ? error.message : String(error) })
-    } finally {
-      setBusy(false)
-    }
-  }
+  const { mutate: decide, isPending: busy } = useMutation({
+    mutationFn: (approved: boolean) => api.canvasWorkflowDecide(runId, nodeId, approved),
+    onError: (error) => toast.error('Could not record the decision', { description: error.message }),
+  })
   return (
     <div className="flex items-center gap-1.5 border-t border-border/40 px-3 py-2">
-      <Button size="sm" variant="secondary" className="h-7 gap-1.5 text-xs" disabled={busy} onClick={() => void decide(true)}>
+      <Button
+        size="sm"
+        variant="secondary"
+        className="h-7 gap-1.5 text-xs"
+        disabled={busy}
+        onClick={() => decide(true)}
+      >
         <CheckCircle2 className="h-3.5 w-3.5" />
         <FormattedMessage id="codeReview.verdict.approve" defaultMessage="Approve" />
       </Button>
-      <Button size="sm" variant="ghost" className="h-7 gap-1.5 text-xs" disabled={busy} onClick={() => void decide(false)}>
+      <Button size="sm" variant="ghost" className="h-7 gap-1.5 text-xs" disabled={busy} onClick={() => decide(false)}>
         <XCircle className="h-3.5 w-3.5" />
         <FormattedMessage id="canvas.run.reject" defaultMessage="Reject" />
       </Button>
@@ -193,22 +198,33 @@ function ChildRuns({ run }: { run: CanvasWorkflowRun }) {
   const [expanded, setExpanded] = useState<number | null>(null)
   const now = useNow(open && !!children?.some((child) => !child.finishedAt))
 
-  useEffect(() => {
+  // Another run, or this one moving on, makes the rounds read so far out of date.
+  const version = `${run.id}:${run.status}`
+  const [readFor, setReadFor] = useState(version)
+  if (readFor !== version) {
+    setReadFor(version)
     setChildren(null)
     setExpanded(null)
-  }, [run.id, run.status])
+  }
 
   useEffect(() => {
     if (!open || children !== null) return
     let cancelled = false
-    api.canvasWorkflowListChildRuns(run.id)
-      .then(({ runs }) => { if (!cancelled) setChildren(runs) })
-      .catch(() => { if (!cancelled) setChildren([]) })
-    return () => { cancelled = true }
+    api
+      .canvasWorkflowListChildRuns(run.id)
+      .then(({ runs }) => {
+        if (!cancelled) setChildren(runs)
+      })
+      .catch(() => {
+        if (!cancelled) setChildren([])
+      })
+    return () => {
+      cancelled = true
+    }
   }, [open, children, run.id])
 
   const hasGroups = run.nodeResults.some((r) => r.output?.match(/^\d+\/\d+ done$|^round \d+\/\d+$/) || false)
-  if (!open && !hasGroups && run.status === "running") return null
+  if (!open && !hasGroups && run.status === 'running') return null
 
   return (
     <div className="pt-3 border-t border-border/40">
@@ -224,10 +240,15 @@ function ChildRuns({ run }: { run: CanvasWorkflowRun }) {
       {open && (
         <div className="mt-2 space-y-1.5">
           {children === null && (
-            <div className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" /> <FormattedMessage id="common.loading" defaultMessage="Loading…" /></div>
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />{' '}
+              <FormattedMessage id="common.loading" defaultMessage="Loading…" />
+            </div>
           )}
           {children?.length === 0 && (
-            <div className="text-xs text-muted-foreground"><FormattedMessage id="canvas.run.noRounds" defaultMessage="No rounds recorded for this run." /></div>
+            <div className="text-xs text-muted-foreground">
+              <FormattedMessage id="canvas.run.noRounds" defaultMessage="No rounds recorded for this run." />
+            </div>
           )}
           {children?.map((child) => (
             <div key={child.id} className="rounded-lg border border-border/40 bg-muted/10 overflow-hidden">
@@ -237,7 +258,9 @@ function ChildRuns({ run }: { run: CanvasWorkflowRun }) {
               >
                 <RunStatusIcon status={child.status} size="sm" />
                 <span className="text-xs">
-                  {child.trigger === "subworkflow" ? intl.formatMessage({ id: "canvas.run.subWorkflow", defaultMessage: "Sub-workflow" }) : `Round ${(child.iteration ?? 0) + 1}`}
+                  {child.trigger === 'subworkflow'
+                    ? intl.formatMessage({ id: 'canvas.run.subWorkflow', defaultMessage: 'Sub-workflow' })
+                    : `Round ${(child.iteration ?? 0) + 1}`}
                 </span>
                 <span className="ml-auto text-[10px] text-muted-foreground">
                   {formatDuration((child.finishedAt || Math.max(now, child.startedAt)) - child.startedAt)}
@@ -253,7 +276,7 @@ function ChildRuns({ run }: { run: CanvasWorkflowRun }) {
                       </div>
                       {result.output && (
                         <div className="mt-0.5 pl-4 text-foreground/70 whitespace-pre-wrap max-h-[120px] overflow-y-auto code-scrollbar">
-                          {result.output.length > 300 ? result.output.slice(0, 300) + "..." : result.output}
+                          {result.output.length > 300 ? result.output.slice(0, 300) + '...' : result.output}
                         </div>
                       )}
                       {result.error && <div className="mt-0.5 pl-4 text-status-error">{result.error}</div>}
@@ -270,14 +293,14 @@ function ChildRuns({ run }: { run: CanvasWorkflowRun }) {
   )
 }
 
-function RunStatusIcon({ status, size = "md" }: { status: string; size?: "sm" | "md" }) {
-  const cls = size === "sm" ? "h-3 w-3" : "h-4 w-4"
+function RunStatusIcon({ status, size = 'md' }: { status: string; size?: 'sm' | 'md' }) {
+  const cls = size === 'sm' ? 'h-3 w-3' : 'h-4 w-4'
   switch (status) {
-    case "success":
+    case 'success':
       return <CheckCircle2 className={`${cls} text-status-ok`} />
-    case "running":
+    case 'running':
       return <Loader2 className={`${cls} text-status-info animate-spin`} />
-    case "error":
+    case 'error':
       return <AlertCircle className={`${cls} text-status-error`} />
     default:
       return null
@@ -286,18 +309,17 @@ function RunStatusIcon({ status, size = "md" }: { status: string; size?: "sm" | 
 
 function NodeResultStatusIcon({ status }: { status: string }) {
   switch (status) {
-    case "success":
+    case 'success':
       return <CheckCircle2 className="h-3 w-3 text-status-ok" />
-    case "running":
+    case 'running':
       return <Loader2 className="h-3 w-3 text-status-info animate-spin" />
-    case "waiting":
+    case 'waiting':
       return <Clock className="h-3 w-3 text-status-warn" />
-    case "error":
+    case 'error':
       return <AlertCircle className="h-3 w-3 text-status-error" />
-    case "skipped":
+    case 'skipped':
       return <MinusCircle className="h-3 w-3 text-muted-foreground/70" />
     default:
       return <div className="h-3 w-3 rounded-full border border-muted-foreground/30" />
   }
 }
-

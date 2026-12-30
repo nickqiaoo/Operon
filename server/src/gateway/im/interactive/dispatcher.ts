@@ -217,8 +217,7 @@ export class InteractiveDispatcher {
       return
     }
     const owner = pairing(this.storage, id)
-    if (!owner?.confirmed || owner.channel !== event.sourceChannel || owner.senderId !== event.senderId)
-      return
+    if (!owner?.confirmed || owner.channel !== event.sourceChannel || owner.senderId !== event.senderId) return
     const record = this.storage.getIMProvider(id)
     if (!record?.enabled || record.agentId !== agentId) return
     const allowed = access(record.configJson)
@@ -529,8 +528,7 @@ export class InteractiveDispatcher {
 
     const mapping = this.storage.getIMInteractiveChat(source, externalId)
     if (!mapping || isChatTurnBusy(mapping.chatId) || !ordinaryChat(this.storage, mapping.chatId)) return
-    if (!access(this.storage.getIMProvider(provider.providerId)?.configJson ?? null).workspaces)
-      return
+    if (!access(this.storage.getIMProvider(provider.providerId)?.configJson ?? null).workspaces) return
     const sessionConfig = this.resolveConfigForChat(channelKey, mapping.chatId)
     if (!sessionConfig) return
 

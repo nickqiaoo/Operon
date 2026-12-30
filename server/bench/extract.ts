@@ -113,8 +113,13 @@ export interface ExtractStats {
 function serializeChunk(turns: BufferedTurn[], dateHuman: string | null): string {
   const lines: string[] = []
   lines.push('Below is a transcript of an earlier conversation between a user and an assistant.')
-  if (dateHuman) lines.push(`These messages were exchanged around: ${dateHuman}. Use this as the occurred_at context for any timeline entries.`)
-  lines.push('This is NOT a live conversation — do not reply, do not continue any role. Your only job is to extract durable memories via the memory_* tools, per your system prompt.')
+  if (dateHuman)
+    lines.push(
+      `These messages were exchanged around: ${dateHuman}. Use this as the occurred_at context for any timeline entries.`,
+    )
+  lines.push(
+    'This is NOT a live conversation — do not reply, do not continue any role. Your only job is to extract durable memories via the memory_* tools, per your system prompt.',
+  )
   lines.push('')
   lines.push('<transcript>')
   for (const t of turns) {
@@ -125,7 +130,9 @@ function serializeChunk(turns: BufferedTurn[], dateHuman: string | null): string
   }
   lines.push('</transcript>')
   lines.push('')
-  lines.push('Now extract. Call memory_search first to avoid duplicates, then memory_upsert for each durable fact. Produce no assistant text.')
+  lines.push(
+    'Now extract. Call memory_search first to avoid duplicates, then memory_upsert for each durable fact. Produce no assistant text.',
+  )
   return lines.join('\n')
 }
 
@@ -133,11 +140,7 @@ function serializeChunk(turns: BufferedTurn[], dateHuman: string | null): string
  * Drive ONE extraction chunk through xui's real headless agent. The agent's
  * memory_* tool calls execute against the sandboxed MemoryService engine.
  */
-async function extractChunk(
-  turns: BufferedTurn[],
-  dateHuman: string | null,
-  stats: ExtractStats,
-): Promise<void> {
+async function extractChunk(turns: BufferedTurn[], dateHuman: string | null, stats: ExtractStats): Promise<void> {
   const result = await runHeadlessMemoryAgent({
     providerId: PROVIDER_ID,
     cwd: CWD,

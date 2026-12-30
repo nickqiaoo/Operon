@@ -8,22 +8,9 @@ import { getOperonHome } from '../../../../shared/operon-home.js'
  *
  * Ported from QMD's LlamaCpp class, simplified for XUI (embed + rerank only).
  */
-import type {
-  Llama,
-  LlamaModel,
-  LlamaEmbeddingContext,
-  LlamaRankingContext,
-} from 'node-llama-cpp'
+import type { Llama, LlamaModel, LlamaEmbeddingContext, LlamaRankingContext } from 'node-llama-cpp'
 import { join } from 'path'
-import {
-  existsSync,
-  mkdirSync,
-  statSync,
-  unlinkSync,
-  readdirSync,
-  readFileSync,
-  writeFileSync,
-} from 'fs'
+import { existsSync, mkdirSync, statSync, unlinkSync, readdirSync, readFileSync, writeFileSync } from 'fs'
 
 declare const __ENABLE_MEMORY__: boolean
 
@@ -153,7 +140,10 @@ class IdleModel<T extends LlamaEmbeddingContext | LlamaRankingContext> {
 
   private enqueue<R>(task: () => Promise<R>): Promise<R> {
     const result = this.pending.then(task)
-    this.pending = result.then(() => {}, () => {})
+    this.pending = result.then(
+      () => {},
+      () => {},
+    )
     return result
   }
 
@@ -258,9 +248,7 @@ export class LocalLLM {
         const filename = getModelFilename(model)
         if (!filename) continue
 
-        const entries = existsSync(MODEL_CACHE_DIR)
-          ? readdirSync(MODEL_CACHE_DIR, { withFileTypes: true })
-          : []
+        const entries = existsSync(MODEL_CACHE_DIR) ? readdirSync(MODEL_CACHE_DIR, { withFileTypes: true }) : []
         const cached = entries
           .filter((entry) => entry.isFile() && entry.name.includes(filename))
           .map((entry) => join(MODEL_CACHE_DIR, entry.name))
@@ -268,9 +256,7 @@ export class LocalLLM {
         if (hfRef) {
           const etagPath = join(MODEL_CACHE_DIR, `${filename}.etag`)
           const remoteEtag = await getRemoteEtag(hfRef)
-          const localEtag = existsSync(etagPath)
-            ? readFileSync(etagPath, 'utf-8').trim()
-            : null
+          const localEtag = existsSync(etagPath) ? readFileSync(etagPath, 'utf-8').trim() : null
           // If we can't fetch remote ETag, skip update when we already have the model
           if (!remoteEtag && cached.length > 0) {
             console.log(`[LocalLLM] Model ${filename} up to date (offline)`)
@@ -337,10 +323,7 @@ export class LocalLLM {
     }
   }
 
-  async rerank(
-    query: string,
-    documents: Array<{ id: string; text: string }>,
-  ): Promise<RerankResult[]> {
+  async rerank(query: string, documents: Array<{ id: string; text: string }>): Promise<RerankResult[]> {
     if (documents.length === 0) return []
 
     return this.ranking.run(async (context) => {
@@ -380,9 +363,13 @@ export class LocalLLM {
         try {
           const state = await llama.getVramState()
           vram = { total: state.total, used: state.used, free: state.free }
-        } catch { /* no vram info */ }
+        } catch {
+          /* no vram info */
+        }
       }
-    } catch { /* llama not available yet */ }
+    } catch {
+      /* llama not available yet */
+    }
 
     return {
       gpuType,

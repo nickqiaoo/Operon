@@ -1,10 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { coordinatorSeat, defaultSpecConfig, familyOf, parseNamedAgent, reviewerFor, seatFor, withBuildDefaults } from './config.js'
+import {
+  coordinatorSeat,
+  defaultSpecConfig,
+  familyOf,
+  parseNamedAgent,
+  reviewerFor,
+  seatFor,
+  withBuildDefaults,
+} from './config.js'
 import { builderAgentName, getOrCreateSpecBuilder } from './builders.js'
 import type { Agent } from '../../types/channel.js'
 
 describe('defaultSpecConfig', () => {
-  it('takes two candidates from different families and a judge outside the lead\'s family', () => {
+  it("takes two candidates from different families and a judge outside the lead's family", () => {
     const config = defaultSpecConfig({
       available: ['claude-code', 'codex', 'grok', 'custom'],
       lead: { providerId: 'claude-code', modelId: 'opus' },
@@ -14,7 +22,7 @@ describe('defaultSpecConfig', () => {
     expect(familyOf(config.judge.providerId)).not.toBe(familyOf(config.lead.providerId))
   })
 
-  it('gives only the lead\'s own provider the chat\'s model', () => {
+  it("gives only the lead's own provider the chat's model", () => {
     const config = defaultSpecConfig({
       available: ['claude-code', 'codex'],
       lead: { providerId: 'claude-code', modelId: 'opus' },
@@ -81,7 +89,7 @@ describe('build-stage seats', () => {
     candidates: ['codex'],
   })
 
-  it('runs the lead\'s provider on the lead\'s model and any other provider on its default', () => {
+  it("runs the lead's provider on the lead's model and any other provider on its default", () => {
     expect(seatFor(config, 'codex')).toEqual({ providerId: 'codex', modelId: 'gpt-5.6-terra' })
     expect(seatFor(config, 'claude-code')).toEqual({ providerId: 'claude-code' })
   })
@@ -120,7 +128,7 @@ describe('naming a model with an agent', () => {
     expect(parseNamedAgent('codex')).toEqual({ providerId: 'codex' })
   })
 
-  it('runs every seat of that provider on it, and the lead\'s provider on the lead\'s model', () => {
+  it("runs every seat of that provider on it, and the lead's provider on the lead's model", () => {
     expect(config.candidates).toEqual([
       { providerId: 'codex', modelId: 'gpt-6-luna' },
       { providerId: 'opencode', modelId: 'opencode/deepseek-v4.1-flash-free' },
@@ -129,7 +137,10 @@ describe('naming a model with an agent', () => {
   })
 
   it('carries the named model into the build stage', () => {
-    expect(seatFor(config, 'opencode')).toEqual({ providerId: 'opencode', modelId: 'opencode/deepseek-v4.1-flash-free' })
+    expect(seatFor(config, 'opencode')).toEqual({
+      providerId: 'opencode',
+      modelId: 'opencode/deepseek-v4.1-flash-free',
+    })
     expect(withBuildDefaults(config).implementer).toEqual({ providerId: 'codex', modelId: 'gpt-6-luna' })
   })
 })
@@ -173,7 +184,12 @@ describe('roles from Settings', () => {
     expect(one.candidates[0]).toEqual({ providerId: 'opencode' })
     expect(one.candidates[1].providerId).not.toBe('opencode')
 
-    const named = defaultSpecConfig({ available, lead, candidates: ['codex', 'grok'], roles: { candidates: [{ providerId: 'opencode' }] } })
+    const named = defaultSpecConfig({
+      available,
+      lead,
+      candidates: ['codex', 'grok'],
+      roles: { candidates: [{ providerId: 'opencode' }] },
+    })
     expect(named.candidates.map((c) => c.providerId)).toEqual(['codex', 'grok'])
   })
 })

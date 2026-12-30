@@ -8,15 +8,22 @@ const kind = (name: string, input: unknown) => {
 }
 
 describe('classifyTool', () => {
-  it('reads the edited files from each agent\'s own argument shape', () => {
+  it("reads the edited files from each agent's own argument shape", () => {
     // Claude Code
     expect(kind('Edit', { file_path: '/work/app/src/a.ts', old_string: 'a', new_string: 'b' })).toEqual(['src/a.ts'])
     // Codex hook
-    expect(kind('apply_patch', { command: '*** Begin Patch\n*** Add File: a.txt\n+hello\n*** Update File: b.txt\n*** Move to: c.txt\n*** End Patch' }))
-      .toEqual(['a.txt', 'b.txt', 'c.txt'])
+    expect(
+      kind('apply_patch', {
+        command:
+          '*** Begin Patch\n*** Add File: a.txt\n+hello\n*** Update File: b.txt\n*** Move to: c.txt\n*** End Patch',
+      }),
+    ).toEqual(['a.txt', 'b.txt', 'c.txt'])
     // Codex stream
-    expect(kind('patch', { changes: [{ path: '/work/app/a.ts', kind: { type: 'update', move_path: '/work/app/b.ts' }, diff: '' }] }))
-      .toEqual(['a.ts', 'b.ts'])
+    expect(
+      kind('patch', {
+        changes: [{ path: '/work/app/a.ts', kind: { type: 'update', move_path: '/work/app/b.ts' }, diff: '' }],
+      }),
+    ).toEqual(['a.ts', 'b.ts'])
     // Antigravity hook, and its stream, where the title names the file
     expect(kind('write_file', { Path: '/work/app/a.txt', Content: 'x', Overwrite: true })).toEqual(['a.txt'])
     expect(kind('File a.txt', '{"Path":"/work/app/a.txt","Content":"x"}')).toEqual(['a.txt'])
@@ -29,7 +36,9 @@ describe('classifyTool', () => {
   })
 
   it('treats a patch piped through a command as a command', () => {
-    expect(kind('Bash', { command: "apply_patch <<'EOF'\n*** Begin Patch\n*** Add File: a\n*** End Patch\nEOF\nmake" })).toBe('shell')
+    expect(
+      kind('Bash', { command: "apply_patch <<'EOF'\n*** Begin Patch\n*** Add File: a\n*** End Patch\nEOF\nmake" }),
+    ).toBe('shell')
   })
 
   it('ignores reads, and is unsure about the rest', () => {
@@ -60,14 +69,21 @@ describe('files a command names', () => {
       'rm "$DIR/project-store.ts" ./x',
       'find src -name project-store\\.ts -delete',
       'cp a.ts src/*/project-store.ts',
-    ]) expect(names(command, file), command).toBe(true)
+    ])
+      expect(names(command, file), command).toBe(true)
     expect(namesFile(argumentText('{"CommandLine":"touch CHANGELOG.md"}'), 'CHANGELOG.md', CWD)).toBe(true)
     expect(names('cat /work/app/CHANGELOG.md', 'CHANGELOG.md')).toBe(true)
   })
 
   it('is not fooled by similar names', () => {
     const file = 'src/stores/project-store.ts'
-    for (const command of ['cat my-project-store.ts', 'cat project-store.tsx', 'rm project-store.ts.bak', 'cat old/project-store.ts', 'npm run format']) {
+    for (const command of [
+      'cat my-project-store.ts',
+      'cat project-store.tsx',
+      'rm project-store.ts.bak',
+      'cat old/project-store.ts',
+      'npm run format',
+    ]) {
       expect(names(command, file), command).toBe(false)
     }
     expect(names('cat web/CHANGELOG.md', 'CHANGELOG.md')).toBe(false)

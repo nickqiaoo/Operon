@@ -118,8 +118,8 @@ export function requestAad(input: {
   time: number
 }): Uint8Array {
   return utf8(
-    `operon.remote.request.v2\n${input.method.toUpperCase()}\n${input.apiPath}\n${input.deviceId}`
-    + `\n${input.keyId}\n${input.innerContentType}\n${input.time}`,
+    `operon.remote.request.v2\n${input.method.toUpperCase()}\n${input.apiPath}\n${input.deviceId}` +
+      `\n${input.keyId}\n${input.innerContentType}\n${input.time}`,
   )
 }
 
@@ -134,15 +134,17 @@ export function responseFrameAad(input: {
   final: boolean
 }): Uint8Array {
   return utf8(
-    `operon.remote.response.v1\n${input.deviceId}\n${input.keyId}\n${input.context}`
-    + `\n${input.status}\n${input.framing}\n${input.innerContentType}\n${input.seq}\n${input.final ? 1 : 0}`,
+    `operon.remote.response.v1\n${input.deviceId}\n${input.keyId}\n${input.context}` +
+      `\n${input.status}\n${input.framing}\n${input.innerContentType}\n${input.seq}\n${input.final ? 1 : 0}`,
   )
 }
 
 export function responseContext(input: { method: string; apiPath: string; requestNonce: string }): string {
-  return bytesToBase64(sha256(utf8(
-    `operon.remote.response-context.v1\n${input.method.toUpperCase()}\n${input.apiPath}\n${input.requestNonce}`,
-  )))
+  return bytesToBase64(
+    sha256(
+      utf8(`operon.remote.response-context.v1\n${input.method.toUpperCase()}\n${input.apiPath}\n${input.requestNonce}`),
+    ),
+  )
 }
 
 export function pairingAad(pairingId: string, purpose: 'claim' | 'status-proof' | 'status-response'): Uint8Array {
@@ -223,9 +225,14 @@ export function decodeStreamFrame(value: string): EncryptedStreamFrame {
 export function decodeWebSocketFrame(value: string): EncryptedWebSocketFrame {
   const parsed = JSON.parse(value) as Partial<EncryptedWebSocketFrame>
   if (
-    parsed.v !== 1 || typeof parsed.seq !== 'number' || !Number.isSafeInteger(parsed.seq)
-    || parsed.seq < 0 || typeof parsed.nonce !== 'string' || typeof parsed.ciphertext !== 'string'
-  ) throw new Error('Invalid encrypted WebSocket frame')
+    parsed.v !== 1 ||
+    typeof parsed.seq !== 'number' ||
+    !Number.isSafeInteger(parsed.seq) ||
+    parsed.seq < 0 ||
+    typeof parsed.nonce !== 'string' ||
+    typeof parsed.ciphertext !== 'string'
+  )
+    throw new Error('Invalid encrypted WebSocket frame')
   return { v: 1, seq: parsed.seq, nonce: parsed.nonce, ciphertext: parsed.ciphertext }
 }
 
@@ -238,7 +245,9 @@ const BASE64_CODES = utf8(BASE64_ALPHABET)
 const BASE64_PAD = 0x3d
 const BASE64_INVALID = 0xff
 const BASE64_VALUES = new Uint8Array(128).fill(BASE64_INVALID)
-BASE64_CODES.forEach((code, value) => { BASE64_VALUES[code] = value })
+BASE64_CODES.forEach((code, value) => {
+  BASE64_VALUES[code] = value
+})
 
 export function bytesToBase64(bytes: Uint8Array): string {
   const out = new Uint8Array(Math.ceil(bytes.length / 3) * 4)
@@ -248,8 +257,8 @@ export function bytesToBase64(bytes: Uint8Array): string {
     const block = ((bytes[i] ?? 0) << 16) | ((bytes[i + 1] ?? 0) << 8) | (bytes[i + 2] ?? 0)
     out[o++] = BASE64_CODES[block >>> 18] ?? 0
     out[o++] = BASE64_CODES[(block >>> 12) & 63] ?? 0
-    out[o++] = left > 1 ? BASE64_CODES[(block >>> 6) & 63] ?? 0 : BASE64_PAD
-    out[o++] = left > 2 ? BASE64_CODES[block & 63] ?? 0 : BASE64_PAD
+    out[o++] = left > 1 ? (BASE64_CODES[(block >>> 6) & 63] ?? 0) : BASE64_PAD
+    out[o++] = left > 2 ? (BASE64_CODES[block & 63] ?? 0) : BASE64_PAD
   }
   return new TextDecoder().decode(out)
 }

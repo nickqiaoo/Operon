@@ -9,14 +9,27 @@ const AGENT = 5
 
 function human(id: number, channelId: number): ChannelMessage {
   return {
-    id, channelId, threadRootId: null, senderType: 'human', senderId: null, senderName: 'you',
-    content: `m${id}`, replyCount: 0, lastReplyAt: null, senderChatId: null, attachments: [], createdAt: 0,
+    id,
+    channelId,
+    threadRootId: null,
+    senderType: 'human',
+    senderId: null,
+    senderName: 'you',
+    content: `m${id}`,
+    replyCount: 0,
+    lastReplyAt: null,
+    senderChatId: null,
+    attachments: [],
+    createdAt: 0,
   }
 }
 
 /** Two channels (#a=1, #b=2) the agent is in, each with an active session and one unread human message. */
 function fakeStorage() {
-  const channels = [{ id: 1, name: 'a', projectId: 3 }, { id: 2, name: 'b', projectId: 3 }]
+  const channels = [
+    { id: 1, name: 'a', projectId: 3 },
+    { id: 2, name: 'b', projectId: 3 },
+  ]
   const messages = [human(10, 1), human(11, 2)]
   const settled = new Map<number, Set<number>>()
   let nextId = 100

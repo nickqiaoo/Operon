@@ -158,11 +158,7 @@ describe('foldRunView', () => {
   it('marks an agent whose recording hit the byte cap', () => {
     const view = foldRunView(
       RUN,
-      log(
-        started,
-        { kind: 'agent', index: 2, patch: { label: 'chatty' } },
-        { kind: 'truncated', index: 2 },
-      ),
+      log(started, { kind: 'agent', index: 2, patch: { label: 'chatty' } }, { kind: 'truncated', index: 2 }),
     )
     expect(view?.agents.find((a) => a.index === 2)?.truncated).toBe(true)
   })

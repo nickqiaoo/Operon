@@ -16,40 +16,74 @@ async function installCreatedTask(page: Page) {
   // Dispatch cuts the task its own worktree, so it needs a repository with a commit. The seeded project is a plain folder.
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'operon-dispatch-'))
   writeFileSync(join(root, 'README.md'), '# Divide\n')
-  const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=e2e', '-c', 'user.email=e2e@example.com', ...args], { cwd: root })
+  const git = (...args: string[]) =>
+    execFileSync('git', ['-c', 'user.name=e2e', '-c', 'user.email=e2e@example.com', ...args], { cwd: root })
   git('init', '-b', 'main')
   git('add', '.')
   git('commit', '-m', 'init')
-  const { project } = await (await page.request.post(`${apiUrl}/projects`, { data: { name: PROJECT_NAME, rootPath: root } })).json() as { project: Project }
-  const { workspace: main } = await (await page.request.post(`${apiUrl}/projects/${project.id}/workspaces`, { data: { name: 'repo-main', branchName: 'main', worktreePath: root } })).json() as { workspace: Workspace }
+  const { project } = (await (
+    await page.request.post(`${apiUrl}/projects`, { data: { name: PROJECT_NAME, rootPath: root } })
+  ).json()) as { project: Project }
+  const { workspace: main } = (await (
+    await page.request.post(`${apiUrl}/projects/${project.id}/workspaces`, {
+      data: { name: 'repo-main', branchName: 'main', worktreePath: root },
+    })
+  ).json()) as { workspace: Workspace }
 
-  const { task } = await (await page.request.post(`${apiUrl}/tasks`, { data: { projectId: project.id, title: 'Add a divide helper' } })).json() as { task: TaskDetail }
-  await page.request.post(`${apiUrl}/agents`, { data: { name: 'builder', provider: 'fake', model: 'fake-1', instructions: '' } })
-  await page.request.post(`${apiUrl}/chat-history`, { data: {
-    providerId: 'fake', model: 'fake-1', workspaceId: main.id, tp: 'chat', title: CHAT_TITLE,
-    messages: [
-      { id: 'user-1', role: 'user', parts: [{ type: 'text', text: 'Put the divide helper on the board' }] },
-      { id: 'assistant-1', role: 'assistant', parts: [
-        { type: 'dynamic-tool', toolName: 'mcp__taskboard__create_project_task', toolCallId: 'create-1', state: 'output-available',
-          input: { title: task.title, description: 'Add divide()' },
-          output: { content: [{ type: 'text', text: `Created task #${task.number} "${task.title}" (todo).` }],
-            structuredContent: { kind: 'created-task', taskId: task.id, taskNumber: task.number, title: task.title } } },
-        { type: 'text', text: 'It is on the board.' },
-      ] },
-    ],
-  } })
+  const { task } = (await (
+    await page.request.post(`${apiUrl}/tasks`, { data: { projectId: project.id, title: 'Add a divide helper' } })
+  ).json()) as { task: TaskDetail }
+  await page.request.post(`${apiUrl}/agents`, {
+    data: { name: 'builder', provider: 'fake', model: 'fake-1', instructions: '' },
+  })
+  await page.request.post(`${apiUrl}/chat-history`, {
+    data: {
+      providerId: 'fake',
+      model: 'fake-1',
+      workspaceId: main.id,
+      tp: 'chat',
+      title: CHAT_TITLE,
+      messages: [
+        { id: 'user-1', role: 'user', parts: [{ type: 'text', text: 'Put the divide helper on the board' }] },
+        {
+          id: 'assistant-1',
+          role: 'assistant',
+          parts: [
+            {
+              type: 'dynamic-tool',
+              toolName: 'mcp__taskboard__create_project_task',
+              toolCallId: 'create-1',
+              state: 'output-available',
+              input: { title: task.title, description: 'Add divide()' },
+              output: {
+                content: [{ type: 'text', text: `Created task #${task.number} "${task.title}" (todo).` }],
+                structuredContent: {
+                  kind: 'created-task',
+                  taskId: task.id,
+                  taskNumber: task.number,
+                  title: task.title,
+                },
+              },
+            },
+            { type: 'text', text: 'It is on the board.' },
+          ],
+        },
+      ],
+    },
+  })
   await page.reload()
   return task
 }
 
-/** A saved conversation opens from the tab bar's history menu. */
+/** The conversation under its workspace in the sidebar tree (the Recent list shows the same title). */
+const chatRow = (page: Page) => page.getByTestId(/^workspace-chats-/).getByRole('button', { name: CHAT_TITLE })
+
 async function openChat(page: Page) {
   const project = page.getByRole('button', { name: new RegExp(`^(Expand|Collapse) ${PROJECT_NAME}$`) })
   await expect(project).toBeVisible()
   if ((await project.getAttribute('aria-expanded')) === 'false') await project.click()
   await page.getByRole('button', { name: 'repo-main', exact: true }).click()
-  await page.getByRole('button', { name: 'Chat history' }).click()
-  await page.getByText(CHAT_TITLE).first().click()
+  await chatRow(page).click()
 }
 
 const readTask = async (page: Page, id: number) =>
@@ -92,8 +126,9 @@ test('a task created in chat is dispatched from its card', async ({ page }, test
   await page.screenshot({ path: testInfo.outputPath('3-dispatched.png') })
 
   // Dispatched is the task's state, so reopening the conversation doesn't bring the button back.
+  // The sidebar keeps the workspace unfolded across a reload; clicking it again would fold it.
   await page.reload()
-  await openChat(page)
+  await chatRow(page).click()
   await expect(page.getByText(`#${task.number} · @builder`)).toBeVisible()
   await expect(dispatch).toBeHidden()
 })

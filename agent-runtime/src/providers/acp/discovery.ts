@@ -6,7 +6,13 @@ import { byEffort } from '../../utils/effort-level.js'
 import { toSlashCommands } from './commands.js'
 import { configValues, findConfigOption, thinkingConfig } from './config-options.js'
 import { ACP_PROTOCOL_VERSION, AcpConnection } from './connection.js'
-import type { AcpDiscoveryContext, AcpModelDiscovery, AcpModelEfforts, AcpNewSessionResponse, AcpProviderConfig } from './types.js'
+import type {
+  AcpDiscoveryContext,
+  AcpModelDiscovery,
+  AcpModelEfforts,
+  AcpNewSessionResponse,
+  AcpProviderConfig,
+} from './types.js'
 
 const logger = createRuntimeLogger('acp-discovery')
 
@@ -88,7 +94,7 @@ function parkForLogin(
   const timer = setTimeout(() => finish(`gave up after ${LOGIN_GRACE_MS / 60_000} min`), LOGIN_GRACE_MS)
   timer.unref?.()
   pendingSession.then(
-    session => {
+    (session) => {
       if (!settled && pendingLogins.get(providerId) === connection) onSession(session)
       finish('completed newSession')
     },
@@ -188,12 +194,18 @@ export async function probeAcpModels(ctx: RuntimeContext, config: AcpProviderCon
       ])
       if (!settled) {
         // Hand the process over instead of killing it in `finally`.
-        parkForLogin(config.providerId, connection, pendingSession, session => {
-          const option = findConfigOption(session.configOptions ?? [], 'model')
-          if (!session.models?.availableModels?.length && !(option && configValues(option).length)) return
-          late.result = { initialize, session, commands }
-          late.expiresAt = Date.now() + LOGIN_GRACE_MS
-        }, stderrTail)
+        parkForLogin(
+          config.providerId,
+          connection,
+          pendingSession,
+          (session) => {
+            const option = findConfigOption(session.configOptions ?? [], 'model')
+            if (!session.models?.availableModels?.length && !(option && configValues(option).length)) return
+            late.result = { initialize, session, commands }
+            late.expiresAt = Date.now() + LOGIN_GRACE_MS
+          },
+          stderrTail,
+        )
         connection = null
         return empty
       }
@@ -220,9 +232,7 @@ export async function probeAcpModels(ctx: RuntimeContext, config: AcpProviderCon
       // list — never fail the probe over them.
       await Promise.race([commandsPushed, delay(COMMAND_PROBE_TIMEOUT_MS)])
       if (commands === null) {
-        logger.warn(
-          `${config.providerId} advertised no commands within ${COMMAND_PROBE_TIMEOUT_MS}ms`,
-        )
+        logger.warn(`${config.providerId} advertised no commands within ${COMMAND_PROBE_TIMEOUT_MS}ms`)
       }
     }
     if (session && config.probeModelEfforts) {
@@ -268,7 +278,9 @@ async function probeModelEfforts(
   return efforts
 }
 
-function modelEffortFields(efforts: AcpModelEfforts | undefined): Pick<Model, 'supportedEffortLevels' | 'defaultEffort'> {
+function modelEffortFields(
+  efforts: AcpModelEfforts | undefined,
+): Pick<Model, 'supportedEffortLevels' | 'defaultEffort'> {
   if (!efforts) return {}
   return {
     supportedEffortLevels: efforts.thinkingLevels.map((level) => level.id),
@@ -278,7 +290,9 @@ function modelEffortFields(efforts: AcpModelEfforts | undefined): Pick<Model, 's
 
 /** Every level some model offers; each model narrows it down to its own. */
 function allThinkingLevels(efforts: ReadonlyMap<string, AcpModelEfforts>): ThinkingLevel[] {
-  const levels = new Map([...efforts.values()].flatMap((entry) => entry.thinkingLevels).map((level) => [level.id, level]))
+  const levels = new Map(
+    [...efforts.values()].flatMap((entry) => entry.thinkingLevels).map((level) => [level.id, level]),
+  )
   return [...levels.values()].sort((a, b) => byEffort(a.id, b.id))
 }
 
@@ -302,7 +316,11 @@ export function buildAcpDescriptor(
   const model = option && configValues(option).length ? option : undefined
   const mode = findConfigOption(options, 'mode')
   const modes = mode
-    ? configValues(mode).map(({ value, name, description }) => ({ id: value, name, description: description ?? undefined }))
+    ? configValues(mode).map(({ value, name, description }) => ({
+        id: value,
+        name,
+        description: description ?? undefined,
+      }))
     : config.modes
   const bypass = config.hostBypassMode
   // Unprobed, a session still says what its own model offers; the others stay unknown.
@@ -312,17 +330,21 @@ export function buildAcpDescriptor(
     label: config.label,
     logo: config.logo,
     ...(resolved.fallback && !model ? { modelsPending: true } : {}),
-    models: model ? configValues(model).map((entry) => ({
-      ...resolved.models.find((candidate) => candidate.id === entry.value),
-      id: entry.value,
-      name: entry.name,
-      description: entry.description ?? undefined,
-      providerId: config.providerId,
-      providerLabel: config.label,
-      providerLogo: config.logo,
-      ...modelEffortFields(ctx?.modelEfforts?.get(entry.value) ?? (entry.value === model.currentValue ? ownEfforts : undefined)),
-    })) : resolved.models,
-    modes: bypass && !modes.some(m => m.id === bypass.id) ? [...modes, bypass] : modes,
+    models: model
+      ? configValues(model).map((entry) => ({
+          ...resolved.models.find((candidate) => candidate.id === entry.value),
+          id: entry.value,
+          name: entry.name,
+          description: entry.description ?? undefined,
+          providerId: config.providerId,
+          providerLabel: config.label,
+          providerLogo: config.logo,
+          ...modelEffortFields(
+            ctx?.modelEfforts?.get(entry.value) ?? (entry.value === model.currentValue ? ownEfforts : undefined),
+          ),
+        }))
+      : resolved.models,
+    modes: bypass && !modes.some((m) => m.id === bypass.id) ? [...modes, bypass] : modes,
     commands: [],
     slashCommands: discovered.length > 0 ? discovered : FALLBACK_SLASH_COMMANDS,
     currentModelId: model?.currentValue ?? resolved.currentModelId,

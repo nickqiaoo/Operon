@@ -14,7 +14,11 @@ const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
 export function threadTitle(prompt: string, description?: string, max = THREAD_TITLE_MAX): string {
   const explicit = description?.trim()
   if (explicit) return explicit
-  const line = prompt.split(/\r?\n/).map(part => part.trim()).find(Boolean) ?? ''
+  const line =
+    prompt
+      .split(/\r?\n/)
+      .map((part) => part.trim())
+      .find(Boolean) ?? ''
   // A sentence ends at CJK punctuation, or at Latin punctuation followed by a space.
   const sentence = /^(.+?(?:[。！？]|[.!?](?=\s)))/u.exec(line)?.[1] ?? line
   return clip(sentence.trim(), max)
@@ -27,7 +31,7 @@ export function threadTitle(prompt: string, description?: string, max = THREAD_T
 export const chatTitle = (typed: string): string => clip(typed.replace(/\s+/g, ' ').trim(), THREAD_TITLE_MAX)
 
 function clip(text: string, max: number): string {
-  const parts = Array.from(graphemes.segment(text), part => part.segment)
+  const parts = Array.from(graphemes.segment(text), (part) => part.segment)
   if (parts.length <= max) return text
   let kept = parts.slice(0, max - 1).join('')
   const space = kept.search(/\s\S*$/u)

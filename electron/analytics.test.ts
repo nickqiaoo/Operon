@@ -3,7 +3,12 @@ import { createNodeAnalytics, type NodeCapturePayload } from './analytics'
 
 function createSink() {
   const sent: NodeCapturePayload[] = []
-  return { sent, capture: (payload: NodeCapturePayload) => { sent.push(payload) } }
+  return {
+    sent,
+    capture: (payload: NodeCapturePayload) => {
+      sent.push(payload)
+    },
+  }
 }
 
 beforeEach(() => {

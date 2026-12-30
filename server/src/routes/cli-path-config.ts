@@ -2,7 +2,12 @@ import { Hono } from 'hono'
 import { invalidateProviderModels } from '../services/ai/provider-models-cache.js'
 import { parseWslPath } from '@operon/agent-runtime/local-cli'
 import { discoverWslCli, installedDistros, supportsWsl, wslCliExists } from '../services/adapter/wsl-discovery.js'
-import { findNativeCliPaths, getCliPathInfo, isAdapterAvailable, probeCliVersion } from '../services/adapter/bundled-cli-paths.js'
+import {
+  findNativeCliPaths,
+  getCliPathInfo,
+  isAdapterAvailable,
+  probeCliVersion,
+} from '../services/adapter/bundled-cli-paths.js'
 import { CLI_ADAPTER_IDS, isCliAdapterId, setCliPathConfig } from '../services/cli-path-config.js'
 
 export function cliPathConfigRoutes() {
@@ -34,9 +39,12 @@ export function cliPathConfigRoutes() {
       return c.json({ error: 'Unsupported WSL target' }, 400)
     }
     try {
-      return c.json({ path: await discoverWslCli(id, distro) ?? null })
+      return c.json({ path: (await discoverWslCli(id, distro)) ?? null })
     } catch {
-      return c.json({ error: 'Unable to check this WSL distribution. Make sure you can open it in Windows Terminal.' }, 400)
+      return c.json(
+        { error: 'Unable to check this WSL distribution. Make sure you can open it in Windows Terminal.' },
+        400,
+      )
     }
   })
 
@@ -60,7 +68,12 @@ export function cliPathConfigRoutes() {
     const path = process.platform === 'win32' ? input?.replaceAll('/', '\\') : input
     if (process.platform === 'win32' && path && /^\\\\wsl(?:\.localhost|\$)\\/i.test(path)) {
       const target = parseWslPath(path)
-      if (!supportsWsl(adapterId) || !target || target.path === '/' || !await wslCliExists(target.distro, target.path)) {
+      if (
+        !supportsWsl(adapterId) ||
+        !target ||
+        target.path === '/' ||
+        !(await wslCliExists(target.distro, target.path))
+      ) {
         return c.json({ error: 'Select an executable in an installed WSL distribution.' }, 400)
       }
     }

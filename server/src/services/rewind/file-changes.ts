@@ -38,7 +38,10 @@ interface GitResult {
 }
 
 /** Run git, feeding stdin when given. Output is a buffer: file contents may not be text. */
-function run(args: string[], options: { cwd: string; input?: string | Buffer; env?: Record<string, string> }): Promise<GitResult> {
+function run(
+  args: string[],
+  options: { cwd: string; input?: string | Buffer; env?: Record<string, string> },
+): Promise<GitResult> {
   return new Promise((resolve, reject) => {
     const child = spawn('git', args, {
       cwd: options.cwd,
@@ -56,7 +59,11 @@ function run(args: string[], options: { cwd: string; input?: string | Buffer; en
   })
 }
 
-async function git(cwd: string, args: string[], options: { input?: string | Buffer; env?: Record<string, string> } = {}): Promise<Buffer> {
+async function git(
+  cwd: string,
+  args: string[],
+  options: { input?: string | Buffer; env?: Record<string, string> } = {},
+): Promise<Buffer> {
   const { code, stdout } = await run(
     ['-c', 'core.autocrlf=false', '--git-dir', gitdir(cwd), '--work-tree', cwd, ...args],
     { cwd, ...options },
@@ -69,7 +76,8 @@ async function git(cwd: string, args: string[], options: { input?: string | Buff
 export async function changesBetween(cwd: string, from: string, to: string): Promise<FileChange[]> {
   if (from === to) return []
   const fields = (await git(cwd, ['diff-tree', '-r', '-z', '--raw', '--no-renames', '--no-abbrev', from, to]))
-    .toString('utf-8').split('\0')
+    .toString('utf-8')
+    .split('\0')
   const state = (mode: string, blob: string): FileState | null => (/^0+$/.test(mode) ? null : { blob, mode })
   const changes: FileChange[] = []
   for (let i = 0; i + 1 < fields.length; i += 2) {
@@ -88,11 +96,13 @@ async function mergeBlobs(cwd: string, current: string, base: string, other: str
   if (other === base || current === other) return current
   const dir = await fs.mkdtemp(path.join(tmpdir(), 'operon-merge-'))
   try {
-    const files = await Promise.all([current, base, other].map(async (blob, index) => {
-      const file = path.join(dir, String(index))
-      await fs.writeFile(file, await git(cwd, ['cat-file', 'blob', blob]))
-      return file
-    }))
+    const files = await Promise.all(
+      [current, base, other].map(async (blob, index) => {
+        const file = path.join(dir, String(index))
+        await fs.writeFile(file, await git(cwd, ['cat-file', 'blob', blob]))
+        return file
+      }),
+    )
     const { code, stdout } = await run(['merge-file', '-p', '-q', ...files], { cwd: dir })
     if (code !== 0) return null
     return (await git(cwd, ['hash-object', '-w', '--stdin'], { input: stdout })).toString().trim()
@@ -182,7 +192,10 @@ async function onDisk(cwd: string, files: readonly string[]): Promise<OnDisk[]> 
     else listed.push(file)
   }
   if (listed.length > 0) {
-    const hashed = (await git(cwd, ['hash-object', '-w', '--stdin-paths'], { input: `${listed.join('\n')}\n` })).toString().trim().split('\n')
+    const hashed = (await git(cwd, ['hash-object', '-w', '--stdin-paths'], { input: `${listed.join('\n')}\n` }))
+      .toString()
+      .trim()
+      .split('\n')
     if (hashed.length !== listed.length) throw new Error('git hash-object skipped a file')
     for (const [index, file] of listed.entries()) blobs.set(file, hashed[index])
   }
@@ -218,7 +231,10 @@ async function putOnDisk(cwd: string, files: ReadonlyArray<{ path: string; state
   try {
     const entries = files.map((file) => `${file.state.mode} ${file.state.blob}\t${file.path}\0`).join('')
     await git(cwd, ['update-index', '-z', '--index-info'], { input: entries, env })
-    await git(cwd, ['checkout-index', '-f', '-z', '--stdin'], { input: files.map((file) => `${file.path}\0`).join(''), env })
+    await git(cwd, ['checkout-index', '-f', '-z', '--stdin'], {
+      input: files.map((file) => `${file.path}\0`).join(''),
+      env,
+    })
   } finally {
     await fs.rm(index, { force: true })
   }
@@ -244,23 +260,34 @@ interface Planned {
 
 /** Works out {@link takeBack} without writing anything. In the order given. */
 async function plan(cwd: string, changes: readonly FileChange[]): Promise<Planned[]> {
-  const found = await onDisk(cwd, changes.map((change) => change.path))
+  const found = await onDisk(
+    cwd,
+    changes.map((change) => change.path),
+  )
   const planned: Planned[] = []
   for (let from = 0; from < changes.length; from += MERGES_AT_ONCE) {
-    planned.push(...await Promise.all(changes.slice(from, from + MERGES_AT_ONCE).map(async (change, index) => {
-      const file = found[from + index]
-      return { found: file, merged: await merge(cwd, file.state, change.after, change.before) }
-    })))
+    planned.push(
+      ...(await Promise.all(
+        changes.slice(from, from + MERGES_AT_ONCE).map(async (change, index) => {
+          const file = found[from + index]
+          return { found: file, merged: await merge(cwd, file.state, change.after, change.before) }
+        }),
+      )),
+    )
   }
   return planned
 }
 
 /** For each change, whether it can be taken back: cleanly, only by overwriting others' edits, or it is already gone. */
-export async function canTakeBack(cwd: string, changes: readonly FileChange[]): Promise<Array<'clean' | 'conflict' | 'gone'>> {
+export async function canTakeBack(
+  cwd: string,
+  changes: readonly FileChange[],
+): Promise<Array<'clean' | 'conflict' | 'gone'>> {
   const release = await repoMutex.acquire(gitdir(cwd))
   try {
     return (await plan(cwd, changes)).map(({ found, merged }) =>
-      !merged ? 'conflict' : sameState(found.state, merged.state) ? 'gone' : 'clean')
+      !merged ? 'conflict' : sameState(found.state, merged.state) ? 'gone' : 'clean',
+    )
   } finally {
     release()
   }
@@ -288,7 +315,13 @@ export async function takeBack(
   try {
     const conflicts: string[] = []
     const planned: Array<FileChange & { stamp: string }> = []
-    for (const [index, { found: { state: before, stamp }, merged }] of (await plan(cwd, changes)).entries()) {
+    for (const [
+      index,
+      {
+        found: { state: before, stamp },
+        merged,
+      },
+    ] of (await plan(cwd, changes)).entries()) {
       const change = changes[index]
       if (!merged && !mayOverwrite(change.path)) {
         conflicts.push(change.path)
@@ -305,8 +338,13 @@ export async function takeBack(
     const writes: Array<{ path: string; state: FileState }> = []
     for (const group of [deletions, planned.slice(deletions.length)]) {
       // Someone may have written to a file while the others were being read.
-      const ready = await Promise.all(group.map(async (change) =>
-        stampOf(await lstat(path.join(cwd, change.path))) === change.stamp && !(change.after && await isBlocked(cwd, change.path))))
+      const ready = await Promise.all(
+        group.map(
+          async (change) =>
+            stampOf(await lstat(path.join(cwd, change.path))) === change.stamp &&
+            !(change.after && (await isBlocked(cwd, change.path))),
+        ),
+      )
       for (const [index, { path: file, before, after }] of group.entries()) {
         if (!ready[index]) {
           conflicts.push(file)
@@ -326,10 +364,15 @@ export async function takeBack(
 
 /** Keep the file versions a turn recorded from being garbage collected. */
 export async function pinStates(cwd: string, ref: string, changes: readonly FileChange[]): Promise<void> {
-  const blobs = new Set(changes.flatMap(({ before, after }) => [before, after].flatMap((state) => (state ? [state.blob] : []))))
+  const blobs = new Set(
+    changes.flatMap(({ before, after }) => [before, after].flatMap((state) => (state ? [state.blob] : []))),
+  )
   const release = await repoMutex.acquire(gitdir(cwd))
   try {
-    const entries = [...blobs].sort().map((blob) => `100644 blob ${blob}\t${blob}\n`).join('')
+    const entries = [...blobs]
+      .sort()
+      .map((blob) => `100644 blob ${blob}\t${blob}\n`)
+      .join('')
     const tree = (await git(cwd, ['mktree'], { input: entries })).toString().trim()
     await git(cwd, ['update-ref', ref, tree])
   } catch (error) {

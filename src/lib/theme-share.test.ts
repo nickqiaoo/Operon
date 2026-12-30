@@ -20,8 +20,17 @@ describe('shared themes', () => {
   it('reject anything else', () => {
     const text = formatSharedTheme(theme)
     for (const bad of [
-      '', 'hello', '{}', 'operon-theme-v1:', 'operon-theme-v1:{', 'operon-theme-v1:null',
-      text.replace('#101418', 'red'), text.replace('#101418', 'url(x)'), text.replace(':70', ':700'), text.replace('"dark"', '"dim"'),
-    ]) expect(parseSharedTheme(bad), bad).toBeNull()
+      '',
+      'hello',
+      '{}',
+      'operon-theme-v1:',
+      'operon-theme-v1:{',
+      'operon-theme-v1:null',
+      text.replace('#101418', 'red'),
+      text.replace('#101418', 'url(x)'),
+      text.replace(':70', ':700'),
+      text.replace('"dark"', '"dim"'),
+    ])
+      expect(parseSharedTheme(bad), bad).toBeNull()
   })
 })

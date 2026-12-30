@@ -42,8 +42,10 @@ export function RemoteMachines() {
   const now = useNow(shown !== null)
 
   const showCode = useMutation({
-    mutationFn: async (kind: 'pair' | 'server') =>
-      ({ ...(await (kind === 'server' ? api.startNodeEnrollment() : api.startMachinePairing())), kind }),
+    mutationFn: async (kind: 'pair' | 'server') => ({
+      ...(await (kind === 'server' ? api.startNodeEnrollment() : api.startMachinePairing())),
+      kind,
+    }),
     onSuccess: (data) => {
       queryClient.removeQueries({ queryKey: machinePeerKeys.code() })
       clearCopied()
@@ -58,7 +60,6 @@ export function RemoteMachines() {
       setJustPaired(peer)
       setEntering(false)
       setCode('')
-      invalidatePairing(queryClient)
     },
   })
   const revoke = useMutation({
@@ -68,12 +69,13 @@ export function RemoteMachines() {
 
   // The other machine entered the code shown here.
   const pairedPeer = shown && status.data?.status === 'paired' ? status.data.peer : undefined
-  useEffect(() => {
-    if (!pairedPeer) return
+  if (pairedPeer) {
     setJustPaired(pairedPeer)
     setShown(null)
-    invalidatePairing(queryClient)
-  }, [pairedPeer, queryClient])
+  }
+  useEffect(() => {
+    if (justPaired) invalidatePairing(queryClient)
+  }, [justPaired, queryClient])
 
   const expired = shown !== null && (status.data?.status === 'expired' || shown.expiresAt <= now)
   const cancelCode = () => {
@@ -83,10 +85,13 @@ export function RemoteMachines() {
   const serverCommand = shown?.kind === 'server' ? `operon node join ${shown.code}` : undefined
   const copyCode = async () => {
     if (!shown) return
+    const text = serverCommand ?? shown.code
     try {
-      await navigator.clipboard.writeText(serverCommand ?? shown.code)
+      await navigator.clipboard.writeText(text)
       flashCopied()
-    } catch { /* the code stays on screen to type */ }
+    } catch {
+      /* the code stays on screen to type */
+    }
   }
 
   const rows = machineRows(machines.data?.machines ?? [], peers.data?.peers ?? [])
@@ -113,16 +118,45 @@ export function RemoteMachines() {
         </div>
         {!busy && (
           <div className="flex shrink-0 gap-1.5">
-            <Button size="sm" variant="secondary" className="h-8 gap-1.5" disabled={showCode.isPending} onClick={() => showCode.mutate('pair')}>
-              {showCode.isPending && showCode.variables === 'pair' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <KeyRound className="h-3.5 w-3.5" />}
+            <Button
+              size="sm"
+              variant="secondary"
+              className="h-8 gap-1.5"
+              disabled={showCode.isPending}
+              onClick={() => showCode.mutate('pair')}
+            >
+              {showCode.isPending && showCode.variables === 'pair' ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <KeyRound className="h-3.5 w-3.5" />
+              )}
               <FormattedMessage id="settings.remote.machines.showCode" defaultMessage="Show code" />
             </Button>
-            <Button size="sm" variant="ghost" className="h-8 gap-1.5" onClick={() => { setJustPaired(null); join.reset(); setEntering(true) }}>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-8 gap-1.5"
+              onClick={() => {
+                setJustPaired(null)
+                join.reset()
+                setEntering(true)
+              }}
+            >
               <Link2 className="h-3.5 w-3.5" />
               <FormattedMessage id="settings.remote.machines.enterCode" defaultMessage="Enter code" />
             </Button>
-            <Button size="sm" variant="ghost" className="h-8 gap-1.5" disabled={showCode.isPending} onClick={() => showCode.mutate('server')}>
-              {showCode.isPending && showCode.variables === 'server' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Server className="h-3.5 w-3.5" />}
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-8 gap-1.5"
+              disabled={showCode.isPending}
+              onClick={() => showCode.mutate('server')}
+            >
+              {showCode.isPending && showCode.variables === 'server' ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Server className="h-3.5 w-3.5" />
+              )}
               <FormattedMessage id="settings.remote.machines.addServer" defaultMessage="Add a server" />
             </Button>
           </div>
@@ -133,44 +167,81 @@ export function RemoteMachines() {
         <div className="space-y-3 py-4">
           <div>
             <div className="text-sm font-medium">
-              {expired
-                ? <FormattedMessage id="settings.remote.machines.codeExpired" defaultMessage="Pairing code expired" />
-                : serverCommand
-                  ? <FormattedMessage id="settings.remote.machines.serverTitle" defaultMessage="Run this on the server" />
-                  : <FormattedMessage id="settings.remote.machines.codeShownTitle" defaultMessage="Enter this code on your other machine" />}
+              {expired ? (
+                <FormattedMessage id="settings.remote.machines.codeExpired" defaultMessage="Pairing code expired" />
+              ) : serverCommand ? (
+                <FormattedMessage id="settings.remote.machines.serverTitle" defaultMessage="Run this on the server" />
+              ) : (
+                <FormattedMessage
+                  id="settings.remote.machines.codeShownTitle"
+                  defaultMessage="Enter this code on your other machine"
+                />
+              )}
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
-              {expired
-                ? <FormattedMessage id="settings.remote.machines.codeLifetime" defaultMessage="Codes last five minutes." />
-                : serverCommand
-                  ? <FormattedMessage
-                      id="settings.remote.machines.serverDesc"
-                      defaultMessage="It signs the server in to your account and pairs it with this machine. The server must be running operon (operon service install). It works once and expires in {time}."
-                      values={{ time: formatRemaining(shown.expiresAt - now) }}
-                    />
-                  : <FormattedMessage
-                      id="settings.remote.machines.codeShownDesc"
-                      defaultMessage="There: Settings → Remote → Enter code. It works once and expires in {time}."
-                      values={{ time: formatRemaining(shown.expiresAt - now) }}
-                    />}
+              {expired ? (
+                <FormattedMessage
+                  id="settings.remote.machines.codeLifetime"
+                  defaultMessage="Codes last five minutes."
+                />
+              ) : serverCommand ? (
+                <FormattedMessage
+                  id="settings.remote.machines.serverDesc"
+                  defaultMessage="It signs the server in to your account and pairs it with this machine. The server must be running operon (operon service install). It works once and expires in {time}."
+                  values={{ time: formatRemaining(shown.expiresAt - now) }}
+                />
+              ) : (
+                <FormattedMessage
+                  id="settings.remote.machines.codeShownDesc"
+                  defaultMessage="There: Settings → Remote → Enter code. It works once and expires in {time}."
+                  values={{ time: formatRemaining(shown.expiresAt - now) }}
+                />
+              )}
             </p>
             {!serverCommand && !expired && <AccessNote />}
           </div>
-          {!expired && (serverCommand
-            ? <div className="select-all break-all border-b border-border/40 py-2 last:border-b-0 font-mono text-xs" aria-label={intl.formatMessage({ id: 'settings.remote.machines.serverCommandLabel', defaultMessage: 'Command to run on the server' })}>{serverCommand}</div>
-            : <div className="select-all font-mono text-lg tracking-[0.2em]" aria-label={intl.formatMessage({ id: 'settings.remote.machines.codeLabel', defaultMessage: 'Pairing code' })}>{shown.code}</div>)}
+          {!expired &&
+            (serverCommand ? (
+              <div
+                className="select-all break-all border-b border-border/40 py-2 last:border-b-0 font-mono text-xs"
+                aria-label={intl.formatMessage({
+                  id: 'settings.remote.machines.serverCommandLabel',
+                  defaultMessage: 'Command to run on the server',
+                })}
+              >
+                {serverCommand}
+              </div>
+            ) : (
+              <div
+                className="select-all font-mono text-lg tracking-[0.2em]"
+                aria-label={intl.formatMessage({
+                  id: 'settings.remote.machines.codeLabel',
+                  defaultMessage: 'Pairing code',
+                })}
+              >
+                {shown.code}
+              </div>
+            ))}
           <div className="flex gap-1.5">
             {expired ? (
-              <Button size="sm" variant="secondary" className="h-8 gap-1.5" disabled={showCode.isPending} onClick={() => showCode.mutate(shown.kind)}>
+              <Button
+                size="sm"
+                variant="secondary"
+                className="h-8 gap-1.5"
+                disabled={showCode.isPending}
+                onClick={() => showCode.mutate(shown.kind)}
+              >
                 <RefreshCw className="h-3.5 w-3.5" />
                 <FormattedMessage id="settings.remote.machines.newCode" defaultMessage="New code" />
               </Button>
             ) : (
               <Button size="sm" variant="secondary" className="h-8 gap-1.5" onClick={() => void copyCode()}>
                 {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                {copied
-                  ? <FormattedMessage id="settings.remote.machines.copied" defaultMessage="Copied" />
-                  : <FormattedMessage id="settings.remote.machines.copy" defaultMessage="Copy" />}
+                {copied ? (
+                  <FormattedMessage id="settings.remote.machines.copied" defaultMessage="Copied" />
+                ) : (
+                  <FormattedMessage id="settings.remote.machines.copy" defaultMessage="Copy" />
+                )}
               </Button>
             )}
             <Button size="sm" variant="ghost" className="h-8 gap-1.5" onClick={cancelCode}>
@@ -191,10 +262,16 @@ export function RemoteMachines() {
         >
           <div>
             <div className="text-sm font-medium">
-              <FormattedMessage id="settings.remote.machines.enterTitle" defaultMessage="Enter the code shown on your other machine" />
+              <FormattedMessage
+                id="settings.remote.machines.enterTitle"
+                defaultMessage="Enter the code shown on your other machine"
+              />
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
-              <FormattedMessage id="settings.remote.machines.enterDesc" defaultMessage="There: Settings → Remote → Show code. That machine must be online." />
+              <FormattedMessage
+                id="settings.remote.machines.enterDesc"
+                defaultMessage="There: Settings → Remote → Show code. That machine must be online."
+              />
             </p>
             <AccessNote />
           </div>
@@ -203,17 +280,36 @@ export function RemoteMachines() {
             value={code}
             onChange={(event) => setCode(event.target.value)}
             placeholder="XXXX-XXXX-XXXX-XXXX"
-            aria-label={intl.formatMessage({ id: 'settings.remote.machines.codeLabel', defaultMessage: 'Pairing code' })}
+            aria-label={intl.formatMessage({
+              id: 'settings.remote.machines.codeLabel',
+              defaultMessage: 'Pairing code',
+            })}
             autoComplete="off"
             spellCheck={false}
             className="h-8 font-mono tracking-[0.15em]"
           />
           <div className="flex gap-1.5">
-            <Button type="submit" size="sm" variant="secondary" className="h-8 gap-1.5" disabled={join.isPending || !code.trim()}>
+            <Button
+              type="submit"
+              size="sm"
+              variant="secondary"
+              className="h-8 gap-1.5"
+              disabled={join.isPending || !code.trim()}
+            >
               {join.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Link2 className="h-3.5 w-3.5" />}
               <FormattedMessage id="settings.remote.machines.pair" defaultMessage="Pair" />
             </Button>
-            <Button type="button" size="sm" variant="ghost" className="h-8 gap-1.5" onClick={() => { setEntering(false); setCode(''); join.reset() }}>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-8 gap-1.5"
+              onClick={() => {
+                setEntering(false)
+                setCode('')
+                join.reset()
+              }}
+            >
               <X className="h-3.5 w-3.5" />
               <FormattedMessage id="settings.remote.machines.cancel" defaultMessage="Cancel" />
             </Button>
@@ -239,7 +335,10 @@ export function RemoteMachines() {
       )}
       {machines.isError && (
         <p role="status" className="text-xs text-muted-foreground">
-          <FormattedMessage id="settings.remote.machines.loadFailed" defaultMessage="Could not refresh machine status." />
+          <FormattedMessage
+            id="settings.remote.machines.loadFailed"
+            defaultMessage="Could not refresh machine status."
+          />
         </p>
       )}
       {machines.isSuccess && rows.length === 0 && (
@@ -253,26 +352,49 @@ export function RemoteMachines() {
             <li key={row.nodeId} className="flex items-center gap-3 px-3 py-2">
               <Monitor aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
               <div className="min-w-0 flex-1">
-                <div className="truncate text-sm" title={row.label}>{row.label}</div>
-                <div className="truncate text-xs text-muted-foreground" title={row.peer ? intl.formatMessage(
-                  { id: 'settings.remote.machines.fingerprint', defaultMessage: 'Key fingerprint {fingerprint}' },
-                  { fingerprint: row.peer.fingerprint },
-                ) : undefined}>
-                  {describe(intl, row, labelOf)}{duplicate(row) ? ` · ${row.nodeId.slice(0, 6)}` : ''}
+                <div className="truncate text-sm" title={row.label}>
+                  {row.label}
+                </div>
+                <div
+                  className="truncate text-xs text-muted-foreground"
+                  title={
+                    row.peer
+                      ? intl.formatMessage(
+                          {
+                            id: 'settings.remote.machines.fingerprint',
+                            defaultMessage: 'Key fingerprint {fingerprint}',
+                          },
+                          { fingerprint: row.peer.fingerprint },
+                        )
+                      : undefined
+                  }
+                >
+                  {describe(intl, row, labelOf)}
+                  {duplicate(row) ? ` · ${row.nodeId.slice(0, 6)}` : ''}
                 </div>
               </div>
-              <span className={row.online ? 'shrink-0 text-xs text-status-ok' : 'shrink-0 text-xs text-muted-foreground'}>
-                {row.online
-                  ? <FormattedMessage id="settings.remote.machines.online" defaultMessage="Online" />
-                  : <FormattedMessage id="settings.remote.machines.offline" defaultMessage="Offline" />}
+              <span
+                className={row.online ? 'shrink-0 text-xs text-status-ok' : 'shrink-0 text-xs text-muted-foreground'}
+              >
+                {row.online ? (
+                  <FormattedMessage id="settings.remote.machines.online" defaultMessage="Online" />
+                ) : (
+                  <FormattedMessage id="settings.remote.machines.offline" defaultMessage="Offline" />
+                )}
               </span>
               {row.peer ? (
                 <Button
                   size="icon"
                   variant="ghost"
                   className="h-7 w-7 shrink-0 text-muted-foreground"
-                  aria-label={intl.formatMessage({ id: 'settings.remote.machines.unpair', defaultMessage: 'Unpair {name}' }, { name: row.label })}
-                  title={intl.formatMessage({ id: 'settings.remote.machines.unpairHint', defaultMessage: 'Unpair (on all your machines)' })}
+                  aria-label={intl.formatMessage(
+                    { id: 'settings.remote.machines.unpair', defaultMessage: 'Unpair {name}' },
+                    { name: row.label },
+                  )}
+                  title={intl.formatMessage({
+                    id: 'settings.remote.machines.unpairHint',
+                    defaultMessage: 'Unpair (on all your machines)',
+                  })}
                   disabled={revoke.isPending}
                   onClick={() => revoke.mutate(row.nodeId)}
                 >
@@ -287,7 +409,11 @@ export function RemoteMachines() {
         </ul>
       )}
 
-      {error && <div role="status" className="flex items-center gap-2 text-xs text-destructive">{error}</div>}
+      {error && (
+        <div role="status" className="flex items-center gap-2 text-xs text-destructive">
+          {error}
+        </div>
+      )}
     </section>
   )
 }
@@ -311,7 +437,13 @@ function machineRows(
   }))
   for (const peer of trusted.values()) {
     if (!rows.some((row) => row.nodeId === peer.nodeId)) {
-      rows.push({ nodeId: peer.nodeId, label: peer.label || peer.nodeId.slice(0, 8), online: false, current: false, peer })
+      rows.push({
+        nodeId: peer.nodeId,
+        label: peer.label || peer.nodeId.slice(0, 8),
+        online: false,
+        current: false,
+        peer,
+      })
     }
   }
   const rank = (row: MachineRow) => (row.current ? 0 : row.peer ? 1 : 2)
@@ -319,15 +451,20 @@ function machineRows(
 }
 
 function describe(intl: IntlShape, row: MachineRow, labelOf: (nodeId: string) => string): string {
-  if (row.current) return intl.formatMessage({ id: 'settings.remote.machines.thisMachine', defaultMessage: 'This machine' })
+  if (row.current)
+    return intl.formatMessage({ id: 'settings.remote.machines.thisMachine', defaultMessage: 'This machine' })
   if (!row.peer) return intl.formatMessage({ id: 'settings.remote.machines.notPaired', defaultMessage: 'Not paired' })
-  if (row.peer.source === 'paired') return intl.formatMessage({ id: 'settings.remote.machines.paired', defaultMessage: 'Paired' })
+  if (row.peer.source === 'paired')
+    return intl.formatMessage({ id: 'settings.remote.machines.paired', defaultMessage: 'Paired' })
   return row.peer.introducedBy
     ? intl.formatMessage(
-      { id: 'settings.remote.machines.pairedThrough', defaultMessage: 'Paired through {name}' },
-      { name: labelOf(row.peer.introducedBy) },
-    )
-    : intl.formatMessage({ id: 'settings.remote.machines.pairedThroughOther', defaultMessage: 'Paired through another machine' })
+        { id: 'settings.remote.machines.pairedThrough', defaultMessage: 'Paired through {name}' },
+        { name: labelOf(row.peer.introducedBy) },
+      )
+    : intl.formatMessage({
+        id: 'settings.remote.machines.pairedThroughOther',
+        defaultMessage: 'Paired through another machine',
+      })
 }
 
 /** The server's pairing errors in the user's language; anything else as the server put it. */

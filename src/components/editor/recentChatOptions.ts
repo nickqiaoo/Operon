@@ -5,13 +5,12 @@ export interface RecentChatOptions {
   serviceTier?: string
 }
 
-const STORAGE_KEY = "operon.chat.recent-options:v1"
+const STORAGE_KEY = 'operon.chat.recent-options:v1'
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
+  typeof value === 'object' && value !== null && !Array.isArray(value)
 
-const readString = (value: unknown): string | undefined =>
-  typeof value === "string" ? value : undefined
+const readString = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined)
 
 const parseOptions = (value: unknown): RecentChatOptions | undefined => {
   if (!isRecord(value)) return undefined
@@ -23,9 +22,7 @@ const parseOptions = (value: unknown): RecentChatOptions | undefined => {
     serviceTier: readString(value.serviceTier),
   }
 
-  return Object.values(options).some((option) => option !== undefined)
-    ? options
-    : undefined
+  return Object.values(options).some((option) => option !== undefined) ? options : undefined
 }
 
 const readAll = (): Record<string, RecentChatOptions> => {
@@ -52,10 +49,7 @@ export function getRecentChatOptions(providerId: string | undefined): RecentChat
   return readAll()[providerId] ?? {}
 }
 
-export function updateRecentChatOptions(
-  providerId: string | undefined,
-  patch: RecentChatOptions,
-): void {
+export function updateRecentChatOptions(providerId: string | undefined, patch: RecentChatOptions): void {
   if (!providerId) return
 
   try {

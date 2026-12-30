@@ -6,10 +6,16 @@ test('a running chat sweeps its title, and its workspace only while folded', asy
   const { workspaceId } = await (await page.request.post(`${api}/test/db/reset`)).json()
   for (const title of ['Tidy the notes', 'Fix the login']) {
     const created = await page.request.post(`${api}/chat-history`, {
-      data: { title, tp: 'chat', workspaceId, providerId: 'codex', messages: [
-        { id: `${title}-q`, role: 'user', parts: [{ type: 'text', text: 'Go' }] },
-        { id: `${title}-a`, role: 'assistant', parts: [{ type: 'text', text: 'Done' }] },
-      ] },
+      data: {
+        title,
+        tp: 'chat',
+        workspaceId,
+        providerId: 'codex',
+        messages: [
+          { id: `${title}-q`, role: 'user', parts: [{ type: 'text', text: 'Go' }] },
+          { id: `${title}-a`, role: 'assistant', parts: [{ type: 'text', text: 'Done' }] },
+        ],
+      },
     })
     expect(created.ok()).toBeTruthy()
   }
@@ -24,13 +30,15 @@ test('a running chat sweeps its title, and its workspace only while folded', asy
     const { useChatRunningStore } = await load('/src/stores/chat-running-store.ts')
     const { tabs, activeTabId } = useEditorStore.getState()
     useStreamingStore.getState().setStreaming(activeTabId, true)
-    useChatRunningStore.getState().set({ chatId: tabs.find((tab: { id: string }) => tab.id === activeTabId).chatId }, true)
+    useChatRunningStore
+      .getState()
+      .set({ chatId: tabs.find((tab: { id: string }) => tab.id === activeTabId).chatId }, true)
   })
 
   // Its row in the tree comes before the one under Recent.
   await page.getByRole('button', { name: 'Expand Test Project' }).click()
   await expect(workspace).toBeVisible()
-  if (await workspace.getAttribute('aria-expanded') === 'false') await workspace.click()
+  if ((await workspace.getAttribute('aria-expanded')) === 'false') await workspace.click()
   await expect(workspace).toHaveAttribute('aria-expanded', 'true')
   const row = page.getByRole('button', { name: 'Fix the login', exact: true }).first()
   await expect(row.locator('.shimmer')).toHaveText('Fix the login')

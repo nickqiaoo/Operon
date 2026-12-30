@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useLatest } from '@/hooks/useLatest'
 
 export interface FindOptions {
   caseSensitive: boolean
@@ -7,8 +8,8 @@ export interface FindOptions {
 }
 
 /** Highlight names; styled by `::highlight(...)` in globals.css and the Pierre shadow CSS. */
-export const FIND_MATCH_HIGHLIGHT = "file-find-match"
-export const FIND_CURRENT_HIGHLIGHT = "file-find-current"
+export const FIND_MATCH_HIGHLIGHT = 'file-find-match'
+export const FIND_CURRENT_HIGHLIGHT = 'file-find-current'
 
 /**
  * CSS for `::highlight()` inside a shadow root. Document styles don't reach
@@ -22,8 +23,7 @@ export const FIND_HIGHLIGHT_CSS = `
 /** Past this many matches the count reads "10000+" and the rest are ignored. */
 const MAX_MATCHES = 10000
 
-const BLOCK_SELECTOR =
-  "[data-line],p,li,h1,h2,h3,h4,h5,h6,td,th,blockquote,pre,dt,dd,summary,figcaption"
+const BLOCK_SELECTOR = '[data-line],p,li,h1,h2,h3,h4,h5,h6,td,th,blockquote,pre,dt,dd,summary,figcaption'
 
 export interface TextFindTarget {
   /** Element or shadow root to search and watch for re-renders. */
@@ -55,9 +55,9 @@ export interface TextFindState {
 }
 
 export function buildFindPattern(query: string, options: FindOptions): RegExp {
-  const source = options.regex ? query : query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  const source = options.regex ? query : query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const wrapped = options.wholeWord ? `\\b(?:${source})\\b` : source
-  return new RegExp(wrapped, options.caseSensitive ? "g" : "gi")
+  return new RegExp(wrapped, options.caseSensitive ? 'g' : 'gi')
 }
 
 /**
@@ -111,7 +111,7 @@ function rangesFor(target: TextFindTarget, pattern: RegExp): { ranges: Range[]; 
   const ranges: Range[] = []
   for (const run of collectRuns(target)) {
     const starts: number[] = []
-    let joined = ""
+    let joined = ''
     for (const text of run) {
       starts.push(joined.length)
       joined += text.data
@@ -136,7 +136,7 @@ function rangesFor(target: TextFindTarget, pattern: RegExp): { ranges: Range[]; 
 }
 
 function highlightsSupported(): boolean {
-  return typeof CSS !== "undefined" && "highlights" in CSS && typeof Highlight !== "undefined"
+  return typeof CSS !== 'undefined' && 'highlights' in CSS && typeof Highlight !== 'undefined'
 }
 
 /**
@@ -159,10 +159,10 @@ function scrollParentOf(node: Node): HTMLElement | null {
   while (el != null) {
     if (el instanceof HTMLElement) {
       const { overflowY } = getComputedStyle(el)
-      if ((overflowY === "auto" || overflowY === "scroll") && el.scrollHeight > el.clientHeight) return el
+      if ((overflowY === 'auto' || overflowY === 'scroll') && el.scrollHeight > el.clientHeight) return el
     }
     const parent: Element | null = el.parentElement
-    el = parent ?? ((el.getRootNode() as ShadowRoot).host ?? null)
+    el = parent ?? (el.getRootNode() as ShadowRoot).host ?? null
   }
   return null
 }
@@ -188,11 +188,12 @@ function revealRange(range: Range) {
  * touched — and re-renders of that DOM just trigger a re-scan.
  */
 export function useTextFind({ getTarget, enabled, query, options, contentKey }: UseTextFindArgs): TextFindState {
+  // Its fields rather than the object, so a fresh-but-equal object doesn't rescan.
+  const { caseSensitive, wholeWord, regex } = options
   const ownerRef = useRef({})
   const rangesRef = useRef<Range[]>([])
   const indexRef = useRef(-1)
-  const getTargetRef = useRef(getTarget)
-  getTargetRef.current = getTarget
+  const getTargetRef = useLatest(getTarget)
   const [state, setState] = useState({ count: 0, index: -1, truncated: false, error: null as string | null })
 
   const paintCurrent = useCallback((reveal: boolean) => {
@@ -219,17 +220,23 @@ export function useTextFind({ getTarget, enabled, query, options, contentKey }: 
       }
       let pattern: RegExp
       try {
-        pattern = buildFindPattern(query, options)
+        pattern = buildFindPattern(query, { caseSensitive, wholeWord, regex })
       } catch (err) {
         rangesRef.current = []
         indexRef.current = -1
         clearHighlights(ownerRef.current)
-        setState({ count: 0, index: -1, truncated: false, error: err instanceof Error ? err.message : "Invalid pattern" })
+        setState({
+          count: 0,
+          index: -1,
+          truncated: false,
+          error: err instanceof Error ? err.message : 'Invalid pattern',
+        })
         return
       }
       const { ranges, truncated } = rangesFor(target, pattern)
       rangesRef.current = ranges
-      indexRef.current = ranges.length === 0 ? -1 : resetIndex ? 0 : Math.min(Math.max(indexRef.current, 0), ranges.length - 1)
+      indexRef.current =
+        ranges.length === 0 ? -1 : resetIndex ? 0 : Math.min(Math.max(indexRef.current, 0), ranges.length - 1)
       if (ranges.length === 0) clearHighlights(ownerRef.current)
       else if (highlightsSupported()) {
         highlightOwner = ownerRef.current
@@ -238,24 +245,21 @@ export function useTextFind({ getTarget, enabled, query, options, contentKey }: 
       paintCurrent(resetIndex)
       setState({ count: ranges.length, index: indexRef.current, truncated, error: null })
     },
-    // `options` fields rather than the object, so a fresh-but-equal object doesn't rescan.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [enabled, query, options.caseSensitive, options.wholeWord, options.regex, paintCurrent]
+    [enabled, query, getTargetRef, paintCurrent, caseSensitive, wholeWord, regex],
   )
 
   // New query, options or content: rescan and jump to the first match. Merely
   // becoming the active pane again repaints without moving the scroll position.
   const lastSearchRef = useRef<unknown[] | null>(null)
   useEffect(() => {
-    const search = [query, options.caseSensitive, options.wholeWord, options.regex, contentKey]
+    const search = [query, caseSensitive, wholeWord, regex, contentKey]
     const previous = lastSearchRef.current
     const changed = previous == null || search.some((value, i) => value !== previous[i])
     lastSearchRef.current = search
     // Pierre and Words render a frame after the content arrives.
     const raf = requestAnimationFrame(() => scan(changed))
     return () => cancelAnimationFrame(raf)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scan, contentKey])
+  }, [scan, query, caseSensitive, wholeWord, regex, contentKey])
 
   // Re-renders of the same content (syntax highlighting landing, a diagram
   // finishing) replace text nodes and orphan the ranges; rescan in place.
@@ -273,7 +277,7 @@ export function useTextFind({ getTarget, enabled, query, options, contentKey }: 
       window.clearTimeout(timer)
       observer.disconnect()
     }
-  }, [enabled, query, scan, contentKey])
+  }, [enabled, query, scan, contentKey, getTargetRef])
 
   useEffect(() => {
     const owner = ownerRef.current
@@ -288,7 +292,7 @@ export function useTextFind({ getTarget, enabled, query, options, contentKey }: 
       paintCurrent(true)
       setState((s) => ({ ...s, index: indexRef.current }))
     },
-    [paintCurrent]
+    [paintCurrent],
   )
   const next = useCallback(() => step(1), [step])
   const previous = useCallback(() => step(-1), [step])
@@ -312,34 +316,39 @@ export function fileFindRows(source: string): FindRow[] {
   return source.split(/\r?\n/).map((text, i) => ({ text, line: i + 1, deletion: false }))
 }
 
+function searchRows(rows: FindRow[] | null, query: string, options: FindOptions) {
+  const matches: { row: FindRow; ordinal: number }[] = []
+  let pattern: RegExp | undefined
+  let error: string | null = null
+  if (rows && query) {
+    try {
+      pattern = buildFindPattern(query, options)
+      for (const row of rows) {
+        const offsets = findMatchOffsets(row.text, pattern, MAX_MATCHES - matches.length)
+        for (let ordinal = 0; ordinal < offsets.length; ordinal++) matches.push({ row, ordinal })
+        if (matches.length === MAX_MATCHES) break
+      }
+    } catch (err) {
+      error = err instanceof Error ? err.message : 'Invalid pattern'
+    }
+  }
+  return { matches, pattern, error }
+}
+
 /**
  * Search the backing rows once per query, not the DOM: a virtualized view only
  * renders the rows on screen. `paint` draws the highlights on whatever is
  * rendered now, so call it after every render pass.
  */
 export function useVirtualFileFind(
-  rows: FindRow[] | null, query: string, options: FindOptions,
-  getTarget: () => TextFindTarget | null, scrollToRow: (row: Pick<FindRow, "line" | "deletion">) => void,
+  rows: FindRow[] | null,
+  query: string,
+  options: FindOptions,
+  getTarget: () => TextFindTarget | null,
+  scrollToRow: (row: Pick<FindRow, 'line' | 'deletion'>) => void,
 ) {
   const owner = useRef({})
-  const search = useMemo(() => {
-    const matches: { row: FindRow; ordinal: number }[] = []
-    let pattern: RegExp | undefined
-    let error: string | null = null
-    if (rows && query) {
-      try {
-        pattern = buildFindPattern(query, options)
-        for (const row of rows) {
-          const offsets = findMatchOffsets(row.text, pattern, MAX_MATCHES - matches.length)
-          for (let ordinal = 0; ordinal < offsets.length; ordinal++) matches.push({ row, ordinal })
-          if (matches.length === MAX_MATCHES) break
-        }
-      } catch (err) {
-        error = err instanceof Error ? err.message : "Invalid pattern"
-      }
-    }
-    return { matches, pattern, error }
-  }, [rows, query, options])
+  const search = useMemo(() => searchRows(rows, query, options), [rows, query, options])
   const [position, setPosition] = useState({ search, index: 0 })
   if (position.search !== search) setPosition({ search, index: 0 })
   const { matches, pattern, error } = search
@@ -353,10 +362,10 @@ export function useVirtualFileFind(
     }
     const { ranges } = rangesFor(target, pattern)
     const sameRow = ranges.filter((range) => {
-      const row = range.startContainer.parentElement?.closest("[data-line]")
+      const row = range.startContainer.parentElement?.closest('[data-line]')
       return (
-        Number(row?.getAttribute("data-line")) === current.row.line &&
-        (row?.getAttribute("data-line-type") === "change-deletion") === current.row.deletion
+        Number(row?.getAttribute('data-line')) === current.row.line &&
+        (row?.getAttribute('data-line-type') === 'change-deletion') === current.row.deletion
       )
     })
     highlightOwner = owner.current
@@ -371,7 +380,7 @@ export function useVirtualFileFind(
     return () => clearHighlights(token)
   }, [current, scrollToRow, paint])
   const step = (delta: number) => {
-    if (matches.length) setPosition(p => ({ search, index: (p.index + delta + matches.length) % matches.length }))
+    if (matches.length) setPosition((p) => ({ search, index: (p.index + delta + matches.length) % matches.length }))
   }
   return {
     count: matches.length,

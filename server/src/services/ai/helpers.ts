@@ -18,14 +18,10 @@ export const createSteerUserMessage = (
     steer: true,
     ...(turnMessageId ? { turnMessageId } : {}),
   },
-  parts: [
-    ...files,
-    ...(content.trim() ? [{ type: 'text' as const, text: content.trim() }] : []),
-  ],
+  parts: [...files, ...(content.trim() ? [{ type: 'text' as const, text: content.trim() }] : [])],
 })
 
-export const resolveProviderId = (payload: AiChatRequest): string =>
-  payload.providerId ?? DEFAULT_PROVIDER_ID
+export const resolveProviderId = (payload: AiChatRequest): string => payload.providerId ?? DEFAULT_PROVIDER_ID
 
 export const findLatestUserMessage = (messages: UIMessage[]): UIMessage | undefined => {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
@@ -51,13 +47,16 @@ export const findLastAssistantMessage = (messages: UIMessage[]): AssistantContin
 type ProviderDescriptorPatch = Partial<
   Pick<
     ProviderDescriptor,
-    'currentModelId' | 'currentModeId' | 'currentThinkingLevel' | 'thinkingLevels' | 'currentServiceTier' | 'slashCommands'
+    | 'currentModelId'
+    | 'currentModeId'
+    | 'currentThinkingLevel'
+    | 'thinkingLevels'
+    | 'currentServiceTier'
+    | 'slashCommands'
   >
 >
 
-export const getProviderDescriptorPatch = (
-  providerId: string,
-): ProviderDescriptorPatch | undefined => {
+export const getProviderDescriptorPatch = (providerId: string): ProviderDescriptorPatch | undefined => {
   const sessionManager = getSessionManager()
   for (const session of sessionManager.findByProvider(providerId)) {
     // An older chat may still be bound to a different local installation.

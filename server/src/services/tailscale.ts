@@ -17,7 +17,11 @@ import { isTailnetIPv4, type TailscaleInfo } from '@shared/delegations'
  */
 
 const CLI_CANDIDATES: Record<string, string[]> = {
-  darwin: ['/Applications/Tailscale.app/Contents/MacOS/Tailscale', '/usr/local/bin/tailscale', '/opt/homebrew/bin/tailscale'],
+  darwin: [
+    '/Applications/Tailscale.app/Contents/MacOS/Tailscale',
+    '/usr/local/bin/tailscale',
+    '/opt/homebrew/bin/tailscale',
+  ],
   linux: ['/usr/bin/tailscale', '/usr/local/bin/tailscale', '/usr/sbin/tailscale'],
   win32: ['C:\\Program Files\\Tailscale\\tailscale.exe'],
 }
@@ -33,9 +37,14 @@ function findCli(): string | null {
   if (cachedCli !== undefined) return cachedCli
   const fromEnv = process.env.OPERON_TAILSCALE_CLI
   const candidates = [...(fromEnv ? [fromEnv] : []), ...(CLI_CANDIDATES[process.platform] ?? [])]
-  cachedCli = candidates.find((candidate) => {
-    try { return fs.statSync(candidate).isFile() } catch { return false }
-  }) ?? null
+  cachedCli =
+    candidates.find((candidate) => {
+      try {
+        return fs.statSync(candidate).isFile()
+      } catch {
+        return false
+      }
+    }) ?? null
   return cachedCli
 }
 
@@ -96,20 +105,25 @@ export function parseTailscaleStatus(json: unknown): TailscaleInfo {
 
 function runStatus(cli: string): Promise<TailscaleInfo | null> {
   return new Promise((resolve) => {
-    execFile(cli, ['status', '--json'], { timeout: STATUS_TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024, windowsHide: true, env: CLI_ENV }, (error, stdout) => {
-      // A stopped client exits non-zero but still prints its status.
-      if (!stdout) {
-        resolve(error ? null : { state: 'stopped' })
-        return
-      }
-      try {
-        const json: unknown = JSON.parse(stdout)
-        lastPeers = parseTailnetPeers(json)
-        resolve(parseTailscaleStatus(json))
-      } catch {
-        resolve(null)
-      }
-    })
+    execFile(
+      cli,
+      ['status', '--json'],
+      { timeout: STATUS_TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024, windowsHide: true, env: CLI_ENV },
+      (error, stdout) => {
+        // A stopped client exits non-zero but still prints its status.
+        if (!stdout) {
+          resolve(error ? null : { state: 'stopped' })
+          return
+        }
+        try {
+          const json: unknown = JSON.parse(stdout)
+          lastPeers = parseTailnetPeers(json)
+          resolve(parseTailscaleStatus(json))
+        } catch {
+          resolve(null)
+        }
+      },
+    )
   })
 }
 
@@ -118,7 +132,9 @@ export function tailnetAddressFromInterfaces(interfaces: NodeJS.Dict<os.NetworkI
   for (const [name, addresses] of Object.entries(interfaces)) {
     // macOS: utunN; Linux: tailscale0; Windows: "Tailscale".
     if (!/^(utun\d+|tailscale\d*|Tailscale)/i.test(name)) continue
-    const found = addresses?.find((address) => address.family === 'IPv4' && !address.internal && isTailnetIPv4(address.address))
+    const found = addresses?.find(
+      (address) => address.family === 'IPv4' && !address.internal && isTailnetIPv4(address.address),
+    )
     if (found) return found.address
   }
   return undefined
@@ -156,11 +172,21 @@ export function serveProxyFor(json: unknown, httpsPort: number): string | null {
 
 function runCli(args: string[], timeout: number): Promise<{ ok: boolean; stdout: string; stderr: string }> {
   const cli = findCli()
-  if (!cli) return Promise.resolve({ ok: false, stdout: '', stderr: 'The Tailscale command line tool was not found on this machine.' })
-  return new Promise((resolve) => {
-    execFile(cli, args, { timeout, maxBuffer: 1024 * 1024, windowsHide: true, env: CLI_ENV }, (error, stdout, stderr) => {
-      resolve({ ok: !error, stdout: String(stdout ?? ''), stderr: String(stderr ?? '') || (error?.message ?? '') })
+  if (!cli)
+    return Promise.resolve({
+      ok: false,
+      stdout: '',
+      stderr: 'The Tailscale command line tool was not found on this machine.',
     })
+  return new Promise((resolve) => {
+    execFile(
+      cli,
+      args,
+      { timeout, maxBuffer: 1024 * 1024, windowsHide: true, env: CLI_ENV },
+      (error, stdout, stderr) => {
+        resolve({ ok: !error, stdout: String(stdout ?? ''), stderr: String(stderr ?? '') || (error?.message ?? '') })
+      },
+    )
   })
 }
 
@@ -176,12 +202,20 @@ export async function readServe(httpsPort: number): Promise<string | null | unde
 }
 
 /** Publish `target` (http://127.0.0.1:<port>) at https://<MagicDNS name>:<httpsPort>, kept across restarts. */
-export async function publishServe(httpsPort: number, target: string): Promise<{ ok: true } | { ok: false; error: string }> {
+export async function publishServe(
+  httpsPort: number,
+  target: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
   const result = await runCli(['serve', '--bg', `--https=${httpsPort}`, target], SERVE_TIMEOUT_MS)
   if (result.ok) return { ok: true }
   // Without HTTPS certificates the CLI prints where to turn them on.
   const link = /https:\/\/login\.tailscale\.com\/\S+/.exec(`${result.stdout}\n${result.stderr}`)?.[0]
-  return { ok: false, error: link ? `Turn on HTTPS certificates for your tailnet: ${link}` : firstLine(result.stderr) || 'Tailscale Serve failed' }
+  return {
+    ok: false,
+    error: link
+      ? `Turn on HTTPS certificates for your tailnet: ${link}`
+      : firstLine(result.stderr) || 'Tailscale Serve failed',
+  }
 }
 
 /** Remove only this machine's own Serve entry; never `serve reset`, which would drop the user's own. */
@@ -190,7 +224,12 @@ export async function unpublishServe(httpsPort: number): Promise<void> {
 }
 
 function firstLine(text: string): string {
-  return text.split(/\r?\n/).map((line) => line.trim()).find(Boolean) ?? ''
+  return (
+    text
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .find(Boolean) ?? ''
+  )
 }
 
 export const tailscaleTestUtils = {

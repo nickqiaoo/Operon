@@ -130,12 +130,7 @@ export interface IMProvider {
   updateToolNotification(ref: ChannelRef, messageId: string, text: string): Promise<void>
   deleteToolNotification(ref: ChannelRef, messageId: string): Promise<void>
 
-  askChoice(
-    ref: ChannelRef,
-    question: string,
-    choices: Choice[],
-    options?: AskChoiceOptions,
-  ): Promise<string>
+  askChoice(ref: ChannelRef, question: string, choices: Choice[], options?: AskChoiceOptions): Promise<string>
 
   cancelPendingChoice(ref: ChannelRef, reason: string): void
 
@@ -148,10 +143,7 @@ export interface IMProvider {
    */
   addReaction?(ref: ChannelRef, sourceTs: string, emoji: string): Promise<void>
 
-  fetchHistory?(
-    ref: ChannelRef,
-    since: { sourceTs?: string; limit?: number },
-  ): Promise<IMEvent[]>
+  fetchHistory?(ref: ChannelRef, since: { sourceTs?: string; limit?: number }): Promise<IMEvent[]>
 
   /**
    * Fetch the raw bytes of an inbound attachment. Optional — providers without
@@ -159,9 +151,7 @@ export interface IMProvider {
    * `dropped`). Implementations own the platform-specific download path
    * (Slack: bearer-auth fetch of `url_private`; Telegram: `getFile` then fetch).
    */
-  fetchAttachmentBytes?(
-    attachment: IMAttachment,
-  ): Promise<{ data: Buffer; mimeType: string }>
+  fetchAttachmentBytes?(attachment: IMAttachment): Promise<{ data: Buffer; mimeType: string }>
 
   resolveTarget(target: string): ChannelRef
   formatTarget(ref: ChannelRef): string
@@ -169,10 +159,7 @@ export interface IMProvider {
   systemPromptFragment?(): string
 }
 
-export type IMSenderClass =
-  | { kind: 'self_bot'; agentId: number }
-  | { kind: 'external_bot' }
-  | { kind: 'human' }
+export type IMSenderClass = { kind: 'self_bot'; agentId: number } | { kind: 'external_bot' } | { kind: 'human' }
 
 export function classifySender(
   source: IMSource,

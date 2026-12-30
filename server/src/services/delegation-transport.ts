@@ -1,19 +1,45 @@
 import { BROKER_URL } from '../gateway/saas/broker.js'
 import { getSaasConfig } from '../gateway/saas/config.js'
 import crypto from 'node:crypto'
-import { DELEGATION_NODE_ID, DEVICE_INTRODUCTION_PATH, MACHINE_PAIR_CLAIM_PATH, type DelegationMachine } from '@shared/delegations'
+import {
+  DELEGATION_NODE_ID,
+  DEVICE_INTRODUCTION_PATH,
+  MACHINE_PAIR_CLAIM_PATH,
+  type DelegationMachine,
+} from '@shared/delegations'
 import { isMachineDevice } from '@shared/machine-device'
 import { detectLocalMachineDevice } from './machine-device.js'
 import { deriveDelegationKeys, open, seal, type RemoteDirectionKeys } from '@shared/e2ee/crypto'
 import {
-  E2EE_CONTEXT_HEADER, E2EE_DEVICE_HEADER, E2EE_FRAMING_HEADER, E2EE_HEADER, E2EE_INNER_CONTENT_TYPE_HEADER,
-  E2EE_KEY_HEADER, E2EE_PROOF_HEADER, E2EE_TIME_HEADER, REMOTE_E2EE_VERSION, WEBSOCKET_NONCE_PARAM, WEBSOCKET_TIME_PARAM,
-  decodeStreamFrame, requestAad, responseContext, responseFrameAad, utf8, webSocketSession,
+  E2EE_CONTEXT_HEADER,
+  E2EE_DEVICE_HEADER,
+  E2EE_FRAMING_HEADER,
+  E2EE_HEADER,
+  E2EE_INNER_CONTENT_TYPE_HEADER,
+  E2EE_KEY_HEADER,
+  E2EE_PROOF_HEADER,
+  E2EE_TIME_HEADER,
+  REMOTE_E2EE_VERSION,
+  WEBSOCKET_NONCE_PARAM,
+  WEBSOCKET_TIME_PARAM,
+  decodeStreamFrame,
+  requestAad,
+  responseContext,
+  responseFrameAad,
+  utf8,
+  webSocketSession,
 } from '@shared/e2ee/protocol'
 import { RecordReader } from '@shared/e2ee/records'
 import { getDelegationKeypair } from './mobile/identity.js'
 import {
-  DirectRouteError, brokerUsable, discoverMachines, discoveredAddress, markDirectFailed, noteRoute, routeTo, type MachineRoute,
+  DirectRouteError,
+  brokerUsable,
+  discoverMachines,
+  discoveredAddress,
+  markDirectFailed,
+  noteRoute,
+  routeTo,
+  type MachineRoute,
 } from './direct-link.js'
 import { getMachinePeerLabel, isTrustedPeer, trustedPeerIds, trustedPeerKey } from './machine-peers.js'
 import { getDesktopIdentity } from './mobile/identity.js'
@@ -30,7 +56,13 @@ import { selfNodeId } from './local-identity.js'
  */
 
 export class DelegationHttpError extends Error {
-  constructor(readonly status: number, message: string, readonly code?: string) { super(message) }
+  constructor(
+    readonly status: number,
+    message: string,
+    readonly code?: string,
+  ) {
+    super(message)
+  }
 }
 
 const REQUEST_TIMEOUT_MS = 40_000
@@ -39,7 +71,8 @@ const STREAM_IDLE_MS = 60_000
 
 function localNode() {
   const config = getSaasConfig()
-  if (!config.nodeToken || !config.nodeId || !config.userId) throw new DelegationHttpError(503, 'Connect this machine in Remote settings first')
+  if (!config.nodeToken || !config.nodeId || !config.userId)
+    throw new DelegationHttpError(503, 'Connect this machine in Remote settings first')
   return { nodeToken: config.nodeToken, nodeId: config.nodeId, userId: config.userId }
 }
 
@@ -61,7 +94,7 @@ const DIRECT_TURNED_AWAY = new Set(['direct_unavailable', 'starting'])
 async function turnedAway(response: Response): Promise<string | null> {
   if (response.status !== 503 || response.headers.get(E2EE_HEADER)) return null
   try {
-    const body = await response.clone().json() as { error?: unknown; message?: unknown }
+    const body = (await response.clone().json()) as { error?: unknown; message?: unknown }
     if (typeof body.error !== 'string' || !DIRECT_TURNED_AWAY.has(body.error)) return null
     return typeof body.message === 'string' ? body.message : body.error
   } catch {
@@ -79,7 +112,10 @@ async function turnedAway(response: Response): Promise<string | null> {
  * `direct` is the base a direct answer came from.
  */
 async function machineFetch(
-  target: string, apiPath: string, init: RequestInit & { signal: AbortSignal }, opening?: AbortSignal,
+  target: string,
+  apiPath: string,
+  init: RequestInit & { signal: AbortSignal },
+  opening?: AbortSignal,
 ): Promise<{ response: Response; direct?: string }> {
   const route = await chooseRoute(target)
   if (route.kind === 'direct') {
@@ -121,14 +157,21 @@ async function brokerFetch(token: string, path: string, init?: RequestInit): Pro
 
 function errorFromBody(status: number, text: string): DelegationHttpError {
   let body: { error?: string; message?: string } | undefined
-  try { body = JSON.parse(text) } catch { /* broker or proxy error */ }
+  try {
+    body = JSON.parse(text)
+  } catch {
+    /* broker or proxy error */
+  }
   const code = body?.error
   return new DelegationHttpError(status, body?.message ?? code ?? `Remote request failed (HTTP ${status})`, code)
 }
 
 async function readText(response: Response): Promise<string> {
-  try { return await response.text() }
-  catch { throw new DelegationHttpError(503, 'The response from the machine was interrupted', 'node_unreachable') }
+  try {
+    return await response.text()
+  } catch {
+    throw new DelegationHttpError(503, 'The response from the machine was interrupted', 'node_unreachable')
+  }
 }
 
 /**
@@ -151,7 +194,12 @@ export async function listDelegationNodes(): Promise<DelegationMachine[]> {
   } else {
     for (const node of fromBroker as Array<Omit<DelegationMachine, 'current'>>) {
       const device = isMachineDevice(node.device) ? node.device : undefined
-      byId.set(node.nodeId, { nodeId: node.nodeId, label: node.label, online: node.online, ...(device ? { device } : {}) })
+      byId.set(node.nodeId, {
+        nodeId: node.nodeId,
+        label: node.label,
+        online: node.online,
+        ...(device ? { device } : {}),
+      })
     }
   }
   for (const machine of onTailnet) {
@@ -165,7 +213,8 @@ export async function listDelegationNodes(): Promise<DelegationMachine[]> {
     })
   }
   for (const nodeId of trustedPeerIds()) {
-    if (!byId.has(nodeId)) byId.set(nodeId, { nodeId, label: getMachinePeerLabel(nodeId) || nodeId.slice(0, 8), online: false })
+    if (!byId.has(nodeId))
+      byId.set(nodeId, { nodeId, label: getMachinePeerLabel(nodeId) || nodeId.slice(0, 8), online: false })
   }
   const existingSelf = byId.get(self)
   if (!existingSelf) {
@@ -179,14 +228,17 @@ export async function listDelegationNodes(): Promise<DelegationMachine[]> {
     byId.set(self, { ...existingSelf, device: selfDevice })
   }
   return [...byId.values()].map((node) => ({
-    ...node, current: node.nodeId === self,
+    ...node,
+    current: node.nodeId === self,
     ...(node.nodeId === self ? {} : { paired: isTrustedPeer(node.nodeId) }),
   }))
 }
 
 async function brokerMachines(): Promise<Array<Omit<DelegationMachine, 'current'>>> {
   const { nodeToken } = localNode()
-  const response = await brokerFetch(nodeToken, '/agent/delegation-nodes', { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
+  const response = await brokerFetch(nodeToken, '/agent/delegation-nodes', {
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  })
   const text = await readText(response)
   if (!response.ok) throw errorFromBody(response.status, text)
   return JSON.parse(text) as Array<Omit<DelegationMachine, 'current'>>
@@ -198,7 +250,11 @@ const peerKeys = new Map<string, RemoteDirectionKeys>()
 function keysFor(target: string, nodeId: string): RemoteDirectionKeys {
   const peer = trustedPeerKey(target)
   if (!peer) {
-    throw new DelegationHttpError(403, 'This machine is not paired with that one. Pair them in Settings → Remote first.', 'machine_not_paired')
+    throw new DelegationHttpError(
+      403,
+      'This machine is not paired with that one. Pair them in Settings → Remote first.',
+      'machine_not_paired',
+    )
   }
   const cacheKey = `${target}:${peer.fingerprint}`
   let keys = peerKeys.get(cacheKey)
@@ -214,11 +270,16 @@ function keysFor(target: string, nodeId: string): RemoteDirectionKeys {
  * pairing claim, made before the two share a key. Its body carries its own
  * envelope, sealed under the pairing code.
  */
-export async function pairingClaimRequest<T>(target: string, body: unknown): Promise<{ status: number; body: T | null }> {
+export async function pairingClaimRequest<T>(
+  target: string,
+  body: unknown,
+): Promise<{ status: number; body: T | null }> {
   const self = selfNodeId()
   if (!DELEGATION_NODE_ID.test(target) || self === target) throw new DelegationHttpError(400, 'Select another machine')
   const init = {
-    method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    method: 'POST',
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   }
   // A machine found on the tailnet is asked there: it may not use Broker, and
   // the claim is sealed under the code either way. Its listener stamps who is
@@ -228,7 +289,9 @@ export async function pairingClaimRequest<T>(target: string, body: unknown): Pro
   if (direct) {
     try {
       response = await fetch(`${direct}${MACHINE_PAIR_CLAIM_PATH}`, {
-        ...init, redirect: 'error', headers: { 'Content-Type': 'application/json', [E2EE_DEVICE_HEADER]: self },
+        ...init,
+        redirect: 'error',
+        headers: { 'Content-Type': 'application/json', [E2EE_DEVICE_HEADER]: self },
       })
     } catch {
       throw new DelegationHttpError(503, 'Could not reach the machine over Tailscale', 'node_unreachable')
@@ -236,12 +299,17 @@ export async function pairingClaimRequest<T>(target: string, body: unknown): Pro
   } else {
     const { userId, nodeToken } = localNode()
     response = await brokerFetch(nodeToken, `/u/${encodeURIComponent(userId)}/n/${target}${MACHINE_PAIR_CLAIM_PATH}`, {
-      ...init, headers: { 'Content-Type': 'application/json' },
+      ...init,
+      headers: { 'Content-Type': 'application/json' },
     })
   }
   const text = await readText(response)
   let parsed: T | null = null
-  try { parsed = JSON.parse(text) as T } catch { /* broker or proxy error */ }
+  try {
+    parsed = JSON.parse(text) as T
+  } catch {
+    /* broker or proxy error */
+  }
   return { status: response.status, body: parsed }
 }
 
@@ -272,7 +340,8 @@ interface SendOptions {
 
 async function send(target: string, options: SendOptions): Promise<OpenedResponse> {
   const deviceId = selfNodeId()
-  if (!DELEGATION_NODE_ID.test(target) || deviceId === target) throw new DelegationHttpError(400, 'Select another machine')
+  if (!DELEGATION_NODE_ID.test(target) || deviceId === target)
+    throw new DelegationHttpError(400, 'Select another machine')
   const keys = keysFor(target, deviceId)
   const keyId = getDelegationKeypair().fingerprint
   const method = options.method.toUpperCase()
@@ -280,13 +349,22 @@ async function send(target: string, options: SendOptions): Promise<OpenedRespons
   // GET and HEAD carry the sealed (empty) body in a header; everything else in the body,
   // even when empty — the receiving machine opens a body for every other method.
   const hasBody = method !== 'GET' && method !== 'HEAD'
-  const innerContentType = hasBody ? options.contentType ?? '' : ''
-  const plaintext = typeof options.body === 'string' ? utf8(options.body) : options.body ?? new Uint8Array()
+  const innerContentType = hasBody ? (options.contentType ?? '') : ''
+  const plaintext = typeof options.body === 'string' ? utf8(options.body) : (options.body ?? new Uint8Array())
   const time = Date.now()
-  const envelope = seal(hasBody ? plaintext : new Uint8Array(), keys.request, requestAad({ method, apiPath, deviceId, keyId, innerContentType, time }))
+  const envelope = seal(
+    hasBody ? plaintext : new Uint8Array(),
+    keys.request,
+    requestAad({ method, apiPath, deviceId, keyId, innerContentType, time }),
+  )
   const context = responseContext({ method, apiPath, requestNonce: envelope.nonce })
-  const headers = new Headers({ [E2EE_HEADER]: REMOTE_E2EE_VERSION, [E2EE_DEVICE_HEADER]: deviceId, [E2EE_KEY_HEADER]: keyId,
-    [E2EE_INNER_CONTENT_TYPE_HEADER]: innerContentType, [E2EE_TIME_HEADER]: String(time) })
+  const headers = new Headers({
+    [E2EE_HEADER]: REMOTE_E2EE_VERSION,
+    [E2EE_DEVICE_HEADER]: deviceId,
+    [E2EE_KEY_HEADER]: keyId,
+    [E2EE_INNER_CONTENT_TYPE_HEADER]: innerContentType,
+    [E2EE_TIME_HEADER]: String(time),
+  })
   const payload = JSON.stringify(envelope)
   if (hasBody) headers.set('Content-Type', 'application/json')
   else headers.set(E2EE_PROOF_HEADER, payload)
@@ -299,24 +377,50 @@ async function send(target: string, options: SendOptions): Promise<OpenedRespons
     deadline.abort(new DOMException('The machine did not answer in time', 'TimeoutError'))
   }, options.openTimeoutMs ?? REQUEST_TIMEOUT_MS)
   try {
-    const { response, direct } = await machineFetch(target, apiPath, {
-      method, headers, body: hasBody ? payload : undefined,
-      signal: options.signal ? AbortSignal.any([options.signal, opening]) : opening,
-    }, opening)
+    const { response, direct } = await machineFetch(
+      target,
+      apiPath,
+      {
+        method,
+        headers,
+        body: hasBody ? payload : undefined,
+        signal: options.signal ? AbortSignal.any([options.signal, opening]) : opening,
+      },
+      opening,
+    )
     if (response.headers.get(E2EE_HEADER) !== REMOTE_E2EE_VERSION) {
       const text = await readText(response)
-      throw response.ok ? new DelegationHttpError(502, 'The machine returned an unencrypted response') : errorFromBody(response.status, text)
+      throw response.ok
+        ? new DelegationHttpError(502, 'The machine returned an unencrypted response')
+        : errorFromBody(response.status, text)
     }
     const framing = response.headers.get(E2EE_FRAMING_HEADER)
-    if (response.headers.get(E2EE_CONTEXT_HEADER) !== context || (framing !== 'ndjson' && framing !== 'sse') || !response.body) {
+    if (
+      response.headers.get(E2EE_CONTEXT_HEADER) !== context ||
+      (framing !== 'ndjson' && framing !== 'sse') ||
+      !response.body
+    ) {
       throw new DelegationHttpError(502, 'Invalid encrypted response')
     }
     const innerType = response.headers.get(E2EE_INNER_CONTENT_TYPE_HEADER) ?? ''
-    const aad = (seq: number, final: boolean) => responseFrameAad({
-      deviceId, keyId, context, status: response.status, framing, innerContentType: innerType, seq, final,
-    })
-    const chunks = decryptFrames(response.body, framing, keys.response, aad,
-      framing === 'sse' ? STREAM_IDLE_MS : options.bodyIdleMs ?? STREAM_IDLE_MS)
+    const aad = (seq: number, final: boolean) =>
+      responseFrameAad({
+        deviceId,
+        keyId,
+        context,
+        status: response.status,
+        framing,
+        innerContentType: innerType,
+        seq,
+        final,
+      })
+    const chunks = decryptFrames(
+      response.body,
+      framing,
+      keys.response,
+      aad,
+      framing === 'sse' ? STREAM_IDLE_MS : (options.bodyIdleMs ?? STREAM_IDLE_MS),
+    )
     return { response, innerType, chunks: direct ? watchDirect(chunks, target, direct, options.signal) : chunks }
   } finally {
     clearTimeout(timer)
@@ -329,7 +433,10 @@ async function send(target: string, options: SendOptions): Promise<OpenedRespons
  * hanging up says nothing about it.
  */
 async function* watchDirect(
-  chunks: AsyncGenerator<Uint8Array>, target: string, base: string, signal?: AbortSignal,
+  chunks: AsyncGenerator<Uint8Array>,
+  target: string,
+  base: string,
+  signal?: AbortSignal,
 ): AsyncGenerator<Uint8Array> {
   try {
     yield* chunks
@@ -342,7 +449,10 @@ async function* watchDirect(
 }
 
 async function* decryptFrames(
-  body: ReadableStream<Uint8Array>, framing: 'ndjson' | 'sse', key: Uint8Array, aad: (seq: number, final: boolean) => Uint8Array,
+  body: ReadableStream<Uint8Array>,
+  framing: 'ndjson' | 'sse',
+  key: Uint8Array,
+  aad: (seq: number, final: boolean) => Uint8Array,
   idleMs: number,
 ): AsyncGenerator<Uint8Array> {
   const reader = body.getReader()
@@ -350,10 +460,18 @@ async function* decryptFrames(
   const records = new RecordReader(framing)
   let seq = 0
   let idle: ReturnType<typeof setTimeout> | undefined
-  const read = () => new Promise<Awaited<ReturnType<typeof reader.read>>>((resolve, reject) => {
-    idle = setTimeout(() => reject(new DelegationHttpError(504, 'The machine stopped responding', 'node_unreachable')), idleMs)
-    reader.read().then(resolve, () => reject(new DelegationHttpError(503, 'The connection to the machine was lost', 'node_unreachable')))
-  }).finally(() => clearTimeout(idle))
+  const read = () =>
+    new Promise<Awaited<ReturnType<typeof reader.read>>>((resolve, reject) => {
+      idle = setTimeout(
+        () => reject(new DelegationHttpError(504, 'The machine stopped responding', 'node_unreachable')),
+        idleMs,
+      )
+      reader
+        .read()
+        .then(resolve, () =>
+          reject(new DelegationHttpError(503, 'The connection to the machine was lost', 'node_unreachable')),
+        )
+    }).finally(() => clearTimeout(idle))
   try {
     for (;;) {
       const record = records.next()
@@ -377,11 +495,20 @@ async function* decryptFrames(
 
 /** A JSON request to another machine. */
 /** `signal` lets a caller with a shorter budget give up early; the request is aborted on the wire too. */
-export async function delegationRequest<T>(target: string, apiPath: string, body?: unknown, options: { signal?: AbortSignal } = {}): Promise<T> {
+export async function delegationRequest<T>(
+  target: string,
+  apiPath: string,
+  body?: unknown,
+  options: { signal?: AbortSignal } = {},
+): Promise<T> {
   const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS)
   const { response, chunks } = await send(target, {
-    method: body === undefined ? 'GET' : 'POST', apiPath, signal: options.signal ? AbortSignal.any([options.signal, timeout]) : timeout,
-    ...(body === undefined ? {} : { body: typeof body === 'string' ? body : JSON.stringify(body), contentType: 'application/json' }),
+    method: body === undefined ? 'GET' : 'POST',
+    apiPath,
+    signal: options.signal ? AbortSignal.any([options.signal, timeout]) : timeout,
+    ...(body === undefined
+      ? {}
+      : { body: typeof body === 'string' ? body : JSON.stringify(body), contentType: 'application/json' }),
   })
   const parts: Uint8Array[] = []
   for await (const chunk of chunks) parts.push(chunk)
@@ -395,10 +522,21 @@ const RELAY_OPEN_TIMEOUT_MS = 5 * 60_000
 const RELAY_BODY_IDLE_MS = 5 * 60_000
 
 /** Response headers that describe the encrypted hop, not the route's answer. */
-const HOP_HEADERS = new Set([
-  E2EE_HEADER, E2EE_CONTEXT_HEADER, E2EE_FRAMING_HEADER, E2EE_INNER_CONTENT_TYPE_HEADER,
-  'content-type', 'content-length', 'content-encoding', 'transfer-encoding', 'connection', 'keep-alive', 'cache-control',
-].map((name) => name.toLowerCase()))
+const HOP_HEADERS = new Set(
+  [
+    E2EE_HEADER,
+    E2EE_CONTEXT_HEADER,
+    E2EE_FRAMING_HEADER,
+    E2EE_INNER_CONTENT_TYPE_HEADER,
+    'content-type',
+    'content-length',
+    'content-encoding',
+    'transfer-encoding',
+    'connection',
+    'keep-alive',
+    'cache-control',
+  ].map((name) => name.toLowerCase()),
+)
 
 /**
  * Replays one of this machine's own API requests on another machine of the
@@ -416,7 +554,8 @@ export async function relayRequest(target: string, apiPath: string, request: Req
   // pending on a quiet event stream would otherwise wait for its next event.
   const stop = new AbortController()
   const { response, innerType, chunks } = await send(target, {
-    method, apiPath,
+    method,
+    apiPath,
     body: hasBody ? new Uint8Array(await request.arrayBuffer()) : undefined,
     contentType: request.headers.get('content-type') ?? '',
     signal: AbortSignal.any([request.signal, stop.signal]),
@@ -453,7 +592,13 @@ export async function relayRequest(target: string, apiPath: string, request: Req
 }
 
 async function drain(chunks: AsyncGenerator<Uint8Array>): Promise<void> {
-  try { for await (const _ of chunks) { /* discard */ } } catch { /* nothing to deliver */ }
+  try {
+    for await (const _ of chunks) {
+      /* discard */
+    }
+  } catch {
+    /* nothing to deliver */
+  }
 }
 
 /**
@@ -462,7 +607,10 @@ async function drain(chunks: AsyncGenerator<Uint8Array>): Promise<void> {
  * authenticates; this machine's delegation identity; and the keys each frame
  * is sealed with.
  */
-export async function delegationSocket(target: string, apiPath: string): Promise<{
+export async function delegationSocket(
+  target: string,
+  apiPath: string,
+): Promise<{
   url: string
   /** Only through Broker, which reads its token from it. */
   protocol?: string
@@ -473,7 +621,8 @@ export async function delegationSocket(target: string, apiPath: string): Promise
   session: string
 }> {
   const deviceId = selfNodeId()
-  if (!DELEGATION_NODE_ID.test(target) || deviceId === target) throw new DelegationHttpError(400, 'Select another machine')
+  if (!DELEGATION_NODE_ID.test(target) || deviceId === target)
+    throw new DelegationHttpError(400, 'Select another machine')
   const keys = keysFor(target, deviceId)
   const keyId = getDelegationKeypair().fingerprint
   const time = Date.now()
@@ -494,5 +643,12 @@ export async function delegationSocket(target: string, apiPath: string): Promise
   url.searchParams.set('keyId', keyId)
   url.searchParams.set(WEBSOCKET_TIME_PARAM, String(time))
   url.searchParams.set(WEBSOCKET_NONCE_PARAM, nonce)
-  return { url: url.toString(), ...(protocol ? { protocol } : {}), deviceId, keyId, keys, session: webSocketSession(time, nonce) }
+  return {
+    url: url.toString(),
+    ...(protocol ? { protocol } : {}),
+    deviceId,
+    keyId,
+    keys,
+    session: webSocketSession(time, nonce),
+  }
 }

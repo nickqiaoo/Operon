@@ -1,6 +1,6 @@
-import { FormattedMessage } from 'react-intl';
-import { Workflow as WorkflowIcon } from 'lucide-react';
-import { SpecIcon } from '@/components/icons/SpecIcon';
+import { FormattedMessage } from 'react-intl'
+import { Workflow as WorkflowIcon } from 'lucide-react'
+import { SpecIcon } from '@/components/icons/SpecIcon'
 import {
   Trace,
   TraceCollapsible,
@@ -10,8 +10,8 @@ import {
   TraceIcon,
   TraceLine,
   TraceTitle,
-} from '@/components/ui/trace';
-import { MarkdownRenderer } from '@/components/ui/markdown-renderer';
+} from '@/components/ui/trace'
+import { MarkdownRenderer } from '@/components/ui/markdown-renderer'
 
 /**
  * A finished workflow's result, as it lands in the conversation.
@@ -22,10 +22,10 @@ import { MarkdownRenderer } from '@/components/ui/markdown-renderer';
  * one more step line in the turn (Trace), closed, opening onto the result.
  */
 
-const WORKFLOW_RESULT_TAG = '<workflow-result>';
+const WORKFLOW_RESULT_TAG = '<workflow-result>'
 
 export function isWorkflowResultMessage(text: string): boolean {
-  return text.includes(WORKFLOW_RESULT_TAG);
+  return text.includes(WORKFLOW_RESULT_TAG)
 }
 
 /**
@@ -34,35 +34,41 @@ export function isWorkflowResultMessage(text: string): boolean {
  * "workflow finished" strip after each stage only repeats it.
  */
 export function isSpecWorkflowResult(text: string): boolean {
-  return /^OperonSpec #\d+$/.test(tagValue(text, 'name') ?? '');
+  return /^OperonSpec #\d+$/.test(tagValue(text, 'name') ?? '')
 }
 
 function tagValue(text: string, tag: string): string | undefined {
-  const match = new RegExp(`<${tag}>\\s*([\\s\\S]*?)\\s*</${tag}>`).exec(text);
-  return match?.[1];
+  const match = new RegExp(`<${tag}>\\s*([\\s\\S]*?)\\s*</${tag}>`).exec(text)
+  return match?.[1]
 }
 
 export function WorkflowResultMessage({ text }: { text: string }) {
-  const name = tagValue(text, 'name') ?? 'workflow';
-  const status = tagValue(text, 'status') ?? 'completed';
-  const result = tagValue(text, 'result');
-  const error = tagValue(text, 'error');
-  const ok = status === 'completed';
-  const body = result ?? error;
+  const name = tagValue(text, 'name') ?? 'workflow'
+  const status = tagValue(text, 'status') ?? 'completed'
+  const result = tagValue(text, 'result')
+  const error = tagValue(text, 'error')
+  const ok = status === 'completed'
+  const body = result ?? error
 
   const line = (
     <TraceLine status={ok ? undefined : 'error'}>
-      <TraceIcon><WorkflowIcon /></TraceIcon>
+      <TraceIcon>
+        <WorkflowIcon />
+      </TraceIcon>
       <TraceTitle>{name}</TraceTitle>
       <TraceDescription className={ok ? 'text-status-ok' : 'text-status-error'}>
         {ok ? (
           <FormattedMessage id="editor.workflowResult.completed" defaultMessage="workflow finished" />
         ) : (
-          <FormattedMessage id="editor.workflowResult.ended" defaultMessage="workflow ended: {status}" values={{ status }} />
+          <FormattedMessage
+            id="editor.workflowResult.ended"
+            defaultMessage="workflow ended: {status}"
+            values={{ status }}
+          />
         )}
       </TraceDescription>
     </TraceLine>
-  );
+  )
 
   return (
     <Trace className="mt-1">
@@ -77,7 +83,7 @@ export function WorkflowResultMessage({ text }: { text: string }) {
         line
       )}
     </Trace>
-  );
+  )
 }
 
 /**
@@ -88,20 +94,22 @@ export function WorkflowResultMessage({ text }: { text: string }) {
  * composer carry what to do about it.
  */
 export function parseSpecNotice(text: string): { spec: string; body: string } | undefined {
-  const match = /<spec-notice spec="(\d+)">\s*([\s\S]*?)\s*<\/spec-notice>/.exec(text);
-  return match ? { spec: match[1], body: match[2] } : undefined;
+  const match = /<spec-notice spec="(\d+)">\s*([\s\S]*?)\s*<\/spec-notice>/.exec(text)
+  return match ? { spec: match[1], body: match[2] } : undefined
 }
 
 export function SpecNoticeMessage({ notice }: { notice: { spec: string; body: string } }) {
   return (
     <Trace className="mt-1">
       <TraceLine className="items-start">
-        <TraceIcon className="mt-0.5"><SpecIcon /></TraceIcon>
+        <TraceIcon className="mt-0.5">
+          <SpecIcon />
+        </TraceIcon>
         {/* Wraps rather than truncating: the notice is the whole message. */}
         <span className="min-w-0">
           <span className="font-mono">#{notice.spec}</span> · {notice.body}
         </span>
       </TraceLine>
     </Trace>
-  );
+  )
 }

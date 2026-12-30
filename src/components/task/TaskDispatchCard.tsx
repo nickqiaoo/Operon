@@ -13,7 +13,12 @@ import { DispatchTaskDialog } from './DispatchTaskDialog'
  * A board task created from a conversation: opens the task, and while it is still
  * todo dispatches it through the board's own form without another round of chat.
  */
-export function TaskDispatchCard({ projectId, taskId, taskNumber, title }: {
+export function TaskDispatchCard({
+  projectId,
+  taskId,
+  taskNumber,
+  title,
+}: {
   projectId: number
   taskId: number
   taskNumber: number
@@ -25,22 +30,35 @@ export function TaskDispatchCard({ projectId, taskId, taskNumber, title }: {
   const { data: agents = [] } = useAssignableAgents(open)
 
   const canDispatch = task?.status === 'todo' && task.specStage == null
-  const assignee = task && task.status !== 'todo'
-    ? task.assignedAgent ? `@${task.assignedAgent.name}` : task.conversation && task.executionAgent?.name : undefined
+  const assignee =
+    task && task.status !== 'todo'
+      ? task.assignedAgent
+        ? `@${task.assignedAgent.name}`
+        : task.conversation && task.executionAgent?.name
+      : undefined
 
   return (
     <Trace>
       <div className="flex min-w-0 items-center gap-2">
         <button type="button" className="min-w-0 flex-1" onClick={() => requestOpenTask({ projectId, taskId })}>
           <TraceLine>
-            <TraceIcon><ClipboardList /></TraceIcon>
+            <TraceIcon>
+              <ClipboardList />
+            </TraceIcon>
             <TraceTitle>
-              <FormattedMessage id="editor.taskCreated.named" defaultMessage="Created task {title}" values={{ title: task?.title ?? title }} />
+              <FormattedMessage
+                id="editor.taskCreated.named"
+                defaultMessage="Created task {title}"
+                values={{ title: task?.title ?? title }}
+              />
             </TraceTitle>
             <TraceDescription className="font-mono">
-              #{taskNumber}{assignee ? ` · ${assignee}` : ''}
+              #{taskNumber}
+              {assignee ? ` · ${assignee}` : ''}
             </TraceDescription>
-            <TraceIcon><ChevronRightIcon /></TraceIcon>
+            <TraceIcon>
+              <ChevronRightIcon />
+            </TraceIcon>
           </TraceLine>
         </button>
         {canDispatch && (
@@ -53,8 +71,12 @@ export function TaskDispatchCard({ projectId, taskId, taskNumber, title }: {
       {open && task && (
         // Board tasks here are this machine's, whichever machine the conversation runs on.
         <ChatApiProvider nodeId={undefined}>
-          <DispatchTaskDialog task={task} agents={agents} onClose={() => setOpen(false)}
-            onDispatched={() => void queryClient.invalidateQueries({ queryKey: taskKeys.detail(taskId) })} />
+          <DispatchTaskDialog
+            task={task}
+            agents={agents}
+            onClose={() => setOpen(false)}
+            onDispatched={() => void queryClient.invalidateQueries({ queryKey: taskKeys.detail(taskId) })}
+          />
         </ChatApiProvider>
       )}
     </Trace>

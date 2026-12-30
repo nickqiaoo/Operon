@@ -34,11 +34,19 @@ export const canvasOpSchema = z.discriminatedUnion('op', [
     })
     .strict(),
   z
-    .object({ op: z.literal('update_node'), id: ref, name: name.optional(), data: data.optional(), position: position.optional() })
+    .object({
+      op: z.literal('update_node'),
+      id: ref,
+      name: name.optional(),
+      data: data.optional(),
+      position: position.optional(),
+    })
     .strict(),
   z.object({ op: z.literal('remove_node'), id: ref }).strict(),
   z.object({ op: z.literal('connect'), source: ref, target: ref, sourceHandle: z.string().min(1).optional() }).strict(),
-  z.object({ op: z.literal('disconnect'), source: ref, target: ref, sourceHandle: z.string().min(1).optional() }).strict(),
+  z
+    .object({ op: z.literal('disconnect'), source: ref, target: ref, sourceHandle: z.string().min(1).optional() })
+    .strict(),
   z.object({ op: z.literal('layout') }).strict(),
 ])
 export type CanvasOp = z.infer<typeof canvasOpSchema>

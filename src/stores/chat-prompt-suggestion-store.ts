@@ -1,5 +1,5 @@
-import { create } from "zustand"
-import { chatKey, replaceNodeEntries, type ChatKey, type ChatRef, type NodeKey } from "@/lib/chat-ref"
+import { create } from 'zustand'
+import { chatKey, replaceNodeEntries, type ChatKey, type ChatRef, type NodeKey } from '@/lib/chat-ref'
 
 /**
  * Each conversation's next-prompt guess from Claude Code, mirrored from the
@@ -16,7 +16,11 @@ export const useChatPromptSuggestionStore = create<{
   suggestionByChat: new Map(),
   sync: (node, chats) =>
     set((state) => ({
-      suggestionByChat: replaceNodeEntries(state.suggestionByChat, node, chats.map((chat): [number, string] => [chat.chatId, chat.text])),
+      suggestionByChat: replaceNodeEntries(
+        state.suggestionByChat,
+        node,
+        chats.map((chat): [number, string] => [chat.chatId, chat.text]),
+      ),
     })),
   set: (chat, text) =>
     set((state) => {
@@ -33,5 +37,5 @@ export const useChatPromptSuggestionStore = create<{
 /** The chat's current guess at what the user will type next, if any. */
 export function useChatPromptSuggestion(chat: ChatRef | undefined): string | null {
   const key = chat ? chatKey(chat) : undefined
-  return useChatPromptSuggestionStore((state) => (key == null ? null : state.suggestionByChat.get(key) ?? null))
+  return useChatPromptSuggestionStore((state) => (key == null ? null : (state.suggestionByChat.get(key) ?? null)))
 }

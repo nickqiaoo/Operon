@@ -27,7 +27,7 @@ export function memoryMaintenanceRoutes(storage: MemoryMaintenanceStorageAdapter
   })
 
   router.patch('/config', async (c) => {
-    const body = await c.req.json<UpdateBody>().catch(() => ({} as UpdateBody))
+    const body = await c.req.json<UpdateBody>().catch(() => ({}) as UpdateBody)
     const updates: Partial<Omit<MemoryMaintenanceConfig, 'updatedAt'>> = {}
 
     if (body.enabled !== undefined) updates.enabled = !!body.enabled

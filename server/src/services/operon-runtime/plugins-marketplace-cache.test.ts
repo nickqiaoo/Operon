@@ -32,7 +32,9 @@ async function extract(destDir: string, version: string): Promise<string> {
 
 function deferred(): { promise: Promise<void>; resolve: () => void } {
   let resolve!: () => void
-  const promise = new Promise<void>((r) => { resolve = r })
+  const promise = new Promise<void>((r) => {
+    resolve = r
+  })
   return { promise, resolve }
 }
 
@@ -49,7 +51,9 @@ async function ageCache(ms: number): Promise<void> {
 }
 
 describe('marketplace repo cache', () => {
-  beforeEach(() => { materialize.mockReset() })
+  beforeEach(() => {
+    materialize.mockReset()
+  })
   afterAll(async () => {
     await rm(dataDir, { recursive: true, force: true })
   })

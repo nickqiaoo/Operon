@@ -163,7 +163,9 @@ export function startAgent(opts: AgentOptions): AgentHandle {
         }
         case 'ws-open': {
           const open = f as WSOpenFrame
-          const forget = (): void => { sockets.delete(open.id) }
+          const forget = (): void => {
+            sockets.delete(open.id)
+          }
           sockets.set(open.id, new LocalWS(open, uplink.open(open.id), ctx, forget))
           break
         }
@@ -183,9 +185,7 @@ export function startAgent(opts: AgentOptions): AgentHandle {
 
     try {
       // 1) Open the SSE downlink.
-      const device = typeof opts.device === 'function'
-        ? await opts.device().catch(() => undefined)
-        : opts.device
+      const device = typeof opts.device === 'function' ? await opts.device().catch(() => undefined) : opts.device
       const downRes = await fetch(
         `${opts.brokerUrl}/agent/down?v=${TUNNEL_PROTOCOL}&label=${encodeURIComponent(opts.label)}`,
         {

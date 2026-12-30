@@ -10,8 +10,7 @@ export const canvasPluginId = 'canvas-workflow'
 const managed = join(HARNESS_HOME_DIR, 'plugins', 'builtin', canvasPluginId)
 export function builtinAssets(id: string) {
   const resources = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath
-  if (resources && existsSync(join(resources, 'builtin-plugins', id)))
-    return join(resources, 'builtin-plugins', id)
+  if (resources && existsSync(join(resources, 'builtin-plugins', id))) return join(resources, 'builtin-plugins', id)
   let dir = dirname(fileURLToPath(import.meta.url))
   while (dir !== dirname(dir)) {
     const source = join(dir, 'server/src/builtin-plugins', id)

@@ -1,33 +1,27 @@
-import { useEffect, useState } from "react"
-import { useIntl, FormattedMessage } from "react-intl"
-import { ArrowUp, Check, ChevronDown, GitBranch, GitCommitHorizontal, Loader2, Plus, X } from "lucide-react"
-import { toast } from "sonner"
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from "@/components/ui/dialog"
-import { Button } from "@/components/ui/button"
-import { Switch } from "@/components/ui/switch"
+import { useState } from 'react'
+import { useIntl, FormattedMessage } from 'react-intl'
+import { ArrowUp, Check, ChevronDown, GitBranch, GitCommitHorizontal, Loader2, Plus, X } from 'lucide-react'
+import { toast } from 'sonner'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
+import { Switch } from '@/components/ui/switch'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import { cn } from "@/lib/utils"
-import { useChatApi } from "@/lib/chat-api-context"
-import { useGitStatus } from "@/lib/git-queries"
-import { useGitWorkflow } from "./use-git-workflow"
-import { Input } from "@/components/ui/input"
-import { Textarea } from "@/components/ui/textarea"
-import { FIELD_LABEL } from "@/components/ui/form-styles"
+} from '@/components/ui/dropdown-menu'
+import { cn } from '@/lib/utils'
+import { useChatApi } from '@/lib/chat-api-context'
+import { useGitPushStatus, useGitStatus } from '@/lib/git-queries'
+import { useGitWorkflow } from './use-git-workflow'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
+import { FIELD_LABEL } from '@/components/ui/form-styles'
 
 /** Codex next-step actions shown in the unified commit/push modal. */
-type NextStep = "commit" | "commit-and-push" | "push"
+type NextStep = 'commit' | 'commit-and-push' | 'push'
 
 interface CommitDialogProps {
   open: boolean
@@ -55,35 +49,36 @@ export function CommitDialog({
   const api = useChatApi()
   const intl = useIntl()
   const { run, running } = useGitWorkflow(rootPath)
-  const [nextStep, setNextStep] = useState<NextStep>("commit")
-  const [message, setMessage] = useState("")
+  const [nextStep, setNextStep] = useState<NextStep>('commit')
+  const [message, setMessage] = useState('')
   const [includeUnstaged, setIncludeUnstaged] = useState(true)
   const [force, setForce] = useState(false)
   const [generating, setGenerating] = useState(false)
-  const [noUpstream, setNoUpstream] = useState(false)
-  const [ahead, setAhead] = useState(0)
-  const [statusBranch, setStatusBranch] = useState<string | null>(branch)
+  // The branch this dialog created, until the repo's status catches up.
+  const [createdBranch, setCreatedBranch] = useState<string | null>(null)
   // Non-null once the user picks "New branch" — created right before the commit
   // so an abandoned dialog leaves the repo untouched.
   const [newBranch, setNewBranch] = useState<string | null>(null)
 
-  useEffect(() => {
-    if (!open) return
-    setMessage("")
-    setIncludeUnstaged(true)
-    setForce(false)
-    setGenerating(false)
-    setStatusBranch(branch)
-    setNewBranch(null)
-    void api
-      .gitPushStatus(rootPath)
-      .then((s) => {
-        setNoUpstream(s.upstream == null)
-        setAhead(s.ahead)
-        if (s.branch) setStatusBranch(s.branch)
-      })
-      .catch(() => {})
-  }, [open, rootPath, branch])
+  // Opening it starts an empty form.
+  const formKey = open ? `${rootPath}\n${branch ?? ''}` : null
+  const [shownForm, setShownForm] = useState<string | null>(null)
+  if (formKey !== shownForm) {
+    setShownForm(formKey)
+    if (formKey !== null) {
+      setMessage('')
+      setIncludeUnstaged(true)
+      setForce(false)
+      setGenerating(false)
+      setCreatedBranch(null)
+      setNewBranch(null)
+    }
+  }
+
+  const { data: pushStatus } = useGitPushStatus(rootPath, { enabled: open })
+  const noUpstream = !!pushStatus && pushStatus.upstream == null
+  const ahead = pushStatus?.ahead ?? 0
+  const statusBranch = createdBranch ?? (pushStatus?.branch || branch)
 
   // The working tree decides what is possible, not the review's current scope:
   // the diff can be showing a past commit while the tree is clean.
@@ -101,14 +96,16 @@ export function CommitDialog({
 
   // Land on a step that can actually run — opening on a disabled "Commit" with
   // an empty tree was the old behaviour and it just failed on Continue.
-  useEffect(() => {
-    if (!open) return
-    setNextStep(canCommit ? "commit" : canPush ? "push" : "commit")
-  }, [open, canCommit, canPush])
+  const possible = open ? `${canCommit}:${canPush}` : null
+  const [shownPossible, setShownPossible] = useState<string | null>(null)
+  if (possible !== shownPossible) {
+    setShownPossible(possible)
+    if (possible !== null) setNextStep(!canCommit && canPush ? 'push' : 'commit')
+  }
 
   const busy = running || generating
-  const needsCommit = nextStep === "commit" || nextStep === "commit-and-push"
-  const needsPush = nextStep === "push" || nextStep === "commit-and-push"
+  const needsCommit = nextStep === 'commit' || nextStep === 'commit-and-push'
+  const needsPush = nextStep === 'push' || nextStep === 'commit-and-push'
 
   const handleContinue = async () => {
     let finalMessage = message.trim()
@@ -123,9 +120,9 @@ export function CommitDialog({
             error instanceof Error
               ? error.message
               : intl.formatMessage({
-                  id: "commit.error.generate",
-                  defaultMessage: "Failed to generate commit message",
-                })
+                  id: 'commit.error.generate',
+                  defaultMessage: 'Failed to generate commit message',
+                }),
           )
           setGenerating(false)
           return
@@ -134,9 +131,9 @@ export function CommitDialog({
         if (!finalMessage) {
           toast.error(
             intl.formatMessage({
-              id: "commit.error.empty",
+              id: 'commit.error.empty',
               defaultMessage: "Couldn't generate a commit message.",
-            })
+            }),
           )
           return
         }
@@ -152,28 +149,26 @@ export function CommitDialog({
           error instanceof Error
             ? error.message
             : intl.formatMessage({
-                id: "commit.error.branch",
-                defaultMessage: "Failed to create the branch",
-              })
+                id: 'commit.error.branch',
+                defaultMessage: 'Failed to create the branch',
+              }),
         )
         return
       }
-      setStatusBranch(targetBranch)
+      setCreatedBranch(targetBranch)
       setNewBranch(null)
     }
 
     const steps =
-      nextStep === "commit"
-        ? (["commit"] as const)
-        : nextStep === "push"
-          ? (["push"] as const)
-          : (["commit", "push"] as const)
+      nextStep === 'commit'
+        ? (['commit'] as const)
+        : nextStep === 'push'
+          ? (['push'] as const)
+          : (['commit', 'push'] as const)
 
     const ok = await run({
       steps: [...steps],
-      commit: needsCommit
-        ? { message: finalMessage, includeUnstaged }
-        : undefined,
+      commit: needsCommit ? { message: finalMessage, includeUnstaged } : undefined,
       // A branch created a moment ago has no upstream yet, whatever the status
       // said when the dialog opened.
       push: needsPush ? { setUpstream: noUpstream || !!targetBranch, force } : undefined,
@@ -217,12 +212,8 @@ export function CommitDialog({
                       values={{ count: uncommittedCount }}
                     />
                   </span>
-                  {uncommittedCount > 0 && additions > 0 && (
-                    <span className="text-diff-add">+{additions}</span>
-                  )}
-                  {uncommittedCount > 0 && deletions > 0 && (
-                    <span className="text-diff-remove">-{deletions}</span>
-                  )}
+                  {uncommittedCount > 0 && additions > 0 && <span className="text-diff-add">+{additions}</span>}
+                  {uncommittedCount > 0 && deletions > 0 && <span className="text-diff-remove">-{deletions}</span>}
                 </span>
               </div>
             </div>
@@ -231,16 +222,9 @@ export function CommitDialog({
               <>
                 <label className="flex cursor-pointer items-center justify-between gap-3">
                   <span className="text-sm">
-                    <FormattedMessage
-                      id="commit.includeUnstaged"
-                      defaultMessage="Include unstaged changes"
-                    />
+                    <FormattedMessage id="commit.includeUnstaged" defaultMessage="Include unstaged changes" />
                   </span>
-                  <Switch
-                    checked={includeUnstaged}
-                    onCheckedChange={setIncludeUnstaged}
-                    disabled={busy}
-                  />
+                  <Switch checked={includeUnstaged} onCheckedChange={setIncludeUnstaged} disabled={busy} />
                 </label>
 
                 <div className="space-y-1.5">
@@ -253,8 +237,8 @@ export function CommitDialog({
                     value={message}
                     onChange={(e) => setMessage(e.target.value)}
                     placeholder={intl.formatMessage({
-                      id: "commit.messagePlaceholder",
-                      defaultMessage: "Leave empty to auto-generate",
+                      id: 'commit.messagePlaceholder',
+                      defaultMessage: 'Leave empty to auto-generate',
                     })}
                     spellCheck={false}
                     disabled={busy}
@@ -266,7 +250,7 @@ export function CommitDialog({
             {needsPush && (
               <label className="flex cursor-pointer items-center justify-between gap-3">
                 <span className="text-sm">
-                  <FormattedMessage id="push.forcePush" defaultMessage="Force push" />{" "}
+                  <FormattedMessage id="push.forcePush" defaultMessage="Force push" />{' '}
                   <span className="text-muted-foreground">(--force-with-lease)</span>
                 </span>
                 <Switch checked={force} onCheckedChange={setForce} disabled={busy} />
@@ -281,33 +265,33 @@ export function CommitDialog({
                 <StepRow
                   icon={<GitCommitHorizontal className="h-4 w-4" />}
                   label={intl.formatMessage({
-                    id: "push.step.commit",
-                    defaultMessage: "Commit",
+                    id: 'push.step.commit',
+                    defaultMessage: 'Commit',
                   })}
-                  selected={nextStep === "commit"}
-                  onSelect={() => setNextStep("commit")}
+                  selected={nextStep === 'commit'}
+                  onSelect={() => setNextStep('commit')}
                   disabled={busy || !canCommit}
                 />
                 <div className="border-t border-border/40" />
                 <StepRow
                   icon={<GitCommitHorizontal className="h-4 w-4" />}
                   label={intl.formatMessage({
-                    id: "push.step.commitAndPush",
-                    defaultMessage: "Commit and push",
+                    id: 'push.step.commitAndPush',
+                    defaultMessage: 'Commit and push',
                   })}
-                  selected={nextStep === "commit-and-push"}
-                  onSelect={() => setNextStep("commit-and-push")}
+                  selected={nextStep === 'commit-and-push'}
+                  onSelect={() => setNextStep('commit-and-push')}
                   disabled={busy || !canCommit}
                 />
                 <div className="border-t border-border/40" />
                 <StepRow
                   icon={<ArrowUp className="h-4 w-4" />}
                   label={intl.formatMessage({
-                    id: "push.step.push",
-                    defaultMessage: "Push",
+                    id: 'push.step.push',
+                    defaultMessage: 'Push',
                   })}
-                  selected={nextStep === "push"}
-                  onSelect={() => setNextStep("push")}
+                  selected={nextStep === 'push'}
+                  onSelect={() => setNextStep('push')}
                   disabled={busy || !canPush}
                 />
               </div>
@@ -319,7 +303,7 @@ export function CommitDialog({
                   />
                 </p>
               )}
-              {nextStep === "commit-and-push" && (
+              {nextStep === 'commit-and-push' && (
                 <p className="ml-1 text-[11px] text-muted-foreground">
                   <FormattedMessage
                     id="push.commitAndPushHint"
@@ -332,13 +316,7 @@ export function CommitDialog({
         </div>
 
         <DialogFooter className="mx-0 mb-0 px-5">
-          <Button
-            size="sm"
-            variant="ghost"
-            className="h-8"
-            onClick={() => onOpenChange(false)}
-            disabled={busy}
-          >
+          <Button size="sm" variant="ghost" className="h-8" onClick={() => onOpenChange(false)} disabled={busy}>
             <FormattedMessage id="common.cancel" defaultMessage="Cancel" />
           </Button>
           <Button
@@ -346,16 +324,14 @@ export function CommitDialog({
             variant="secondary"
             className="h-8 gap-1.5"
             onClick={handleContinue}
-            disabled={
-              busy || nothingToDo || (newBranch != null && newBranch.trim().length === 0)
-            }
+            disabled={busy || nothingToDo || (newBranch != null && newBranch.trim().length === 0)}
           >
             {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             {generating
-              ? intl.formatMessage({ id: "commit.generating", defaultMessage: "Generating…" })
+              ? intl.formatMessage({ id: 'commit.generating', defaultMessage: 'Generating…' })
               : running
-                ? intl.formatMessage({ id: "push.working", defaultMessage: "Working…" })
-                : intl.formatMessage({ id: "common.continue", defaultMessage: "Continue" })}
+                ? intl.formatMessage({ id: 'push.working', defaultMessage: 'Working…' })
+                : intl.formatMessage({ id: 'common.continue', defaultMessage: 'Continue' })}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -382,10 +358,8 @@ function StepRow({
       onClick={onSelect}
       disabled={disabled}
       className={cn(
-        "flex w-full items-center gap-3 px-3 py-2.5 text-sm transition-colors disabled:pointer-events-none disabled:opacity-50",
-        selected
-          ? "bg-muted/50 text-foreground"
-          : "text-muted-foreground hover:bg-accent-hover hover:text-foreground"
+        'flex w-full items-center gap-3 px-3 py-2.5 text-sm transition-colors disabled:pointer-events-none disabled:opacity-50',
+        selected ? 'bg-muted/50 text-foreground' : 'text-muted-foreground hover:bg-accent-hover hover:text-foreground',
       )}
     >
       <span className="text-muted-foreground">{icon}</span>
@@ -422,8 +396,8 @@ function BranchTarget({
           value={newBranch}
           onChange={(e) => onNewBranchChange(e.target.value)}
           placeholder={intl.formatMessage({
-            id: "commit.newBranchPlaceholder",
-            defaultMessage: "new-branch-name",
+            id: 'commit.newBranchPlaceholder',
+            defaultMessage: 'new-branch-name',
           })}
           spellCheck={false}
           disabled={disabled}
@@ -433,7 +407,7 @@ function BranchTarget({
           type="button"
           onClick={() => onNewBranchChange(null)}
           disabled={disabled}
-          aria-label={intl.formatMessage({ id: "common.cancel", defaultMessage: "Cancel" })}
+          aria-label={intl.formatMessage({ id: 'common.cancel', defaultMessage: 'Cancel' })}
           className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-secondary-hover hover:text-foreground"
         >
           <X className="h-3.5 w-3.5" />
@@ -450,7 +424,7 @@ function BranchTarget({
           className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-border/50 bg-background/60 px-2 text-xs font-medium transition-colors hover:bg-secondary-hover disabled:opacity-50"
         >
           <GitBranch className="h-3.5 w-3.5 text-muted-foreground" />
-          {currentBranch ?? "—"}
+          {currentBranch ?? '—'}
           <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
         </button>
       </DropdownMenuTrigger>
@@ -460,10 +434,10 @@ function BranchTarget({
         </DropdownMenuLabel>
         <DropdownMenuItem className="gap-2" onSelect={() => onNewBranchChange(null)}>
           <GitBranch className="h-4 w-4 text-muted-foreground" />
-          <span className="flex-1 truncate">{currentBranch ?? "—"}</span>
+          <span className="flex-1 truncate">{currentBranch ?? '—'}</span>
           <Check className="h-4 w-4" />
         </DropdownMenuItem>
-        <DropdownMenuItem className="gap-2" onSelect={() => onNewBranchChange("")}>
+        <DropdownMenuItem className="gap-2" onSelect={() => onNewBranchChange('')}>
           <Plus className="h-4 w-4 text-muted-foreground" />
           <FormattedMessage id="commit.newBranch" defaultMessage="New branch" />
         </DropdownMenuItem>

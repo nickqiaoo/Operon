@@ -14,12 +14,8 @@ interface AcpContextUsage {
 
 /** Pull the acp providerMetadata's contextUsage off a finish-step part. */
 function contextUsageOf(parts: { type: string }[]): AcpContextUsage | undefined {
-  const finishStep = parts.find((p) => p.type === 'finish-step') as
-    | { providerMetadata?: unknown }
-    | undefined
-  const metadata = finishStep?.providerMetadata as
-    | { acp?: { contextUsage?: AcpContextUsage } }
-    | undefined
+  const finishStep = parts.find((p) => p.type === 'finish-step') as { providerMetadata?: unknown } | undefined
+  const metadata = finishStep?.providerMetadata as { acp?: { contextUsage?: AcpContextUsage } } | undefined
   return metadata?.acp?.contextUsage
 }
 
@@ -208,29 +204,67 @@ describe('AcpEventMapper', () => {
   })
 
   it('shows a held question tool by its result when no elicitation came', () => {
-    const mapper = new AcpEventMapper('sess-q', 'gemini', [], undefined, undefined, undefined, false, 'Run ask_question')
+    const mapper = new AcpEventMapper(
+      'sess-q',
+      'gemini',
+      [],
+      undefined,
+      undefined,
+      undefined,
+      false,
+      'Run ask_question',
+    )
     mapper.startStep()
-    expect(mapper.handleUpdate({
-      sessionUpdate: 'tool_call', toolCallId: 'q', title: 'Run ask_question', status: 'in_progress',
-      rawInput: { questions: [{ question: 'Scope?' }] },
-    } as acp.SessionNotification['update'])).toEqual([])
+    expect(
+      mapper.handleUpdate({
+        sessionUpdate: 'tool_call',
+        toolCallId: 'q',
+        title: 'Run ask_question',
+        status: 'in_progress',
+        rawInput: { questions: [{ question: 'Scope?' }] },
+      } as acp.SessionNotification['update']),
+    ).toEqual([])
     expect(mapper.hasRunningTools()).toBe(true)
     const done = mapper.handleUpdate({
-      sessionUpdate: 'tool_call_update', toolCallId: 'q', title: 'Run ask_question', status: 'failed',
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 'q',
+      title: 'Run ask_question',
+      status: 'failed',
     } as acp.SessionNotification['update'])
     expect(types(done)).toEqual(['tool-input-start', 'tool-input-delta', 'tool-input-end', 'tool-call', 'tool-error'])
-    expect(done.find((part) => part.type === 'tool-call')).toMatchObject({ input: '{"questions":[{"question":"Scope?"}]}' })
+    expect(done.find((part) => part.type === 'tool-call')).toMatchObject({
+      input: '{"questions":[{"question":"Scope?"}]}',
+    })
     expect(mapper.hasRunningTools()).toBe(false)
   })
 
   it('keeps the question when the agent repeats its own arguments', () => {
-    const mapper = new AcpEventMapper('sess-q2', 'gemini', [], undefined, undefined, undefined, false, 'Run ask_question')
+    const mapper = new AcpEventMapper(
+      'sess-q2',
+      'gemini',
+      [],
+      undefined,
+      undefined,
+      undefined,
+      false,
+      'Run ask_question',
+    )
     mapper.startStep()
     const rawInput = { questions: [{ question: 'raw' }] }
-    mapper.handleUpdate({ sessionUpdate: 'tool_call', toolCallId: 'q', title: 'Run ask_question', rawInput } as acp.SessionNotification['update'])
+    mapper.handleUpdate({
+      sessionUpdate: 'tool_call',
+      toolCallId: 'q',
+      title: 'Run ask_question',
+      rawInput,
+    } as acp.SessionNotification['update'])
     const { toolCallId } = mapper.handleElicitationRequest('appr', 'q', { questions: [{ question: 'form' }] })
     expect(toolCallId).toBe('q')
-    mapper.handleUpdate({ sessionUpdate: 'tool_call_update', toolCallId: 'q', title: 'Run ask_question', rawInput } as acp.SessionNotification['update'])
+    mapper.handleUpdate({
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 'q',
+      title: 'Run ask_question',
+      rawInput,
+    } as acp.SessionNotification['update'])
     expect(mapper.resolveElicitation('q', { q1: 'a' })).toMatchObject([
       { type: 'tool-result', toolName: 'AskUserQuestion', input: '{"questions":[{"question":"form"}]}' },
     ])
@@ -298,7 +332,9 @@ describe('AcpEventMapper', () => {
     const mapper = new AcpEventMapper('sess-usage-1', 'grok-4.5', [], parseUsage)
     mapper.startStep()
     const parts = mapper.finalize('end_turn', { usage: { totalTokens: 110 } })
-    const finishStep = parts.find((p) => p.type === 'finish-step') as { usage: { totalTokens: number; inputTokens: number } }
+    const finishStep = parts.find((p) => p.type === 'finish-step') as {
+      usage: { totalTokens: number; inputTokens: number }
+    }
     const finish = parts.find((p) => p.type === 'finish') as { totalUsage: { totalTokens: number } }
     expect(finishStep.usage.inputTokens).toBe(100)
     expect(finishStep.usage.totalTokens).toBe(110)
@@ -321,17 +357,13 @@ describe('AcpEventMapper', () => {
     const parseContextTokens = (meta: Record<string, unknown> | undefined) =>
       typeof meta?.totalTokens === 'number' ? meta.totalTokens : undefined
 
-    const mapper = new AcpEventMapper(
-      'sess-ctx-1',
-      'grok-4.5',
-      [],
-      parseUsage,
-      parseContextTokens,
-      500_000,
-    )
+    const mapper = new AcpEventMapper('sess-ctx-1', 'grok-4.5', [], parseUsage, parseContextTokens, 500_000)
     mapper.startStep()
     mapper.handleUpdate(
-      { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'hi' } } as acp.SessionNotification['update'],
+      {
+        sessionUpdate: 'agent_message_chunk',
+        content: { type: 'text', text: 'hi' },
+      } as acp.SessionNotification['update'],
       { totalTokens: 15_000 },
     )
     expect(contextUsageOf(mapper.finalize('end_turn', {}))).toEqual({
@@ -366,40 +398,40 @@ describe('AcpEventMapper', () => {
   })
 })
 
-  // Mirror of the failure case above, on the success path: grok reports a completed
-  // node_repl call with empty `content` and the payload under output.OkayOutput.
-  // Reading only `content` shipped `{output: ""}` and buried the result in `raw`.
-  it('recovers a completed tool call payload from rawOutput when content is empty', () => {
-    const mapper = new AcpEventMapper('sess-3c', 'grok-4.5', [])
-    mapper.startStep()
-    const parts = mapper.handleUpdate({
-      sessionUpdate: 'tool_call_update',
-      toolCallId: 't4',
-      status: 'completed',
-      rawOutput: {
-        type: 'MCP',
-        tool_name: 'js',
-        server_name: 'node_repl',
-        output: { OkayOutput: 'App=com.tencent.qq (pid 9797)\n0 标准窗口 QQ' },
-      },
-    } as acp.SessionNotification['update'])
-    const result = parts.find((p) => p.type === 'tool-result') as { output?: { output?: string } }
-    expect(result?.output?.output).toBe('App=com.tencent.qq (pid 9797)\n0 标准窗口 QQ')
-  })
+// Mirror of the failure case above, on the success path: grok reports a completed
+// node_repl call with empty `content` and the payload under output.OkayOutput.
+// Reading only `content` shipped `{output: ""}` and buried the result in `raw`.
+it('recovers a completed tool call payload from rawOutput when content is empty', () => {
+  const mapper = new AcpEventMapper('sess-3c', 'grok-4.5', [])
+  mapper.startStep()
+  const parts = mapper.handleUpdate({
+    sessionUpdate: 'tool_call_update',
+    toolCallId: 't4',
+    status: 'completed',
+    rawOutput: {
+      type: 'MCP',
+      tool_name: 'js',
+      server_name: 'node_repl',
+      output: { OkayOutput: 'App=com.tencent.qq (pid 9797)\n0 标准窗口 QQ' },
+    },
+  } as acp.SessionNotification['update'])
+  const result = parts.find((p) => p.type === 'tool-result') as { output?: { output?: string } }
+  expect(result?.output?.output).toBe('App=com.tencent.qq (pid 9797)\n0 标准窗口 QQ')
+})
 
-  it('keeps content as the primary source when it is present', () => {
-    const mapper = new AcpEventMapper('sess-3d', 'grok-4.5', [])
-    mapper.startStep()
-    const parts = mapper.handleUpdate({
-      sessionUpdate: 'tool_call_update',
-      toolCallId: 't5',
-      status: 'completed',
-      content: [{ type: 'content', content: { type: 'text', text: 'from content' } }],
-      rawOutput: { output: { OkayOutput: 'from raw' } },
-    } as acp.SessionNotification['update'])
-    const result = parts.find((p) => p.type === 'tool-result') as { output?: { output?: string } }
-    expect(result?.output?.output).toBe('from content')
-  })
+it('keeps content as the primary source when it is present', () => {
+  const mapper = new AcpEventMapper('sess-3d', 'grok-4.5', [])
+  mapper.startStep()
+  const parts = mapper.handleUpdate({
+    sessionUpdate: 'tool_call_update',
+    toolCallId: 't5',
+    status: 'completed',
+    content: [{ type: 'content', content: { type: 'text', text: 'from content' } }],
+    rawOutput: { output: { OkayOutput: 'from raw' } },
+  } as acp.SessionNotification['update'])
+  const result = parts.find((p) => p.type === 'tool-result') as { output?: { output?: string } }
+  expect(result?.output?.output).toBe('from content')
+})
 
 describe('AcpEventMapper supersedeUnsettledMessage', () => {
   const chunk = (
@@ -437,7 +469,10 @@ describe('AcpEventMapper supersedeUnsettledMessage', () => {
     // Mid-stream EOF retry: new step arrives without usage_update or tool_call.
     const p3 = mapper.handleUpdate(chunk('agent_thought_chunk', 'retry thought', 'step-12'))
     const supersededTextEnd = p3.find((p) => p.type === 'text-end') as { id: string; providerMetadata?: unknown }
-    const supersededReasoningEnd = p3.find((p) => p.type === 'reasoning-end') as { id: string; providerMetadata?: unknown }
+    const supersededReasoningEnd = p3.find((p) => p.type === 'reasoning-end') as {
+      id: string
+      providerMetadata?: unknown
+    }
     expect(supersededTextEnd?.id).toBe(firstTextId)
     expect(isSuperseded(supersededTextEnd)).toBe(true)
     expect(supersededReasoningEnd?.id).toBe(firstThoughtId)

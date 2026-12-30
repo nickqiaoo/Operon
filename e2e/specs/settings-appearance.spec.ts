@@ -11,22 +11,14 @@ test('appearance tab toggles theme and persists active state', async ({ page }) 
 
   // Switch to dark.
   await page.getByTestId('settings-appearance-theme-dark').click()
-  await expect(page.getByTestId('settings-appearance-theme-dark')).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  )
+  await expect(page.getByTestId('settings-appearance-theme-dark')).toHaveAttribute('aria-pressed', 'true')
   // The HTML root should pick up `dark` class via applyTheme().
-  await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
-    .toBe(true)
+  await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(true)
 
   // Back to light.
   await page.getByTestId('settings-appearance-theme-light').click()
-  await expect(page.getByTestId('settings-appearance-theme-light')).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  )
-  await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
-    .toBe(false)
+  await expect(page.getByTestId('settings-appearance-theme-light')).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(false)
 })
 
 test('custom colors restyle the app, travel as text and reset', async ({ page }) => {

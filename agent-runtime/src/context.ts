@@ -94,9 +94,11 @@ export function createRuntimeContext(host: RuntimeHost = {}): RuntimeContext {
     async disposeShared() {
       const values = [...sharedValues.values()]
       sharedValues.clear()
-      await Promise.allSettled(values.map(async (value) => {
-        if (hasDispose(value)) await value.dispose()
-      }))
+      await Promise.allSettled(
+        values.map(async (value) => {
+          if (hasDispose(value)) await value.dispose()
+        }),
+      )
     },
     resolveBinary: (cliId) => host.resolveBinary?.(cliId),
     env(sessionEnv) {

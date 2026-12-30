@@ -53,7 +53,9 @@ export function specDir(taskNumber: number): string {
 /** git blob id of content — matches `git hash-object`, without spawning git. */
 export function blobSha(content: string): string {
   const data = Buffer.from(content, 'utf8')
-  return createHash('sha1').update(Buffer.concat([Buffer.from(`blob ${data.length}\0`, 'utf8'), data])).digest('hex')
+  return createHash('sha1')
+    .update(Buffer.concat([Buffer.from(`blob ${data.length}\0`, 'utf8'), data]))
+    .digest('hex')
 }
 
 export interface SpecLocation {
@@ -68,7 +70,10 @@ const writeChains = new Map<number, Promise<unknown>>()
 function serialized<T>(taskId: number, fn: () => Promise<T>): Promise<T> {
   const prior = writeChains.get(taskId) ?? Promise.resolve()
   const next = prior.then(fn, fn)
-  writeChains.set(taskId, next.catch(() => undefined))
+  writeChains.set(
+    taskId,
+    next.catch(() => undefined),
+  )
   return next
 }
 

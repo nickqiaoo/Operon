@@ -1,7 +1,7 @@
-import { FilePreviewPane } from "@/components/workspace-browser/FilePreviewPane"
-import type { PreviewLink } from "@/lib/markdown-preview-link"
-import { basename } from "@/lib/workspace-files"
-import { MobileSheet } from "./MobileSheet"
+import { FilePreviewPane } from '@/components/workspace-browser/FilePreviewPane'
+import type { PreviewLink } from '@/lib/markdown-preview-link'
+import { basename } from '@/lib/workspace-files'
+import { MobileSheet } from './MobileSheet'
 
 export interface MobileFilePreview extends PreviewLink {
   /** New on every tap, so tapping the same citation again jumps back to its line. */

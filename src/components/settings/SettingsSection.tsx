@@ -1,7 +1,7 @@
-import { useId, type ReactNode } from "react"
+import { useId, type ReactNode } from 'react'
 
-import { ControlLabelContext } from "@/components/ui/control-label"
-import { cn } from "@/lib/utils"
+import { ControlLabelContext } from '@/components/ui/control-label'
+import { cn } from '@/lib/utils'
 
 export function SettingsSection({
   title,
@@ -19,16 +19,24 @@ export function SettingsSection({
 }) {
   const titleId = useId()
   return (
-    <section className={cn("settings-section space-y-4", className)}>
-      {(title || description || action) && <div className="flex items-start gap-3">
-        <div className="min-w-0 flex-1">
-          {title && <h2 id={titleId} className="mb-1 text-sm font-semibold">{title}</h2>}
-          {description && <div className="text-xs text-muted-foreground">{description}</div>}
+    <section className={cn('settings-section space-y-4', className)}>
+      {(title || description || action) && (
+        <div className="flex items-start gap-3">
+          <div className="min-w-0 flex-1">
+            {title && (
+              <h2 id={titleId} className="mb-1 text-sm font-semibold">
+                {title}
+              </h2>
+            )}
+            {description && <div className="text-xs text-muted-foreground">{description}</div>}
+          </div>
+          {action && (
+            <div className="flex shrink-0 items-center gap-1.5">
+              <ControlLabelContext value={title ? titleId : undefined}>{action}</ControlLabelContext>
+            </div>
+          )}
         </div>
-        {action && <div className="flex shrink-0 items-center gap-1.5">
-          <ControlLabelContext value={title ? titleId : undefined}>{action}</ControlLabelContext>
-        </div>}
-      </div>}
+      )}
       {children}
     </section>
   )
@@ -53,10 +61,14 @@ export function SettingsRow({
   return (
     <div className="flex items-center justify-between gap-6 border-t border-border/40 py-3 first:border-t-0 first:pt-0 last:pb-0 dark:border-border/35">
       <div className="min-w-0 space-y-0.5">
-        <div id={titleId} className="text-sm font-medium">{title}</div>
+        <div id={titleId} className="text-sm font-medium">
+          {title}
+        </div>
         {description && <div className="text-xs text-muted-foreground">{description}</div>}
       </div>
-      <div className="shrink-0"><ControlLabelContext value={titleId}>{control}</ControlLabelContext></div>
+      <div className="shrink-0">
+        <ControlLabelContext value={titleId}>{control}</ControlLabelContext>
+      </div>
     </div>
   )
 }

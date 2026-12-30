@@ -198,4 +198,9 @@ Inputs stay on the reader's device. No action, submission, tools, network, stora
 
 ${example(UI_GUIDE_EXAMPLES.interaction[0])}`
 
-export const UI_GUIDES: Record<UiGuideTopic, string> = { core: CORE, diagram: DIAGRAM, data: DATA, interaction: INTERACTION }
+export const UI_GUIDES: Record<UiGuideTopic, string> = {
+  core: CORE,
+  diagram: DIAGRAM,
+  data: DATA,
+  interaction: INTERACTION,
+}

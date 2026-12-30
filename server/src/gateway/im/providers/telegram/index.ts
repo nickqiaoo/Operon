@@ -3,14 +3,7 @@ import type { SqliteStorage } from '../../../../storage/sqlite.js'
 import { Bot } from 'gramio'
 import type { IMProviderRecord, IMSourceMeta } from '../../../../types/im.js'
 import type { ProviderFactory } from '../../registry.js'
-import type {
-  ChannelRef,
-  DiffPreview,
-  IMAttachment,
-  IMProvider,
-  SendOptions,
-  StreamWriter,
-} from '../../types.js'
+import type { ChannelRef, DiffPreview, IMAttachment, IMProvider, SendOptions, StreamWriter } from '../../types.js'
 import { BaseIMProvider } from '../../base-provider.js'
 import type { ChoiceRenderer, PageView } from '../../choice-paginator.js'
 import {
@@ -52,8 +45,8 @@ interface TelegramMessageContext {
   text?: string
   caption?: string
   photo?: TelegramPhotoSize[]
-  message_id:number
-  message_thread_id?:number
+  message_id: number
+  message_thread_id?: number
 }
 
 export class TelegramProvider extends BaseIMProvider {
@@ -72,14 +65,20 @@ export class TelegramProvider extends BaseIMProvider {
   }
 
   private disconnect?: () => Promise<void>
-  async start(storage:SqliteStorage): Promise<void> {
+  async start(storage: SqliteStorage): Promise<void> {
     const me = await this.bot.api.getMe()
     if ((await this.bot.api.getWebhookInfo()).url) throw new Error('Telegram webhook already registered')
     this.selfUserId = String(me.id)
     this.selfUsername = me.username?.toLowerCase() ?? null
-    this.disconnect = await connectSDK(storage,this.providerId,this.selfUsername ?? 'operon',
-      {botToken:this.botToken}, (raw, mentioned) => this.receive(raw as TelegramMessageContext, mentioned),
-      (value,sourceChannel,threadRef) => this.paginator.dispatch(value,this.channelKey({sourceChannel,threadRef})))
+    this.disconnect = await connectSDK(
+      storage,
+      this.providerId,
+      this.selfUsername ?? 'operon',
+      { botToken: this.botToken },
+      (raw, mentioned) => this.receive(raw as TelegramMessageContext, mentioned),
+      (value, sourceChannel, threadRef) =>
+        this.paginator.dispatch(value, this.channelKey({ sourceChannel, threadRef })),
+    )
   }
 
   async stop() {
@@ -125,7 +124,9 @@ export class TelegramProvider extends BaseIMProvider {
         const id = await sendFormattedMessage(this.bot, chatId, text, opts)
         return id != null ? String(id) : undefined
       },
-      abort: () => { aborted = true },
+      abort: () => {
+        aborted = true
+      },
     }
   }
 
@@ -154,9 +155,7 @@ export class TelegramProvider extends BaseIMProvider {
     })
   }
 
-  async fetchAttachmentBytes(
-    attachment: IMAttachment,
-  ): Promise<{ data: Buffer; mimeType: string }> {
+  async fetchAttachmentBytes(attachment: IMAttachment): Promise<{ data: Buffer; mimeType: string }> {
     const ref = attachment.providerRef
     if (!ref || ref.kind !== 'tg-file') {
       throw new Error('Telegram fetchAttachmentBytes: missing tg-file providerRef')
@@ -185,10 +184,14 @@ export class TelegramProvider extends BaseIMProvider {
       text: `📄 ${preview.fileName}`,
       ...(threadId ? { message_thread_id: threadId } : {}),
       reply_markup: {
-        inline_keyboard: [[{
-          text: '📄 View Diff',
-          web_app: { url: preview.viewUrl },
-        }]],
+        inline_keyboard: [
+          [
+            {
+              text: '📄 View Diff',
+              web_app: { url: preview.viewUrl },
+            },
+          ],
+        ],
       },
     })
   }
@@ -204,9 +207,7 @@ export class TelegramProvider extends BaseIMProvider {
   }
 
   formatTarget(ref: ChannelRef): string {
-    return ref.threadRef
-      ? `${SOURCE}:${ref.sourceChannel}:${ref.threadRef}`
-      : `${SOURCE}:${ref.sourceChannel}`
+    return ref.threadRef ? `${SOURCE}:${ref.sourceChannel}:${ref.threadRef}` : `${SOURCE}:${ref.sourceChannel}`
   }
 
   systemPromptFragment(): string {
@@ -226,8 +227,7 @@ export class TelegramProvider extends BaseIMProvider {
     const chatId = parseInt(ref.sourceChannel, 10)
     const threadId = ref.threadRef ? parseInt(ref.threadRef, 10) : null
 
-    const trunc = (label: string) =>
-      label.length <= MAX_LABEL_LEN ? label : '…' + label.slice(-(MAX_LABEL_LEN - 1))
+    const trunc = (label: string) => (label.length <= MAX_LABEL_LEN ? label : '…' + label.slice(-(MAX_LABEL_LEN - 1)))
 
     const buildKeyboard = (view: PageView): Array<Array<{ text: string; callback_data: string }>> => {
       const rows: Array<Array<{ text: string; callback_data: string }>> = []
@@ -262,19 +262,23 @@ export class TelegramProvider extends BaseIMProvider {
         return String(result.message_id)
       },
       edit: async (messageId, view) => {
-        await this.bot.api.editMessageText({
-          chat_id: chatId,
-          message_id: parseInt(messageId, 10),
-          text: formatText(view),
-          reply_markup: { inline_keyboard: buildKeyboard(view) },
-        }).catch(() => {})
+        await this.bot.api
+          .editMessageText({
+            chat_id: chatId,
+            message_id: parseInt(messageId, 10),
+            text: formatText(view),
+            reply_markup: { inline_keyboard: buildKeyboard(view) },
+          })
+          .catch(() => {})
       },
       finalize: async (messageId, label) => {
-        await this.bot.api.editMessageText({
-          chat_id: chatId,
-          message_id: parseInt(messageId, 10),
-          text: `✅ ${label}`,
-        }).catch(() => {})
+        await this.bot.api
+          .editMessageText({
+            chat_id: chatId,
+            message_id: parseInt(messageId, 10),
+            text: `✅ ${label}`,
+          })
+          .catch(() => {})
       },
     }
   }
@@ -284,17 +288,23 @@ export class TelegramProvider extends BaseIMProvider {
     return this.config.allowedUserIds.includes(userId)
   }
 
-  private async receive(message:TelegramMessageContext, mentioned = false) {
+  private async receive(message: TelegramMessageContext, mentioned = false) {
     const sender = message.from
     const isDM = message.chat?.type === 'private'
-    if (!isDM && (!mentioned || !['group','supergroup'].includes(message.chat?.type))) return
+    if (!isDM && (!mentioned || !['group', 'supergroup'].includes(message.chat?.type))) return
     if (!sender || sender.is_bot || !this.isUserAuthorized(sender.id)) return
-    await this.emit({kind:'message',sourceChannel:String(message.chat.id),isDM,
-      sourceTs:String(message.message_id),senderId:String(sender.id),
-      senderName:sender.username ?? sender.first_name ?? String(sender.id),
-      text:message.text ?? message.caption ?? '',
-      attachments:parsePhotoAttachments(message.photo),
-      threadRef:message.message_thread_id?.toString(),raw:message})
+    await this.emit({
+      kind: 'message',
+      sourceChannel: String(message.chat.id),
+      isDM,
+      sourceTs: String(message.message_id),
+      senderId: String(sender.id),
+      senderName: sender.username ?? sender.first_name ?? String(sender.id),
+      text: message.text ?? message.caption ?? '',
+      attachments: parsePhotoAttachments(message.photo),
+      threadRef: message.message_thread_id?.toString(),
+      raw: message,
+    })
   }
 }
 
@@ -302,9 +312,7 @@ export const telegramSourceMeta: IMSourceMeta = {
   source: SOURCE,
   label: 'Telegram',
   icon: 'Send',
-  credentialFields: [
-    { key: 'botToken', label: 'Bot Token', secret: true, required: true, placeholder: '1234:ABC...' },
-  ],
+  credentialFields: [{ key: 'botToken', label: 'Bot Token', secret: true, required: true, placeholder: '1234:ABC...' }],
 }
 
 export const telegramProviderFactory: ProviderFactory = {
@@ -316,7 +324,11 @@ export const telegramProviderFactory: ProviderFactory = {
 
 function parseCredentials(raw: string): TelegramCredentials {
   let parsed: unknown
-  try { parsed = JSON.parse(raw) } catch { throw new Error('Telegram credentials_json is not valid JSON') }
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    throw new Error('Telegram credentials_json is not valid JSON')
+  }
   if (!parsed || typeof parsed !== 'object') {
     throw new Error('Telegram credentials_json must be an object')
   }
@@ -349,13 +361,15 @@ function parsePhotoAttachments(photo: TelegramPhotoSize[] | undefined): IMAttach
   // Telegram delivers an ascending-resolution ladder; the last entry is the largest.
   const largest = photo[photo.length - 1]
   if (!largest?.file_id) return []
-  return [{
-    type: 'image',
-    url: `tg-file://${largest.file_id}`,
-    mime: 'image/jpeg',
-    size: largest.file_size,
-    providerRef: { kind: 'tg-file', fileId: largest.file_id },
-  }]
+  return [
+    {
+      type: 'image',
+      url: `tg-file://${largest.file_id}`,
+      mime: 'image/jpeg',
+      size: largest.file_size,
+      providerRef: { kind: 'tg-file', fileId: largest.file_id },
+    },
+  ]
 }
 
 function mimeFromExt(filePath: string): string {
@@ -363,11 +377,16 @@ function mimeFromExt(filePath: string): string {
   const ext = dot >= 0 ? filePath.slice(dot + 1).toLowerCase() : ''
   switch (ext) {
     case 'jpg':
-    case 'jpeg': return 'image/jpeg'
-    case 'png': return 'image/png'
-    case 'webp': return 'image/webp'
-    case 'gif': return 'image/gif'
-    default: return 'application/octet-stream'
+    case 'jpeg':
+      return 'image/jpeg'
+    case 'png':
+      return 'image/png'
+    case 'webp':
+      return 'image/webp'
+    case 'gif':
+      return 'image/gif'
+    default:
+      return 'application/octet-stream'
   }
 }
 

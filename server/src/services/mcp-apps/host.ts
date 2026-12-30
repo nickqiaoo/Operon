@@ -33,7 +33,8 @@ const host = new McpAppsHost({
   elicit: (chat, params) => collectForm(Number(chat), params),
   oauthProvider: ({ key, config }) => {
     // Only a server signed in through Operon's Plugins page; a configured token or headers win.
-    if (config.url === undefined || config.bearerTokenEnvVar !== undefined || config.headers !== undefined) return undefined
+    if (config.url === undefined || config.bearerTokenEnvVar !== undefined || config.headers !== undefined)
+      return undefined
     if (!hasMcpTokens(key, config.url)) return undefined
     return mcpOAuthService.getProvider(key, config.url, mcpOAuthSettings(config))
   },
@@ -53,7 +54,12 @@ export function catalogTools(target: Target): Promise<Tool[]> {
   return host.tools(server(target))
 }
 
-async function callTool(target: Target, name: string, args: Record<string, unknown> | null, options: McpAppCallOptions) {
+async function callTool(
+  target: Target,
+  name: string,
+  args: Record<string, unknown> | null,
+  options: McpAppCallOptions,
+) {
   try {
     return await host.callTool(server(target), name, args, options)
   } catch (error) {

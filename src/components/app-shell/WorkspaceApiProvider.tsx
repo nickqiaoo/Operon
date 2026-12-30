@@ -1,7 +1,7 @@
-import type { ReactNode } from "react"
-import { ChatApiProvider } from "@/lib/chat-api-context"
-import { useTabsStore } from "@/stores/tabs-store"
-import { useEditorStore } from "@/stores/editor-store"
+import type { ReactNode } from 'react'
+import { ChatApiProvider } from '@/lib/chat-api-context'
+import { useTabsStore } from '@/stores/tabs-store'
+import { useEditorStore } from '@/stores/editor-store'
 
 /**
  * Points the workbench at the machine of the current workspace: the file
@@ -14,7 +14,7 @@ import { useEditorStore } from "@/stores/editor-store"
  * whatever workspace is current.
  */
 export function WorkspaceApiProvider({ children, panels = false }: { children: ReactNode; panels?: boolean }) {
-  const scope = useTabsStore(s => panels ? s.coordinator : undefined)
+  const scope = useTabsStore((s) => (panels ? s.coordinator : undefined))
   const nodeId = useEditorStore((s) => s.currentNodeId ?? undefined)
   return <ChatApiProvider nodeId={scope ? scope.nodeId : nodeId}>{children}</ChatApiProvider>
 }

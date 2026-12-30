@@ -89,9 +89,7 @@ function inlineBody(f: ReqFrame): ArrayBuffer | undefined {
  * broker cuts a pull it cannot complete, so the local request fails rather than
  * receiving part of a body as if it were the whole.
  */
-async function pullBody(
-  id: string, signal: AbortSignal, ctx: ForwardContext,
-): Promise<ReadableStream<Uint8Array>> {
+async function pullBody(id: string, signal: AbortSignal, ctx: ForwardContext): Promise<ReadableStream<Uint8Array>> {
   const url = `${ctx.brokerUrl}/agent/body?connId=${encodeURIComponent(ctx.connId)}&id=${encodeURIComponent(id)}`
   let reason = ''
   for (let attempt = 0; attempt < BODY_PULL_ATTEMPTS; attempt++) {

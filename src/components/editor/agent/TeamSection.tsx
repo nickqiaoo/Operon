@@ -1,10 +1,5 @@
 import { useState } from 'react'
-import {
-  AlertTriangle,
-  ChevronRight,
-  MessageSquare,
-  UsersRound,
-} from 'lucide-react'
+import { AlertTriangle, ChevronRight, MessageSquare, UsersRound } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { cn } from '@/lib/utils'
@@ -83,13 +78,20 @@ export function TeamSection({ res }: { res: Resource<PeersRosterDTO> }) {
             <MessageSquare className="h-3 w-3 shrink-0" />
             <span className="truncate font-medium text-foreground/85">{team.name}</span>
             <span className="min-w-0 flex-1 truncate">
-              <FormattedMessage id="editor.session.memberCount" defaultMessage="{count, plural, one {# member} other {# members}}" values={{ count: team.members.length }} />
+              <FormattedMessage
+                id="editor.session.memberCount"
+                defaultMessage="{count, plural, one {# member} other {# members}}"
+                values={{ count: team.members.length }}
+              />
             </span>
             <Button
               variant="ghost"
               size="sm"
               className="h-6 shrink-0 px-2 text-[11px] text-muted-foreground hover:text-destructive"
-              title={intl.formatMessage({ id: 'editor.session.disbandHint', defaultMessage: "Disband: free the members' names and close their sessions" })}
+              title={intl.formatMessage({
+                id: 'editor.session.disbandHint',
+                defaultMessage: "Disband: free the members' names and close their sessions",
+              })}
               onClick={() => setConfirming(team)}
             >
               <FormattedMessage id="editor.session.disband" defaultMessage="Disband" />
@@ -126,7 +128,11 @@ export function TeamSection({ res }: { res: Resource<PeersRosterDTO> }) {
                 </div>
               </div>
             ))}
-            {team.members.length === 0 && <div className={cn(ROW, 'text-[11px] text-muted-foreground')}><FormattedMessage id="editor.session.noTeammates" defaultMessage="No teammates spawned yet." /></div>}
+            {team.members.length === 0 && (
+              <div className={cn(ROW, 'text-[11px] text-muted-foreground')}>
+                <FormattedMessage id="editor.session.noTeammates" defaultMessage="No teammates spawned yet." />
+              </div>
+            )}
           </div>
           {team.stats && <TeamBudget stats={team.stats} />}
         </div>
@@ -150,7 +156,7 @@ export function TeamSection({ res }: { res: Resource<PeersRosterDTO> }) {
 function TeamBudget({ stats }: { stats: PeersStatsDTO }) {
   const { maxWakes, maxTotalCost } = stats.budget
   const percent = (value: number, limit: number | undefined) =>
-    limit === undefined ? null : limit === 0 ? 100 : Math.min(100, Math.round(value / limit * 100))
+    limit === undefined ? null : limit === 0 ? 100 : Math.min(100, Math.round((value / limit) * 100))
   const wakePct = percent(stats.totals.wakes, maxWakes)
   const costPct = percent(stats.totals.cost, maxTotalCost)
   if (!stats.exceeded && wakePct === null && costPct === null && !stats.totals.totalTokens) return null
@@ -169,7 +175,11 @@ function TeamBudget({ stats }: { stats: PeersStatsDTO }) {
         </div>
       )}
       {wakePct != null && (
-        <BudgetBar label={<FormattedMessage id="editor.session.wakes" defaultMessage="Wakes" />} pct={wakePct} value={`${stats.totals.wakes} / ${maxWakes}`} />
+        <BudgetBar
+          label={<FormattedMessage id="editor.session.wakes" defaultMessage="Wakes" />}
+          pct={wakePct}
+          value={`${stats.totals.wakes} / ${maxWakes}`}
+        />
       )}
       <SpendBreakdown stats={stats} pct={costPct} />
     </div>
@@ -181,9 +191,10 @@ function SpendBreakdown({ stats, pct }: { stats: PeersStatsDTO; pct: number | nu
   const [open, setOpen] = useState(false)
   const agents = stats.agents ?? []
   // With a cost ceiling the bar below fills against it, so say so next to the tokens.
-  const total = stats.budget.maxTotalCost !== undefined
-    ? `${compactNumber(stats.totals.totalTokens)} · $${stats.totals.cost.toFixed(2)} / $${stats.budget.maxTotalCost}`
-    : compactNumber(stats.totals.totalTokens)
+  const total =
+    stats.budget.maxTotalCost !== undefined
+      ? `${compactNumber(stats.totals.totalTokens)} · $${stats.totals.cost.toFixed(2)} / $${stats.budget.maxTotalCost}`
+      : compactNumber(stats.totals.totalTokens)
 
   return (
     <div className="text-[11px] text-muted-foreground">
@@ -192,13 +203,14 @@ function SpendBreakdown({ stats, pct }: { stats: PeersStatsDTO; pct: number | nu
         disabled={agents.length === 0}
         onClick={() => setOpen((v) => !v)}
         className="flex w-full items-center justify-between gap-2 text-left disabled:cursor-default"
-        title={intl.formatMessage({ id: 'editor.session.tokensHint', defaultMessage: 'Cumulative tokens across every model call — not the size of any one conversation' })}
+        title={intl.formatMessage({
+          id: 'editor.session.tokensHint',
+          defaultMessage: 'Cumulative tokens across every model call — not the size of any one conversation',
+        })}
       >
         <span className="flex items-center gap-1">
           <FormattedMessage id="editor.session.tokens" defaultMessage="Tokens" />
-          {agents.length > 0 && (
-            <ChevronRight className={cn('h-3 w-3 transition-transform', open && 'rotate-90')} />
-          )}
+          {agents.length > 0 && <ChevronRight className={cn('h-3 w-3 transition-transform', open && 'rotate-90')} />}
         </span>
         <span className="tabular-nums">{total}</span>
       </button>

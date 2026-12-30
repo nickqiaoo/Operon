@@ -34,5 +34,12 @@ export const scheduleText = defineMessages({
 })
 
 export function displaySendTime(intl: IntlShape, at: number) {
-  return intl.formatDate(at, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
+  return intl.formatDate(at, {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  })
 }

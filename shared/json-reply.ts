@@ -57,7 +57,12 @@ export function splitTrailingJson(text: string): { lead: string; value: Record<s
   if (trimmed.endsWith('```')) {
     const open = trimmed.lastIndexOf('```', trimmed.length - 4)
     if (open === -1) return null
-    const value = asStructured(trimmed.slice(open, -3).replace(/^```(?:json)?/i, '').trim())
+    const value = asStructured(
+      trimmed
+        .slice(open, -3)
+        .replace(/^```(?:json)?/i, '')
+        .trim(),
+    )
     return value ? { lead: trimmed.slice(0, open).trim(), value } : null
   }
   const last = trimmed[trimmed.length - 1]

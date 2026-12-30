@@ -1,31 +1,18 @@
-import { MessagingIcon } from "@/components/icons/MessagingIcon"
+import { MessagingIcon } from '@/components/icons/MessagingIcon'
 import { useChatApi } from '@/lib/chat-api-context'
-import { useEffect, useState } from "react"
-import {
-  AlertCircle,
-  CheckCircle2,
-  ExternalLink,
-  Eye,
-  EyeOff,
-  Loader2,
-  XIcon,
-} from "lucide-react"
-import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
-import { openExternalUrl } from "@/lib/open-external"
-import type { Agent } from "@/types/channel"
-import { FormattedMessage, useIntl } from "react-intl"
-import { Input } from "@/components/ui/input"
-import { Textarea } from "@/components/ui/textarea"
-import { FIELD_LABEL } from "@/components/ui/form-styles"
+import { useState } from 'react'
+import { AlertCircle, CheckCircle2, ExternalLink, Eye, EyeOff, Loader2, XIcon } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { openExternalUrl } from '@/lib/open-external'
+import type { Agent } from '@/types/channel'
+import { FormattedMessage, useIntl } from 'react-intl'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
+import { FIELD_LABEL } from '@/components/ui/form-styles'
+import { useMutation } from '@tanstack/react-query'
 
-type Step = "token" | "configure" | "done"
+type Step = 'token' | 'configure' | 'done'
 
 interface ValidatedBot {
   id: number
@@ -47,14 +34,14 @@ export function TelegramQuickSetupDialog({
 }) {
   const api = useChatApi()
   const intl = useIntl()
-  const [step, setStep] = useState<Step>("token")
+  const [step, setStep] = useState<Step>('token')
 
-  const [token, setToken] = useState("")
+  const [token, setToken] = useState('')
   const [showToken, setShowToken] = useState(false)
   const [validated, setValidated] = useState<ValidatedBot | null>(null)
 
-  const [displayName, setDisplayName] = useState("")
-  const [description, setDescription] = useState("")
+  const [displayName, setDisplayName] = useState('')
+  const [description, setDescription] = useState('')
 
   const [createdInfo, setCreatedInfo] = useState<{
     providerId: number
@@ -63,84 +50,89 @@ export function TelegramQuickSetupDialog({
   } | null>(null)
   const [applyWarning, setApplyWarning] = useState<string | null>(null)
 
-  const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    if (!open) return
-    setStep("token")
-    setToken("")
-    setShowToken(false)
-    setValidated(null)
-    setDisplayName("")
-    setDescription("")
-    setCreatedInfo(null)
-    setApplyWarning(null)
-    setError(null)
-    setBusy(false)
-  }, [open])
-
-  async function handleValidate() {
-    const t = token.trim()
-    if (!t) {
-      setError(intl.formatMessage({ id: "settings.telegram.error.tokenRequired", defaultMessage: "Paste a bot token first" }))
-      return
-    }
-    setBusy(true)
-    setError(null)
-    try {
-      const res = await api.imTelegramQuickSetupValidate({ token: t })
-      if ("error" in res) {
-        setError(res.error)
-        return
-      }
-      setValidated(res.bot)
-      setDisplayName(res.bot.firstName)
-      setStep("configure")
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setBusy(false)
+  // Opening it starts over.
+  const [wasOpen, setWasOpen] = useState(open)
+  if (wasOpen !== open) {
+    setWasOpen(open)
+    if (open) {
+      setStep('token')
+      setToken('')
+      setShowToken(false)
+      setValidated(null)
+      setDisplayName('')
+      setDescription('')
+      setCreatedInfo(null)
+      setApplyWarning(null)
+      setError(null)
     }
   }
 
-  async function handleCreate() {
+  const validation = useMutation({
+    mutationFn: async (candidate: string) => {
+      const res = await api.imTelegramQuickSetupValidate({ token: candidate })
+      if ('error' in res) throw new Error(res.error)
+      return res.bot
+    },
+    onMutate: () => setError(null),
+    onSuccess: (bot) => {
+      setValidated(bot)
+      setDisplayName(bot.firstName)
+      setStep('configure')
+    },
+    onError: (err) => setError(err.message),
+  })
+  function handleValidate() {
     const t = token.trim()
-    const name = displayName.trim()
-    if (!name) {
-      setError(intl.formatMessage({ id: "settings.telegram.error.nameRequired", defaultMessage: "Display name is required" }))
-      return
-    }
-    setBusy(true)
-    setError(null)
-    try {
+    if (t) validation.mutate(t)
+    else
+      setError(
+        intl.formatMessage({ id: 'settings.telegram.error.tokenRequired', defaultMessage: 'Paste a bot token first' }),
+      )
+  }
+
+  const creation = useMutation({
+    mutationFn: async (name: string) => {
       const res = await api.imTelegramQuickSetupCreate({
-        token: t,
+        token: token.trim(),
         displayName: name,
         description: description.trim() || undefined,
         agentId: agent.id,
       })
-      if ("error" in res) {
-        setError(res.error)
-        return
-      }
+      if ('error' in res) throw new Error(res.error)
+      return res
+    },
+    onMutate: () => setError(null),
+    onSuccess: (res) => {
       setCreatedInfo({
         providerId: res.provider.id,
         username: res.bot.username,
         canReadAllGroupMessages: res.bot.canReadAllGroupMessages === true,
       })
       setApplyWarning(res.applyWarning)
-      setStep("done")
+      setStep('done')
       onCreated()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setBusy(false)
-    }
+    },
+    onError: (err) => setError(err.message),
+  })
+  function handleCreate() {
+    const name = displayName.trim()
+    if (name) creation.mutate(name)
+    else
+      setError(
+        intl.formatMessage({ id: 'settings.telegram.error.nameRequired', defaultMessage: 'Display name is required' }),
+      )
   }
+  const busy = validation.isPending || creation.isPending
 
   return (
-    <Dialog open={open} onOpenChange={(v) => { if (!v) onClose() }}>
+    <Dialog
+      open={open}
+      onOpenChange={(v) => {
+        if (!v) onClose()
+      }}
+    >
       <DialogContent
         aria-describedby={undefined}
         className="max-h-[85vh] max-w-lg overflow-hidden flex flex-col"
@@ -151,13 +143,23 @@ export function TelegramQuickSetupDialog({
             <DialogTitle className="flex items-center gap-2">
               <MessagingIcon source="telegram" className="size-5" />
               <FormattedMessage id="settings.telegram.title" defaultMessage="Telegram quick setup" />
-              <span className="max-w-36 truncate text-xs font-normal text-muted-foreground" title={agent.name}>· {agent.name}</span>
+              <span className="max-w-36 truncate text-xs font-normal text-muted-foreground" title={agent.name}>
+                · {agent.name}
+              </span>
             </DialogTitle>
             <p className="text-xs text-muted-foreground mt-1">
-              <FormattedMessage id="settings.telegram.subtitle" defaultMessage="Create a bot in BotFather, paste the token — we configure the rest." />
+              <FormattedMessage
+                id="settings.telegram.subtitle"
+                defaultMessage="Create a bot in BotFather, paste the token — we configure the rest."
+              />
             </p>
           </div>
-          <Button variant="ghost" size="icon" className="h-7 w-7 rounded-md text-muted-foreground hover:text-foreground" onClick={onClose}>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7 rounded-md text-muted-foreground hover:text-foreground"
+            onClick={onClose}
+          >
             <XIcon className="h-4 w-4" />
           </Button>
         </DialogHeader>
@@ -165,7 +167,7 @@ export function TelegramQuickSetupDialog({
         <Stepper step={step} />
 
         <div className="min-h-0 overflow-y-auto -mx-6 px-6 code-scrollbar mt-3">
-          {step === "token" && (
+          {step === 'token' && (
             <TokenStep
               token={token}
               onTokenChange={setToken}
@@ -173,7 +175,7 @@ export function TelegramQuickSetupDialog({
               onToggleShow={() => setShowToken((v) => !v)}
             />
           )}
-          {step === "configure" && validated && (
+          {step === 'configure' && validated && (
             <ConfigureStep
               bot={validated}
               displayName={displayName}
@@ -182,12 +184,8 @@ export function TelegramQuickSetupDialog({
               onDescriptionChange={setDescription}
             />
           )}
-          {step === "done" && createdInfo && (
-            <DoneStep
-              info={createdInfo}
-              displayName={displayName}
-              warning={applyWarning}
-            />
+          {step === 'done' && createdInfo && (
+            <DoneStep info={createdInfo} displayName={displayName} warning={applyWarning} />
           )}
         </div>
 
@@ -199,29 +197,29 @@ export function TelegramQuickSetupDialog({
         )}
 
         <DialogFooter>
-          {step === "token" && (
+          {step === 'token' && (
             <>
               <Button size="sm" variant="ghost" onClick={onClose} className="h-8">
                 <FormattedMessage id="settings.telegram.cancel" defaultMessage="Cancel" />
               </Button>
-              <Button size="sm" variant="secondary" onClick={() => void handleValidate()} disabled={busy} className="h-8 gap-1.5">
+              <Button size="sm" variant="secondary" onClick={handleValidate} disabled={busy} className="h-8 gap-1.5">
                 {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 <FormattedMessage id="settings.telegram.validate" defaultMessage="Validate token" />
               </Button>
             </>
           )}
-          {step === "configure" && (
+          {step === 'configure' && (
             <>
-              <Button size="sm" variant="ghost" onClick={() => setStep("token")} className="h-8">
+              <Button size="sm" variant="ghost" onClick={() => setStep('token')} className="h-8">
                 <FormattedMessage id="settings.telegram.back" defaultMessage="Back" />
               </Button>
-              <Button size="sm" variant="secondary" onClick={() => void handleCreate()} disabled={busy} className="h-8 gap-1.5">
+              <Button size="sm" variant="secondary" onClick={handleCreate} disabled={busy} className="h-8 gap-1.5">
                 {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 <FormattedMessage id="settings.telegram.createProvider" defaultMessage="Create provider" />
               </Button>
             </>
           )}
-          {step === "done" && (
+          {step === 'done' && (
             <Button size="sm" variant="secondary" onClick={onClose} className="h-8 gap-1.5">
               <FormattedMessage id="settings.telegram.done" defaultMessage="Done" />
             </Button>
@@ -235,9 +233,15 @@ export function TelegramQuickSetupDialog({
 function Stepper({ step }: { step: Step }) {
   const intl = useIntl()
   const steps: Array<{ key: Step; label: string }> = [
-    { key: "token", label: intl.formatMessage({ id: "settings.telegram.stepper.token", defaultMessage: "Paste token" }) },
-    { key: "configure", label: intl.formatMessage({ id: "settings.telegram.stepper.configure", defaultMessage: "Configure" }) },
-    { key: "done", label: intl.formatMessage({ id: "settings.telegram.stepper.done", defaultMessage: "Done" }) },
+    {
+      key: 'token',
+      label: intl.formatMessage({ id: 'settings.telegram.stepper.token', defaultMessage: 'Paste token' }),
+    },
+    {
+      key: 'configure',
+      label: intl.formatMessage({ id: 'settings.telegram.stepper.configure', defaultMessage: 'Configure' }),
+    },
+    { key: 'done', label: intl.formatMessage({ id: 'settings.telegram.stepper.done', defaultMessage: 'Done' }) },
   ]
   const activeIdx = steps.findIndex((s) => s.key === step)
   return (
@@ -248,22 +252,22 @@ function Stepper({ step }: { step: Step }) {
           <div key={s.key} className="flex items-center gap-2 flex-1">
             <div
               className={
-                "flex items-center justify-center h-5 w-5 rounded-full text-[10px] font-semibold transition-colors " +
-                (reached ? "bg-tint/20 text-tint" : "bg-muted/30 text-muted-foreground")
+                'flex items-center justify-center h-5 w-5 rounded-full text-[10px] font-semibold transition-colors ' +
+                (reached ? 'bg-tint/20 text-tint' : 'bg-muted/30 text-muted-foreground')
               }
             >
               {i + 1}
             </div>
             <span
               className={
-                "text-[11px] uppercase tracking-wider truncate " +
-                (reached ? "text-foreground/80" : "text-muted-foreground")
+                'text-[11px] uppercase tracking-wider truncate ' +
+                (reached ? 'text-foreground/80' : 'text-muted-foreground')
               }
             >
               {s.label}
             </span>
             {i < steps.length - 1 && (
-              <div className={"flex-1 h-px " + (i < activeIdx ? "bg-tint/30" : "bg-border/40")} />
+              <div className={'flex-1 h-px ' + (i < activeIdx ? 'bg-tint/30' : 'bg-border/40')} />
             )}
           </div>
         )
@@ -298,7 +302,7 @@ function TokenStep({
           variant="secondary"
           size="sm"
           className="h-8 gap-1.5"
-          onClick={() => openExternalUrl("https://t.me/BotFather")}
+          onClick={() => openExternalUrl('https://t.me/BotFather')}
         >
           <MessagingIcon source="telegram" />
           <FormattedMessage id="settings.telegram.token.openBotFather" defaultMessage="Open BotFather" />
@@ -307,13 +311,16 @@ function TokenStep({
       </div>
 
       <Field
-        label={intl.formatMessage({ id: "settings.telegram.token.label", defaultMessage: "Bot token" })}
-        hint={intl.formatMessage({ id: "settings.telegram.token.hint", defaultMessage: "Format: 1234567890:ABCdefGHIjklMNOpqrSTUvwxYZ" })}
+        label={intl.formatMessage({ id: 'settings.telegram.token.label', defaultMessage: 'Bot token' })}
+        hint={intl.formatMessage({
+          id: 'settings.telegram.token.hint',
+          defaultMessage: 'Format: 1234567890:ABCdefGHIjklMNOpqrSTUvwxYZ',
+        })}
       >
         <div className="relative">
           <Input
             className="pr-10 font-mono"
-            type={showToken ? "text" : "password"}
+            type={showToken ? 'text' : 'password'}
             value={token}
             onChange={(e) => onTokenChange(e.target.value)}
             placeholder="1234567890:ABC..."
@@ -355,26 +362,29 @@ function ConfigureStep({
           <span className="text-muted-foreground">
             <FormattedMessage id="settings.telegram.configure.verified" defaultMessage="Token verified." />
           </span>
-          {bot.username && (
-            <span className="font-mono text-foreground">@{bot.username}</span>
-          )}
+          {bot.username && <span className="font-mono text-foreground">@{bot.username}</span>}
         </div>
       </div>
 
       <Field
-        label={intl.formatMessage({ id: "settings.telegram.configure.displayName", defaultMessage: "Display name" })}
-        hint={intl.formatMessage({ id: "settings.telegram.configure.displayNameHint", defaultMessage: "Shown in IM and prompts. Pre-filled from the bot's BotFather name — change if you want." })}
+        label={intl.formatMessage({ id: 'settings.telegram.configure.displayName', defaultMessage: 'Display name' })}
+        hint={intl.formatMessage({
+          id: 'settings.telegram.configure.displayNameHint',
+          defaultMessage: "Shown in IM and prompts. Pre-filled from the bot's BotFather name — change if you want.",
+        })}
       >
-        <Input
-          value={displayName}
-          onChange={(e) => onDisplayNameChange(e.target.value)}
-          placeholder="Code Writer"
-        />
+        <Input value={displayName} onChange={(e) => onDisplayNameChange(e.target.value)} placeholder="Code Writer" />
       </Field>
 
       <Field
-        label={intl.formatMessage({ id: "settings.telegram.configure.description", defaultMessage: "Description (optional)" })}
-        hint={intl.formatMessage({ id: "settings.telegram.configure.descriptionHint", defaultMessage: "Shown on the bot's Telegram profile." })}
+        label={intl.formatMessage({
+          id: 'settings.telegram.configure.description',
+          defaultMessage: 'Description (optional)',
+        })}
+        hint={intl.formatMessage({
+          id: 'settings.telegram.configure.descriptionHint',
+          defaultMessage: "Shown on the bot's Telegram profile.",
+        })}
       >
         <Textarea
           value={description}
@@ -382,7 +392,6 @@ function ConfigureStep({
           placeholder="Your AI coding agent in Telegram."
         />
       </Field>
-
     </div>
   )
 }
@@ -406,8 +415,12 @@ function DoneStep({
         />
       </p>
       {info.username && (
-        <Button variant="outline" onClick={() => openExternalUrl("https://t.me/" + info.username)}>
-          <FormattedMessage id="settings.telegram.messageBot" defaultMessage="Message @{username}" values={{ username: info.username }} />
+        <Button variant="outline" onClick={() => openExternalUrl('https://t.me/' + info.username)}>
+          <FormattedMessage
+            id="settings.telegram.messageBot"
+            defaultMessage="Message @{username}"
+            values={{ username: info.username }}
+          />
         </Button>
       )}
       {warning && <p className="text-xs text-status-warn">{warning}</p>}

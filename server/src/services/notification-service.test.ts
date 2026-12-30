@@ -8,7 +8,8 @@ vi.mock('./push-relay.js', () => ({ relayPush: mocks.relayPush }))
 vi.mock('./chat-viewers.js', () => ({ isChatBeingViewed: (chatId: number) => mocks.viewed.has(chatId) }))
 vi.mock('./channel-bus.js', () => ({ emitInboxEvent: () => {} }))
 
-const { notifyTaskStatusChange, notifyTaskTurnFinished, setTaskSessionResolver } = await import('./notification-service.js')
+const { notifyTaskStatusChange, notifyTaskTurnFinished, setTaskSessionResolver } =
+  await import('./notification-service.js')
 
 /** Just enough of the inbox table: one live row per source, as the real upsert keeps it. */
 function fakeStorage() {
@@ -57,7 +58,12 @@ describe('task notifications', () => {
     const { storage, rows } = fakeStorage()
     notifyTaskTurnFinished(storage, task(1, 'in_review'), session, Date.now())
 
-    expect(rows.get('task:1')).toMatchObject({ kind: 'task_reply', severity: 'action', chatId: 40, body: 'Agent replied · #1' })
+    expect(rows.get('task:1')).toMatchObject({
+      kind: 'task_reply',
+      severity: 'action',
+      chatId: 40,
+      body: 'Agent replied · #1',
+    })
     expect(mocks.relayPush).not.toHaveBeenCalled()
   })
 
@@ -88,7 +94,11 @@ describe('task notifications', () => {
 
   it('stays quiet when the task waits on the user, is closed, or its session is on screen', () => {
     const { storage, rows } = fakeStorage()
-    for (const [id, status] of [[4, 'needs_input'], [5, 'done'], [6, 'cancelled']] as const) {
+    for (const [id, status] of [
+      [4, 'needs_input'],
+      [5, 'done'],
+      [6, 'cancelled'],
+    ] as const) {
       notifyTaskTurnFinished(storage, task(id, status), session, Date.now())
     }
     mocks.viewed.add(40)

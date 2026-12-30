@@ -39,16 +39,26 @@ import {
 
 function resolveLaunchCommand(launch: string | undefined): string | undefined {
   switch (launch) {
-    case 'claude': return getClaudeCliPath() ?? 'claude'
-    case 'codex': return getCodexBinaryPath() ?? 'codex'
-    case 'opencode': return getOpencodeBinaryPath() ?? 'opencode'
-    case 'kimi': return getKimiCliPath() ?? 'kimi'
-    case 'grok': return getGrokCliPath() ?? 'grok'
-    case 'qodercli': return getQoderCliPath() ?? 'qodercli'
-    case 'agy': return getAntigravityCliPath() ?? 'agy'
-    case 'cursor-agent': return getCliPathInfo('cursor').resolvedPath ?? launch
-    case 'copilot': return getCliPathInfo('copilot').resolvedPath ?? launch
-    default: return undefined
+    case 'claude':
+      return getClaudeCliPath() ?? 'claude'
+    case 'codex':
+      return getCodexBinaryPath() ?? 'codex'
+    case 'opencode':
+      return getOpencodeBinaryPath() ?? 'opencode'
+    case 'kimi':
+      return getKimiCliPath() ?? 'kimi'
+    case 'grok':
+      return getGrokCliPath() ?? 'grok'
+    case 'qodercli':
+      return getQoderCliPath() ?? 'qodercli'
+    case 'agy':
+      return getAntigravityCliPath() ?? 'agy'
+    case 'cursor-agent':
+      return getCliPathInfo('cursor').resolvedPath ?? launch
+    case 'copilot':
+      return getCliPathInfo('copilot').resolvedPath ?? launch
+    default:
+      return undefined
   }
 }
 
@@ -88,24 +98,41 @@ export function terminalRoutes(upgradeWebSocket: NodeWebSocket['upgradeWebSocket
     // Another machine of the account: Broker stamped which one; the E2EE
     // middleware already checked the stamp and the receive switch.
     const source = c.req.header(DELEGATION_SOURCE_HEADER)
-    if (source && (!remote || e2ee !== REMOTE_E2EE_VERSION || !DELEGATION_NODE_ID.test(source) ||
-        !trustedDelegationTunnel(c.req.header(DELEGATION_TUNNEL_HEADER)))) {
+    if (
+      source &&
+      (!remote ||
+        e2ee !== REMOTE_E2EE_VERSION ||
+        !DELEGATION_NODE_ID.test(source) ||
+        !trustedDelegationTunnel(c.req.header(DELEGATION_TUNNEL_HEADER)))
+    ) {
       return c.json({ error: 'e2ee_required', message: 'Secure connection is required' }, 426)
     }
     if (remote && e2ee === REMOTE_E2EE_VERSION) {
       const deviceId = c.req.query('deviceId')
       const keyId = c.req.query('keyId')
-      const keys = !deviceId || !keyId ? null
-        : source ? delegationKeysFor(source, deviceId, keyId)
-          : getConfirmedRemoteDeviceKeys(deviceId, keyId)
+      const keys =
+        !deviceId || !keyId
+          ? null
+          : source
+            ? delegationKeysFor(source, deviceId, keyId)
+            : getConfirmedRemoteDeviceKeys(deviceId, keyId)
       if (!deviceId || !keyId || !keys) return c.json({ error: 'e2ee_device_untrusted' }, 403)
       const time = parseE2EETime(c.req.query(WEBSOCKET_TIME_PARAM))
       const nonce = c.req.query(WEBSOCKET_NONCE_PARAM)
       if (time === undefined || !nonce || !/^[A-Za-z0-9_-]{16,64}$/.test(nonce)) {
-        return c.json({ error: 'e2ee_time_required', message: 'Update Operon on the device that opened this terminal' }, 400)
+        return c.json(
+          { error: 'e2ee_time_required', message: 'Update Operon on the device that opened this terminal' },
+          400,
+        )
       }
       if (!Number.isSafeInteger(time) || Math.abs(Date.now() - time) > E2EE_FRESHNESS_MS) {
-        return c.json({ error: 'e2ee_stale', message: 'The connection is too old, or the two clocks differ by more than 5 minutes' }, 409)
+        return c.json(
+          {
+            error: 'e2ee_stale',
+            message: 'The connection is too old, or the two clocks differ by more than 5 minutes',
+          },
+          409,
+        )
       }
       secure = {
         deviceId,
@@ -127,23 +154,27 @@ export function terminalRoutes(upgradeWebSocket: NodeWebSocket['upgradeWebSocket
           if (secure) {
             const frame = decodeWebSocketFrame(text)
             if (frame.seq !== secure.receiveSeq) throw new Error('Encrypted terminal frame is out of order')
-            text = new TextDecoder().decode(openRemoteEnvelope(
-              frame,
-              secure.requestKey,
-              webSocketFrameAad({
-                direction: 'client-to-server',
-                deviceId: secure.deviceId,
-                keyId: secure.keyId,
-                seq: frame.seq,
-                session: secure.session.value,
-              }),
-            ))
+            text = new TextDecoder().decode(
+              openRemoteEnvelope(
+                frame,
+                secure.requestKey,
+                webSocketFrameAad({
+                  direction: 'client-to-server',
+                  deviceId: secure.deviceId,
+                  keyId: secure.keyId,
+                  seq: frame.seq,
+                  session: secure.session.value,
+                }),
+              ),
+            )
             // The time was checked before the upgrade; the nonce on the first frame
             // that opens, so only an authenticated connection is remembered. A
             // recorded connection replayed within the window is refused here, a
             // later one by the time check.
-            if (secure.receiveSeq === 0 &&
-                remoteReplayGuard.check(`ws:${secure.deviceId}:${secure.session.nonce}`, secure.session.time) !== 'fresh') {
+            if (
+              secure.receiveSeq === 0 &&
+              remoteReplayGuard.check(`ws:${secure.deviceId}:${secure.session.nonce}`, secure.session.time) !== 'fresh'
+            ) {
               refused = true
               ws.close(1008, 'Connection replayed')
               return
@@ -152,7 +183,10 @@ export function terminalRoutes(upgradeWebSocket: NodeWebSocket['upgradeWebSocket
           }
           handleMessage(JSON.parse(text) as WSMessage, createSender(ws, secure))
         } catch (error) {
-          createSender(ws, secure)({
+          createSender(
+            ws,
+            secure,
+          )({
             type: 'error',
             message: error instanceof Error ? error.message : 'Invalid message',
           })
@@ -213,17 +247,27 @@ function handleMessage(msg: WSMessage, send: (response: WSResponse) => void): vo
         )
         // On Windows ConPTY starts the selected executable directly. On
         // POSIX the command is entered into a live interactive shell.
-        const launchCommand = launch && process.platform !== 'win32'
-          ? "'" + launch.replaceAll("'", "'\\''") + "'" : undefined
+        const launchCommand =
+          launch && process.platform !== 'win32' ? "'" + launch.replaceAll("'", "'\\''") + "'" : undefined
         send({ type: 'created', id, requestId, launchCommand })
       } catch (error) {
-        send({ type: 'error', message: error instanceof Error ? error.message : 'Failed to create terminal', requestId })
+        send({
+          type: 'error',
+          message: error instanceof Error ? error.message : 'Failed to create terminal',
+          requestId,
+        })
       }
       break
     }
-    case 'write': terminalService.writeTerminal(msg.id, msg.data); break
-    case 'resize': terminalService.resizeTerminal(msg.id, msg.cols, msg.rows); break
-    case 'close': terminalService.closeTerminal(msg.id); break
+    case 'write':
+      terminalService.writeTerminal(msg.id, msg.data)
+      break
+    case 'resize':
+      terminalService.resizeTerminal(msg.id, msg.cols, msg.rows)
+      break
+    case 'close':
+      terminalService.closeTerminal(msg.id)
+      break
   }
 }
 

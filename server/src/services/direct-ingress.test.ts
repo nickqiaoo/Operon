@@ -52,7 +52,9 @@ beforeEach(() => {
   wss = new WebSocketServer({ noServer: true })
   local = http.createServer((req, res) => {
     let body = ''
-    req.on('data', (chunk) => { body += chunk })
+    req.on('data', (chunk) => {
+      body += chunk
+    })
     req.on('end', () => {
       received.push({ url: req.url ?? '', headers: req.headers, body })
       if (req.url === '/api/stream') {
@@ -91,16 +93,20 @@ const fromPeer = { [E2EE_DEVICE_HEADER]: peer }
 describe('Local Network TLS listener', () => {
   it('exposes only a minimal ping, pairing, sealed phone requests and encrypted terminal upgrades', async () => {
     const { cert, private: key } = await generate([{ name: 'commonName', value: 'operon.local' }], {
-      keyType: 'ec', curve: 'P-256', algorithm: 'sha256',
+      keyType: 'ec',
+      curve: 'P-256',
+      algorithm: 'sha256',
     })
     await start({ lan: { key, cert }, selfLabel: () => 'Private desktop name' })
     const tls = { ca: cert, servername: 'operon.local' }
     const host = base.replace('http:', 'https:')
     const request = (path: string, headers: Record<string, string> = {}, method = 'GET') =>
       new Promise<{ status?: number; body: string }>((resolve, reject) => {
-        const req = https.request(host, { ...tls, path, headers, method, agent: false }, res => {
+        const req = https.request(host, { ...tls, path, headers, method, agent: false }, (res) => {
           let body = ''
-          res.on('data', chunk => { body += chunk })
+          res.on('data', (chunk) => {
+            body += chunk
+          })
           res.on('end', () => resolve({ status: res.statusCode, body }))
         })
         req.on('error', reject)
@@ -120,7 +126,16 @@ describe('Local Network TLS listener', () => {
     expect(received).toEqual([])
     expect((await request('/api/e2ee/pair/claim', pairing, 'POST')).status).toBe(200)
     expect((await request('/api/e2ee/pair/status/code', pairing)).status).toBe(200)
-    expect((await request('/api/chat', { ...valid, cookie: 'test', authorization: 'Bearer ignored', 'x-operon-origin': 'bad' })).status).toBe(200)
+    expect(
+      (
+        await request('/api/chat', {
+          ...valid,
+          cookie: 'test',
+          authorization: 'Bearer ignored',
+          'x-operon-origin': 'bad',
+        })
+      ).status,
+    ).toBe(200)
     expect(received[2].headers).toMatchObject({ 'x-operon-remote-tunnel': '1', 'x-operon-token': 'local-token' })
     expect(received[2].headers.cookie).toBeUndefined()
     expect(received[2].headers.authorization).toBeUndefined()
@@ -148,7 +163,7 @@ describe('the direct listener', () => {
     expect(received).toHaveLength(0)
   })
 
-  it('stamps a paired machine\'s request the way the tunnel agent does, and drops what the caller forged', async () => {
+  it("stamps a paired machine's request the way the tunnel agent does, and drops what the caller forged", async () => {
     await start()
     const res = await fetch(`${base}/api/fs/read?path=x`, {
       method: 'POST',
@@ -212,7 +227,11 @@ describe('the direct listener', () => {
     })
     expect(res.status).toBe(200)
     const [got] = received
-    expect(got.headers).toMatchObject({ 'x-operon-remote-tunnel': '1', 'x-operon-token': 'local-token', [E2EE_DEVICE_HEADER.toLowerCase()]: phone })
+    expect(got.headers).toMatchObject({
+      'x-operon-remote-tunnel': '1',
+      'x-operon-token': 'local-token',
+      [E2EE_DEVICE_HEADER.toLowerCase()]: phone,
+    })
     expect(got.headers['x-operon-delegation-source']).toBeUndefined()
     expect(got.headers['x-operon-delegation-tunnel']).toBeUndefined()
     expect(got.headers['tailscale-user-login']).toBeUndefined()
@@ -222,45 +241,86 @@ describe('the direct listener', () => {
     await start()
     const pairing = { [PAIRING_HEADER]: 'v1' }
     // A phone without Broker: its claim and status poll, sealed under the QR code.
-    expect((await fetch(`${base}/api/e2ee/pair/claim`, { method: 'POST', headers: pairing, body: '{}' })).status).toBe(200)
+    expect((await fetch(`${base}/api/e2ee/pair/claim`, { method: 'POST', headers: pairing, body: '{}' })).status).toBe(
+      200,
+    )
     expect((await fetch(`${base}/api/e2ee/pair/status/abc`, { headers: pairing })).status).toBe(200)
-    expect(received.map((r) => [r.url, r.headers['x-operon-pairing'], r.headers['x-operon-delegation-source']]))
-      .toEqual([['/api/e2ee/pair/claim', 'v1', undefined], ['/api/e2ee/pair/status/abc', 'v1', undefined]])
+    expect(
+      received.map((r) => [r.url, r.headers['x-operon-pairing'], r.headers['x-operon-delegation-source']]),
+    ).toEqual([
+      ['/api/e2ee/pair/claim', 'v1', undefined],
+      ['/api/e2ee/pair/status/abc', 'v1', undefined],
+    ])
     // A machine without Broker: the claim only, stamped with who it says it is.
-    expect((await fetch(`${base}/api/delegations/pair/claim`, { method: 'POST', headers: { [E2EE_DEVICE_HEADER]: stranger }, body: '{}' })).status).toBe(200)
+    expect(
+      (
+        await fetch(`${base}/api/delegations/pair/claim`, {
+          method: 'POST',
+          headers: { [E2EE_DEVICE_HEADER]: stranger },
+          body: '{}',
+        })
+      ).status,
+    ).toBe(200)
     expect(received[2].headers['x-operon-delegation-source']).toBe(stranger)
     received = []
     // Everything else.
     const fromPhone = { [E2EE_DEVICE_HEADER]: phone }
-    expect((await fetch(`${base}/api/e2ee/pair/start`, { method: 'POST', headers: pairing, body: '{}' })).status).toBe(403)
-    expect((await fetch(`${base}/api/e2ee/pair/session/x/approve`, { method: 'POST', headers: pairing, body: '{}' })).status).toBe(403)
-    expect((await fetch(`${base}/api/e2ee/pair/claim`, { method: 'POST', headers: fromPhone, body: '{}' })).status).toBe(403)
+    expect((await fetch(`${base}/api/e2ee/pair/start`, { method: 'POST', headers: pairing, body: '{}' })).status).toBe(
+      403,
+    )
+    expect(
+      (await fetch(`${base}/api/e2ee/pair/session/x/approve`, { method: 'POST', headers: pairing, body: '{}' })).status,
+    ).toBe(403)
+    expect(
+      (await fetch(`${base}/api/e2ee/pair/claim`, { method: 'POST', headers: fromPhone, body: '{}' })).status,
+    ).toBe(403)
     expect((await fetch(`${base}/api/anything`, { headers: { ...fromPhone, ...pairing } })).status).toBe(403)
-    expect((await fetch(`${base}/api/e2ee/pair/claim`, { method: 'POST', headers: { [PAIRING_HEADER]: 'v0' }, body: '{}' })).status).toBe(400)
-    expect((await fetch(`${base}/api/delegations/agents`, { method: 'POST', headers: { [E2EE_DEVICE_HEADER]: stranger }, body: '{}' })).status).toBe(403)
+    expect(
+      (await fetch(`${base}/api/e2ee/pair/claim`, { method: 'POST', headers: { [PAIRING_HEADER]: 'v0' }, body: '{}' }))
+        .status,
+    ).toBe(400)
+    expect(
+      (
+        await fetch(`${base}/api/delegations/agents`, {
+          method: 'POST',
+          headers: { [E2EE_DEVICE_HEADER]: stranger },
+          body: '{}',
+        })
+      ).status,
+    ).toBe(403)
     expect(received).toHaveLength(0)
   })
 
-  it('answers the phone app\'s preflight and lets it read the encrypted headers', async () => {
+  it("answers the phone app's preflight and lets it read the encrypted headers", async () => {
     await start()
     const preflight = await fetch(`${base}/api/chat`, {
       method: 'OPTIONS',
-      headers: { origin: 'capacitor://localhost', 'access-control-request-method': 'POST', 'access-control-request-headers': 'x-operon-e2ee,content-type' },
+      headers: {
+        origin: 'capacitor://localhost',
+        'access-control-request-method': 'POST',
+        'access-control-request-headers': 'x-operon-e2ee,content-type',
+      },
     })
     expect(preflight.status).toBe(204)
     expect(preflight.headers.get('access-control-allow-origin')).toBe('capacitor://localhost')
     expect(preflight.headers.get('access-control-allow-headers')).toBe('x-operon-e2ee,content-type')
     expect(preflight.headers.get('access-control-allow-credentials')).toBeNull()
-    const res = await fetch(`${base}/api/chat`, { headers: { origin: 'capacitor://localhost', [E2EE_DEVICE_HEADER]: phone } })
+    const res = await fetch(`${base}/api/chat`, {
+      headers: { origin: 'capacitor://localhost', [E2EE_DEVICE_HEADER]: phone },
+    })
     expect(res.headers.get('access-control-allow-origin')).toBe('capacitor://localhost')
     expect(res.headers.get('access-control-expose-headers')).toContain('X-Operon-E2EE-Context')
     expect(received).toHaveLength(1)
   })
 
-  it('never passes on Broker\'s webhook deliveries or anything outside the API', async () => {
+  it("never passes on Broker's webhook deliveries or anything outside the API", async () => {
     await start()
-    expect((await fetch(`${base}/api/integrations/events/linear`, { method: 'POST', headers: fromPeer, body: '{}' })).status).toBe(403)
-    expect((await fetch(`${base}/API/Integrations/events/github`, { method: 'POST', headers: fromPeer, body: '{}' })).status).toBe(404)
+    expect(
+      (await fetch(`${base}/api/integrations/events/linear`, { method: 'POST', headers: fromPeer, body: '{}' })).status,
+    ).toBe(403)
+    expect(
+      (await fetch(`${base}/API/Integrations/events/github`, { method: 'POST', headers: fromPeer, body: '{}' })).status,
+    ).toBe(404)
     expect((await fetch(`${base}/index.html`, { headers: fromPeer })).status).toBe(404)
     expect(received).toHaveLength(0)
   })
@@ -293,7 +353,7 @@ describe('the direct listener', () => {
     await expect.poll(() => aborted).toEqual(['/api/hang'])
   })
 
-  it('carries a paired machine\'s terminal socket, stamped, and refuses a stranger\'s', async () => {
+  it("carries a paired machine's terminal socket, stamped, and refuses a stranger's", async () => {
     await start()
     const socket = new WebSocket(`${base.replace('http', 'ws')}/api/terminal/ws?e2ee=v1&deviceId=${peer}&keyId=k`)
     const reply = await new Promise<string>((resolve, reject) => {

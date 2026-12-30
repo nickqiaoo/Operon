@@ -231,9 +231,7 @@ export const TURN_ERROR_PREFIX = 'Something went wrong on my side: '
 
 /** Why the assistant can't run, as a code the UI words itself (`blocker` keeps the English). */
 export type AssistantBlockerReason =
-  | { kind: 'unknown-agent'; agent: string }
-  | { kind: 'not-installed'; agent: string }
-  | { kind: 'no-model' }
+  { kind: 'unknown-agent'; agent: string } | { kind: 'not-installed'; agent: string } | { kind: 'no-model' }
 
 /** `partial`: the heartbeat ran but could not check some services (the note says which). */
 export type ScheduleRunOutcome = 'silent' | 'found' | 'partial' | 'failed'

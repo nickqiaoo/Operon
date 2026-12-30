@@ -9,11 +9,16 @@ test.beforeEach(async () => {
 test('image preview: zoom, pan, reset and reopen before and after sending', async ({ page }) => {
   await setFakeScript('verbatim-echo')
   await chat.openNewChat(page)
-  await page.locator('input[type="file"]').first().setInputFiles({
-    name: 'details.svg',
-    mimeType: 'image/svg+xml',
-    buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000"><rect width="1600" height="1000" fill="#f1f5f9"/><text x="80" y="140" font-size="48">Preview details</text></svg>'),
-  })
+  await page
+    .locator('input[type="file"]')
+    .first()
+    .setInputFiles({
+      name: 'details.svg',
+      mimeType: 'image/svg+xml',
+      buffer: Buffer.from(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000"><rect width="1600" height="1000" fill="#f1f5f9"/><text x="80" y="140" font-size="48">Preview details</text></svg>',
+      ),
+    })
 
   const trigger = page.getByRole('button', { name: 'Preview details.svg' })
   await trigger.click()

@@ -1,15 +1,15 @@
-import { LoadFailed, SettingsSkeleton } from "@/components/ui/load-state"
-import { useQueryClient } from '@tanstack/react-query'
-import { useMemo, useState, type ReactNode } from "react"
-import { FormattedMessage, useIntl } from "react-intl"
-import { ArrowLeft, ChevronRight, Loader2, RefreshCw } from "lucide-react"
-import { Button } from "@/components/ui/button"
-import { usePageBack } from "@/hooks/useAndroidBackButton"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { settingsKeys, useCliPaths, useCliVersion, type CliPathInfo } from "@/lib/settings-queries"
-import { cn } from "@/lib/utils"
-import { AGENT_SETTINGS, type AgentSettingsEntry } from "./agents-registry"
-import { StatusBadge } from "@/components/ui/status-badge"
+import { LoadFailed, SettingsSkeleton } from '@/components/ui/load-state'
+import { useQueryClient, useMutation } from '@tanstack/react-query'
+import { useMemo, useState, type ReactNode } from 'react'
+import { FormattedMessage, useIntl } from 'react-intl'
+import { ArrowLeft, ChevronRight, Loader2, RefreshCw } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { usePageBack } from '@/hooks/useAndroidBackButton'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { settingsKeys, useCliPaths, useCliVersion, type CliPathInfo } from '@/lib/settings-queries'
+import { cn } from '@/lib/utils'
+import { AGENT_SETTINGS, type AgentSettingsEntry } from './agents-registry'
+import { StatusBadge } from '@/components/ui/status-badge'
 
 /**
  * Settings → Agents: every coding agent in one master/detail tab (list on the
@@ -17,248 +17,277 @@ import { StatusBadge } from "@/components/ui/status-badge"
  * They used to be one Settings tab each, which took a third of the nav.
  */
 
-type AgentStatus = "ready" | "attention" | "missing" | "unknown"
+type AgentStatus = 'ready' | 'attention' | 'missing' | 'unknown'
 
-const LAST_AGENT_KEY = "operon.settings.agents.selected"
+const LAST_AGENT_KEY = 'operon.settings.agents.selected'
 
 function readLastAgent(): string | null {
-    try {
-        return localStorage.getItem(LAST_AGENT_KEY)
-    } catch {
-        return null
-    }
+  try {
+    return localStorage.getItem(LAST_AGENT_KEY)
+  } catch {
+    return null
+  }
 }
 
 function rememberAgent(id: string) {
-    try {
-        localStorage.setItem(LAST_AGENT_KEY, id)
-    } catch {
-        // Private window / blocked storage: just don't remember.
-    }
+  try {
+    localStorage.setItem(LAST_AGENT_KEY, id)
+  } catch {
+    // Private window / blocked storage: just don't remember.
+  }
 }
 
 function agentStatus(agent: AgentSettingsEntry, info: CliPathInfo | undefined): AgentStatus {
-    // Runs in-process: nothing to install or find.
-    if (!agent.cliAdapterId) return "ready"
-    if (!info) return "unknown"
-    // An override that no longer resolves needs the user even if auto-detect rescued it.
-    if (info.path && info.source !== "manual") return "attention"
-    return info.available ? "ready" : "missing"
+  // Runs in-process: nothing to install or find.
+  if (!agent.cliAdapterId) return 'ready'
+  if (!info) return 'unknown'
+  // An override that no longer resolves needs the user even if auto-detect rescued it.
+  if (info.path && info.source !== 'manual') return 'attention'
+  return info.available ? 'ready' : 'missing'
 }
 
 export function AgentsTab({ initialAgentId }: { initialAgentId?: string }) {
-    const query = useCliPaths()
-    const cliPaths = query.data
-    const [picked, setPicked] = useState<string | null>(() => initialAgentId ?? readLastAgent())
-    // Below lg the list and the panel can't sit side by side: show one at a time.
-    const [mobileDetail, setMobileDetail] = useState(initialAgentId != null)
-    const previewList = usePageBack(mobileDetail, () => setMobileDetail(false))
-    const detail = mobileDetail && !previewList
+  const query = useCliPaths()
+  const cliPaths = query.data
+  const [picked, setPicked] = useState<string | null>(() => initialAgentId ?? readLastAgent())
+  // Below lg the list and the panel can't sit side by side: show one at a time.
+  const [mobileDetail, setMobileDetail] = useState(initialAgentId != null)
+  const previewList = usePageBack(mobileDetail, () => setMobileDetail(false))
+  const detail = mobileDetail && !previewList
 
-    const rows = useMemo(
-        () => AGENT_SETTINGS.map((agent) => ({
-            agent,
-            status: agentStatus(agent, agent.cliAdapterId ? cliPaths?.[agent.cliAdapterId] : undefined),
-        })),
-        [cliPaths],
-    )
-    if (query.isPending) return <SettingsSkeleton />
-    if (!cliPaths) return <LoadFailed retry={query.refetch} />
+  const rows = useMemo(
+    () =>
+      AGENT_SETTINGS.map((agent) => ({
+        agent,
+        status: agentStatus(agent, agent.cliAdapterId ? cliPaths?.[agent.cliAdapterId] : undefined),
+      })),
+    [cliPaths],
+  )
+  if (query.isPending) return <SettingsSkeleton />
+  if (!cliPaths) return <LoadFailed retry={query.refetch} />
 
-    const installed = rows.filter((r) => r.status === "ready" || r.status === "attention")
-    const notFound = rows.filter((r) => r.status === "missing")
+  const installed = rows.filter((r) => r.status === 'ready' || r.status === 'attention')
+  const notFound = rows.filter((r) => r.status === 'missing')
 
-    const selected =
-        rows.find((r) => r.agent.id === picked)
-        ?? installed[0]
-        ?? rows[0]
+  const selected = rows.find((r) => r.agent.id === picked) ?? installed[0] ?? rows[0]
 
-    const select = (id: string) => {
-        setPicked(id)
-        rememberAgent(id)
-        setMobileDetail(true)
-    }
+  const select = (id: string) => {
+    setPicked(id)
+    rememberAgent(id)
+    setMobileDetail(true)
+  }
 
-    return (
-        <div className="grid min-h-[520px] gap-4 lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-6">
-            {/* Left column */}
-            <div
-                data-testid="settings-agents-list"
-                className={cn(
-                    "min-h-0 flex-col self-start overflow-hidden lg:border-r lg:border-border/40 lg:pr-4 lg:sticky lg:top-4 lg:flex lg:max-h-[min(640px,70dvh)]",
-                    detail ? "hidden" : "flex",
-                )}
+  return (
+    <div className="grid min-h-[520px] gap-4 lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-6">
+      {/* Left column */}
+      <div
+        data-testid="settings-agents-list"
+        className={cn(
+          'min-h-0 flex-col self-start overflow-hidden lg:border-r lg:border-border/40 lg:pr-4 lg:sticky lg:top-4 lg:flex lg:max-h-[min(640px,70dvh)]',
+          detail ? 'hidden' : 'flex',
+        )}
+      >
+        <div className="min-h-0 overflow-y-auto overscroll-contain code-scrollbar">
+          <AgentGroup title={<FormattedMessage id="settings.agents.installed" defaultMessage="Installed" />}>
+            {installed.map(({ agent, status }) => (
+              <AgentItem
+                key={agent.id}
+                agent={agent}
+                status={status}
+                selected={agent.id === selected.agent.id}
+                onClick={() => select(agent.id)}
+              />
+            ))}
+          </AgentGroup>
+          {notFound.length > 0 && (
+            <AgentGroup
+              className="mt-3"
+              title={<FormattedMessage id="settings.agents.notFound" defaultMessage="Not found" />}
             >
-                <div className="min-h-0 overflow-y-auto overscroll-contain code-scrollbar">
-                    <AgentGroup title={<FormattedMessage id="settings.agents.installed" defaultMessage="Installed" />}>
-                        {installed.map(({ agent, status }) => (
-                            <AgentItem key={agent.id} agent={agent} status={status} selected={agent.id === selected.agent.id} onClick={() => select(agent.id)} />
-                        ))}
-                    </AgentGroup>
-                    {notFound.length > 0 && (
-                        <AgentGroup className="mt-3" title={<FormattedMessage id="settings.agents.notFound" defaultMessage="Not found" />}>
-                            {notFound.map(({ agent, status }) => (
-                                <AgentItem key={agent.id} agent={agent} status={status} selected={agent.id === selected.agent.id} onClick={() => select(agent.id)} />
-                            ))}
-                        </AgentGroup>
-                    )}
-                </div>
-
-            </div>
-
-            {/* Right column */}
-            <div className={cn("min-w-0 space-y-6 lg:block", detail ? "block" : "hidden")}>
-                {/* The phone shell's own Back already returns to the list. */}
-                <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-7 gap-1.5 -ml-2 text-xs text-muted-foreground hover:text-foreground lg:hidden phone:hidden"
-                    onClick={() => setMobileDetail(false)}
-                >
-                    <ArrowLeft className="h-3.5 w-3.5" />
-                    <FormattedMessage id="settings.tab.agents" defaultMessage="Agents" />
-                </Button>
-                <AgentHeader
-                    key={selected.agent.id}
-                    agent={selected.agent}
-                    status={selected.status}
-                    info={selected.agent.cliAdapterId ? cliPaths?.[selected.agent.cliAdapterId] : undefined}
+              {notFound.map(({ agent, status }) => (
+                <AgentItem
+                  key={agent.id}
+                  agent={agent}
+                  status={status}
+                  selected={agent.id === selected.agent.id}
+                  onClick={() => select(agent.id)}
                 />
-                <div key={`body-${selected.agent.id}`} className="space-y-6">
-                    {selected.agent.content()}
-                </div>
-            </div>
+              ))}
+            </AgentGroup>
+          )}
         </div>
-    )
+      </div>
+
+      {/* Right column */}
+      <div className={cn('min-w-0 space-y-6 lg:block', detail ? 'block' : 'hidden')}>
+        {/* The phone shell's own Back already returns to the list. */}
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-7 gap-1.5 -ml-2 text-xs text-muted-foreground hover:text-foreground lg:hidden phone:hidden"
+          onClick={() => setMobileDetail(false)}
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          <FormattedMessage id="settings.tab.agents" defaultMessage="Agents" />
+        </Button>
+        <AgentHeader
+          key={selected.agent.id}
+          agent={selected.agent}
+          status={selected.status}
+          info={selected.agent.cliAdapterId ? cliPaths?.[selected.agent.cliAdapterId] : undefined}
+        />
+        <div key={`body-${selected.agent.id}`} className="space-y-6">
+          {selected.agent.content()}
+        </div>
+      </div>
+    </div>
+  )
 }
 
 function AgentGroup({ title, className, children }: { title: ReactNode; className?: string; children: ReactNode }) {
-    return (
-        <div className={className}>
-            <p className="heading-section px-2 pb-1.5 pt-1">{title}</p>
-            <div className="space-y-0.5">{children}</div>
-        </div>
-    )
+  return (
+    <div className={className}>
+      <p className="heading-section px-2 pb-1.5 pt-1">{title}</p>
+      <div className="space-y-0.5">{children}</div>
+    </div>
+  )
 }
 
-function AgentItem({ agent, status, selected, onClick }: {
-    agent: AgentSettingsEntry
-    status: AgentStatus
-    selected: boolean
-    onClick: () => void
+function AgentItem({
+  agent,
+  status,
+  selected,
+  onClick,
+}: {
+  agent: AgentSettingsEntry
+  status: AgentStatus
+  selected: boolean
+  onClick: () => void
 }) {
-    const Icon = agent.icon
-    return (
-        <button
-            type="button"
-            data-testid={`settings-agent-${agent.id}`}
-            aria-current={selected ? "true" : undefined}
-            data-active={selected ? "true" : undefined}
-            onClick={onClick}
-            className={cn(
-                "flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition-colors",
-                // Below lg the list is a page of its own: nothing stays open beside it.
-                selected
-                    ? "text-muted-foreground max-lg:hover:bg-row-hover lg:bg-row-selected lg:text-foreground"
-                    : "text-muted-foreground hover:bg-row-hover hover:text-foreground",
-            )}
-        >
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center">
-                <Icon className="h-3.5 w-3.5" />
-            </span>
-            <span className="flex-1 truncate text-sm font-medium">{agent.label}</span>
-            {status === "attention" && <span className="text-xs text-status-warn"><FormattedMessage id="settings.agents.legendAttention" defaultMessage="Needs attention" /></span>}
-            <ChevronRight className="size-4 shrink-0 text-muted-foreground/70 lg:hidden" />
-        </button>
-    )
+  const Icon = agent.icon
+  return (
+    <button
+      type="button"
+      data-testid={`settings-agent-${agent.id}`}
+      aria-current={selected ? 'true' : undefined}
+      data-active={selected ? 'true' : undefined}
+      onClick={onClick}
+      className={cn(
+        'flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition-colors',
+        // Below lg the list is a page of its own: nothing stays open beside it.
+        selected
+          ? 'text-muted-foreground max-lg:hover:bg-row-hover lg:bg-row-selected lg:text-foreground'
+          : 'text-muted-foreground hover:bg-row-hover hover:text-foreground',
+      )}
+    >
+      <span className="flex h-6 w-6 shrink-0 items-center justify-center">
+        <Icon className="h-3.5 w-3.5" />
+      </span>
+      <span className="flex-1 truncate text-sm font-medium">{agent.label}</span>
+      {status === 'attention' && (
+        <span className="text-xs text-status-warn">
+          <FormattedMessage id="settings.agents.legendAttention" defaultMessage="Needs attention" />
+        </span>
+      )}
+      <ChevronRight className="size-4 shrink-0 text-muted-foreground/70 lg:hidden" />
+    </button>
+  )
 }
 
 /** Name, version and where the binary resolved to — "can I use this?" without scrolling. */
-function AgentHeader({ agent, status, info }: { agent: AgentSettingsEntry; status: AgentStatus; info: CliPathInfo | undefined }) {
-    const queryClient = useQueryClient()
-    const intl = useIntl()
-    const Icon = agent.icon
-    const adapterId = agent.cliAdapterId
-    const { data: version, refetch: probeVersion } = useCliVersion(adapterId ?? "", adapterId ? info : undefined)
-    const [refreshing, setRefreshing] = useState(false)
+function AgentHeader({
+  agent,
+  status,
+  info,
+}: {
+  agent: AgentSettingsEntry
+  status: AgentStatus
+  info: CliPathInfo | undefined
+}) {
+  const queryClient = useQueryClient()
+  const intl = useIntl()
+  const Icon = agent.icon
+  const adapterId = agent.cliAdapterId
+  const { data: version, refetch: probeVersion } = useCliVersion(adapterId ?? '', adapterId ? info : undefined)
 
-    const redetect = async () => {
-        setRefreshing(true)
-        try {
-            // Native version probes re-run on invalidation. WSL probes are manual.
-            await queryClient.invalidateQueries({ queryKey: settingsKeys.cliPaths() })
-            if (info?.wslDistro) await probeVersion()
-        } finally {
-            setRefreshing(false)
-        }
-    }
+  const { mutate: redetect, isPending: refreshing } = useMutation({
+    mutationFn: async () => {
+      // Native version probes re-run on invalidation. WSL probes are manual.
+      await queryClient.invalidateQueries({ queryKey: settingsKeys.cliPaths() })
+      if (info?.wslDistro) await probeVersion()
+    },
+  })
 
-    const statusLabel = {
-        ready: intl.formatMessage({ id: "settings.agents.legendReady", defaultMessage: "Ready" }),
-        attention: intl.formatMessage({ id: "settings.agents.legendAttention", defaultMessage: "Needs attention" }),
-        missing: intl.formatMessage({ id: "settings.agents.legendMissing", defaultMessage: "Not installed" }),
-        unknown: intl.formatMessage({ id: "settings.agents.detecting", defaultMessage: "Detecting…" }),
-    }[status]
-    const statusTone = ({ ready: "ok", attention: "warn", missing: "neutral", unknown: "neutral" } as const)[status]
+  const statusLabel = {
+    ready: intl.formatMessage({ id: 'settings.agents.legendReady', defaultMessage: 'Ready' }),
+    attention: intl.formatMessage({ id: 'settings.agents.legendAttention', defaultMessage: 'Needs attention' }),
+    missing: intl.formatMessage({ id: 'settings.agents.legendMissing', defaultMessage: 'Not installed' }),
+    unknown: intl.formatMessage({ id: 'settings.agents.detecting', defaultMessage: 'Detecting…' }),
+  }[status]
+  const statusTone = ({ ready: 'ok', attention: 'warn', missing: 'neutral', unknown: 'neutral' } as const)[status]
 
-    const sourceLabel = info?.source === "manual"
-        ? intl.formatMessage({ id: "settings.cli.manual", defaultMessage: "Manual override" })
-        : intl.formatMessage({ id: "settings.cli.auto", defaultMessage: "Auto-detected" })
+  const sourceLabel =
+    info?.source === 'manual'
+      ? intl.formatMessage({ id: 'settings.cli.manual', defaultMessage: 'Manual override' })
+      : intl.formatMessage({ id: 'settings.cli.auto', defaultMessage: 'Auto-detected' })
 
-    let detail: ReactNode
-    if (!adapterId) {
-        detail = <FormattedMessage id="settings.agents.builtIn" defaultMessage="Built in — runs inside Operon, nothing to install." />
-    } else if (info?.available && info.resolvedPath) {
-        detail = (
-            <>
-                <span className="font-mono">{info.resolvedPath}</span>
-                <span className="text-muted-foreground"> · {sourceLabel}</span>
-            </>
-        )
-    } else if (info) {
-        detail = (
-            <FormattedMessage
-                id="settings.agents.notFoundDetail"
-                defaultMessage="No {command} binary on your PATH. Install it, then re-detect — or set a path below."
-                values={{ command: <span className="font-mono">{info.command || agent.label}</span> }}
-            />
-        )
-    }
-
-    return (
-        <div data-testid="settings-agent-header" className="flex items-start gap-4">
-            <div className="flex h-7 shrink-0 items-center">
-                <Icon className="h-5 w-5" />
-            </div>
-            <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-base font-semibold">{agent.label}</h2>
-                    {version?.version && (
-                        <span className="font-mono text-xs text-muted-foreground">v{version.version}</span>
-                    )}
-                    <StatusBadge tone={statusTone}>{statusLabel}</StatusBadge>
-                </div>
-                {detail && <div className="mt-1 break-all text-xs text-muted-foreground">{detail}</div>}
-            </div>
-            {adapterId && (
-                <Tooltip>
-                    <TooltipTrigger asChild>
-                        <Button
-                            size="sm"
-                            variant="ghost"
-                            className="h-7 shrink-0 gap-1.5 text-xs"
-                            onClick={() => void redetect()}
-                            disabled={refreshing}
-                        >
-                            {refreshing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-                            <FormattedMessage id="settings.agents.redetect" defaultMessage="Re-detect" />
-                        </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>
-                        <FormattedMessage id="settings.agents.redetectHint" defaultMessage="Look for the CLI on your PATH again" />
-                    </TooltipContent>
-                </Tooltip>
-            )}
-        </div>
+  let detail: ReactNode
+  if (!adapterId) {
+    detail = (
+      <FormattedMessage
+        id="settings.agents.builtIn"
+        defaultMessage="Built in — runs inside Operon, nothing to install."
+      />
     )
+  } else if (info?.available && info.resolvedPath) {
+    detail = (
+      <>
+        <span className="font-mono">{info.resolvedPath}</span>
+        <span className="text-muted-foreground"> · {sourceLabel}</span>
+      </>
+    )
+  } else if (info) {
+    detail = (
+      <FormattedMessage
+        id="settings.agents.notFoundDetail"
+        defaultMessage="No {command} binary on your PATH. Install it, then re-detect — or set a path below."
+        values={{ command: <span className="font-mono">{info.command || agent.label}</span> }}
+      />
+    )
+  }
+
+  return (
+    <div data-testid="settings-agent-header" className="flex items-start gap-4">
+      <div className="flex h-7 shrink-0 items-center">
+        <Icon className="h-5 w-5" />
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-base font-semibold">{agent.label}</h2>
+          {version?.version && <span className="font-mono text-xs text-muted-foreground">v{version.version}</span>}
+          <StatusBadge tone={statusTone}>{statusLabel}</StatusBadge>
+        </div>
+        {detail && <div className="mt-1 break-all text-xs text-muted-foreground">{detail}</div>}
+      </div>
+      {adapterId && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-7 shrink-0 gap-1.5 text-xs"
+              onClick={() => redetect()}
+              disabled={refreshing}
+            >
+              {refreshing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+              <FormattedMessage id="settings.agents.redetect" defaultMessage="Re-detect" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>
+            <FormattedMessage id="settings.agents.redetectHint" defaultMessage="Look for the CLI on your PATH again" />
+          </TooltipContent>
+        </Tooltip>
+      )}
+    </div>
+  )
 }

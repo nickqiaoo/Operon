@@ -1,6 +1,6 @@
-import { getToolDisplayName, type ToolPartLike } from '../toolName';
+import { getToolDisplayName, type ToolPartLike } from '../toolName'
 
-export type ToolCategory = 'read' | 'write' | 'search' | 'command' | 'web' | 'task' | 'mcp' | 'other';
+export type ToolCategory = 'read' | 'write' | 'search' | 'command' | 'web' | 'task' | 'mcp' | 'other'
 
 const TOOL_CATEGORIES: Record<string, ToolCategory> = {
   read: 'read',
@@ -35,10 +35,10 @@ const TOOL_CATEGORIES: Record<string, ToolCategory> = {
   todowrite: 'task',
   askuserquestion: 'task',
   ask_user: 'task',
-};
+}
 
 // MCP tools only get their own icon; the summary still counts them as tool calls.
-type SummaryCategory = Exclude<ToolCategory, 'mcp'>;
+type SummaryCategory = Exclude<ToolCategory, 'mcp'>
 
 const CATEGORY_LABELS: Record<SummaryCategory, (count: number) => string> = {
   read: (n) => `Read ${n} file${n > 1 ? 's' : ''}`,
@@ -48,11 +48,11 @@ const CATEGORY_LABELS: Record<SummaryCategory, (count: number) => string> = {
   web: (n) => `${n} Web request${n > 1 ? 's' : ''}`,
   task: (n) => `${n} Task operation${n > 1 ? 's' : ''}`,
   other: (n) => `${n} Tool call${n > 1 ? 's' : ''}`,
-};
+}
 
 export function categorizeTool(toolName: string): ToolCategory {
-  const lower = toolName.toLowerCase().replace(/[`\s]/g, '');
-  return TOOL_CATEGORIES[lower] ?? (lower.startsWith('mcp__') ? 'mcp' : 'other');
+  const lower = toolName.toLowerCase().replace(/[`\s]/g, '')
+  return TOOL_CATEGORIES[lower] ?? (lower.startsWith('mcp__') ? 'mcp' : 'other')
 }
 
 /**
@@ -60,25 +60,25 @@ export function categorizeTool(toolName: string): ToolCategory {
  * e.g., "Read 3 files, searched 2 patterns, ran 1 command"
  */
 export function buildToolGroupSummary(parts: ToolPartLike[]): string {
-  const counts = new Map<SummaryCategory, number>();
+  const counts = new Map<SummaryCategory, number>()
 
   for (const part of parts) {
-    const name = getToolDisplayName(part);
-    const raw = categorizeTool(name);
-    const category: SummaryCategory = raw === 'mcp' ? 'other' : raw;
-    counts.set(category, (counts.get(category) ?? 0) + 1);
+    const name = getToolDisplayName(part)
+    const raw = categorizeTool(name)
+    const category: SummaryCategory = raw === 'mcp' ? 'other' : raw
+    counts.set(category, (counts.get(category) ?? 0) + 1)
   }
 
   // Ordered output: read, write, search, command, web, other
-  const order: SummaryCategory[] = ['read', 'write', 'search', 'command', 'web', 'task', 'other'];
-  const segments: string[] = [];
+  const order: SummaryCategory[] = ['read', 'write', 'search', 'command', 'web', 'task', 'other']
+  const segments: string[] = []
 
   for (const cat of order) {
-    const count = counts.get(cat);
+    const count = counts.get(cat)
     if (count) {
-      segments.push(CATEGORY_LABELS[cat](count));
+      segments.push(CATEGORY_LABELS[cat](count))
     }
   }
 
-  return segments.join(', ') || `${parts.length} tool call${parts.length > 1 ? 's' : ''}`;
+  return segments.join(', ') || `${parts.length} tool call${parts.length > 1 ? 's' : ''}`
 }

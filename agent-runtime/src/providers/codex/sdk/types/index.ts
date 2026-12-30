@@ -26,7 +26,7 @@ export type {
   CodexAppServerSettings,
   CodexAppServerProviderOptions,
   CodexModelId,
-} from './settings.js';
+} from './settings.js'
 
 // Validation schemas and utilities
 export {
@@ -37,5 +37,5 @@ export {
   settingsSchema,
   providerOptionsSchema,
   validateSettings,
-} from './schemas.js';
-export type { ValidationResult } from './schemas.js';
+} from './schemas.js'
+export type { ValidationResult } from './schemas.js'

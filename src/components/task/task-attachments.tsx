@@ -8,6 +8,7 @@ import { useChatTransport } from '@/lib/chat-api-context'
 import { uploadFile } from '@/lib/attachments'
 import { cn } from '@/lib/utils'
 import type { TaskAttachment } from '@/types/task'
+import { useLatest } from '@/hooks/useLatest'
 
 /**
  * Images on a board task — pasted or dropped into the new-task description,
@@ -53,20 +54,24 @@ export interface ImageUploads {
  * of `items` (the description editor saves it to the task right away). Without
  * it, images accumulate until `clear()` (composers send them with the message).
  */
-export function useImageUploads(options: { onUploaded?: (a: TaskAttachment) => void; maxImages?: number } = {}): ImageUploads {
+export function useImageUploads(
+  options: { onUploaded?: (a: TaskAttachment) => void; maxImages?: number } = {},
+): ImageUploads {
   const intl = useIntl()
   const transport = useChatTransport()
   const [items, setItems] = useState<PendingImage[]>([])
   const itemsRef = useRef<PendingImage[]>([])
   const maxImages = options.maxImages ?? MAX_IMAGES
-  const onUploadedRef = useRef(options.onUploaded)
-  onUploadedRef.current = options.onUploaded
+  const onUploadedRef = useLatest(options.onUploaded)
 
   // Thumbnails still on screen hold blob: URLs; free them when the composer goes away.
-  useEffect(() => () => {
-    for (const item of itemsRef.current) URL.revokeObjectURL(item.previewUrl)
-    itemsRef.current = []
-  }, [])
+  useEffect(
+    () => () => {
+      for (const item of itemsRef.current) URL.revokeObjectURL(item.previewUrl)
+      itemsRef.current = []
+    },
+    [],
+  )
 
   const drop = useCallback((id: string) => {
     const gone = itemsRef.current.find((item) => item.id === id)
@@ -76,52 +81,67 @@ export function useImageUploads(options: { onUploaded?: (a: TaskAttachment) => v
     setItems(itemsRef.current)
   }, [])
 
-  const add = useCallback((files: File[]) => {
-    const room = maxImages - itemsRef.current.length
-    if (room <= 0) return
-    for (const file of files.slice(0, room)) {
-      const item: PendingImage = {
-        id: crypto.randomUUID(),
-        previewUrl: URL.createObjectURL(file),
-        filename: file.name || 'image.png',
-        mediaType: file.type,
-        uploaded: null,
+  const add = useCallback(
+    (files: File[]) => {
+      const room = maxImages - itemsRef.current.length
+      if (room <= 0) return
+      for (const file of files.slice(0, room)) {
+        const item: PendingImage = {
+          id: crypto.randomUUID(),
+          previewUrl: URL.createObjectURL(file),
+          filename: file.name || 'image.png',
+          mediaType: file.type,
+          uploaded: null,
+        }
+        itemsRef.current = [...itemsRef.current, item]
+        void uploadFile(file, transport).then((stored) => {
+          if (!itemsRef.current.some((pending) => pending.id === item.id)) return
+          if (!stored) {
+            drop(item.id)
+            toast.error(
+              intl.formatMessage({ id: 'task.attachments.uploadFailed', defaultMessage: 'Image upload failed' }),
+            )
+            return
+          }
+          const attachment: TaskAttachment = {
+            url: stored.url,
+            mediaType: stored.mediaType || item.mediaType,
+            filename: item.filename,
+          }
+          if (onUploadedRef.current) {
+            onUploadedRef.current(attachment)
+            drop(item.id)
+            return
+          }
+          itemsRef.current = itemsRef.current.map((i) => (i.id === item.id ? { ...i, uploaded: attachment } : i))
+          setItems(itemsRef.current)
+        })
       }
-      itemsRef.current = [...itemsRef.current, item]
-      void uploadFile(file, transport).then((stored) => {
-        if (!itemsRef.current.some((pending) => pending.id === item.id)) return
-        if (!stored) {
-          drop(item.id)
-          toast.error(intl.formatMessage({ id: 'task.attachments.uploadFailed', defaultMessage: 'Image upload failed' }))
-          return
-        }
-        const attachment: TaskAttachment = { url: stored.url, mediaType: stored.mediaType || item.mediaType, filename: item.filename }
-        if (onUploadedRef.current) {
-          onUploadedRef.current(attachment)
-          drop(item.id)
-          return
-        }
-        itemsRef.current = itemsRef.current.map((i) => (i.id === item.id ? { ...i, uploaded: attachment } : i))
-        setItems(itemsRef.current)
-      })
-    }
-    setItems(itemsRef.current)
-  }, [drop, intl, maxImages, transport])
+      setItems(itemsRef.current)
+    },
+    [drop, intl, maxImages, onUploadedRef, transport],
+  )
 
-  const onPaste = useCallback((e: ClipboardEvent<HTMLElement>) => {
-    const files = imageFiles(e.clipboardData?.files)
-    if (files.length === 0) return
-    e.preventDefault()
-    add(files)
-  }, [add])
+  const onPaste = useCallback(
+    (e: ClipboardEvent<HTMLElement>) => {
+      const files = imageFiles(e.clipboardData?.files)
+      if (files.length === 0) return
+      e.preventDefault()
+      add(files)
+    },
+    [add],
+  )
 
-  const onDrop = useCallback((e: DragEvent<HTMLElement>) => {
-    if (Array.from(e.dataTransfer?.types ?? []).includes('Files')) e.preventDefault()
-    const files = imageFiles(e.dataTransfer?.files)
-    if (files.length === 0) return
-    e.preventDefault()
-    add(files)
-  }, [add])
+  const onDrop = useCallback(
+    (e: DragEvent<HTMLElement>) => {
+      if (Array.from(e.dataTransfer?.types ?? []).includes('Files')) e.preventDefault()
+      const files = imageFiles(e.dataTransfer?.files)
+      if (files.length === 0) return
+      e.preventDefault()
+      add(files)
+    },
+    [add],
+  )
 
   const onDragOver = useCallback((e: DragEvent<HTMLElement>) => {
     if (Array.from(e.dataTransfer?.items ?? []).some((i) => i.kind === 'file')) e.preventDefault()
@@ -133,10 +153,13 @@ export function useImageUploads(options: { onUploaded?: (a: TaskAttachment) => v
     setItems(itemsRef.current)
   }, [])
 
-  const addFiles = useCallback((files: FileList | File[] | null | undefined) => {
-    const images = Array.isArray(files) ? files.filter((f) => f.type.startsWith('image/')) : imageFiles(files)
-    if (images.length > 0) add(images)
-  }, [add])
+  const addFiles = useCallback(
+    (files: FileList | File[] | null | undefined) => {
+      const images = Array.isArray(files) ? files.filter((f) => f.type.startsWith('image/')) : imageFiles(files)
+      if (images.length > 0) add(images)
+    },
+    [add],
+  )
 
   return {
     items,
@@ -170,7 +193,9 @@ export function PendingImageStrip({ uploads, className }: { uploads: ImageUpload
               </div>
             )}
           </div>
-          <AttachmentRemove label={intl.formatMessage({ id: 'task.attachments.remove', defaultMessage: 'Remove image' })} />
+          <AttachmentRemove
+            label={intl.formatMessage({ id: 'task.attachments.remove', defaultMessage: 'Remove image' })}
+          />
         </Attachment>
       ))}
     </Attachments>
@@ -199,7 +224,9 @@ export function TaskImageStrip({
           onRemove={onRemove ? () => onRemove(index) : undefined}
         >
           <AttachmentPreview />
-          <AttachmentRemove label={intl.formatMessage({ id: 'task.attachments.remove', defaultMessage: 'Remove image' })} />
+          <AttachmentRemove
+            label={intl.formatMessage({ id: 'task.attachments.remove', defaultMessage: 'Remove image' })}
+          />
         </Attachment>
       ))}
     </Attachments>

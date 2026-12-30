@@ -1,9 +1,9 @@
 function isDocumentNavigation(request) {
-  if (request.method !== "GET" && request.method !== "HEAD") return false
+  if (request.method !== 'GET' && request.method !== 'HEAD') return false
 
   return (
-    request.headers.get("Sec-Fetch-Mode") === "navigate" ||
-    request.headers.get("Accept")?.includes("text/html") === true
+    request.headers.get('Sec-Fetch-Mode') === 'navigate' ||
+    request.headers.get('Accept')?.includes('text/html') === true
   )
 }
 
@@ -15,9 +15,9 @@ export default {
     }
 
     const appShellUrl = new URL(request.url)
-    appShellUrl.pathname = "/"
-    appShellUrl.search = ""
-    appShellUrl.hash = ""
+    appShellUrl.pathname = '/'
+    appShellUrl.search = ''
+    appShellUrl.hash = ''
 
     return env.ASSETS.fetch(new Request(appShellUrl, request))
   },

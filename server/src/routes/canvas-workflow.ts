@@ -1,5 +1,10 @@
 import { Hono } from 'hono'
-import type { CanvasWorkflowStorageAdapter, ChatStorageAdapter, NotificationStorageAdapter, ProjectStorageAdapter } from '../storage/interface.js'
+import type {
+  CanvasWorkflowStorageAdapter,
+  ChatStorageAdapter,
+  NotificationStorageAdapter,
+  ProjectStorageAdapter,
+} from '../storage/interface.js'
 import {
   GROUP_NODE_TYPES,
   IF_ELSE_HANDLE,
@@ -103,7 +108,10 @@ function validateGroups(nodes: CanvasNode[], edges: CanvasEdge[]): string | null
   return null
 }
 
-type CanvasRouteStorage = CanvasWorkflowStorageAdapter & ChatStorageAdapter & ProjectStorageAdapter & NotificationStorageAdapter
+type CanvasRouteStorage = CanvasWorkflowStorageAdapter &
+  ChatStorageAdapter &
+  ProjectStorageAdapter &
+  NotificationStorageAdapter
 
 function subWorkflowRefs(nodes: CanvasNode[]): number[] {
   return nodes
@@ -125,7 +133,8 @@ function validateSubWorkflows(
   const seen = new Set<number>()
   while (stack.length > 0) {
     const id = stack.pop()!
-    if (selfId !== undefined && id === selfId) return 'Sub-workflow reference would create a cycle back to this workflow'
+    if (selfId !== undefined && id === selfId)
+      return 'Sub-workflow reference would create a cycle back to this workflow'
     if (seen.has(id)) continue
     seen.add(id)
     const child = storage.getCanvasWorkflow(id)
@@ -199,7 +208,8 @@ export function canvasWorkflowRoutes(storage: CanvasRouteStorage) {
   // Delete workflow — refused while another workflow calls it as a sub-workflow.
   router.delete('/:id', (c) => {
     const id = parseInt(c.req.param('id'), 10)
-    const referrers = storage.listCanvasWorkflows()
+    const referrers = storage
+      .listCanvasWorkflows()
       .filter((w) => w.id !== id && subWorkflowRefs(w.nodes).includes(id))
       .map((w) => w.name)
     if (referrers.length > 0) {
@@ -213,7 +223,9 @@ export function canvasWorkflowRoutes(storage: CanvasRouteStorage) {
   router.post('/runs/:runId/nodes/:nodeId/decide', async (c) => {
     const runId = parseInt(c.req.param('runId'), 10)
     const nodeId = c.req.param('nodeId')
-    const body = await c.req.json<{ approved?: boolean; comment?: string }>().catch(() => ({} as { approved?: boolean; comment?: string }))
+    const body = await c.req
+      .json<{ approved?: boolean; comment?: string }>()
+      .catch(() => ({}) as { approved?: boolean; comment?: string })
     if (typeof body.approved !== 'boolean') return c.json({ error: 'approved (boolean) is required' }, 400)
     const settled = decideApproval(runId, nodeId, { approved: body.approved, comment: body.comment })
     if (!settled) return c.json({ error: 'Nothing is waiting for a decision on this node' }, 404)
@@ -243,7 +255,7 @@ export function canvasWorkflowRoutes(storage: CanvasRouteStorage) {
           workflowName: w.name,
           nodeName: node.name,
           keys: ((node.data as CanvasSubWorkflowNodeData).inputs ?? []).map((i) => i.key.trim()).filter(Boolean),
-        }))
+        })),
     )
     return c.json({ callers })
   })

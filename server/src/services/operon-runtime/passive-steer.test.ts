@@ -39,7 +39,9 @@ const { OperonRuntimeSession } = await import('./session.js')
 
 function deferred() {
   let resolve!: () => void
-  const promise = new Promise<void>((res) => { resolve = res })
+  const promise = new Promise<void>((res) => {
+    resolve = res
+  })
   return { promise, resolve }
 }
 
@@ -70,21 +72,23 @@ async function openPassiveSession() {
       workDir,
     },
     modelManager: runtime,
-    extensions: [{
-      id: 'wait-tool',
-      session(api) {
-        api.registerTool({
-          name: 'Wait',
-          description: 'Hold the step open until released.',
-          parameters: { type: 'object', properties: {} },
-          execute: async () => {
-            toolStarted.resolve()
-            await releaseTool.promise
-            return 'tool done'
-          },
-        })
+    extensions: [
+      {
+        id: 'wait-tool',
+        session(api) {
+          api.registerTool({
+            name: 'Wait',
+            description: 'Hold the step open until released.',
+            parameters: { type: 'object', properties: {} },
+            execute: async () => {
+              toolStarted.resolve()
+              await releaseTool.promise
+              return 'tool done'
+            },
+          })
+        },
       },
-    }],
+    ],
   })
   const native = await harness.sessions.create()
   observeSession(native)
@@ -135,9 +139,7 @@ describe('steering a passive Operon turn', () => {
 
     // Only the initial prompt that woke the passive turn is persisted by the observer;
     // the two user steers were already persisted by `injectIntoChat`.
-    const persistedTexts = captured.persisted.map((m) =>
-      m.parts.map((p) => (p.type === 'text' ? p.text : '')).join(''),
-    )
+    const persistedTexts = captured.persisted.map((m) => m.parts.map((p) => (p.type === 'text' ? p.text : '')).join(''))
     expect(persistedTexts).toEqual(['CI check failed'])
   })
 
@@ -160,9 +162,7 @@ describe('steering a passive Operon turn', () => {
     unobserveSession(native.id)
 
     // Passive observer only persists the untracked wake prompt, never the tracked follow-up.
-    const persistedTexts = captured.persisted.map((m) =>
-      m.parts.map((p) => (p.type === 'text' ? p.text : '')).join(''),
-    )
+    const persistedTexts = captured.persisted.map((m) => m.parts.map((p) => (p.type === 'text' ? p.text : '')).join(''))
     expect(persistedTexts).toEqual(['Wake up'])
   })
 

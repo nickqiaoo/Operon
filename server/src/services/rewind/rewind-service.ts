@@ -28,7 +28,9 @@ class KeyedMutex {
       await this.locks.get(key)
     }
     let release!: () => void
-    const promise = new Promise<void>((resolve) => { release = resolve })
+    const promise = new Promise<void>((resolve) => {
+      release = resolve
+    })
     this.locks.set(key, promise)
     return () => {
       this.locks.delete(key)
@@ -57,16 +59,48 @@ const USED_MARKER = 'rewind-last-used'
 const DEFAULT_EXCLUDES = [
   '.git',
   // dependency / build output dirs
-  'node_modules', '.next', 'dist', 'build', 'out', '.turbo', '.cache',
-  'coverage', 'target', '.gradle', 'vendor', 'Pods', '.venv', '__pycache__',
+  'node_modules',
+  '.next',
+  'dist',
+  'build',
+  'out',
+  '.turbo',
+  '.cache',
+  'coverage',
+  'target',
+  '.gradle',
+  'vendor',
+  'Pods',
+  '.venv',
+  '__pycache__',
   // editor / OS noise
   '.DS_Store',
   // large binaries & media — a stray multi-GB asset must not bloat snapshots
-  '*.mp4', '*.mov', '*.mkv', '*.avi', '*.webm',
-  '*.zip', '*.tar', '*.tgz', '*.gz', '*.bz2', '*.7z', '*.rar',
-  '*.dmg', '*.iso', '*.img',
-  '*.app', '*.ipa', '*.apk', '*.aab', '*.xcarchive', '*.car',
-  '*.psd', '*.sketch', '*.bin', '*.wasm',
+  '*.mp4',
+  '*.mov',
+  '*.mkv',
+  '*.avi',
+  '*.webm',
+  '*.zip',
+  '*.tar',
+  '*.tgz',
+  '*.gz',
+  '*.bz2',
+  '*.7z',
+  '*.rar',
+  '*.dmg',
+  '*.iso',
+  '*.img',
+  '*.app',
+  '*.ipa',
+  '*.apk',
+  '*.aab',
+  '*.xcarchive',
+  '*.car',
+  '*.psd',
+  '*.sketch',
+  '*.bin',
+  '*.wasm',
 ]
 
 /** Derive sidecar gitdir path from workspace cwd */
@@ -157,11 +191,7 @@ export async function restoreFiles(cwd: string, snapshotId: string, files: reado
   try {
     for (const relativePath of files) {
       try {
-        await exec(
-          'git',
-          ['--git-dir', gd, '--work-tree', cwd, 'checkout', snapshotId, '--', relativePath],
-          { cwd }
-        )
+        await exec('git', ['--git-dir', gd, '--work-tree', cwd, 'checkout', snapshotId, '--', relativePath], { cwd })
       } catch {
         await fs.unlink(path.join(cwd, relativePath)).catch(() => {})
       }
@@ -208,8 +238,24 @@ export async function changedFilesBetween(
   const release = await mutex.acquire(gd)
   try {
     const runDiff = (mode: string) =>
-      exec('git', ['-c', 'core.autocrlf=false', '-c', 'core.quotepath=false', '--git-dir', gd,
-        'diff', '--no-ext-diff', '--no-renames', mode, baseSnapshot, targetSnapshot], { cwd })
+      exec(
+        'git',
+        [
+          '-c',
+          'core.autocrlf=false',
+          '-c',
+          'core.quotepath=false',
+          '--git-dir',
+          gd,
+          'diff',
+          '--no-ext-diff',
+          '--no-renames',
+          mode,
+          baseSnapshot,
+          targetSnapshot,
+        ],
+        { cwd },
+      )
         .then((r) => r.stdout)
         .catch(() => '')
     const [numstat, nameStatus] = await Promise.all([runDiff('--numstat'), runDiff('--name-status')])
@@ -257,9 +303,23 @@ export async function turnFileDiffsBetween(
   const gd = gitdir(cwd)
   const release = await mutex.acquire(gd)
   try {
-    const { stdout: nameStatus } = await exec('git',
-      ['-c', 'core.autocrlf=false', '-c', 'core.quotepath=false', '--git-dir', gd,
-       'diff', '--no-ext-diff', '--no-renames', '--name-status', baseSnapshot, targetSnapshot], { cwd }
+    const { stdout: nameStatus } = await exec(
+      'git',
+      [
+        '-c',
+        'core.autocrlf=false',
+        '-c',
+        'core.quotepath=false',
+        '--git-dir',
+        gd,
+        'diff',
+        '--no-ext-diff',
+        '--no-renames',
+        '--name-status',
+        baseSnapshot,
+        targetSnapshot,
+      ],
+      { cwd },
     ).catch(() => ({ stdout: '' }))
 
     const entries = nameStatus
@@ -274,9 +334,24 @@ export async function turnFileDiffsBetween(
 
     return Promise.all(
       entries.map(async (e) => {
-        const { stdout } = await exec('git',
-          ['-c', 'core.autocrlf=false', '-c', 'core.quotepath=false', '--git-dir', gd,
-           'diff', '--no-ext-diff', '--no-renames', baseSnapshot, targetSnapshot, '--', e.path], { cwd }
+        const { stdout } = await exec(
+          'git',
+          [
+            '-c',
+            'core.autocrlf=false',
+            '-c',
+            'core.quotepath=false',
+            '--git-dir',
+            gd,
+            'diff',
+            '--no-ext-diff',
+            '--no-renames',
+            baseSnapshot,
+            targetSnapshot,
+            '--',
+            e.path,
+          ],
+          { cwd },
         ).catch(() => ({ stdout: '' }))
         return { path: e.path, status: e.status, diff: stdout }
       }),
@@ -335,10 +410,7 @@ async function repoLastUsed(repoPath: string): Promise<number> {
  *
  * @returns number of repos deleted.
  */
-export async function sweepOrphans(
-  liveCwds: string[],
-  maxAgeMs: number = DEFAULT_ORPHAN_MAX_AGE_MS,
-): Promise<number> {
+export async function sweepOrphans(liveCwds: string[], maxAgeMs: number = DEFAULT_ORPHAN_MAX_AGE_MS): Promise<number> {
   const reposRoot = path.join(dataDir, 'rewind', 'repos')
   const live = new Set(liveCwds.map((c) => path.basename(gitdir(c))))
 
@@ -381,9 +453,7 @@ function checkpointRef(chatId: number, messageUid: string, kind: SnapshotKind = 
   const token = createHash('sha1').update(messageUid).digest('hex')
   // 'start' keeps the original ref name so pins written before end snapshots
   // existed stay valid.
-  return kind === 'start'
-    ? `refs/checkpoints/${chatId}/${token}`
-    : `refs/checkpoints/${chatId}/${token}-end`
+  return kind === 'start' ? `refs/checkpoints/${chatId}/${token}` : `refs/checkpoints/${chatId}/${token}-end`
 }
 
 /** Pins the file versions recorded for a turn (see change-journal.ts). */

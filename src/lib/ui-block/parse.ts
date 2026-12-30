@@ -64,7 +64,15 @@ function readValue(source: string, from: number): { value: string; end: number }
   if (first === '{') {
     const close = source.indexOf('}', from + 1)
     if (close < 0) return null
-    return { value: decode(source.slice(from + 1, close).trim().replace(/^(["'])(.*)\1$/, '$2')), end: close + 1 }
+    return {
+      value: decode(
+        source
+          .slice(from + 1, close)
+          .trim()
+          .replace(/^(["'])(.*)\1$/, '$2'),
+      ),
+      end: close + 1,
+    }
   }
   let end = from
   while (end < source.length && !WHITESPACE.test(source[end]) && source[end] !== '>' && source[end] !== '/') end++

@@ -9,9 +9,7 @@
  * the number must not run on into letters after it (`#Task 25a`).
  */
 export function taskNumbersIn(content: string): number[] {
-  const prose = content
-    .replace(/```[\s\S]*?(?:```|$)/g, ' ')
-    .replace(/`[^`\n]*`/g, ' ')
+  const prose = content.replace(/```[\s\S]*?(?:```|$)/g, ' ').replace(/`[^`\n]*`/g, ' ')
   const seen = new Set<number>()
   for (const match of prose.matchAll(/(?<![\w#/&])#task[ \t]?(\d{1,6})(?![\w-])/giu)) {
     const number = Number(match[1])

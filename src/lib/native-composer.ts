@@ -65,15 +65,30 @@ interface NativeComposerPlugin {
   addListener(name: 'scrollToBottom', listener: (event: { id: string }) => void): Promise<PluginListenerHandle>
   update(state: NativeComposerState): Promise<void>
   /** `applied: false`: another owner configured the editor since, so this anchor was dropped. Older builds resolve nothing. */
-  layout(options: { id: string; x: number; width: number; bottom: number; keyboardOpen: boolean }): Promise<{ applied?: boolean } | undefined>
+  layout(options: {
+    id: string
+    x: number
+    width: number
+    bottom: number
+    keyboardOpen: boolean
+  }): Promise<{ applied?: boolean } | undefined>
   hide(options: { id: string }): Promise<void>
   /** Drop whatever editor / scroll button a previous load of this page left on screen. */
   reset(): Promise<void>
   addListener(name: 'change', listener: (event: ComposerSnapshot) => void): Promise<PluginListenerHandle>
-  addListener(name: 'submit', listener: (event: ComposerSnapshot & { action: 'send' | 'stop' | 'steer' }) => void): Promise<PluginListenerHandle>
-  addListener(name: 'action', listener: (event: ComposerSnapshot & { action: string }) => void): Promise<PluginListenerHandle>
+  addListener(
+    name: 'submit',
+    listener: (event: ComposerSnapshot & { action: 'send' | 'stop' | 'steer' }) => void,
+  ): Promise<PluginListenerHandle>
+  addListener(
+    name: 'action',
+    listener: (event: ComposerSnapshot & { action: string }) => void,
+  ): Promise<PluginListenerHandle>
   addListener(name: 'resize', listener: (event: { id: string; height: number }) => void): Promise<PluginListenerHandle>
-  addListener(name: 'files', listener: (event: { id: string; files: { name: string; type: string; url: string }[] }) => void): Promise<PluginListenerHandle>
+  addListener(
+    name: 'files',
+    listener: (event: { id: string; files: { name: string; type: string; url: string }[] }) => void,
+  ): Promise<PluginListenerHandle>
   /** Whether the WebView's text-selection menu offers "Ask" (see `selection-ask.ts`). Older builds reject it as unimplemented. */
   setSelectionAsk(options: { enabled: boolean }): Promise<void>
   /** Focus whichever composer is on screen (raises the keyboard). */

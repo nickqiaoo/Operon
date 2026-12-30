@@ -3,18 +3,9 @@
  * Shared types for the memory subsystem.
  */
 
-export type MemoryType =
-  | 'user'
-  | 'entities'
-  | 'events'
-  | 'cases'
+export type MemoryType = 'user' | 'entities' | 'events' | 'cases'
 
-export const MEMORY_TYPES: MemoryType[] = [
-  'user',
-  'entities',
-  'events',
-  'cases',
-]
+export const MEMORY_TYPES: MemoryType[] = ['user', 'entities', 'events', 'cases']
 
 /**
  * Types an agent may write. `events` stays readable for pages that already
@@ -23,9 +14,7 @@ export const MEMORY_TYPES: MemoryType[] = [
 export const WRITABLE_MEMORY_TYPES: MemoryType[] = ['user', 'entities', 'cases']
 
 /** Singleton types are forced to slug `user` (see §3, rule 2). */
-export const SINGLETON_TYPES: ReadonlySet<MemoryType> = new Set<MemoryType>([
-  'user',
-])
+export const SINGLETON_TYPES: ReadonlySet<MemoryType> = new Set<MemoryType>(['user'])
 
 export const SINGLETON_SLUG = 'user'
 

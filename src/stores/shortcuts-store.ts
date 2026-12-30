@@ -1,7 +1,7 @@
-import { create } from "zustand"
-import { persist } from "zustand/middleware"
-import { acceleratorsEqual } from "@/lib/shortcuts/accelerator"
-import { shortcutCommands } from "@/lib/shortcuts/commands"
+import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
+import { acceleratorsEqual } from '@/lib/shortcuts/accelerator'
+import { shortcutCommands } from '@/lib/shortcuts/commands'
 
 /**
  * User overrides for the keyboard shortcuts. Only what differs from
@@ -21,18 +21,20 @@ interface ShortcutsState {
   resetAll: () => void
 }
 
-const defaultsFor = (commandId: string): string[] =>
-  shortcutCommands.find((c) => c.id === commandId)?.defaultKeys ?? []
+const defaultsFor = (commandId: string): string[] => shortcutCommands.find((c) => c.id === commandId)?.defaultKeys ?? []
+
+/** The bindings in effect for a command, given the overrides: for components, which subscribe to those. */
+export const bindingsOf = (overrides: ShortcutsState['overrides'], commandId: string): string[] =>
+  overrides[commandId] ?? defaultsFor(commandId)
 
 export const useShortcutsStore = create<ShortcutsState>()(
   persist(
     (set, get) => ({
       overrides: {},
 
-      keysFor: (commandId) => get().overrides[commandId] ?? defaultsFor(commandId),
+      keysFor: (commandId) => bindingsOf(get().overrides, commandId),
 
-      setKeys: (commandId, keys) =>
-        set((s) => ({ overrides: { ...s.overrides, [commandId]: keys } })),
+      setKeys: (commandId, keys) => set((s) => ({ overrides: { ...s.overrides, [commandId]: keys } })),
 
       addKey: (commandId, key) =>
         set((s) => {
@@ -61,25 +63,27 @@ export const useShortcutsStore = create<ShortcutsState>()(
       resetAll: () => set({ overrides: {} }),
     }),
     {
-      name: "operon-shortcuts",
+      name: 'operon-shortcuts',
       partialize: (s) => ({ overrides: s.overrides }),
-    }
-  )
+    },
+  ),
 )
 
 /** Bindings in effect, outside React. */
-export const shortcutKeysFor = (commandId: string): string[] =>
-  useShortcutsStore.getState().keysFor(commandId)
+export const shortcutKeysFor = (commandId: string): string[] => useShortcutsStore.getState().keysFor(commandId)
 
 /**
  * Every other command already bound to `key`. Drives the conflict warning in
  * settings — we warn rather than block, because two commands can legitimately
  * share a key when their availability never overlaps (codex ships several).
  */
-export function commandsBoundTo(key: string, exceptCommandId?: string): string[] {
-  const state = useShortcutsStore.getState()
+export function commandsBoundTo(
+  overrides: ShortcutsState['overrides'],
+  key: string,
+  exceptCommandId?: string,
+): string[] {
   return shortcutCommands
     .filter((c) => c.id !== exceptCommandId)
-    .filter((c) => state.keysFor(c.id).some((k) => acceleratorsEqual(k, key)))
+    .filter((c) => bindingsOf(overrides, c.id).some((k) => acceleratorsEqual(k, key)))
     .map((c) => c.id)
 }

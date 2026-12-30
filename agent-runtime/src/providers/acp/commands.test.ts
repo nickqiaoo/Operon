@@ -3,8 +3,7 @@ import type * as acp from '@agentclientprotocol/sdk/unstable'
 import { toSlashCommands } from './commands.js'
 import type { AcpProviderConfig } from './types.js'
 
-const config = (classifyCommand?: AcpProviderConfig['classifyCommand']) =>
-  ({ classifyCommand }) as AcpProviderConfig
+const config = (classifyCommand?: AcpProviderConfig['classifyCommand']) => ({ classifyCommand }) as AcpProviderConfig
 
 const cmd = (name: string, extra: Partial<acp.AvailableCommand> = {}) =>
   ({ name, description: `${name} desc`, ...extra }) as acp.AvailableCommand

@@ -278,27 +278,17 @@ function stringValue(value: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined
 }
 
-
-export type PushErrorCode =
-  | 'no-remote'
-  | 'no-upstream'
-  | 'rejected'
-  | 'remote-changed'
-  | 'auth'
-  | 'unknown'
-
+export type PushErrorCode = 'no-remote' | 'no-upstream' | 'rejected' | 'remote-changed' | 'auth' | 'unknown'
 
 export type DiffStatEntry = { additions: number; deletions: number }
 
 export type DiffStatResult = { staged: Record<string, DiffStatEntry>; unstaged: Record<string, DiffStatEntry> }
-
 
 export interface GitBranchEntry {
   name: string
   current: boolean
   remote: boolean
 }
-
 
 export interface GitCommitEntry {
   sha: string
@@ -307,7 +297,6 @@ export interface GitCommitEntry {
   relativeTime: string
   authorName: string
 }
-
 
 interface ChatHistoryItem {
   id: number
@@ -322,7 +311,6 @@ interface ChatHistoryItem {
   metadata?: { workflowId?: number; runId?: number; nodeId?: string; nodeName?: string; cronjobId?: number }
 }
 
-
 // ---- Project-level tasks ("local Linear") ----
 
 export interface TaskListFilter {
@@ -334,7 +322,6 @@ export interface TaskListFilter {
   includeArchived?: boolean
 }
 
-
 // ---- Notification inbox ----
 
 export interface InboxListFilter {
@@ -343,7 +330,6 @@ export interface InboxListFilter {
   cursor?: number
   limit?: number
 }
-
 
 export interface InboxListPage {
   notifications: Notification[]
@@ -373,7 +359,6 @@ export function createHttpClient(transport: ApiTransport) {
     return request<T>(path, { method: 'POST', body: JSON.stringify(body) })
   }
 
-
   // --- Git ---
 
   function gitStatus(repoPath: string) {
@@ -388,43 +373,35 @@ export function createHttpClient(transport: ApiTransport) {
     }>('/git/status', { repoPath })
   }
 
-
   async function gitDiff(repoPath: string, file?: string, cached?: boolean): Promise<string> {
     const res = await post<{ diff: string }>('/git/diff', { repoPath, file, cached })
     return res.diff
   }
-
 
   async function gitShow(repoPath: string, ref: string, file: string): Promise<string> {
     const res = await post<{ content: string }>('/git/show', { repoPath, ref, file })
     return res.content
   }
 
-
   function gitStage(repoPath: string, filePath: string) {
     return post<{ success: boolean }>('/git/stage', { repoPath, filePath }).then(() => true)
   }
-
 
   function gitStageAll(repoPath: string) {
     return post<{ success: boolean }>('/git/stage-all', { repoPath }).then(() => true)
   }
 
-
   function gitUnstage(repoPath: string, filePath: string) {
     return post<{ success: boolean }>('/git/unstage', { repoPath, filePath }).then(() => true)
   }
-
 
   function gitUnstageAll(repoPath: string) {
     return post<{ success: boolean }>('/git/unstage-all', { repoPath }).then(() => true)
   }
 
-
   function gitListRemotes(repoPath: string) {
     return post<{ name: string; url: string }[]>('/git/remotes', { repoPath })
   }
-
 
   function gitCommit(repoPath: string, message: string, includeUnstaged?: boolean) {
     return post<{ success: boolean; commit: string }>('/git/commit', {
@@ -434,11 +411,9 @@ export function createHttpClient(transport: ApiTransport) {
     })
   }
 
-
   function gitGenerateCommitMessage(repoPath: string): Promise<string> {
     return post<{ message: string }>('/git/generate-commit-message', { repoPath }).then((r) => r.message)
   }
-
 
   function gitGeneratePrSummary(repoPath: string, baseBranch: string, signal?: AbortSignal) {
     // Aborting matters here: the request is a full model turn, and the server
@@ -450,17 +425,14 @@ export function createHttpClient(transport: ApiTransport) {
     })
   }
 
-
   /** Switch the checkout at `repoPath` to an existing branch; rejects when local changes are in the way. */
   function gitCheckout(repoPath: string, branchName: string) {
     return post<{ success: boolean }>('/git/checkout', { repoPath, branchName })
   }
 
-
   function gitCheckoutNewBranch(repoPath: string, branchName: string) {
     return post<{ success: boolean }>('/git/checkout-new-branch', { repoPath, branchName })
   }
-
 
   function gitPushStatus(repoPath: string) {
     return post<{
@@ -473,7 +445,6 @@ export function createHttpClient(transport: ApiTransport) {
     }>('/git/push-status', { repoPath })
   }
 
-
   function gitPush(repoPath: string, options?: { setUpstream?: boolean; force?: boolean }) {
     return post<{ success: boolean; code: PushErrorCode | null; error: string | null }>('/git/push', {
       repoPath,
@@ -482,14 +453,12 @@ export function createHttpClient(transport: ApiTransport) {
     })
   }
 
-
   function gitWorktreeList(repoPath: string) {
     return post<{ path: string; branch: string | null; head: string | null; detached: boolean }[]>(
       '/git/worktree/list',
-      { repoPath }
+      { repoPath },
     )
   }
-
 
   function gitWorktreeAdd(
     repoPath: string,
@@ -500,7 +469,7 @@ export function createHttpClient(transport: ApiTransport) {
     // When provided, the server derives the worktree path from operon's managed
     // worktrees dir (~/.operon/worktrees/<id>-<repo>/<name>) and `worktreePath` is
     // ignored. The resolved absolute path is returned.
-    managed?: { projectId: number; name: string }
+    managed?: { projectId: number; name: string },
   ) {
     return post<{ success: boolean; path: string }>('/git/worktree/add', {
       repoPath,
@@ -513,26 +482,17 @@ export function createHttpClient(transport: ApiTransport) {
     }).then((r) => r.path)
   }
 
-
-  function gitWorktreeRemove(
-    repoPath: string,
-    worktreePath: string,
-    options: { force?: boolean } = {}
-  ) {
+  function gitWorktreeRemove(repoPath: string, worktreePath: string, options: { force?: boolean } = {}) {
     return post<{ success: boolean }>('/git/worktree/remove', {
       repoPath,
       path: worktreePath,
       force: options.force,
-    }).then(
-      () => true
-    )
+    }).then(() => true)
   }
-
 
   function gitDiffStat(repoPath: string) {
     return post<DiffStatResult>('/git/diff-stat', { repoPath })
   }
-
 
   function gitStatusWithDiffStat(repoPath: string) {
     return post<{
@@ -549,31 +509,25 @@ export function createHttpClient(transport: ApiTransport) {
     }>('/git/status-with-diff-stat', { repoPath })
   }
 
-
   function gitBranches(repoPath: string) {
     return post<{ branches: GitBranchEntry[] }>('/git/branches', { repoPath }).then((r) => r.branches)
   }
-
 
   function gitCommits(repoPath: string, limit?: number) {
     return post<{ commits: GitCommitEntry[] }>('/git/commits', { repoPath, limit }).then((r) => r.commits)
   }
 
-
   function gitDefaultBaseBranch(repoPath: string) {
     return post<{ base: string | null }>('/git/default-base-branch', { repoPath }).then((r) => r.base)
   }
-
 
   function gitMergeBase(repoPath: string, ref: string) {
     return post<{ mergeBase: string | null }>('/git/merge-base', { repoPath, ref }).then((r) => r.mergeBase)
   }
 
-
   function gitCommitParent(repoPath: string, sha: string) {
     return post<{ parent: string }>('/git/commit-parent', { repoPath, sha }).then((r) => r.parent)
   }
-
 
   function gitDiffRange(repoPath: string, baseRef: string, headRef?: string | null) {
     return post<{
@@ -585,13 +539,7 @@ export function createHttpClient(transport: ApiTransport) {
     }).then((r) => r.files)
   }
 
-
-  function gitFileDiffRange(
-    repoPath: string,
-    file: string | undefined,
-    baseRef: string,
-    headRef?: string | null
-  ) {
+  function gitFileDiffRange(repoPath: string, file: string | undefined, baseRef: string, headRef?: string | null) {
     return post<{ diff: string }>('/git/file-diff-range', {
       repoPath,
       file,
@@ -600,16 +548,13 @@ export function createHttpClient(transport: ApiTransport) {
     }).then((r) => r.diff)
   }
 
-
   function gitRestore(repoPath: string, filePath: string) {
     return post<{ success: boolean }>('/git/restore', { repoPath, filePath }).then(() => true)
   }
 
-
   function gitRestoreAll(repoPath: string) {
     return post<{ success: boolean }>('/git/restore-all', { repoPath }).then(() => true)
   }
-
 
   // --- File System ---
 
@@ -619,12 +564,10 @@ export function createHttpClient(transport: ApiTransport) {
     })
   }
 
-
   /** Fuzzy search over every file in the workspace; paths relative to `rootPath`, best first. */
   function searchFiles(rootPath: string, query: string, limit?: number) {
     return post<{ files: string[] }>('/fs/search-files', { rootPath, query, limit }).then((r) => r.files)
   }
-
 
   function findPaths(rootPath: string, query: string, limit = 50) {
     return post<{ name: string; path: string; isDirectory: boolean }[]>('/fs/find-paths', {
@@ -634,12 +577,10 @@ export function createHttpClient(transport: ApiTransport) {
     })
   }
 
-
   async function readFile(filePath: string, preview = false): Promise<string> {
     const res = await post<{ content: string }>('/fs/read-file', { path: filePath, preview })
     return res.content
   }
-
 
   /**
    * A URL an `<img>` can load the file from. Desktop carries the API token as a
@@ -651,38 +592,30 @@ export function createHttpClient(transport: ApiTransport) {
     return withApiTokenQuery(`${baseUrl}/fs/file?path=${encodeURIComponent(filePath)}`)
   }
 
-
   function writeFile(filePath: string, content: string) {
-    return post<{ success: boolean }>('/fs/write-file', { path: filePath, content }).then(
-      () => undefined as void
-    )
+    return post<{ success: boolean }>('/fs/write-file', { path: filePath, content }).then(() => undefined as void)
   }
-
 
   async function saveTempFile(content: string, extension?: string): Promise<string> {
     const res = await post<{ path: string }>('/fs/save-temp-file', { content, extension })
     return res.path
   }
 
-
   async function exists(targetPath: string): Promise<boolean> {
     const res = await post<{ exists: boolean }>('/fs/exists', { path: targetPath })
     return res.exists
   }
-
 
   async function getHomePath(): Promise<string> {
     const res = await request<{ path: string }>('/fs/home-path')
     return res.path
   }
 
-
   function stat(targetPath: string) {
     return post<{ isDirectory: boolean; isFile: boolean; size: number; mtime: string }>('/fs/stat', {
       path: targetPath,
     })
   }
-
 
   // --- Chat History ---
 
@@ -701,9 +634,29 @@ export function createHttpClient(transport: ApiTransport) {
     if (opts?.before !== undefined) params.set('before', String(opts.before))
     if (held?.size) params.set('known', [...held.keys()].join(','))
     const qs = params.toString() ? `?${params.toString()}` : ''
-    const { digests, ...page } = await request<{ messages: Array<UIMessage | null>; digests?: string[]; bot?: import('@shared/notification-sender').NotificationBot; model?: string; providerId?: string; thinkingLevel?: string; modeId?: string; total?: number; hasMore?: boolean; nextCursor?: number; updatedAt?: number; sshEnvironment?: SshEnvironmentRef; workspaceId?: number | null; workspaceRemoved?: boolean; parentChat?: { chatId: number; botWorker?: boolean; title: string; workspaceId: number | null; providerId: string | null } }>(
-      `/chat-history/${chatId}${qs}`
-    )
+    const { digests, ...page } = await request<{
+      messages: Array<UIMessage | null>
+      digests?: string[]
+      bot?: import('@shared/notification-sender').NotificationBot
+      model?: string
+      providerId?: string
+      thinkingLevel?: string
+      modeId?: string
+      total?: number
+      hasMore?: boolean
+      nextCursor?: number
+      updatedAt?: number
+      sshEnvironment?: SshEnvironmentRef
+      workspaceId?: number | null
+      workspaceRemoved?: boolean
+      parentChat?: {
+        chatId: number
+        botWorker?: boolean
+        title: string
+        workspaceId: number | null
+        providerId: string | null
+      }
+    }>(`/chat-history/${chatId}${qs}`)
     const messages = page.messages.flatMap((message, i) => message ?? held?.get(digests?.[i] ?? '') ?? [])
     if (isTail && digests) {
       const tail = new Map<string, UIMessage>()
@@ -723,13 +676,11 @@ export function createHttpClient(transport: ApiTransport) {
     return { ...page, messages }
   }
 
-
   function chatHistoryClear(chatId: number) {
     return request<{ success: boolean }>(`/chat-history/${chatId}`, {
       method: 'DELETE',
     }).then((r) => r.success)
   }
-
 
   /**
    * Create the (empty) chat row backing a side chat branched off `parentChatId`.
@@ -741,7 +692,6 @@ export function createHttpClient(transport: ApiTransport) {
       body: JSON.stringify({ parentChatId, ...(title ? { title } : {}) }),
     })
   }
-
 
   function chatHistoryList(
     workspaceId?: number,
@@ -758,7 +708,6 @@ export function createHttpClient(transport: ApiTransport) {
     return request<ChatHistoryItem[]>(`/chat-history${params}`)
   }
 
-
   async function workspaceChatHistoryPage(
     workspaceId: number,
     limit: number,
@@ -767,12 +716,18 @@ export function createHttpClient(transport: ApiTransport) {
   ) {
     // The sidebar tree's rows: conversations, and agents started here from another machine
     // (no parent on this machine to list them under). A server without the flag ignores it.
-    const params = new URLSearchParams({ workspaceId: String(workspaceId), tp: 'chat', remoteAgents: '1', limit: String(limit) })
+    const params = new URLSearchParams({
+      workspaceId: String(workspaceId),
+      tp: 'chat',
+      remoteAgents: '1',
+      limit: String(limit),
+    })
     if (typeof page === 'number') params.set('offset', String(page))
     else params.set('cursor', page ?? '')
 
     const result = await request<{ items: ChatHistoryItem[]; nextCursor: string | null } | ChatHistoryItem[]>(
-      `/chat-history?${params}`, { signal },
+      `/chat-history?${params}`,
+      { signal },
     )
     // Older web-connected nodes ignore cursor and return the legacy array.
     if (Array.isArray(result)) {
@@ -783,7 +738,6 @@ export function createHttpClient(transport: ApiTransport) {
     }
     return result
   }
-
 
   // --- AI turn control ---
 
@@ -796,60 +750,49 @@ export function createHttpClient(transport: ApiTransport) {
     return post<{ success: boolean }>('/ai/abort', { chatId })
   }
 
-
   // --- Channel / IM ---
 
   function agentList() {
     return request<{ agents: Agent[] }>('/agents')
   }
 
-
   function agentCreate(input: CreateAgentInput) {
     return request<{ agent: Agent }>('/agents', { method: 'POST', body: JSON.stringify(input) })
   }
-
 
   function agentGet(id: number) {
     return request<{ agent: Agent }>(`/agents/${id}`)
   }
 
-
   function agentUpdate(id: number, updates: UpdateAgentInput) {
     return request<{ agent: Agent }>(`/agents/${id}`, { method: 'PUT', body: JSON.stringify(updates) })
   }
 
-
   function agentDelete(id: number) {
     return request<{ success: boolean }>(`/agents/${id}`, { method: 'DELETE' })
   }
-
 
   /** The board and channel lists read one project's rows, or every project's when there is none. */
   function projectQuery(projectId: number | null): string {
     return projectId == null ? '' : `?projectId=${projectId}`
   }
 
-
   /** `projectId: null` → every project's channels. */
   function channelList(projectId: number | null) {
     return request<{ channels: Channel[]; archivedChannels?: Channel[] }>(`/channels${projectQuery(projectId)}`)
   }
 
-
   function channelCreate(input: CreateChannelInput) {
     return request<{ channel: Channel }>('/channels', { method: 'POST', body: JSON.stringify(input) })
   }
-
 
   function channelSetArchived(id: number, archived: boolean) {
     return request<{ success: boolean }>(`/channels/${id}/${archived ? 'archive' : 'restore'}`, { method: 'POST' })
   }
 
-
   function channelMemberList(channelId: number) {
     return request<{ members: ChannelMember[] }>(`/channels/${channelId}/members`)
   }
-
 
   function channelMemberAdd(channelId: number, agentId: number) {
     return request<{ member: ChannelMember }>(`/channels/${channelId}/members`, {
@@ -858,11 +801,9 @@ export function createHttpClient(transport: ApiTransport) {
     })
   }
 
-
   function channelMemberRemove(channelId: number, agentId: number) {
     return request<{ success: boolean }>(`/channels/${channelId}/members/${agentId}`, { method: 'DELETE' })
   }
-
 
   function channelMessageList(channelId: number, opts?: { before?: number; limit?: number }) {
     const params = new URLSearchParams()
@@ -872,7 +813,6 @@ export function createHttpClient(transport: ApiTransport) {
     return request<{ messages: ChannelMessage[]; hasMore: boolean }>(`/channels/${channelId}/messages${qs}`)
   }
 
-
   function channelMessageCreate(channelId: number, body: Omit<CreateMessageInput, 'channelId'>) {
     return request<{ message: ChannelMessage }>(`/channels/${channelId}/messages`, {
       method: 'POST',
@@ -880,67 +820,70 @@ export function createHttpClient(transport: ApiTransport) {
     })
   }
 
-
   function channelThreadReplies(channelId: number, messageId: number) {
     return request<{ replies: ChannelMessage[] }>(`/channels/${channelId}/messages/${messageId}/replies`)
   }
-
 
   function channelWaitingSessions(channelId: number) {
     return request<{ waiting: WaitingSession[] }>(`/channels/${channelId}/waiting`)
   }
 
-
   function channelWorkingAgents(channelId: number) {
     return request<{ agentIds: number[] }>(`/channels/${channelId}/working`)
   }
 
-
   function channelThreadList(channelId: number) {
     return request<{ threads: ChannelThread[] }>(`/channels/${channelId}/threads`)
   }
-
 
   /** Every channel with unread for the person (main timeline or threads). */
   function channelUnreadList() {
     return request<{ channels: ChannelUnread[] }>('/channels/unread')
   }
 
-
   /** Read the channel up to `upTo` (default: its latest message). */
   function channelMarkRead(channelId: number, upTo?: number) {
-    return request<{ success: boolean }>(`/channels/${channelId}/read`, { method: 'POST', body: JSON.stringify(upTo != null ? { upTo } : {}) })
-  }
-
-
-  function channelThreadMarkRead(channelId: number, rootMessageId: number, upTo?: number) {
-    return request<{ success: boolean }>(`/channels/${channelId}/threads/${rootMessageId}/read`, { method: 'POST', body: JSON.stringify(upTo != null ? { upTo } : {}) })
-  }
-
-
-  function channelThreadMemberRemove(channelId: number, rootMessageId: number, agentId: number) {
-    return request<{ success: boolean }>(`/channels/${channelId}/threads/${rootMessageId}/members/${agentId}`, { method: 'DELETE' })
-  }
-
-
-  function channelThreadReply(channelId: number, messageId: number, body: Omit<CreateMessageInput, 'channelId' | 'threadRootId'>) {
-    return request<{ message: ChannelMessage; threadRoot?: ThreadRootActivity }>(`/channels/${channelId}/messages/${messageId}/replies`, {
+    return request<{ success: boolean }>(`/channels/${channelId}/read`, {
       method: 'POST',
-      body: JSON.stringify(body),
+      body: JSON.stringify(upTo != null ? { upTo } : {}),
     })
   }
 
+  function channelThreadMarkRead(channelId: number, rootMessageId: number, upTo?: number) {
+    return request<{ success: boolean }>(`/channels/${channelId}/threads/${rootMessageId}/read`, {
+      method: 'POST',
+      body: JSON.stringify(upTo != null ? { upTo } : {}),
+    })
+  }
+
+  function channelThreadMemberRemove(channelId: number, rootMessageId: number, agentId: number) {
+    return request<{ success: boolean }>(`/channels/${channelId}/threads/${rootMessageId}/members/${agentId}`, {
+      method: 'DELETE',
+    })
+  }
+
+  function channelThreadReply(
+    channelId: number,
+    messageId: number,
+    body: Omit<CreateMessageInput, 'channelId' | 'threadRootId'>,
+  ) {
+    return request<{ message: ChannelMessage; threadRoot?: ThreadRootActivity }>(
+      `/channels/${channelId}/messages/${messageId}/replies`,
+      {
+        method: 'POST',
+        body: JSON.stringify(body),
+      },
+    )
+  }
 
   function channelAgentSessions(projectId: number | null) {
     return request<{ sessions: AgentSession[] }>(`/channels/agents/sessions${projectQuery(projectId)}`)
   }
 
-
   async function channelStreamUrl(channelId: number): Promise<string> {
     const baseUrl = await getBaseUrl()
     return `${baseUrl}/channels/${channelId}/stream`
   }
-
 
   /** `projectId: null` → every project's tasks (the global board). */
   function taskList(projectId: number | null, filter: TaskListFilter = {}) {
@@ -954,7 +897,6 @@ export function createHttpClient(transport: ApiTransport) {
     return request<{ tasks: TaskListItem[] }>(`/tasks?${params.toString()}`)
   }
 
-
   function taskSetArchived(taskId: number, archived: boolean) {
     return request<{ task: TaskDetail; tasks?: TaskListItem[] }>(`/tasks/${taskId}/archive`, {
       method: 'POST',
@@ -962,35 +904,29 @@ export function createHttpClient(transport: ApiTransport) {
     })
   }
 
-
   // ---- OperonSpec ----
 
   function specGet(taskId: number) {
     return request<{ spec: SpecView }>(`/spec/${taskId}`)
   }
 
-
   function specStop(taskId: number) {
     return request<{ stopped: boolean }>(`/spec/${taskId}/stop`, { method: 'POST', body: '{}' })
   }
 
-
   function taskGet(taskId: number) {
     return request<{ task: TaskDetail }>(`/tasks/${taskId}`)
   }
-
 
   /** The task that owns a dispatched worktree, or null for a plain workspace. */
   function taskGetByWorkspace(workspaceId: number) {
     return request<{ task: Task | null }>(`/tasks/by-workspace/${workspaceId}`)
   }
 
-
   /** The task a dispatched conversation works on, or null for any other chat. */
   function taskGetByChat(chatId: number) {
     return request<{ task: Task | null }>(`/tasks/by-chat/${chatId}`)
   }
-
 
   function taskCreate(input: CreateProjectTaskInput) {
     return request<{ task: TaskDetail }>(`/tasks`, {
@@ -999,7 +935,6 @@ export function createHttpClient(transport: ApiTransport) {
     })
   }
 
-
   function taskUpdate(taskId: number, updates: UpdateProjectTaskInput & { actorName?: string }) {
     return request<{ task: TaskDetail }>(`/tasks/${taskId}`, {
       method: 'PATCH',
@@ -1007,14 +942,12 @@ export function createHttpClient(transport: ApiTransport) {
     })
   }
 
-
   function taskComment(taskId: number, body: string, attachments?: TaskAttachment[], actorName?: string) {
     return request<{ activity: TaskActivity }>(`/tasks/${taskId}/comments`, {
       method: 'POST',
       body: JSON.stringify({ body, actorName, attachments }),
     })
   }
-
 
   function inboxList(filter: InboxListFilter = {}) {
     const params = new URLSearchParams()
@@ -1026,11 +959,9 @@ export function createHttpClient(transport: ApiTransport) {
     return request<InboxListPage>(`/inbox${qs ? `?${qs}` : ''}`)
   }
 
-
   function inboxCounts() {
     return request<UnreadCounts>('/inbox/counts')
   }
-
 
   function inboxMarkRead(payload: { ids?: number[]; sourceKeys?: string[]; sourcePrefix?: string; all?: boolean }) {
     return request<{ ids: number[] }>('/inbox/read', {
@@ -1039,14 +970,12 @@ export function createHttpClient(transport: ApiTransport) {
     })
   }
 
-
   function inboxArchive(payload: { ids?: number[]; all?: boolean }) {
     return request<{ ids: number[] }>('/inbox/archive', {
       method: 'POST',
       body: JSON.stringify(payload),
     })
   }
-
 
   function inboxSetViewing(payload: { clientId: string; chatIds: number[]; assistant?: boolean }) {
     return request<{ ok: boolean }>('/inbox/viewing', {
@@ -1055,21 +984,22 @@ export function createHttpClient(transport: ApiTransport) {
     })
   }
 
-
   /** Confirm (each item with its agent and workspace) or dismiss a sub-task proposal from the task's agent. */
   function taskResolveProposal(
     taskId: number,
     activityId: number,
     body:
       | { action: 'dismiss' }
-      | { action: 'confirm'; items: { title: string; description: string; assignedAgentId: number; workspaceMode: TaskWorkspaceMode }[] },
+      | {
+          action: 'confirm'
+          items: { title: string; description: string; assignedAgentId: number; workspaceMode: TaskWorkspaceMode }[]
+        },
   ) {
     return request<{ task: TaskDetail }>(`/tasks/${taskId}/proposals/${activityId}`, {
       method: 'POST',
       body: JSON.stringify(body),
     })
   }
-
 
   /** Give the task to an agent and model (it gets a conversation of its own), or to a Bot. */
   function taskDispatch(taskId: number, input: TaskDispatchInput) {
@@ -1079,11 +1009,9 @@ export function createHttpClient(transport: ApiTransport) {
     })
   }
 
-
   function taskLabelList(projectId: number | null) {
     return request<{ labels: TaskLabel[] }>(`/tasks/labels${projectQuery(projectId)}`)
   }
-
 
   function taskLabelCreate(input: CreateTaskLabelInput) {
     return request<{ label: TaskLabel }>(`/tasks/labels`, {
@@ -1092,24 +1020,29 @@ export function createHttpClient(transport: ApiTransport) {
     })
   }
 
-
   function agentStop(agentId: number, projectId: number | null) {
-    return request<{ success: boolean }>(`/agents/${agentId}/stop${projectQuery(projectId)}`, { method: 'POST', body: '{}' })
+    return request<{ success: boolean }>(`/agents/${agentId}/stop${projectQuery(projectId)}`, {
+      method: 'POST',
+      body: '{}',
+    })
   }
-
 
   function agentReset(agentId: number, projectId: number | null) {
-    return request<{ success: boolean }>(`/agents/${agentId}/reset${projectQuery(projectId)}`, { method: 'POST', body: '{}' })
+    return request<{ success: boolean }>(`/agents/${agentId}/reset${projectQuery(projectId)}`, {
+      method: 'POST',
+      body: '{}',
+    })
   }
-
 
   function agentListSessions(agentId: number) {
     return request<{ sessions: ScopedChat[] }>(`/agents/${agentId}/sessions`)
   }
 
-
   function scopedChatReset(executionChatId: number) {
-    return request<{ success: boolean; chatId: number }>(`/scoped-chats/${executionChatId}/reset`, { method: 'POST', body: '{}' })
+    return request<{ success: boolean; chatId: number }>(`/scoped-chats/${executionChatId}/reset`, {
+      method: 'POST',
+      body: '{}',
+    })
   }
 
   return {

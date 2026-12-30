@@ -73,10 +73,7 @@ function groupByPrefix(ids: readonly string[]): {
 
 function matches(model: { modelId: string; name?: string }, query: string): boolean {
   const needle = query.toLowerCase()
-  return (
-    model.modelId.toLowerCase().includes(needle) ||
-    (model.name ?? '').toLowerCase().includes(needle)
-  )
+  return model.modelId.toLowerCase().includes(needle) || (model.name ?? '').toLowerCase().includes(needle)
 }
 
 /**
@@ -111,7 +108,9 @@ function toEntry(
   const base = {
     agentType,
     currentModel,
-    ...(efforts?.length ? { efforts, ...(effortOption?.currentValue ? { currentEffort: effortOption.currentValue } : {}) } : {}),
+    ...(efforts?.length
+      ? { efforts, ...(effortOption?.currentValue ? { currentEffort: effortOption.currentValue } : {}) }
+      : {}),
     ...(result.modelsPending ? { pending: true } : {}),
   }
 
@@ -198,4 +197,3 @@ export async function agentModelCatalog(
   const settled = new Map(await Promise.all(stillProbing.map(async (a) => [a, await read(a)] as const)))
   return first.map((entry) => settled.get(entry.agentType) ?? entry)
 }
-

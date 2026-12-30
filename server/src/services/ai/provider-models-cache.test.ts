@@ -14,16 +14,9 @@ vi.mock('./helpers.js', () => ({
   getProviderDescriptorPatch: helpersMock.getProviderDescriptorPatch,
 }))
 
-import {
-  getProviderModelsCached,
-  invalidateProviderModels,
-} from './provider-models-cache.js'
+import { getProviderModelsCached, invalidateProviderModels } from './provider-models-cache.js'
 
-const descriptor = (
-  providerId: string,
-  modelIds: string[],
-  modelsPending = false,
-): ProviderDescriptor => ({
+const descriptor = (providerId: string, modelIds: string[], modelsPending = false): ProviderDescriptor => ({
   id: providerId,
   label: providerId,
   logo: providerId,
@@ -74,36 +67,38 @@ describe('provider models cache', () => {
 
     helpersMock.getProviderDescriptorPatch.mockReturnValue({
       currentModeId: 'plan',
-      slashCommands: [
-        { name: 'review', description: 'Review changes', type: 'skill' },
-      ],
+      slashCommands: [{ name: 'review', description: 'Review changes', type: 'skill' }],
     })
     const patched = await getProviderModelsCached('copilot')
 
     expect(patched.currentModeId).toBe('plan')
-    expect(patched.slashCommands).toEqual([
-      { name: 'review', description: 'Review changes', type: 'skill' },
-    ])
+    expect(patched.slashCommands).toEqual([{ name: 'review', description: 'Review changes', type: 'skill' }])
     expect(helpersMock.getProviderBaseDescriptor).toHaveBeenCalledTimes(1)
   })
 
   it('replaces cached effort options with the live session choices and clears them when removed', async () => {
     helpersMock.getProviderBaseDescriptor.mockResolvedValue({
       ...descriptor('grok', ['grok-model']),
-      thinkingLevels: [{ id: 'high', name: 'High' }, { id: 'xhigh', name: 'Extra High' }],
+      thinkingLevels: [
+        { id: 'high', name: 'High' },
+        { id: 'xhigh', name: 'Extra High' },
+      ],
       currentThinkingLevel: 'high',
     })
     await getProviderModelsCached('grok')
     helpersMock.getProviderDescriptorPatch.mockReturnValue({
-      thinkingLevels: [{ id: 'low', name: 'Low' }], currentThinkingLevel: 'low',
+      thinkingLevels: [{ id: 'low', name: 'Low' }],
+      currentThinkingLevel: 'low',
     })
     const changed = await getProviderModelsCached('grok')
-    expect(changed.configOptions.find(option => option.category === 'thought_level')).toEqual({
-      category: 'thought_level', currentValue: 'low', options: [{ value: 'low', name: 'Low' }],
+    expect(changed.configOptions.find((option) => option.category === 'thought_level')).toEqual({
+      category: 'thought_level',
+      currentValue: 'low',
+      options: [{ value: 'low', name: 'Low' }],
     })
     helpersMock.getProviderDescriptorPatch.mockReturnValue({ thinkingLevels: [], currentThinkingLevel: undefined })
     const removed = await getProviderModelsCached('grok')
-    expect(removed.configOptions.some(option => option.category === 'thought_level')).toBe(false)
+    expect(removed.configOptions.some((option) => option.category === 'thought_level')).toBe(false)
     expect(helpersMock.getProviderBaseDescriptor).toHaveBeenCalledTimes(1)
   })
 
@@ -114,14 +109,21 @@ describe('provider models cache', () => {
         { id: 'neon', name: 'Neon', supportedEffortLevels: ['low', 'high'] },
         { id: 'orchestrator', name: 'Orchestrator', supportedEffortLevels: [] },
       ],
-      thinkingLevels: [{ id: 'low', name: 'Low' }, { id: 'high', name: 'High' }],
+      thinkingLevels: [
+        { id: 'low', name: 'Low' },
+        { id: 'high', name: 'High' },
+      ],
       currentThinkingLevel: 'high',
     })
     helpersMock.getProviderDescriptorPatch.mockReturnValue({
-      currentModelId: 'orchestrator', thinkingLevels: [], currentThinkingLevel: undefined,
+      currentModelId: 'orchestrator',
+      thinkingLevels: [],
+      currentThinkingLevel: undefined,
     })
     const result = await getProviderModelsCached('antigravity')
-    expect(result.configOptions.find((option) => option.category === 'thought_level')?.options.map((o) => o.value)).toEqual(['low', 'high'])
+    expect(
+      result.configOptions.find((option) => option.category === 'thought_level')?.options.map((o) => o.value),
+    ).toEqual(['low', 'high'])
   })
 
   it('gives a session’s levels to its own model when the catalog has none for it', async () => {
@@ -136,7 +138,9 @@ describe('provider models cache', () => {
       currentThinkingLevel: 'low',
     })
     helpersMock.getProviderDescriptorPatch.mockReturnValue({
-      currentModelId: 'b', thinkingLevels: [{ id: 'deep', name: 'Deep' }], currentThinkingLevel: 'deep',
+      currentModelId: 'b',
+      thinkingLevels: [{ id: 'deep', name: 'Deep' }],
+      currentThinkingLevel: 'deep',
     })
     const result = await getProviderModelsCached('grok')
     const options = (category: string) => result.configOptions.find((option) => option.category === category)?.options
@@ -164,9 +168,11 @@ describe('provider models cache', () => {
 
   it('deduplicates concurrent cold fetches for the same provider', async () => {
     let resolveDescriptor: ((value: ProviderDescriptor) => void) | undefined
-    helpersMock.getProviderBaseDescriptor.mockReturnValue(new Promise<ProviderDescriptor>((resolve) => {
-      resolveDescriptor = resolve
-    }))
+    helpersMock.getProviderBaseDescriptor.mockReturnValue(
+      new Promise<ProviderDescriptor>((resolve) => {
+        resolveDescriptor = resolve
+      }),
+    )
 
     const first = getProviderModelsCached('copilot')
     const second = getProviderModelsCached('copilot')
@@ -179,9 +185,9 @@ describe('provider models cache', () => {
   })
 
   it('invalidates one provider without evicting the others', async () => {
-    helpersMock.getProviderBaseDescriptor.mockImplementation(async (providerId: string) => (
-      descriptor(providerId, [`${providerId}-model`])
-    ))
+    helpersMock.getProviderBaseDescriptor.mockImplementation(async (providerId: string) =>
+      descriptor(providerId, [`${providerId}-model`]),
+    )
 
     await getProviderModelsCached('copilot')
     await getProviderModelsCached('claude-code')
@@ -196,9 +202,11 @@ describe('provider models cache', () => {
   it('does not let a pre-invalidation refresh overwrite the new generation', async () => {
     let resolveOldDescriptor: ((value: ProviderDescriptor) => void) | undefined
     helpersMock.getProviderBaseDescriptor
-      .mockReturnValueOnce(new Promise<ProviderDescriptor>((resolve) => {
-        resolveOldDescriptor = resolve
-      }))
+      .mockReturnValueOnce(
+        new Promise<ProviderDescriptor>((resolve) => {
+          resolveOldDescriptor = resolve
+        }),
+      )
       .mockResolvedValueOnce(descriptor('copilot', ['new-model']))
 
     const oldRequest = getProviderModelsCached('copilot')
@@ -235,7 +243,9 @@ describe('provider models cache', () => {
       .mockResolvedValueOnce(descriptor('antigravity', ['default'], true))
       .mockResolvedValueOnce(descriptor('antigravity', ['live']))
     expect(await getProviderModelsCached('antigravity')).toMatchObject({
-      modelsPending: true, modelSource: 'fallback', modelAttempts: 1,
+      modelsPending: true,
+      modelSource: 'fallback',
+      modelAttempts: 1,
     })
     expect((await getProviderModelsCached('antigravity')).models[0].modelId).toBe('live')
     expect((await getProviderModelsCached('antigravity')).modelsPending).toBeUndefined()
@@ -251,8 +261,8 @@ describe('provider models cache', () => {
     const stale = await getProviderModelsCached('antigravity', true)
     expect(helpersMock.getProviderBaseDescriptor).toHaveBeenLastCalledWith('antigravity', true)
     expect(stale.modelSource).toBe('cached')
-    expect(stale.models.map(m => m.modelId)).toEqual(['first', 'second'])
-    expect(stale.configOptions[0].options.map(m => m.value)).toEqual(['first', 'second'])
+    expect(stale.models.map((m) => m.modelId)).toEqual(['first', 'second'])
+    expect(stale.configOptions[0].options.map((m) => m.value)).toEqual(['first', 'second'])
     expect((await getProviderModelsCached('antigravity')).models[0].modelId).toBe('new')
     invalidateProviderModels('antigravity')
     expect(saveModelMenu).toHaveBeenLastCalledWith('antigravity')
@@ -262,7 +272,11 @@ describe('provider models cache', () => {
     vi.mocked(readModelMenu).mockReturnValueOnce({ category: 'model', options: [{ value: 'saved', name: 'Saved' }] })
     helpersMock.getProviderBaseDescriptor.mockResolvedValue(descriptor('antigravity', ['default'], true))
     expect(await getProviderModelsCached('antigravity')).toMatchObject({
-      modelsPending: true, modelsRefreshing: true, modelSource: 'cached', currentModelId: 'saved', models: [{ modelId: 'saved' }],
+      modelsPending: true,
+      modelsRefreshing: true,
+      modelSource: 'cached',
+      currentModelId: 'saved',
+      models: [{ modelId: 'saved' }],
     })
   })
 

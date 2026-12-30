@@ -1,22 +1,22 @@
-import { FieldPanel, FieldRow, SelectRow } from "@/components/ui/field"
-import { FIELD_LABEL, ROW_SURFACE } from "@/components/ui/form-styles"
-import { useEffect, useId, useRef, useState } from "react"
-import { useIntl } from "react-intl"
-import { ChevronDown } from "lucide-react"
-import { toast } from "sonner"
-import type { ScheduleTemplate } from "@/stores/navigation-store"
-import type { CronjobSchedule, CronjobTask, CronjobTaskType, CronjobUpsertInput } from "@/types/cronjob"
-import { useCanvasWorkflows } from "@/lib/canvas-workflow-queries"
-import { pickEffort } from "@/lib/effort-levels"
-import { cn } from "@/lib/utils"
-import { ResponsiveDialog } from "@/components/mobile/ResponsiveDialog"
-import { Button } from "@/components/ui/button"
-import { DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
-import { SegmentedControl } from "@/components/ui/segmented-control"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Switch } from "@/components/ui/switch"
-import { Textarea } from "@/components/ui/textarea"
+import { FieldPanel, FieldRow, SelectRow } from '@/components/ui/field'
+import { FIELD_LABEL, ROW_SURFACE } from '@/components/ui/form-styles'
+import { useId, useRef, useState } from 'react'
+import { useIntl } from 'react-intl'
+import { ChevronDown } from 'lucide-react'
+import { toast } from 'sonner'
+import type { ScheduleTemplate } from '@/stores/navigation-store'
+import type { CronjobSchedule, CronjobTask, CronjobTaskType, CronjobUpsertInput } from '@/types/cronjob'
+import { useCanvasWorkflows } from '@/lib/canvas-workflow-queries'
+import { pickEffort } from '@/lib/effort-levels'
+import { cn } from '@/lib/utils'
+import { ResponsiveDialog } from '@/components/mobile/ResponsiveDialog'
+import { Button } from '@/components/ui/button'
+import { DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { SegmentedControl } from '@/components/ui/segmented-control'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
+import { Textarea } from '@/components/ui/textarea'
 import {
   ModelSelector,
   ModelSelectorContent,
@@ -28,8 +28,8 @@ import {
   ModelSelectorName,
   ModelSelectorShortcut,
   ModelSelectorTrigger,
-} from "@/components/ai-elements/model-selector"
-import { useModelManagement } from "@/components/editor/hooks/useModelManagement"
+} from '@/components/ai-elements/model-selector'
+import { useModelManagement } from '@/components/editor/hooks/useModelManagement'
 import {
   WEEKDAYS,
   weekdayName,
@@ -38,7 +38,9 @@ import {
   getScheduleValidationError,
   resolveCronjobEditorLocation,
   type ProviderInfo,
-} from "./cronjobUtils"
+} from './cronjobUtils'
+import { useMutation } from '@tanstack/react-query'
+import { groupByName } from '@/lib/group-by-name'
 
 interface CronjobEditorDialogProps {
   open: boolean
@@ -55,7 +57,7 @@ interface CronjobEditorDialogProps {
 }
 
 export function CronjobEditorDialog(props: CronjobEditorDialogProps) {
-  return props.open ? <EditorForm key={props.initial?.id ?? "new"} {...props} /> : null
+  return props.open ? <EditorForm key={props.initial?.id ?? 'new'} {...props} /> : null
 }
 
 function EditorForm({
@@ -74,7 +76,6 @@ function EditorForm({
   const formId = useId()
   const nameInput = useRef<HTMLInputElement>(null)
   const submitting = useRef(false)
-  const [saving, setSaving] = useState(false)
   const [initial] = useState(task)
   const initialLocation = resolveCronjobEditorLocation({
     projects,
@@ -82,14 +83,14 @@ function EditorForm({
     activeProjectId,
     activeWorkspaceId,
   })
-  const [name, setName] = useState(initial?.name ?? template?.name ?? "")
-  const [taskType, setTaskType] = useState<CronjobTaskType>(initial?.taskType ?? "chat")
+  const [name, setName] = useState(initial?.name ?? template?.name ?? '')
+  const [taskType, setTaskType] = useState<CronjobTaskType>(initial?.taskType ?? 'chat')
   const [canvasWorkflowId, setCanvasWorkflowId] = useState<number | undefined>(initial?.canvasWorkflowId)
   const { workflows: canvasWorkflows } = useCanvasWorkflows({ enabled: open && !offline })
   const [providerChoice, setProviderId] = useState(initial?.providerId)
-  const providerId = providerChoice ?? providers[0]?.id ?? ""
-  const [prompt, setPrompt] = useState(initial?.prompt ?? template?.prompt ?? "")
-  const [dailyTime, setDailyTime] = useState(initial?.schedule.time ?? template?.schedule.time ?? "09:00")
+  const providerId = providerChoice ?? providers[0]?.id ?? ''
+  const [prompt, setPrompt] = useState(initial?.prompt ?? template?.prompt ?? '')
+  const [dailyTime, setDailyTime] = useState(initial?.schedule.time ?? template?.schedule.time ?? '09:00')
   const [dailyDays, setDailyDays] = useState<number[]>(
     initial?.schedule.days.length ? initial.schedule.days : (template?.schedule.days ?? DEFAULT_DAYS),
   )
@@ -97,15 +98,22 @@ function EditorForm({
   const [dailyIntervalMinutes, setDailyIntervalMinutes] = useState(
     initial?.schedule.intervalMinutes ?? template?.schedule.intervalMinutes ?? 60,
   )
-  const [dailyEndTime, setDailyEndTime] = useState(initial?.schedule.endTime ?? template?.schedule.endTime ?? "23:59")
+  const [dailyEndTime, setDailyEndTime] = useState(initial?.schedule.endTime ?? template?.schedule.endTime ?? '23:59')
   const [projectChoice, setProjectId] = useState(initialLocation.projectId)
   const projectId = projectChoice ?? initialLocation.projectId
   const [workspaceChoice, setWorkspaceId] = useState(initialLocation.workspaceId)
-  const workspaceId = workspaceChoice ?? initialLocation.workspaceId
+  const selectedProject = projects.find((project) => project.id === projectId)
+  const workspaces = selectedProject?.workspaces ?? []
+  // Another project was picked: its first workspace, unless one of its own is chosen.
+  const chosenWorkspaceId = workspaceChoice ?? initialLocation.workspaceId
+  const workspaceId =
+    !selectedProject || workspaces.some((workspace) => workspace.id === chosenWorkspaceId)
+      ? chosenWorkspaceId
+      : workspaces[0]?.id
 
   const intl = useIntl()
   const sameInitialProvider = providerId === initial?.providerId
-  const modelManagement = useModelManagement(initial?.modelId ?? "", providerId || undefined, {
+  const modelManagement = useModelManagement(initial?.modelId ?? '', providerId || undefined, {
     preserveModel: sameInitialProvider && Boolean(initial?.modelId),
     modeId: sameInitialProvider ? initial?.modeId : undefined,
   })
@@ -121,72 +129,63 @@ function EditorForm({
     thinkingEffortValues,
   } = modelManagement
 
-  const [thinkingLevel, setThinkingLevel] = useState<string>(initial?.thinkingLevel ?? "")
+  const [thinkingChoice, setThinkingLevel] = useState<string>(initial?.thinkingLevel ?? '')
+  // A model without levels clears it, so the task isn't saved with one it can't use.
+  const defaultEffort = selectedModel?.defaultEffort
+  const thinkingLevel = thinkingEffortValues
+    ? (pickEffort(thinkingEffortValues, thinkingChoice || 'high', defaultEffort) ?? '')
+    : thinkingChoice
 
-  const selectedProject = projects.find((project) => project.id === projectId)
-  const workspaces = selectedProject?.workspaces ?? []
   const selectedWorkspace = workspaces.find((workspace) => workspace.id === workspaceId)
-
-  useEffect(() => {
-    if (!selectedProject) return
-    if (workspaceId == null || !workspaces.some((workspace) => workspace.id === workspaceId)) {
-      setWorkspaceId(workspaces[0]?.id)
-    }
-  }, [selectedProject, workspaces, workspaceId])
-
-  useEffect(() => {
-    // A model without levels clears it, so the task isn't saved with one it can't use.
-    if (!thinkingEffortValues) return
-    const next = pickEffort(thinkingEffortValues, thinkingLevel || "high", selectedModel?.defaultEffort) ?? ""
-    if (next !== thinkingLevel) setThinkingLevel(next)
-  }, [thinkingEffortValues, thinkingLevel, selectedModel?.defaultEffort])
 
   const scheduleError = getScheduleValidationError(intl, dailyTime, dailyEndTime, dailyRepeat)
   const isSubmitDisabled =
-    offline || Boolean(scheduleError) ||
-    (taskType === "chat" ? !prompt.trim() || !providerId || !selectedWorkspace?.worktreePath : canvasWorkflowId == null)
+    offline ||
+    Boolean(scheduleError) ||
+    (taskType === 'chat' ? !prompt.trim() || !providerId || !selectedWorkspace?.worktreePath : canvasWorkflowId == null)
 
   const handleToggleDay = (day: number) => {
     setDailyDays((prev) => (prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]))
   }
 
-  const handleSubmit = async () => {
+  const { mutate: save, isPending: saving } = useMutation({
+    mutationFn: (input: CronjobUpsertInput) => onSave(input),
+    onError: (error) =>
+      toast.error(intl.formatMessage({ id: 'schedule.saveFailed', defaultMessage: 'Could not save schedule' }), {
+        description: error.message,
+      }),
+    onSettled: () => {
+      submitting.current = false
+    },
+  })
+  const handleSubmit = () => {
     if (submitting.current || isSubmitDisabled) return
     submitting.current = true
-    setSaving(true)
     const schedule: CronjobSchedule = {
-      type: "daily",
+      type: 'daily',
       time: dailyTime,
       days: dailyDays.length ? dailyDays : DEFAULT_DAYS,
       ...(dailyRepeat ? { intervalMinutes: clampNumber(dailyIntervalMinutes, 1, 1440), endTime: dailyEndTime } : {}),
     }
 
     const resolvedModelId =
-      model && (availableModels.some((item) => item.id === model) || (sameInitialProvider && model === initial?.modelId))
+      model &&
+      (availableModels.some((item) => item.id === model) || (sameInitialProvider && model === initial?.modelId))
         ? model
         : selectedModel?.id || undefined
 
-    try {
-      await onSave({
-        name: name.trim() || intl.formatMessage({ id: "cronjob.editor.defaultName", defaultMessage: "Schedule" }),
-        taskType,
-        canvasWorkflowId: taskType === "canvas-workflow" ? canvasWorkflowId : undefined,
-        workspaceId: taskType === "chat" ? workspaceId : undefined,
-        providerId: taskType === "chat" ? providerId || selectedModel?.providerId || "" : undefined,
-        modelId: taskType === "chat" ? resolvedModelId : undefined,
-        modeId: taskType === "chat" ? currentMode || undefined : undefined,
-        thinkingLevel: taskType === "chat" ? thinkingLevel || undefined : undefined,
-        prompt: taskType === "chat" ? prompt.trim() : undefined,
-        schedule,
-      })
-    } catch (error) {
-      toast.error(intl.formatMessage({ id: "schedule.saveFailed", defaultMessage: "Could not save schedule" }), {
-        description: error instanceof Error ? error.message : String(error),
-      })
-    } finally {
-      submitting.current = false
-      setSaving(false)
-    }
+    save({
+      name: name.trim() || intl.formatMessage({ id: 'cronjob.editor.defaultName', defaultMessage: 'Schedule' }),
+      taskType,
+      canvasWorkflowId: taskType === 'canvas-workflow' ? canvasWorkflowId : undefined,
+      workspaceId: taskType === 'chat' ? workspaceId : undefined,
+      providerId: taskType === 'chat' ? providerId || selectedModel?.providerId || '' : undefined,
+      modelId: taskType === 'chat' ? resolvedModelId : undefined,
+      modeId: taskType === 'chat' ? currentMode || undefined : undefined,
+      thinkingLevel: taskType === 'chat' ? thinkingLevel || undefined : undefined,
+      prompt: taskType === 'chat' ? prompt.trim() : undefined,
+      schedule,
+    })
   }
 
   return (
@@ -205,17 +204,23 @@ function EditorForm({
       <DialogHeader className="shrink-0 flex-row items-center justify-between gap-3 space-y-0 pr-7 text-left phone:pr-0">
         <DialogTitle className="min-w-0 truncate text-base font-semibold tracking-tight">
           {initial
-            ? intl.formatMessage({ id: "cronjob.editor.editTitle", defaultMessage: "Edit schedule" })
-            : intl.formatMessage({ id: "cronjob.editor.newTitle", defaultMessage: "New schedule" })}
+            ? intl.formatMessage({ id: 'cronjob.editor.editTitle', defaultMessage: 'Edit schedule' })
+            : intl.formatMessage({ id: 'cronjob.editor.newTitle', defaultMessage: 'New schedule' })}
           {machineLabel && <span className="ml-2 text-xs font-normal text-muted-foreground">{machineLabel}</span>}
         </DialogTitle>
         <SegmentedControl
-          aria-label={intl.formatMessage({ id: "cronjob.editor.taskType", defaultMessage: "Task type" })}
+          aria-label={intl.formatMessage({ id: 'cronjob.editor.taskType', defaultMessage: 'Task type' })}
           value={taskType}
           onValueChange={setTaskType}
           options={[
-            { value: "chat", label: intl.formatMessage({ id: "cronjob.editor.taskType.chat", defaultMessage: "Chat" }) },
-            { value: "canvas-workflow", label: intl.formatMessage({ id: "cronjob.editor.taskType.workflow", defaultMessage: "Workflow" }) },
+            {
+              value: 'chat',
+              label: intl.formatMessage({ id: 'cronjob.editor.taskType.chat', defaultMessage: 'Chat' }),
+            },
+            {
+              value: 'canvas-workflow',
+              label: intl.formatMessage({ id: 'cronjob.editor.taskType.workflow', defaultMessage: 'Workflow' }),
+            },
           ]}
         />
       </DialogHeader>
@@ -225,7 +230,7 @@ function EditorForm({
           {/* Name */}
           <div className="space-y-1.5">
             <label htmlFor={`${formId}-name`} className={FIELD_LABEL}>
-              {intl.formatMessage({ id: "cronjob.editor.name", defaultMessage: "Name" })}
+              {intl.formatMessage({ id: 'cronjob.editor.name', defaultMessage: 'Name' })}
             </label>
             <Input
               id={`${formId}-name`}
@@ -233,17 +238,17 @@ function EditorForm({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder={intl.formatMessage({
-                id: "cronjob.editor.namePlaceholder",
-                defaultMessage: "Daily summary",
+                id: 'cronjob.editor.namePlaceholder',
+                defaultMessage: 'Daily summary',
               })}
             />
           </div>
 
           {/* Prompt or Workflow */}
-          {taskType === "chat" ? (
+          {taskType === 'chat' ? (
             <div className="space-y-1.5">
               <label htmlFor={`${formId}-prompt`} className={FIELD_LABEL}>
-                {intl.formatMessage({ id: "cronjob.editor.prompt", defaultMessage: "Prompt" })}
+                {intl.formatMessage({ id: 'cronjob.editor.prompt', defaultMessage: 'Prompt' })}
               </label>
               <Textarea
                 id={`${formId}-prompt`}
@@ -251,18 +256,18 @@ function EditorForm({
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
                 placeholder={intl.formatMessage({
-                  id: "cronjob.editor.promptPlaceholder",
-                  defaultMessage: "Write the prompt for this schedule…",
+                  id: 'cronjob.editor.promptPlaceholder',
+                  defaultMessage: 'Write the prompt for this schedule…',
                 })}
               />
             </div>
           ) : (
             <div className="space-y-1.5">
               <label htmlFor={`${formId}-workflow`} className={FIELD_LABEL}>
-                {intl.formatMessage({ id: "cronjob.editor.workflowLabel", defaultMessage: "Workflow" })}
+                {intl.formatMessage({ id: 'cronjob.editor.workflowLabel', defaultMessage: 'Workflow' })}
               </label>
               <Select
-                value={canvasWorkflowId != null ? String(canvasWorkflowId) : ""}
+                value={canvasWorkflowId != null ? String(canvasWorkflowId) : ''}
                 onValueChange={(v) => setCanvasWorkflowId(Number(v))}
               >
                 <SelectTrigger id={`${formId}-workflow`} className="w-full">
@@ -270,10 +275,10 @@ function EditorForm({
                     placeholder={
                       canvasWorkflows.length
                         ? intl.formatMessage({
-                            id: "cronjob.editor.workflowPlaceholder",
-                            defaultMessage: "Select workflow",
+                            id: 'cronjob.editor.workflowPlaceholder',
+                            defaultMessage: 'Select workflow',
                           })
-                        : intl.formatMessage({ id: "cronjob.editor.workflowEmpty", defaultMessage: "No workflows" })
+                        : intl.formatMessage({ id: 'cronjob.editor.workflowEmpty', defaultMessage: 'No workflows' })
                     }
                   />
                 </SelectTrigger>
@@ -290,77 +295,95 @@ function EditorForm({
 
           {/* When it runs */}
           <FieldPanel>
-            <FieldRow htmlFor={`${formId}-day-1`} label={intl.formatMessage({ id: "schedule.days", defaultMessage: "Days" })}>
-              <div role="group" aria-label={intl.formatMessage({ id: "schedule.days", defaultMessage: "Days" })} className="flex flex-wrap gap-1 phone:w-full phone:flex-nowrap phone:justify-between phone:gap-0">
+            <FieldRow
+              htmlFor={`${formId}-day-1`}
+              label={intl.formatMessage({ id: 'schedule.days', defaultMessage: 'Days' })}
+            >
+              <div
+                role="group"
+                aria-label={intl.formatMessage({ id: 'schedule.days', defaultMessage: 'Days' })}
+                className="flex flex-wrap gap-1 phone:w-full phone:flex-nowrap phone:justify-between phone:gap-0"
+              >
                 {WEEKDAYS.map((day) => {
                   const active = dailyDays.includes(day)
                   return (
                     <button
                       id={`${formId}-day-${day}`}
                       aria-pressed={active}
-                      aria-label={weekdayName(intl, day, "long")}
-                      title={weekdayName(intl, day, "long")}
+                      aria-label={weekdayName(intl, day, 'long')}
+                      title={weekdayName(intl, day, 'long')}
                       key={day}
                       type="button"
                       className={cn(
-                        "flex size-7 items-center justify-center rounded-lg text-xs font-medium transition-colors phone:size-11 phone:text-sm",
+                        'flex size-7 items-center justify-center rounded-lg text-xs font-medium transition-colors phone:size-11 phone:text-sm',
                         active
-                          ? "bg-background text-foreground shadow-tab dark:bg-secondary-active"
-                          : "text-muted-foreground hover:bg-row-hover hover:text-foreground",
+                          ? 'bg-background text-foreground shadow-tab dark:bg-secondary-active'
+                          : 'text-muted-foreground hover:bg-row-hover hover:text-foreground',
                       )}
                       onClick={() => handleToggleDay(day)}
                     >
-                      {weekdayName(intl, day, "narrow")}
+                      {weekdayName(intl, day, 'narrow')}
                     </button>
                   )
                 })}
               </div>
             </FieldRow>
 
-            <FieldRow htmlFor={`${formId}-time`} label={dailyRepeat
-              ? intl.formatMessage({ id: "cronjob.editor.startTime", defaultMessage: "Start time" })
-              : intl.formatMessage({ id: "cronjob.editor.runTime", defaultMessage: "Run time" })}>
-                <Input
-                  id={`${formId}-time`}
-                  type="time"
-                  value={dailyTime}
-                  min="00:00"
-                  max="23:59"
-                  aria-invalid={scheduleError ? "true" : "false"}
-                  onChange={(e) => setDailyTime(e.target.value)}
-                  className="h-8 w-32 px-2.5 tabular-nums phone:w-36"
-                />
+            <FieldRow
+              htmlFor={`${formId}-time`}
+              label={
+                dailyRepeat
+                  ? intl.formatMessage({ id: 'cronjob.editor.startTime', defaultMessage: 'Start time' })
+                  : intl.formatMessage({ id: 'cronjob.editor.runTime', defaultMessage: 'Run time' })
+              }
+            >
+              <Input
+                id={`${formId}-time`}
+                type="time"
+                value={dailyTime}
+                min="00:00"
+                max="23:59"
+                aria-invalid={scheduleError ? 'true' : 'false'}
+                onChange={(e) => setDailyTime(e.target.value)}
+                className="h-8 w-32 px-2.5 tabular-nums phone:w-36"
+              />
             </FieldRow>
 
-            <FieldRow htmlFor={`${formId}-repeat`} label={intl.formatMessage({ id: "cronjob.editor.repeatWithinDay", defaultMessage: "Repeat within day" })}>
-                <Switch id={`${formId}-repeat`} checked={dailyRepeat} onCheckedChange={setDailyRepeat} />
+            <FieldRow
+              htmlFor={`${formId}-repeat`}
+              label={intl.formatMessage({ id: 'cronjob.editor.repeatWithinDay', defaultMessage: 'Repeat within day' })}
+            >
+              <Switch id={`${formId}-repeat`} checked={dailyRepeat} onCheckedChange={setDailyRepeat} />
             </FieldRow>
 
             {dailyRepeat && (
-              <FieldRow htmlFor={`${formId}-interval`} label={intl.formatMessage({ id: "cronjob.editor.every", defaultMessage: "Every" })}>
+              <FieldRow
+                htmlFor={`${formId}-interval`}
+                label={intl.formatMessage({ id: 'cronjob.editor.every', defaultMessage: 'Every' })}
+              >
                 <div className="flex flex-wrap items-center gap-2">
-                <Input
-                  id={`${formId}-interval`}
-                  type="number"
-                  value={dailyIntervalMinutes}
-                  min={1}
-                  max={1440}
-                  onChange={(e) => setDailyIntervalMinutes(Number(e.target.value))}
-                  className="h-8 w-20 px-2.5 text-center tabular-nums"
-                />
-                <label htmlFor={`${formId}-end`} className="shrink-0 text-xs text-muted-foreground">
-                  {intl.formatMessage({ id: "cronjob.editor.minUntil", defaultMessage: "min, until" })}
-                </label>
-                <Input
-                  id={`${formId}-end`}
-                  type="time"
-                  value={dailyEndTime}
-                  min="00:00"
-                  max="23:59"
-                  aria-invalid={scheduleError ? "true" : "false"}
-                  onChange={(e) => setDailyEndTime(e.target.value)}
-                  className="h-8 w-32 px-2.5 tabular-nums phone:w-36"
-                />
+                  <Input
+                    id={`${formId}-interval`}
+                    type="number"
+                    value={dailyIntervalMinutes}
+                    min={1}
+                    max={1440}
+                    onChange={(e) => setDailyIntervalMinutes(Number(e.target.value))}
+                    className="h-8 w-20 px-2.5 text-center tabular-nums"
+                  />
+                  <label htmlFor={`${formId}-end`} className="shrink-0 text-xs text-muted-foreground">
+                    {intl.formatMessage({ id: 'cronjob.editor.minUntil', defaultMessage: 'min, until' })}
+                  </label>
+                  <Input
+                    id={`${formId}-end`}
+                    type="time"
+                    value={dailyEndTime}
+                    min="00:00"
+                    max="23:59"
+                    aria-invalid={scheduleError ? 'true' : 'false'}
+                    onChange={(e) => setDailyEndTime(e.target.value)}
+                    className="h-8 w-32 px-2.5 tabular-nums phone:w-36"
+                  />
                 </div>
               </FieldRow>
             )}
@@ -369,23 +392,26 @@ function EditorForm({
           </FieldPanel>
 
           {/* What it runs with, and where */}
-          {taskType === "chat" && (
+          {taskType === 'chat' && (
             <FieldPanel>
               {/* Agent */}
-              <SelectRow htmlFor={`${formId}-agent`} label={intl.formatMessage({ id: "schedule.agent", defaultMessage: "Agent" })}>
+              <SelectRow
+                htmlFor={`${formId}-agent`}
+                label={intl.formatMessage({ id: 'schedule.agent', defaultMessage: 'Agent' })}
+              >
                 <Select
                   value={providerId}
                   onValueChange={(next) => {
                     setProviderId(next)
-                    setModel(next === initial?.providerId ? (initial?.modelId ?? "") : "")
-                    setThinkingLevel(next === initial?.providerId ? (initial?.thinkingLevel ?? "") : "")
+                    setModel(next === initial?.providerId ? (initial?.modelId ?? '') : '')
+                    setThinkingLevel(next === initial?.providerId ? (initial?.thinkingLevel ?? '') : '')
                   }}
                 >
                   <SelectTrigger id={`${formId}-agent`} variant="row">
                     <SelectValue
                       placeholder={intl.formatMessage({
-                        id: "cronjob.editor.adapterPlaceholder",
-                        defaultMessage: "Select agent",
+                        id: 'cronjob.editor.adapterPlaceholder',
+                        defaultMessage: 'Select agent',
                       })}
                     />
                   </SelectTrigger>
@@ -400,13 +426,16 @@ function EditorForm({
               </SelectRow>
 
               {/* Model */}
-              <SelectRow htmlFor={`${formId}-model`} label={intl.formatMessage({ id: "cronjob.editor.model", defaultMessage: "Model" })}>
+              <SelectRow
+                htmlFor={`${formId}-model`}
+                label={intl.formatMessage({ id: 'cronjob.editor.model', defaultMessage: 'Model' })}
+              >
                 <ModelSelector>
                   <ModelSelectorTrigger asChild>
                     <button
                       id={`${formId}-model`}
                       type="button"
-                      className={cn("flex h-9 items-center gap-2 text-sm", ROW_SURFACE)}
+                      className={cn('flex h-9 items-center gap-2 text-sm', ROW_SURFACE)}
                     >
                       <span className="flex min-w-0 items-center gap-2">
                         {selectedModel?.provider && (
@@ -415,8 +444,8 @@ function EditorForm({
                         <span className="truncate">
                           {selectedModel?.label ??
                             intl.formatMessage({
-                              id: "cronjob.editor.modelSelect",
-                              defaultMessage: "Select model",
+                              id: 'cronjob.editor.modelSelect',
+                              defaultMessage: 'Select model',
                             })}
                         </span>
                       </span>
@@ -426,17 +455,12 @@ function EditorForm({
                   <ModelSelectorContent>
                     <ModelSelectorInput
                       placeholder={intl.formatMessage({
-                        id: "cronjob.editor.modelSearch",
-                        defaultMessage: "Search models…",
+                        id: 'cronjob.editor.modelSearch',
+                        defaultMessage: 'Search models…',
                       })}
                     />
                     <ModelSelectorList>
-                      {Object.entries(
-                        availableModels.reduce<Record<string, typeof availableModels>>((groups, item) => {
-                          ;(groups[item.group] ??= []).push(item)
-                          return groups
-                        }, {}),
-                      ).map(([group, items]) => (
+                      {groupByName(availableModels).map(([group, items]) => (
                         <ModelSelectorGroup key={group} heading={group}>
                           {items.map((item) => (
                             <ModelSelectorItem
@@ -449,8 +473,8 @@ function EditorForm({
                               {model === item.id && (
                                 <ModelSelectorShortcut>
                                   {intl.formatMessage({
-                                    id: "cronjob.editor.modelCurrent",
-                                    defaultMessage: "current",
+                                    id: 'cronjob.editor.modelCurrent',
+                                    defaultMessage: 'current',
                                   })}
                                 </ModelSelectorShortcut>
                               )}
@@ -464,16 +488,19 @@ function EditorForm({
               </SelectRow>
 
               {/* Project */}
-              <SelectRow htmlFor={`${formId}-project`} label={intl.formatMessage({ id: "cronjob.editor.project", defaultMessage: "Repository" })}>
+              <SelectRow
+                htmlFor={`${formId}-project`}
+                label={intl.formatMessage({ id: 'cronjob.editor.project', defaultMessage: 'Repository' })}
+              >
                 <Select
-                  value={projectId != null ? String(projectId) : ""}
+                  value={projectId != null ? String(projectId) : ''}
                   onValueChange={(v) => setProjectId(Number(v))}
                 >
                   <SelectTrigger id={`${formId}-project`} variant="row">
                     <SelectValue
                       placeholder={intl.formatMessage({
-                        id: "cronjob.editor.projectPlaceholder",
-                        defaultMessage: "Select repository",
+                        id: 'cronjob.editor.projectPlaceholder',
+                        defaultMessage: 'Select repository',
                       })}
                     />
                   </SelectTrigger>
@@ -488,9 +515,12 @@ function EditorForm({
               </SelectRow>
 
               {/* Workspace */}
-              <SelectRow htmlFor={`${formId}-workspace`} label={intl.formatMessage({ id: "cronjob.editor.workspace", defaultMessage: "Workspace" })}>
+              <SelectRow
+                htmlFor={`${formId}-workspace`}
+                label={intl.formatMessage({ id: 'cronjob.editor.workspace', defaultMessage: 'Workspace' })}
+              >
                 <Select
-                  value={workspaceId != null ? String(workspaceId) : ""}
+                  value={workspaceId != null ? String(workspaceId) : ''}
                   onValueChange={(v) => setWorkspaceId(Number(v))}
                 >
                   <SelectTrigger id={`${formId}-workspace`} variant="row">
@@ -498,12 +528,12 @@ function EditorForm({
                       placeholder={
                         workspaces.length
                           ? intl.formatMessage({
-                              id: "cronjob.editor.workspacePlaceholder",
-                              defaultMessage: "Select workspace",
+                              id: 'cronjob.editor.workspacePlaceholder',
+                              defaultMessage: 'Select workspace',
                             })
                           : intl.formatMessage({
-                              id: "cronjob.editor.workspaceEmpty",
-                              defaultMessage: "No workspaces",
+                              id: 'cronjob.editor.workspaceEmpty',
+                              defaultMessage: 'No workspaces',
                             })
                       }
                     />
@@ -520,13 +550,16 @@ function EditorForm({
 
               {/* Mode */}
               {modeOptions.length > 0 && (
-                <SelectRow htmlFor={`${formId}-mode`} label={intl.formatMessage({ id: "cronjob.editor.mode", defaultMessage: "Mode" })}>
+                <SelectRow
+                  htmlFor={`${formId}-mode`}
+                  label={intl.formatMessage({ id: 'cronjob.editor.mode', defaultMessage: 'Mode' })}
+                >
                   <Select value={currentMode} onValueChange={setMode}>
                     <SelectTrigger id={`${formId}-mode`} variant="row">
                       <SelectValue
                         placeholder={intl.formatMessage({
-                          id: "cronjob.editor.modeSelect",
-                          defaultMessage: "Select mode",
+                          id: 'cronjob.editor.modeSelect',
+                          defaultMessage: 'Select mode',
                         })}
                       />
                     </SelectTrigger>
@@ -543,13 +576,16 @@ function EditorForm({
 
               {/* Thinking Level */}
               {thinkingEffortOptions.length > 0 && (
-                <SelectRow htmlFor={`${formId}-thinking`} label={intl.formatMessage({ id: "cronjob.editor.thinkingLevel", defaultMessage: "Thinking level", })}>
+                <SelectRow
+                  htmlFor={`${formId}-thinking`}
+                  label={intl.formatMessage({ id: 'cronjob.editor.thinkingLevel', defaultMessage: 'Thinking level' })}
+                >
                   <Select value={thinkingLevel} onValueChange={setThinkingLevel}>
                     <SelectTrigger id={`${formId}-thinking`} variant="row">
                       <SelectValue
                         placeholder={intl.formatMessage({
-                          id: "cronjob.editor.thinkingLevelSelect",
-                          defaultMessage: "Select thinking level",
+                          id: 'cronjob.editor.thinkingLevelSelect',
+                          defaultMessage: 'Select thinking level',
                         })}
                       />
                     </SelectTrigger>
@@ -577,7 +613,7 @@ function EditorForm({
           className="h-8 text-muted-foreground hover:text-foreground"
           onClick={() => onOpenChange(false)}
         >
-          {intl.formatMessage({ id: "common.cancel", defaultMessage: "Cancel" })}
+          {intl.formatMessage({ id: 'common.cancel', defaultMessage: 'Cancel' })}
         </Button>
         <Button
           type="button"
@@ -588,8 +624,8 @@ function EditorForm({
           className="h-8 px-4"
         >
           {initial
-            ? intl.formatMessage({ id: "cronjob.editor.saveChanges", defaultMessage: "Save changes" })
-            : intl.formatMessage({ id: "cronjob.editor.createJob", defaultMessage: "Create schedule" })}
+            ? intl.formatMessage({ id: 'cronjob.editor.saveChanges', defaultMessage: 'Save changes' })
+            : intl.formatMessage({ id: 'cronjob.editor.createJob', defaultMessage: 'Create schedule' })}
         </Button>
       </DialogFooter>
     </ResponsiveDialog>

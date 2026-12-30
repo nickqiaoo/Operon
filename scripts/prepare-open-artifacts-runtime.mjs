@@ -32,7 +32,11 @@ async function extractTgzStripOne(tgzPath, destDir) {
   while (offset + 512 <= tar.length) {
     const header = tar.subarray(offset, offset + 512)
     if (header.every((b) => b === 0)) break
-    const readStr = (start, len) => header.subarray(start, start + len).toString('utf8').replace(/\0.*$/, '')
+    const readStr = (start, len) =>
+      header
+        .subarray(start, start + len)
+        .toString('utf8')
+        .replace(/\0.*$/, '')
     const name = readStr(0, 100)
     const size = parseInt(readStr(124, 12).trim() || '0', 8)
     const typeFlag = header[156]
@@ -50,7 +54,10 @@ async function extractTgzStripOne(tgzPath, destDir) {
     }
     const rawPath = paxPath || (prefix ? `${prefix}/${name}` : name)
     paxPath = null
-    const parts = rawPath.replace(/^\.?\//, '').split('/').filter(Boolean)
+    const parts = rawPath
+      .replace(/^\.?\//, '')
+      .split('/')
+      .filter(Boolean)
     if (parts.length <= 1) continue
     const rel = parts.slice(1).join('/')
     const outPath = path.resolve(destDir, rel)
@@ -95,9 +102,13 @@ async function main() {
     if (!archivePath) {
       console.log(`[open-artifacts] fetching @openartifactsai/cli@${cliVersion}...`)
       const npm = process.env.npm_execpath
-      execFileSync(npm ? process.execPath : 'npm', [...(npm ? [npm] : []), 'pack', `@openartifactsai/cli@${cliVersion}`, '--pack-destination', packDir], {
-        stdio: 'inherit',
-      })
+      execFileSync(
+        npm ? process.execPath : 'npm',
+        [...(npm ? [npm] : []), 'pack', `@openartifactsai/cli@${cliVersion}`, '--pack-destination', packDir],
+        {
+          stdio: 'inherit',
+        },
+      )
       const packed = (await readdir(packDir)).find((name) => name.endsWith('.tgz'))
       if (!packed) throw Error('npm pack did not produce a tarball for @openartifactsai/cli')
       archivePath = path.join(packDir, packed)

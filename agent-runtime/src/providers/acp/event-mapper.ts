@@ -4,7 +4,13 @@ import { buildStreamMessageMetadata } from '../../stream-message-metadata.js'
 import type { RuntimeStreamPart, RuntimeTextStreamPart } from '../../types.js'
 import { UNMEASURED_STEP_PERFORMANCE } from '../../stream-utils.js'
 import { addUsage } from '../../utils/add-usage.js'
-import { CHOICE_QUESTION_ID, CHOICE_TOOL_NAME, acpApprovalOptions, choiceQuestionInput, isChoiceRequest } from './permission-choice.js'
+import {
+  CHOICE_QUESTION_ID,
+  CHOICE_TOOL_NAME,
+  acpApprovalOptions,
+  choiceQuestionInput,
+  isChoiceRequest,
+} from './permission-choice.js'
 
 type FinishReason = Extract<RuntimeTextStreamPart, { type: 'finish-step' }>['finishReason']
 type RuntimeUsage = Extract<RuntimeTextStreamPart, { type: 'finish-step' }>['usage']
@@ -567,7 +573,12 @@ export class AcpEventMapper {
     const toolName = toolCall.title || toolCall.kind || 'Permission'
     const input = toJsonString(toolCall.rawInput ?? { title: toolCall.title, kind: toolCall.kind })
     const synthesized = this.ensureToolCall(parts, toolCall.toolCallId, toolName, input, true)
-    parts.push({ type: 'tool-approval-request', approvalId, toolCall: synthesized, options: acpApprovalOptions(options) })
+    parts.push({
+      type: 'tool-approval-request',
+      approvalId,
+      toolCall: synthesized,
+      options: acpApprovalOptions(options),
+    })
     return parts
   }
 
@@ -679,7 +690,11 @@ export class AcpEventMapper {
     return false
   }
 
-  finalize(stopReason: StopReason | undefined, resultMeta?: Record<string, unknown>, usage?: acp.PromptResponse['usage']): RuntimeStreamPart[] {
+  finalize(
+    stopReason: StopReason | undefined,
+    resultMeta?: Record<string, unknown>,
+    usage?: acp.PromptResponse['usage'],
+  ): RuntimeStreamPart[] {
     const parts: RuntimeStreamPart[] = []
     const finishReason = mapStopReason(stopReason)
     this.closeOpenContent(parts)

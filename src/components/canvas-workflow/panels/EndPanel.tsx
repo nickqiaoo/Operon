@@ -1,7 +1,7 @@
-import { FormattedMessage } from "react-intl"
-import type { CanvasEndNodeData } from "@/types/canvas-workflow"
-import { useVariablesHint, labelClass } from "./fields"
-import { KeyValueList } from "./KeyValueList"
+import { FormattedMessage } from 'react-intl'
+import type { CanvasEndNodeData } from '@/types/canvas-workflow'
+import { useVariablesHint, labelClass } from './fields'
+import { KeyValueList } from './KeyValueList'
 
 export function EndPanel({
   nodeData,
@@ -13,7 +13,9 @@ export function EndPanel({
   const variables = useVariablesHint()
   return (
     <div className="space-y-1.5">
-      <label className={labelClass}><FormattedMessage id="canvas.panel.outputs" defaultMessage="Outputs" /></label>
+      <label className={labelClass}>
+        <FormattedMessage id="canvas.panel.outputs" defaultMessage="Outputs" />
+      </label>
       <KeyValueList
         entries={nodeData.outputs ?? []}
         onChange={(outputs) => onUpdate({ outputs })}

@@ -11,7 +11,7 @@ const example = UI_GUIDE_EXAMPLES.interaction[0]
 const [fallback, logic, jsx] = example.split('\n---\n')
 const raw = fence + 'ui\n' + example + '\n' + fence + '\n'
 const visible = fence + 'ui\n' + fallback + '\n' + fence + '\n'
-const flush = () => new Promise<void>(resolve => setImmediate(resolve))
+const flush = () => new Promise<void>((resolve) => setImmediate(resolve))
 
 function harness(transform?: typeof compileUi, metadata?: ProviderMetadata, signal?: AbortSignal) {
   const revisions: ProviderMetadata[] = []
@@ -25,8 +25,12 @@ function harness(transform?: typeof compileUi, metadata?: ProviderMetadata, sign
   const ui = new UiReplyStream(receive, { transform, signal })
   const start = ui.project({ type: 'text-start', id: 't', providerMetadata: metadata })
   return {
-    start, ui, revisions,
-    get text() { return text },
+    start,
+    ui,
+    revisions,
+    get text() {
+      return text
+    },
     push(text: string, providerMetadata?: ProviderMetadata) {
       receive(ui.project({ type: 'text-delta', id: 't', text, providerMetadata }))
     },
@@ -62,7 +66,7 @@ describe('streamed UI projection', () => {
       expect(out.text).toBe(expected)
       await flush()
       const blocks = readUiPrograms(out.end()?.operonUI)
-      expect(blocks?.map(item => item.ordinal)).toEqual([1, 2])
+      expect(blocks?.map((item) => item.ordinal)).toEqual([1, 2])
       expect(blocks?.[1].fallback).toBe('<box>\n  <text>Defaults</text>\n</box>')
       expect(blocks?.[0].id).not.toBe(blocks?.[1].id)
     }
@@ -70,7 +74,9 @@ describe('streamed UI projection', () => {
 
   it('does not await a hung transform for prose or text-end and ignores late results', async () => {
     let release!: (value: string) => void
-    const blocked = new Promise<string>(resolve => { release = resolve })
+    const blocked = new Promise<string>((resolve) => {
+      release = resolve
+    })
     const transform = vi.fn(() => blocked)
     const out = harness(transform)
     out.push(raw)
@@ -87,7 +93,7 @@ describe('streamed UI projection', () => {
 
   it('keeps one in flight, coalesces rapid updates and reuses the final closed prefix', async () => {
     const finish: Array<(value: string) => void> = []
-    const transform = vi.fn(() => new Promise<string>(resolve => finish.push(resolve)))
+    const transform = vi.fn(() => new Promise<string>((resolve) => finish.push(resolve)))
     const out = harness(transform)
     const first = raw.slice(0, raw.indexOf('<checkbox'))
     out.push(first)
@@ -101,8 +107,9 @@ describe('streamed UI projection', () => {
     await flush()
     const blocks = readUiPrograms(out.end()?.operonUI)
     expect(blocks?.[0]).toMatchObject({ revision: 1, program: 'final' })
-    expect(prepareUiSource(logic + '\n---\n' + jsx.slice(0, jsx.indexOf('</button>')), false))
-      .toBe(prepareUiSource(logic + '\n---\n' + jsx, true))
+    expect(prepareUiSource(logic + '\n---\n' + jsx.slice(0, jsx.indexOf('</button>')), false)).toBe(
+      prepareUiSource(logic + '\n---\n' + jsx, true),
+    )
   })
 
   it('compiles through split closing tags before an immediate text-end without waiting for the throttle', async () => {
@@ -163,7 +170,7 @@ describe('streamed UI projection', () => {
 
   it('revokes partial controls on truncation, invalid final JSX or failed compilation', async () => {
     for (const suffix of ['', '</bad>\n```\n', '</box>\n```\n', 'x'.repeat(UI_MAX_SOURCE_LENGTH + 10) + '\n```\n']) {
-      const out = harness(async code => {
+      const out = harness(async (code) => {
         if (code.includes('broken')) throw Error('No compile')
         return 'partial'
       })
@@ -196,23 +203,26 @@ describe('streamed UI projection', () => {
     expect(out.text).toBe(visible.trimEnd())
   })
 
-  it.each(['signal', 'abort'])('stops jobs on %s while still hiding buffered source from the provider', async kind => {
-    const controller = new AbortController()
-    const compile = vi.fn(async () => 'draft')
-    const out = harness(compile, undefined, controller.signal)
-    const cut = raw.indexOf('<checkbox')
-    out.push(raw.slice(0, cut))
-    await flush()
-    expect(readUiPrograms(out.revisions.at(-1)?.operonUI)).toHaveLength(1)
-    if (kind === 'signal') controller.abort()
-    else out.ui.project({ type: 'abort' })
-    expect(readUiPrograms(out.revisions.at(-1)?.operonUI)).toEqual([])
-    out.push(raw.slice(cut) + raw + 'Done')
-    await flush()
-    expect(out.text).toBe(visible + visible + 'Done')
-    expect(compile).toHaveBeenCalledOnce()
-    expect(readUiPrograms(out.end()?.operonUI)).toEqual([])
-  })
+  it.each(['signal', 'abort'])(
+    'stops jobs on %s while still hiding buffered source from the provider',
+    async (kind) => {
+      const controller = new AbortController()
+      const compile = vi.fn(async () => 'draft')
+      const out = harness(compile, undefined, controller.signal)
+      const cut = raw.indexOf('<checkbox')
+      out.push(raw.slice(0, cut))
+      await flush()
+      expect(readUiPrograms(out.revisions.at(-1)?.operonUI)).toHaveLength(1)
+      if (kind === 'signal') controller.abort()
+      else out.ui.project({ type: 'abort' })
+      expect(readUiPrograms(out.revisions.at(-1)?.operonUI)).toEqual([])
+      out.push(raw.slice(cut) + raw + 'Done')
+      await flush()
+      expect(out.text).toBe(visible + visible + 'Done')
+      expect(compile).toHaveBeenCalledOnce()
+      expect(readUiPrograms(out.end()?.operonUI)).toEqual([])
+    },
+  )
 
   it('does not resend snapshots on every hidden token, including repeated provider metadata', async () => {
     const out = harness(async () => 'partial')
@@ -233,7 +243,8 @@ describe('streamed UI projection', () => {
     out.push('.', { operon: { parentToolCallId: 'tool' } })
     expect(out.revisions).toHaveLength(2)
     expect(out.end()).toMatchObject({
-      runtime: { phase: 'final_answer' }, operon: { parentToolCallId: 'tool' },
+      runtime: { phase: 'final_answer' },
+      operon: { parentToolCallId: 'tool' },
       operonUI: { blocks: [{ program: 'compiled' }] },
     })
     expect(out.text).toBe(visible + 'Explanation. More.')

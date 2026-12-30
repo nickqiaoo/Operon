@@ -4,7 +4,12 @@ import { SteerReadTracker } from './steer-read-tracker.js'
 
 type Update = acp.SessionNotification['update']
 const text = (value = 'x'): Update => ({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: value } })
-const call = (id = 't1'): Update => ({ sessionUpdate: 'tool_call', toolCallId: id, title: 'Run', status: 'in_progress' })
+const call = (id = 't1'): Update => ({
+  sessionUpdate: 'tool_call',
+  toolCallId: id,
+  title: 'Run',
+  status: 'in_progress',
+})
 const done = (id = 't1'): Update => ({ sessionUpdate: 'tool_call_update', toolCallId: id, status: 'completed' })
 const usage = (used = 10): Update => ({ sessionUpdate: 'usage_update', used, size: 100 })
 
@@ -12,7 +17,9 @@ function setup(signals: ConstructorParameters<typeof SteerReadTracker>[0]) {
   const tracker = new SteerReadTracker(signals)
   const running = new Set<string>()
   const feed = (update: Update, stream?: number): string[] => {
-    const read = tracker.before(update, stream === undefined ? undefined : { streamStartMs: stream }).map((input) => input.id)
+    const read = tracker
+      .before(update, stream === undefined ? undefined : { streamStartMs: stream })
+      .map((input) => input.id)
     if (update.sessionUpdate === 'tool_call') running.add(update.toolCallId)
     if (update.sessionUpdate === 'tool_call_update') running.delete(update.toolCallId)
     tracker.after(update, running.size > 0)
@@ -22,7 +29,8 @@ function setup(signals: ConstructorParameters<typeof SteerReadTracker>[0]) {
   return { tracker, feed, steer }
 }
 const antigravity = () => setup({ usageEndsResponse: true })
-const grok = () => setup({ responseId: (meta) => (typeof meta?.streamStartMs === 'number' ? String(meta.streamStartMs) : undefined) })
+const grok = () =>
+  setup({ responseId: (meta) => (typeof meta?.streamStartMs === 'number' ? String(meta.streamStartMs) : undefined) })
 
 describe('SteerReadTracker', () => {
   it('mid-tool: read by the first thing the model produces after the tool', () => {

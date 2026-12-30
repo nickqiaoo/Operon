@@ -7,32 +7,32 @@
  * panel loads the whole transcript at once, and also works where playing needs a
  * sign-in.
  */
-import type { Tab } from "./index.ts";
-import { cdp } from "./internals.ts";
+import type { Tab } from './index.ts'
+import { cdp } from './internals.ts'
 
 export interface YouTubeTranscript {
-  title: string;
-  lines: Array<{ time: string; text: string }>;
+  title: string
+  lines: Array<{ time: string; text: string }>
 }
 
 export interface YouTubeLoginRequired {
-  status: "login_required";
-  message: string;
+  status: 'login_required'
+  message: string
 }
 
 /** The video a URL shows. Throws for anything but a watch page. */
 export function youTubeVideoId(url: string): string {
-  const parsed = URL.canParse(url) ? new URL(url) : undefined;
-  const id = parsed?.searchParams.get("v");
+  const parsed = URL.canParse(url) ? new URL(url) : undefined
+  const id = parsed?.searchParams.get('v')
   if (
-    parsed?.protocol !== "https:"
-    || !["youtube.com", "www.youtube.com"].includes(parsed.hostname)
-    || parsed.pathname !== "/watch"
-    || !id
+    parsed?.protocol !== 'https:' ||
+    !['youtube.com', 'www.youtube.com'].includes(parsed.hostname) ||
+    parsed.pathname !== '/watch' ||
+    !id
   ) {
-    throw new Error("exportYouTubeTranscript needs a tab that shows https://www.youtube.com/watch?v=…");
+    throw new Error('exportYouTubeTranscript needs a tab that shows https://www.youtube.com/watch?v=…')
   }
-  return id;
+  return id
 }
 
 /** Text rather than a function, so that no build step changes what is sent. */
@@ -74,28 +74,30 @@ const readTranscript = (videoId: string): string => `(async () => {
   }
   if (lines.length === 0) return { error: "The transcript could not be read; YouTube may have changed its page." };
   return { title: document.title.replace(/ - YouTube$/, ""), lines };
-})()`;
+})()`
 
 export async function youTubeTranscript(tab: Tab, videoId: string): Promise<YouTubeTranscript | YouTubeLoginRequired> {
   const reply = await cdp<{
-    result?: { value?: Partial<YouTubeTranscript> & { error?: string; login?: string } };
-    exceptionDetails?: { exception?: { description?: string }; text?: string };
-  }>(tab, "Runtime.evaluate", {
+    result?: { value?: Partial<YouTubeTranscript> & { error?: string; login?: string } }
+    exceptionDetails?: { exception?: { description?: string }; text?: string }
+  }>(tab, 'Runtime.evaluate', {
     expression: readTranscript(videoId),
     returnByValue: true,
     awaitPromise: true,
-  });
-  const failure = reply.exceptionDetails;
+  })
+  const failure = reply.exceptionDetails
   if (failure != null) {
-    throw new Error(`The transcript could not be read: ${failure.exception?.description ?? failure.text ?? "unknown error"}`);
+    throw new Error(
+      `The transcript could not be read: ${failure.exception?.description ?? failure.text ?? 'unknown error'}`,
+    )
   }
-  const { title, lines, error, login } = reply.result?.value ?? {};
-  if (login != null) return { status: "login_required", message: login };
-  if (error != null || title == null || lines == null) throw new Error(error ?? "The transcript could not be read.");
-  return { title, lines };
+  const { title, lines, error, login } = reply.result?.value ?? {}
+  if (login != null) return { status: 'login_required', message: login }
+  if (error != null || title == null || lines == null) throw new Error(error ?? 'The transcript could not be read.')
+  return { title, lines }
 }
 
 /** As a text file: what it is of, then a line per segment. */
 export function renderTranscript({ title, lines }: YouTubeTranscript, url: string): string {
-  return `${title}\n${url}\n\n${lines.map(({ time, text }) => (time === "" ? text : `[${time}] ${text}`)).join("\n")}\n`;
+  return `${title}\n${url}\n\n${lines.map(({ time, text }) => (time === '' ? text : `[${time}] ${text}`)).join('\n')}\n`
 }

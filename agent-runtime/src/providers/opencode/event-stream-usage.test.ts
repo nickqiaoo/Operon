@@ -12,49 +12,55 @@ describe('opencode event stream usage metadata', () => {
     const state = createStreamState()
     state.stepStarted = true
 
-    convertEventToStreamParts({
-      type: 'message.updated',
-      properties: {
-        info: {
-          id: 'assistant-message',
-          sessionID: 'session-1',
-          role: 'assistant',
-          tokens: {
-            input: 300000,
-            output: 9000,
-            reasoning: 0,
-            cache: {
-              read: 5000,
-              write: 1000,
+    convertEventToStreamParts(
+      {
+        type: 'message.updated',
+        properties: {
+          info: {
+            id: 'assistant-message',
+            sessionID: 'session-1',
+            role: 'assistant',
+            tokens: {
+              input: 300000,
+              output: 9000,
+              reasoning: 0,
+              cache: {
+                read: 5000,
+                write: 1000,
+              },
             },
+            cost: 1.23,
           },
-          cost: 1.23,
         },
-      },
-    } as EventMessageUpdated, state)
+      } as EventMessageUpdated,
+      state,
+    )
 
-    const parts = convertEventToStreamParts({
-      type: 'message.part.updated',
-      properties: {
-        part: {
-          id: 'step-finish-1',
-          sessionID: 'session-1',
-          messageID: 'assistant-message',
-          type: 'step-finish',
-          reason: 'end_turn',
-          cost: 0.12,
-          tokens: {
-            input: 120,
-            output: 30,
-            reasoning: 10,
-            cache: {
-              read: 40,
-              write: 20,
+    const parts = convertEventToStreamParts(
+      {
+        type: 'message.part.updated',
+        properties: {
+          part: {
+            id: 'step-finish-1',
+            sessionID: 'session-1',
+            messageID: 'assistant-message',
+            type: 'step-finish',
+            reason: 'end_turn',
+            cost: 0.12,
+            tokens: {
+              input: 120,
+              output: 30,
+              reasoning: 10,
+              cache: {
+                read: 40,
+                write: 20,
+              },
             },
           },
         },
-      },
-    } as EventMessagePartUpdated, state)
+      } as EventMessagePartUpdated,
+      state,
+    )
 
     const metadataPart = parts.find((part) => part.type === 'message-metadata')
     expect(metadataPart && 'metadata' in metadataPart ? metadataPart.metadata.usage : undefined).toMatchObject({

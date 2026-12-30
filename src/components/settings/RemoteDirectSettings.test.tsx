@@ -24,7 +24,14 @@ let container: HTMLDivElement
 
 const phonesOff = { enabled: false, httpsPort: 47_421 }
 const signedIn = { enabled: true, signedIn: true }
-const off: DirectLinkStatus = { enabled: false, port: 47_420, tailscale: { state: 'needs_login' }, peers: [], phones: phonesOff, broker: signedIn }
+const off: DirectLinkStatus = {
+  enabled: false,
+  port: 47_420,
+  tailscale: { state: 'needs_login' },
+  peers: [],
+  phones: phonesOff,
+  broker: signedIn,
+}
 const on: DirectLinkStatus = {
   enabled: true,
   port: 47_420,
@@ -47,21 +54,25 @@ function render(status: DirectLinkStatus) {
   container = document.createElement('div')
   document.body.append(container)
   root = createRoot(container)
-  act(() => root.render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <IntlProvider locale="en" messages={{}} onError={() => {}}>
-        <RemoteDirectSettings />
-      </IntlProvider>
-    </QueryClientProvider>,
-  ))
+  act(() =>
+    root.render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <IntlProvider locale="en" messages={{}} onError={() => {}}>
+          <RemoteDirectSettings />
+        </IntlProvider>
+      </QueryClientProvider>,
+    ),
+  )
 }
 
 beforeEach(() => {
   vi.clearAllMocks()
-  api.machinePeers.mockResolvedValue({ peers: [
-    { nodeId: studio, label: 'Studio', fingerprint: 'F', status: 'trusted', source: 'paired', changedAt: 1 },
-    { nodeId: laptop, label: 'Laptop', fingerprint: 'F', status: 'trusted', source: 'paired', changedAt: 1 },
-  ] })
+  api.machinePeers.mockResolvedValue({
+    peers: [
+      { nodeId: studio, label: 'Studio', fingerprint: 'F', status: 'trusted', source: 'paired', changedAt: 1 },
+      { nodeId: laptop, label: 'Laptop', fingerprint: 'F', status: 'trusted', source: 'paired', changedAt: 1 },
+    ],
+  })
   api.setDirectLink.mockResolvedValue(on)
   api.setDirectPeerMode.mockResolvedValue(on)
 })
@@ -71,7 +82,8 @@ afterEach(() => {
   container.remove()
 })
 
-const toggle = () => container.querySelector<HTMLButtonElement>('button[role="switch"][aria-label="Direct connections (Tailscale)"]')!
+const toggle = () =>
+  container.querySelector<HTMLButtonElement>('button[role="switch"][aria-label="Direct connections (Tailscale)"]')!
 
 describe('RemoteDirectSettings', () => {
   it('can pair on Local Network with both Broker and Tailscale off', async () => {
@@ -107,14 +119,28 @@ describe('RemoteDirectSettings', () => {
   })
 
   it('leaves out machines with no direct address, unless their route was set by hand', async () => {
-    render({ ...on, peers: [{ nodeId: studio, mode: 'auto', route: 'broker' }, { nodeId: laptop, mode: 'direct', route: 'broker' }] })
+    render({
+      ...on,
+      peers: [
+        { nodeId: studio, mode: 'auto', route: 'broker' },
+        { nodeId: laptop, mode: 'direct', route: 'broker' },
+      ],
+    })
     await vi.waitFor(() => expect(container.querySelectorAll('li')).toHaveLength(1))
     expect(container.querySelector('li')!.textContent).toMatch(/Laptop.*no Tailscale address/)
   })
 
   it('tells machines of the same name apart', async () => {
-    api.machinePeers.mockResolvedValue({ peers: [studio, laptop].map((nodeId) => (
-      { nodeId, label: 'Mini', fingerprint: 'F', status: 'trusted', source: 'paired', changedAt: 1 })) })
+    api.machinePeers.mockResolvedValue({
+      peers: [studio, laptop].map((nodeId) => ({
+        nodeId,
+        label: 'Mini',
+        fingerprint: 'F',
+        status: 'trusted',
+        source: 'paired',
+        changedAt: 1,
+      })),
+    })
     render(on)
     await vi.waitFor(() => expect(container.textContent).toContain('Mini (bbbbbbbb)'))
     expect(container.textContent).toContain('Mini (cccccccc)')
@@ -126,7 +152,10 @@ describe('RemoteDirectSettings', () => {
   })
 
   it('publishes for phones, and shows the address phones get', async () => {
-    const published: DirectLinkStatus = { ...on, phones: { enabled: true, httpsPort: 47_421, address: 'https://mini.tail1234.ts.net:47421' } }
+    const published: DirectLinkStatus = {
+      ...on,
+      phones: { enabled: true, httpsPort: 47_421, address: 'https://mini.tail1234.ts.net:47421' },
+    }
     render(published)
     await vi.waitFor(() => expect(container.textContent).toContain('https://mini.tail1234.ts.net:47421'))
   })
@@ -141,7 +170,8 @@ describe('RemoteDirectSettings', () => {
     const withoutBroker: DirectLinkStatus = { ...on, broker: { enabled: false, signedIn: true } }
     api.setDirectLink.mockResolvedValue(withoutBroker)
     render(on)
-    const brokerToggle = () => container.querySelector<HTMLButtonElement>('button[role="switch"][aria-label="Use Broker"]')!
+    const brokerToggle = () =>
+      container.querySelector<HTMLButtonElement>('button[role="switch"][aria-label="Use Broker"]')!
     await vi.waitFor(() => expect(brokerToggle().getAttribute('aria-checked')).toBe('true'))
     expect(container.querySelectorAll('li button[role="combobox"]').length).toBe(2)
     await act(async () => brokerToggle().click())

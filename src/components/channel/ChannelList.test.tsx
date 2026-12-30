@@ -11,11 +11,20 @@ import { ChannelList } from './ChannelList'
 
 it('requires confirmation to archive and lets the user restore the channel', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
-  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  )
   const client = new QueryClient()
   const store = createChannelStore(undefined, client)
   const previous = useProjectStore.getState()
-  useProjectStore.setState({ projects: [{ id: 1, name: 'Test', rootPath: '/repo', createdAt: 0, updatedAt: 0, workspaces: [] }] })
+  useProjectStore.setState({
+    projects: [{ id: 1, name: 'Test', rootPath: '/repo', createdAt: 0, updatedAt: 0, workspaces: [] }],
+  })
   store.setState({ channels: [{ id: 4, name: 'design', description: '', projectId: 1, createdAt: 0 }] })
   vi.spyOn(api, 'channelUnreadList').mockResolvedValue({ channels: [] })
   const save = vi.spyOn(api, 'channelSetArchived').mockResolvedValue({ success: true })
@@ -25,15 +34,17 @@ it('requires confirmation to archive and lets the user restore the channel', asy
     await act(async () => document.querySelector<HTMLElement>(selector)!.click())
   }
   try {
-    await act(async () => root.render(
-      <QueryClientProvider client={client}>
-        <IntlProvider locale="en">
-          <ChannelStoreContext.Provider value={store}>
-            <ChannelList shown={false} />
-          </ChannelStoreContext.Provider>
-        </IntlProvider>
-      </QueryClientProvider>
-    ))
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={client}>
+          <IntlProvider locale="en">
+            <ChannelStoreContext.Provider value={store}>
+              <ChannelList shown={false} />
+            </ChannelStoreContext.Provider>
+          </IntlProvider>
+        </QueryClientProvider>,
+      ),
+    )
     await click('[aria-label="Archive channel"]')
     expect(document.querySelector('[role=dialog]')?.textContent).toContain('Archive #design?')
     await click('[role=dialog] button:first-of-type')

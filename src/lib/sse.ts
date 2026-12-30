@@ -63,7 +63,10 @@ function isOffline(): boolean {
  * drop; the stream still retries as before.
  */
 export class SseHttpError extends Error {
-  constructor(public readonly status: number, statusText: string) {
+  constructor(
+    public readonly status: number,
+    statusText: string,
+  ) {
     super(`SSE request failed: ${status} ${statusText}`)
     this.name = 'SseHttpError'
   }
@@ -224,7 +227,7 @@ export function subscribeSse<T>({
     void run()
   }
 
-  const stopForeground = onAppForeground(away => {
+  const stopForeground = onAppForeground((away) => {
     if (away >= HIDDEN_RECONNECT_MS) reconnectNow()
   })
   if (__APP_NATIVE__) window.addEventListener('operon:network-change', reconnectNow)

@@ -1,10 +1,10 @@
-import { useState } from "react"
-import { GitBranch } from "lucide-react"
-import { FormattedMessage, useIntl } from "react-intl"
-import { toast } from "sonner"
-import { ConfirmDialog } from "@/components/ui/confirm-dialog"
-import { deleteWorktreeWorkspace } from "@/lib/workspace-actions"
-import type { Project, Workspace } from "@/stores/project-store"
+import { GitBranch } from 'lucide-react'
+import { FormattedMessage, useIntl } from 'react-intl'
+import { toast } from 'sonner'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { deleteWorktreeWorkspace } from '@/lib/workspace-actions'
+import type { Project, Workspace } from '@/stores/project-store'
+import { useMutation } from '@tanstack/react-query'
 
 interface DeleteWorktreeDialogProps {
   target: { project: Project; workspace: Workspace } | null
@@ -14,34 +14,33 @@ interface DeleteWorktreeDialogProps {
 
 export function DeleteWorktreeDialog({ target, onClose, onDeleted }: DeleteWorktreeDialogProps) {
   const intl = useIntl()
-  const [deleting, setDeleting] = useState(false)
 
-  const handleConfirm = async () => {
-    if (!target || deleting) return
-    setDeleting(true)
-    try {
-      await deleteWorktreeWorkspace(target.project, target.workspace)
+  const { mutate: deleteWorktree, isPending: deleting } = useMutation({
+    mutationFn: ({ project, workspace }: { project: Project; workspace: Workspace }) =>
+      deleteWorktreeWorkspace(project, workspace),
+    onSuccess: (_result, { workspace }) => {
       toast.success(
         intl.formatMessage(
-          { id: "workspace.deleteWorktree.success", defaultMessage: "Deleted worktree {name}" },
-          { name: target.workspace.name },
+          { id: 'workspace.deleteWorktree.success', defaultMessage: 'Deleted worktree {name}' },
+          { name: workspace.name },
         ),
       )
-      onDeleted?.(target.workspace.id)
+      onDeleted?.(workspace.id)
       onClose()
-    } catch (error) {
-      const message = error instanceof Error
-        ? error.message
-        : intl.formatMessage({ id: "common.unknownError", defaultMessage: "Unknown error" })
+    },
+    onError: (error) => {
+      const message =
+        error.message || intl.formatMessage({ id: 'common.unknownError', defaultMessage: 'Unknown error' })
       toast.error(
         intl.formatMessage(
-          { id: "workspace.deleteWorktree.failed", defaultMessage: "Failed to delete worktree: {message}" },
+          { id: 'workspace.deleteWorktree.failed', defaultMessage: 'Failed to delete worktree: {message}' },
           { message },
         ),
       )
-    } finally {
-      setDeleting(false)
-    }
+    },
+  })
+  const handleConfirm = () => {
+    if (target && !deleting) deleteWorktree(target)
   }
 
   return (
@@ -59,7 +58,7 @@ export function DeleteWorktreeDialog({ target, onClose, onDeleted }: DeleteWorkt
       confirmLabel={<FormattedMessage id="workspace.deleteWorktree.confirm" defaultMessage="Delete worktree" />}
       confirmTestId="confirm-delete-worktree"
       onCancel={onClose}
-      onConfirm={() => void handleConfirm()}
+      onConfirm={handleConfirm}
     >
       {target && (
         <div className="min-w-0 rounded-lg border border-border/50 bg-muted/30 px-3 py-2.5 text-xs">
@@ -68,7 +67,10 @@ export function DeleteWorktreeDialog({ target, onClose, onDeleted }: DeleteWorkt
             <GitBranch className="size-3 shrink-0" />
             <span className="truncate">{target.workspace.branchName}</span>
           </div>
-          <div className="mt-1 truncate font-mono text-[11px] text-muted-foreground" title={target.workspace.worktreePath}>
+          <div
+            className="mt-1 truncate font-mono text-[11px] text-muted-foreground"
+            title={target.workspace.worktreePath}
+          >
             {target.workspace.worktreePath}
           </div>
         </div>

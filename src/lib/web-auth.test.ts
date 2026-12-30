@@ -99,9 +99,13 @@ describe('machine list failures', () => {
   it('reports a network failure and recovers on retry', async () => {
     const { fetchNodes } = await importWebAuth()
     const nodes = [{ nodeId: 'machine', label: 'Mac', online: true, revoked: false }]
-    vi.stubGlobal('fetch', vi.fn()
-      .mockRejectedValueOnce(new TypeError('Load failed'))
-      .mockResolvedValueOnce(new Response(JSON.stringify(nodes))))
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockRejectedValueOnce(new TypeError('Load failed'))
+        .mockResolvedValueOnce(new Response(JSON.stringify(nodes))),
+    )
     expect(await fetchNodes()).toEqual({ ok: false, message: expect.stringContaining('network or VPN') })
     expect(await fetchNodes()).toEqual({ ok: true, nodes })
   })
@@ -109,9 +113,17 @@ describe('machine list failures', () => {
   it('reports a timeout when the machine list request exceeds its deadline', async () => {
     const { fetchNodes } = await importWebAuth()
     vi.useFakeTimers()
-    vi.stubGlobal('fetch', vi.fn((_input: string, init: RequestInit) => new Promise<Response>((_resolve, reject) => {
-      init.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true })
-    })))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        (_input: string, init: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            init.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), {
+              once: true,
+            })
+          }),
+      ),
+    )
     const result = fetchNodes()
     await vi.advanceTimersByTimeAsync(15_000)
     expect(await result).toEqual({ ok: false, message: expect.stringContaining('timed out') })
@@ -198,7 +210,7 @@ describe('PKCE verifier storage', () => {
       new Response(JSON.stringify({ access: 'signed.jwt.token' }), {
         status: 200,
         headers: { 'content-type': 'application/json' },
-      })
+      }),
     )
     vi.stubGlobal('fetch', fetchMock)
 
@@ -220,10 +232,7 @@ describe('PKCE verifier storage', () => {
     await login('github')
     stubs.location.pathname = '/auth/callback'
     stubs.location.search = '?code=one-time-code'
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue(new Response(JSON.stringify({ access: 'tok' }), { status: 200 }))
-    )
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ access: 'tok' }), { status: 200 })))
 
     await handleCallback()
 
@@ -242,7 +251,7 @@ describe('handleCallback', () => {
     stubs.location.search = '?code=stale-code'
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: 'invalid or expired code' }), { status: 400 }))
+      vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: 'invalid or expired code' }), { status: 400 })),
     )
 
     const result = await handleCallback()

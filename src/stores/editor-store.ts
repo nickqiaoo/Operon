@@ -1,9 +1,17 @@
-import { create } from "zustand"
-import { api, apiFor } from "@/lib/api"
-import { chatRefFromTabId, chatRefOfTab, chatTabId, parseWorkspaceBucketKey, sameChat, workspaceBucketKey, type ChatRef } from "@/lib/chat-ref"
-import { trackEvent } from "@/lib/analytics"
-import { clearChatDraft } from "@/lib/chat-drafts"
-import type { EditorTab } from "@/types/editor"
+import { create } from 'zustand'
+import { api, apiFor } from '@/lib/api'
+import {
+  chatRefFromTabId,
+  chatRefOfTab,
+  chatTabId,
+  parseWorkspaceBucketKey,
+  sameChat,
+  workspaceBucketKey,
+  type ChatRef,
+} from '@/lib/chat-ref'
+import { trackEvent } from '@/lib/analytics'
+import { clearChatDraft } from '@/lib/chat-drafts'
+import type { EditorTab } from '@/types/editor'
 
 interface EditorState {
   tabs: EditorTab[]
@@ -33,7 +41,13 @@ interface EditorStore extends EditorState {
    * session-local tab id is reused, so a caller tracking the open tab itself must
    * follow this id rather than the one it passed in.
    */
-  openChatTab: (chatId: string, title?: string, options?: EditorTab['options'], providerId?: string, isSubAgent?: boolean) => string
+  openChatTab: (
+    chatId: string,
+    title?: string,
+    options?: EditorTab['options'],
+    providerId?: string,
+    isSubAgent?: boolean,
+  ) => string
   /**
    * Where a persisted chat is already open as an editor tab: the current workspace first, then
    * the others. `workspaceId` is null for the global bucket. Side chats are not editor tabs.
@@ -51,8 +65,8 @@ interface EditorStore extends EditorState {
   updateTabProviderId: (id: string, providerId: string) => void
   /** Switch the agent of a chat that has not been sent yet; remounts its panel. */
   switchDraftProvider: (id: string, providerId: string) => void
-  setDraftAdditionalEnvironments: (id: string, environments: EditorTab["additionalSshEnvironments"]) => void
-  setDraftSshEnvironment: (id: string, environment: EditorTab["sshEnvironment"]) => void
+  setDraftAdditionalEnvironments: (id: string, environments: EditorTab['additionalSshEnvironments']) => void
+  setDraftSshEnvironment: (id: string, environment: EditorTab['sshEnvironment']) => void
   /**
    * Move a tab of the current workspace into another workspace's bucket, where
    * it becomes the active tab. The caller then activates that workspace.
@@ -61,18 +75,17 @@ interface EditorStore extends EditorState {
   clearTabInputAttachment: (id: string) => void
 }
 
-
 /**
  * Set one field on a tab, leaving the store untouched when it already holds
  * that value. Each chat panel sets its title and provider as it mounts, and a
  * new `tabs` array re-renders the shell and every message row of every chat.
  */
 const patchTab = <K extends keyof EditorTab>(
-  state: Pick<EditorStore, "tabs">,
+  state: Pick<EditorStore, 'tabs'>,
   id: string,
   key: K,
   value: EditorTab[K],
-): Pick<EditorStore, "tabs"> => {
+): Pick<EditorStore, 'tabs'> => {
   const index = state.tabs.findIndex((tab) => tab.id === id)
   if (index < 0 || state.tabs[index][key] === value) return state
   const tabs = state.tabs.slice()
@@ -81,31 +94,25 @@ const patchTab = <K extends keyof EditorTab>(
 }
 
 const hasOtherChatReference = (
-  state: Pick<EditorStore, "tabs" | "workspaceStates" | "currentWorkspaceId" | "currentNodeId">,
+  state: Pick<EditorStore, 'tabs' | 'workspaceStates' | 'currentWorkspaceId' | 'currentNodeId'>,
   closedTabId: string,
   chat: ChatRef,
 ): boolean => {
   const currentWorkspaceKey = workspaceBucketKey(state.currentWorkspaceId, state.currentNodeId)
-  if (
-    state.tabs.some(
-      (tab) => tab.id !== closedTabId && tab.type === "chat" && sameChat(chatRefOfTab(tab), chat),
-    )
-  ) {
+  if (state.tabs.some((tab) => tab.id !== closedTabId && tab.type === 'chat' && sameChat(chatRefOfTab(tab), chat))) {
     return true
   }
 
   return Object.entries(state.workspaceStates).some(
     ([workspaceKey, workspaceState]) =>
       workspaceKey !== currentWorkspaceKey &&
-      workspaceState.tabs.some((tab) => tab.type === "chat" && sameChat(chatRefOfTab(tab), chat)),
+      workspaceState.tabs.some((tab) => tab.type === 'chat' && sameChat(chatRefOfTab(tab), chat)),
   )
 }
 
-
-export const useEditorStore = create<EditorStore>()(
-  (set, get) => ({
+export const useEditorStore = create<EditorStore>()((set, get) => ({
   tabs: [],
-  activeTabId: "",
+  activeTabId: '',
   currentWorkspaceId: null,
   currentProjectId: null,
   currentNodeId: null,
@@ -113,13 +120,14 @@ export const useEditorStore = create<EditorStore>()(
 
   setWorkspace: (workspaceId, projectId, nodeId = null) => {
     const state = get()
-    const nextNodeId = workspaceId == null ? null : nodeId ?? null
+    const nextNodeId = workspaceId == null ? null : (nodeId ?? null)
     // Skip if workspace hasn't changed
     if (
       state.currentWorkspaceId === workspaceId &&
       state.currentProjectId === projectId &&
       state.currentNodeId === nextNodeId
-    ) return
+    )
+      return
     // Park the current bucket under its machine-qualified key.
     const newStates = { ...state.workspaceStates }
     newStates[workspaceBucketKey(state.currentWorkspaceId || null, state.currentNodeId)] = {
@@ -128,7 +136,7 @@ export const useEditorStore = create<EditorStore>()(
     }
 
     // Load new state
-    const nextState = newStates[workspaceBucketKey(workspaceId, nextNodeId)] || { tabs: [], activeTabId: "" }
+    const nextState = newStates[workspaceBucketKey(workspaceId, nextNodeId)] || { tabs: [], activeTabId: '' }
 
     set({
       currentWorkspaceId: workspaceId,
@@ -136,7 +144,7 @@ export const useEditorStore = create<EditorStore>()(
       currentNodeId: nextNodeId,
       workspaceStates: newStates,
       tabs: nextState.tabs,
-      activeTabId: nextState.activeTabId
+      activeTabId: nextState.activeTabId,
     })
   },
 
@@ -151,7 +159,7 @@ export const useEditorStore = create<EditorStore>()(
     clearChatDraft(id)
     const state = get()
     const closedTab = state.tabs.find((tab) => tab.id === id)
-    const closedChat = closedTab?.type === "chat" ? chatRefOfTab(closedTab) : undefined
+    const closedChat = closedTab?.type === 'chat' ? chatRefOfTab(closedTab) : undefined
     const shouldCleanupChat = closedChat !== undefined && !hasOtherChatReference(state, id, closedChat)
     const nextTabs = state.tabs.filter((tab) => tab.id !== id)
     let nextActive = state.activeTabId
@@ -161,7 +169,7 @@ export const useEditorStore = create<EditorStore>()(
       // the strip, so one of them taking over would leave the editor blank.
       const shown = state.tabs.filter((tab) => !tab.isSideChat || tab.id === id)
       const at = shown.findIndex((tab) => tab.id === id)
-      nextActive = (shown[at + 1] ?? shown[at - 1])?.id ?? ""
+      nextActive = (shown[at + 1] ?? shown[at - 1])?.id ?? ''
     }
     set({
       tabs: nextTabs,
@@ -183,21 +191,21 @@ export const useEditorStore = create<EditorStore>()(
 
     // Tear down the xterm instance + kill the PTY when closing a terminal tab.
     // Dynamic import avoids a static cycle (TerminalManager imports this store).
-    if (closedTab?.type === "terminal" && closedTab.terminalId !== undefined) {
+    if (closedTab?.type === 'terminal' && closedTab.terminalId !== undefined) {
       const terminalId = closedTab.terminalId
-      void import("@/components/terminal/TerminalManager").then((m) => {
+      void import('@/components/terminal/TerminalManager').then((m) => {
         m.terminalManager.dispose(terminalId)
       })
     }
   },
 
-  createChatTab: (providerId: string, title = "Chat", options?: EditorTab['options'], isSubAgent?: boolean) => {
+  createChatTab: (providerId: string, title = 'Chat', options?: EditorTab['options'], isSubAgent?: boolean) => {
     const id = `chat:${crypto.randomUUID()}`
 
     const newTab: EditorTab = {
       id,
       title,
-      type: "chat",
+      type: 'chat',
       closable: true,
       // chatId is undefined — set after first DB save via setTabChatId
       // A new chat belongs to the workspace it is opened in, so to its machine.
@@ -215,12 +223,12 @@ export const useEditorStore = create<EditorStore>()(
     return id
   },
 
-  createTerminalTab: ({ providerId, launch, cwd, title = "Claude" }) => {
+  createTerminalTab: ({ providerId, launch, cwd, title = 'Claude' }) => {
     const id = `terminal:${crypto.randomUUID()}`
     const newTab: EditorTab = {
       id,
       title,
-      type: "terminal",
+      type: 'terminal',
       closable: true,
       providerId,
       terminalId: id,
@@ -236,24 +244,28 @@ export const useEditorStore = create<EditorStore>()(
     return id
   },
 
-  openChatTab: (tabId, title = "Chat", options?: EditorTab['options'], providerId?: string, isSubAgent?: boolean) => {
+  openChatTab: (tabId, title = 'Chat', options?: EditorTab['options'], providerId?: string, isSubAgent?: boolean) => {
     const state = get()
     // `chat:12` / `chat:<nodeId>:12`: the tab id names which chat, on which machine.
     const persisted = chatRefFromTabId(tabId)
     const existing = state.tabs.find(
       (tab) =>
-        tab.type === "chat" &&
-        (tab.id === tabId || (persisted !== undefined && sameChat(chatRefOfTab(tab), persisted)))
+        tab.type === 'chat' &&
+        (tab.id === tabId || (persisted !== undefined && sameChat(chatRefOfTab(tab), persisted))),
     )
     if (existing) {
       if (options || providerId !== undefined || isSubAgent !== undefined) {
         set({
-          tabs: state.tabs.map((tab) => tab.id === existing.id ? {
-            ...tab,
-            ...(options ? { options: { ...tab.options, ...options } } : {}),
-            ...(providerId !== undefined ? { providerId } : {}),
-            ...(isSubAgent !== undefined ? { isSubAgent } : {}),
-          } : tab),
+          tabs: state.tabs.map((tab) =>
+            tab.id === existing.id
+              ? {
+                  ...tab,
+                  ...(options ? { options: { ...tab.options, ...options } } : {}),
+                  ...(providerId !== undefined ? { providerId } : {}),
+                  ...(isSubAgent !== undefined ? { isSubAgent } : {}),
+                }
+              : tab,
+          ),
           activeTabId: options?.background ? state.activeTabId : existing.id,
         })
       } else {
@@ -264,7 +276,7 @@ export const useEditorStore = create<EditorStore>()(
     const newTab: EditorTab = {
       id: tabId,
       title,
-      type: "chat",
+      type: 'chat',
       closable: true,
       providerId,
       isSubAgent,
@@ -283,10 +295,14 @@ export const useEditorStore = create<EditorStore>()(
     const state = get()
     const tabId = chatTabId(chat)
     const matches = (tab: EditorTab) =>
-      tab.type === "chat" && !tab.isSideChat && (sameChat(chatRefOfTab(tab), chat) || tab.id === tabId)
+      tab.type === 'chat' && !tab.isSideChat && (sameChat(chatRefOfTab(tab), chat) || tab.id === tabId)
     const current = state.tabs.find(matches)
     if (current) {
-      return { workspaceId: state.currentWorkspaceId, ...(state.currentNodeId ? { nodeId: state.currentNodeId } : {}), tabId: current.id }
+      return {
+        workspaceId: state.currentWorkspaceId,
+        ...(state.currentNodeId ? { nodeId: state.currentNodeId } : {}),
+        tabId: current.id,
+      }
     }
     const currentKey = workspaceBucketKey(state.currentWorkspaceId, state.currentNodeId)
     for (const [key, bucket] of Object.entries(state.workspaceStates)) {
@@ -307,7 +323,7 @@ export const useEditorStore = create<EditorStore>()(
         {
           id: tabId,
           title,
-          type: "chat",
+          type: 'chat',
           closable: true,
           providerId,
           isSideChat: true,
@@ -320,19 +336,19 @@ export const useEditorStore = create<EditorStore>()(
   },
 
   setTabChatId: (tabId: string, chatId: number) => {
-    set((state) => patchTab(state, tabId, "chatId", chatId))
+    set((state) => patchTab(state, tabId, 'chatId', chatId))
   },
 
   updateTabTitle: (id, title) => {
-    set((state) => patchTab(state, id, "title", title))
+    set((state) => patchTab(state, id, 'title', title))
   },
 
   updateTabProvider: (id, provider) => {
-    set((state) => patchTab(state, id, "provider", provider))
+    set((state) => patchTab(state, id, 'provider', provider))
   },
 
   updateTabProviderId: (id, providerId) => {
-    set((state) => patchTab(state, id, "providerId", providerId))
+    set((state) => patchTab(state, id, 'providerId', providerId))
   },
 
   switchDraftProvider: (id, providerId) => {
@@ -342,16 +358,23 @@ export const useEditorStore = create<EditorStore>()(
       const tab = state.tabs[index]
       if (tab.chatId !== undefined || tab.providerId === providerId) return state
       const tabs = state.tabs.slice()
-      tabs[index] = { ...tab, providerId, provider: undefined, additionalSshEnvironments: undefined, sshEnvironment: undefined, mountRev: (tab.mountRev ?? 0) + 1 }
+      tabs[index] = {
+        ...tab,
+        providerId,
+        provider: undefined,
+        additionalSshEnvironments: undefined,
+        sshEnvironment: undefined,
+        mountRev: (tab.mountRev ?? 0) + 1,
+      }
       return { tabs }
     })
   },
 
   setDraftAdditionalEnvironments: (id, environments) => {
     set((state) => {
-      const tab = state.tabs.find(item => item.id === id)
+      const tab = state.tabs.find((item) => item.id === id)
       if (!tab || tab.chatId !== undefined || tab.providerId !== 'custom') return state
-      return patchTab(state, id, "additionalSshEnvironments", environments)
+      return patchTab(state, id, 'additionalSshEnvironments', environments)
     })
   },
 
@@ -359,7 +382,7 @@ export const useEditorStore = create<EditorStore>()(
     set((state) => {
       const tab = state.tabs.find((item) => item.id === id)
       if (!tab || tab.chatId !== undefined || tab.providerId !== 'custom') return state
-      return patchTab(state, id, "sshEnvironment", environment)
+      return patchTab(state, id, 'sshEnvironment', environment)
     })
   },
 
@@ -371,10 +394,10 @@ export const useEditorStore = create<EditorStore>()(
     const tabs = state.tabs.filter((t) => t.id !== id)
     // Within the current machine: a tab's chat lives where it lives.
     const targetKey = workspaceBucketKey(workspaceId, state.currentNodeId)
-    const target = state.workspaceStates[targetKey] ?? { tabs: [], activeTabId: "" }
+    const target = state.workspaceStates[targetKey] ?? { tabs: [], activeTabId: '' }
     set({
       tabs,
-      activeTabId: state.activeTabId === id ? (tabs[0]?.id ?? "") : state.activeTabId,
+      activeTabId: state.activeTabId === id ? (tabs[0]?.id ?? '') : state.activeTabId,
       workspaceStates: {
         ...state.workspaceStates,
         [targetKey]: { tabs: [...target.tabs, tab], activeTabId: id },
@@ -387,9 +410,8 @@ export const useEditorStore = create<EditorStore>()(
       tabs: state.tabs.map((tab) =>
         tab.id === id && tab.options?.inputAttachment
           ? { ...tab, options: { ...tab.options, inputAttachment: undefined } }
-          : tab
+          : tab,
       ),
     }))
   },
-}),
-)
+}))

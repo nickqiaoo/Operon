@@ -2,30 +2,30 @@
  * Discovery APIs for Codex app-server
  */
 
-import { acquireAppServerClient } from './client-registry.js';
-import type { ModelInfo, ModelListResult, SkillListItem } from './protocol/index.js';
+import { acquireAppServerClient } from './client-registry.js'
+import type { ModelInfo, ModelListResult, SkillListItem } from './protocol/index.js'
 
 export interface ListModelsOptions {
-  acquire?: typeof acquireAppServerClient;
+  acquire?: typeof acquireAppServerClient
   /**
    * Path to the codex binary. If not specified, uses PATH lookup.
    */
-  codexPath?: string;
+  codexPath?: string
 
   /**
    * Filter models by provider(s). If not specified, returns all.
    */
-  modelProviders?: string[];
+  modelProviders?: string[]
 
   /**
    * Environment variables to pass to the codex process.
    */
-  env?: Record<string, string>;
+  env?: Record<string, string>
 }
 
 export interface ListModelsResult {
-  models: ModelInfo[];
-  defaultModel: ModelInfo | undefined;
+  models: ModelInfo[]
+  defaultModel: ModelInfo | undefined
 }
 
 /**
@@ -51,24 +51,24 @@ export async function listModels(options: ListModelsOptions = {}): Promise<ListM
     codexPath: options.codexPath,
     env: options.env,
     logger: false,
-  });
+  })
 
   try {
     const result: ModelListResult = await client.listModels({
       modelProviders: options.modelProviders,
-    });
+    })
 
-    const models = result.data;
-    const defaultModel = models.find((m) => m.isDefault);
+    const models = result.data
+    const defaultModel = models.find((m) => m.isDefault)
 
-    return { models, defaultModel };
+    return { models, defaultModel }
   } finally {
-    release();
+    release()
   }
 }
 
 export interface ListSkillsOptions {
-  acquire?: typeof acquireAppServerClient;
+  acquire?: typeof acquireAppServerClient
   codexPath?: string
   cwds?: string[]
   env?: Record<string, string>
@@ -79,12 +79,12 @@ export async function listSkills(options: ListSkillsOptions = {}): Promise<Skill
     codexPath: options.codexPath,
     env: options.env,
     logger: false,
-  });
+  })
 
   try {
-    const result = await client.listSkills({ cwds: options.cwds });
-    return result.data.flatMap((d) => d.skills.filter((s) => s.enabled));
+    const result = await client.listSkills({ cwds: options.cwds })
+    return result.data.flatMap((d) => d.skills.filter((s) => s.enabled))
   } finally {
-    release();
+    release()
   }
 }

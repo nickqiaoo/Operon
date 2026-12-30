@@ -4,7 +4,9 @@ import type { TaskDetail } from '@/types/task'
 const mocks = vi.hoisted(() => ({
   local: { taskList: vi.fn(), taskGet: vi.fn(), taskLabelList: vi.fn() },
   air: { taskList: vi.fn(), taskGet: vi.fn(), taskUpdate: vi.fn(), taskLabelList: vi.fn() },
-  subscribeEvents: vi.fn(), close: vi.fn(), markArchived: vi.fn(),
+  subscribeEvents: vi.fn(),
+  close: vi.fn(),
+  markArchived: vi.fn(),
 }))
 vi.mock('./api', () => ({
   api: mocks.local,
@@ -26,17 +28,42 @@ import { createTaskStore } from '@/stores/task-store'
 function deferred<T>() {
   let resolve!: (value: T) => void
   let reject!: (error: Error) => void
-  const promise = new Promise<T>((ok, fail) => { resolve = ok; reject = fail })
+  const promise = new Promise<T>((ok, fail) => {
+    resolve = ok
+    reject = fail
+  })
   return { promise, resolve, reject }
 }
 
 function task(id: number, title: string): TaskDetail {
   return {
-    id, projectId: 1, number: id, title, description: '', attachments: [], workspaceMode: 'shared',
-    pullRequest: null, status: 'todo', priority: 0, assignedAgentId: null, parentTaskId: null,
-    sourceChannelId: null, sourceMessageId: null, branchName: null, workspaceId: null,
-    executionChatId: null, specStage: null, blockedBy: null, createdBy: 'human', archivedAt: null,
-    createdAt: 1, updatedAt: 1, labels: [], activity: [], children: [], surfaces: [],
+    id,
+    projectId: 1,
+    number: id,
+    title,
+    description: '',
+    attachments: [],
+    workspaceMode: 'shared',
+    pullRequest: null,
+    status: 'todo',
+    priority: 0,
+    assignedAgentId: null,
+    parentTaskId: null,
+    sourceChannelId: null,
+    sourceMessageId: null,
+    branchName: null,
+    workspaceId: null,
+    executionChatId: null,
+    specStage: null,
+    blockedBy: null,
+    createdBy: 'human',
+    archivedAt: null,
+    createdAt: 1,
+    updatedAt: 1,
+    labels: [],
+    activity: [],
+    children: [],
+    surfaces: [],
   }
 }
 
@@ -53,7 +80,13 @@ describe('machine task boards', () => {
   it('separates task and assignee keys and keeps paired offline hosts', () => {
     const base = { label: 'Office', online: true, current: false }
     const offline = { ...base, nodeId: 'air', paired: true, online: false }
-    expect(otherBoardMachines([offline, { ...base, nodeId: 'other', paired: false }, { ...base, nodeId: 'here', current: true }])).toEqual([offline])
+    expect(
+      otherBoardMachines([
+        offline,
+        { ...base, nodeId: 'other', paired: false },
+        { ...base, nodeId: 'here', current: true },
+      ]),
+    ).toEqual([offline])
     expect(new Set([boardKey('air', 1), boardKey('mini', 1), boardKey(undefined, 1)]).size).toBe(3)
   })
 
@@ -96,7 +129,10 @@ describe('machine task boards', () => {
     store.getState().applyUpsert(task(2, 'edited elsewhere'))
     patch.reject(new Error('offline'))
     await expect(dropping).rejects.toThrow('offline')
-    expect(store.getState().tasks.map(t => [t.title, t.priority])).toEqual([['one', 0], ['edited elsewhere', 0]])
+    expect(store.getState().tasks.map((t) => [t.title, t.priority])).toEqual([
+      ['one', 0],
+      ['edited elsewhere', 0],
+    ])
     expect(store.getState().detail).toBeNull()
   })
 
@@ -104,8 +140,10 @@ describe('machine task boards', () => {
     const air = createTaskStore('air')
     const local = createTaskStore()
     mocks.local.taskList.mockResolvedValue({ tasks: [task(1, 'local')] })
-    mocks.air.taskList.mockResolvedValueOnce({ tasks: [task(1, 'remote')] })
-      .mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ tasks: [] })
+    mocks.air.taskList
+      .mockResolvedValueOnce({ tasks: [task(1, 'remote')] })
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ tasks: [] })
     await Promise.all([air.getState().load(null), local.getState().load(null)])
     await air.getState().load(null)
     expect(air.getState()).toMatchObject({ loadFailed: true, tasks: [{ title: 'remote' }] })

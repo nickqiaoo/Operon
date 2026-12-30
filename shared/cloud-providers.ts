@@ -62,18 +62,22 @@ const CLOUD_PROVIDERS: Readonly<Record<string, CloudProvider>> = {
   },
   azure: {
     baseUrl: false,
-    methods: [{
-      id: 'api-key',
-      apiKey: true,
-      fields: [
-        required('AZURE_OPENAI_BASE_URL', 'https://my-resource.openai.azure.com'),
-        optional('AZURE_OPENAI_DEPLOYMENT_NAME_MAP', 'gpt-6=my-deployment'),
-      ],
-    }],
+    methods: [
+      {
+        id: 'api-key',
+        apiKey: true,
+        fields: [
+          required('AZURE_OPENAI_BASE_URL', 'https://my-resource.openai.azure.com'),
+          optional('AZURE_OPENAI_DEPLOYMENT_NAME_MAP', 'gpt-6=my-deployment'),
+        ],
+      },
+    ],
   },
   'cloudflare-ai-gateway': {
     baseUrl: false,
-    methods: [{ id: 'api-key', apiKey: true, fields: [CLOUDFLARE_ACCOUNT, required('CLOUDFLARE_GATEWAY_ID', 'my-gateway')] }],
+    methods: [
+      { id: 'api-key', apiKey: true, fields: [CLOUDFLARE_ACCOUNT, required('CLOUDFLARE_GATEWAY_ID', 'my-gateway')] },
+    ],
   },
   'cloudflare-workers-ai': {
     baseUrl: false,
@@ -109,6 +113,8 @@ export function cloudProviderSettings(provider: CloudProvider, settings: CloudPr
 /** Whether everything the chosen method requires is filled in. */
 export function isCloudProviderReady(provider: CloudProvider, settings: CloudProviderSettings): boolean {
   const method = cloudAuthMethod(provider, settings.authMethod)
-  return (!method.apiKey || !!settings.apiKey?.trim())
-    && method.fields.every((field) => !field.required || !!settings.env?.[field.env]?.trim())
+  return (
+    (!method.apiKey || !!settings.apiKey?.trim()) &&
+    method.fields.every((field) => !field.required || !!settings.env?.[field.env]?.trim())
+  )
 }

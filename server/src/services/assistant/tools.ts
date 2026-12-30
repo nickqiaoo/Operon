@@ -15,7 +15,11 @@ function collaborationTool<S extends z.ZodRawShape>(spec: {
   name: string
   description: string
   parameters: z.ZodObject<S>
-  run(args: z.infer<z.ZodObject<S>>, caller: { role: 'main' }, host: CollaborationHost): ToolResult | Promise<ToolResult>
+  run(
+    args: z.infer<z.ZodObject<S>>,
+    caller: { role: 'main' },
+    host: CollaborationHost,
+  ): ToolResult | Promise<ToolResult>
 }) {
   return spec
 }
@@ -27,9 +31,16 @@ function failure(text: string): ToolResult {
 const changeDescription = z
   .string()
   .optional()
-  .describe("What this change is, in a few words in the user's language; the user sees it in their activity log. Always fill it in.")
+  .describe(
+    "What this change is, in a few words in the user's language; the user sees it in their activity log. Always fill it in.",
+  )
 
-const offsetParam = z.number().int().min(0).optional().describe('How many to skip, to see the next page; a list says the offset for its next page')
+const offsetParam = z
+  .number()
+  .int()
+  .min(0)
+  .optional()
+  .describe('How many to skip, to see the next page; a list says the offset for its next page')
 const limitParam = z
   .number()
   .int()
@@ -48,7 +59,10 @@ const workspaceList = collaborationTool({
     active_only: z.boolean().optional().describe('Only workspaces with a conversation running or waiting for the user'),
   }),
   run: ({ project_id, active_only }, _caller, host) =>
-    host.operon.workspaceList({ ...(project_id != null ? { projectId: project_id } : {}), ...(active_only ? { activeOnly: true } : {}) }),
+    host.operon.workspaceList({
+      ...(project_id != null ? { projectId: project_id } : {}),
+      ...(active_only ? { activeOnly: true } : {}),
+    }),
 })
 
 const workspaceOverview = collaborationTool({
@@ -84,12 +98,19 @@ const workspaceCreate = collaborationTool({
   parameters: z.object({
     project_id: z.number().int().describe('From workspace_list'),
     name: z.string().describe('Short, e.g. "login-redirect"; it also names the branch'),
-    base_branch: z.string().optional().describe("What the branch starts from; the repository's default branch if left out"),
+    base_branch: z
+      .string()
+      .optional()
+      .describe("What the branch starts from; the repository's default branch if left out"),
     description: changeDescription,
   }),
   run: async ({ project_id, name, base_branch }, _caller, host) => {
     try {
-      return await host.actions.createWorkspace({ projectId: project_id, name, ...(base_branch ? { base: base_branch } : {}) })
+      return await host.actions.createWorkspace({
+        projectId: project_id,
+        name,
+        ...(base_branch ? { base: base_branch } : {}),
+      })
     } catch (error) {
       return failure(messageOf(error))
     }
@@ -108,7 +129,11 @@ const projectAdd = collaborationTool({
   }),
   run: async ({ path, clone_url, name }, _caller, host) => {
     try {
-      return await host.actions.addProject({ path, ...(clone_url ? { cloneUrl: clone_url } : {}), ...(name ? { name } : {}) })
+      return await host.actions.addProject({
+        path,
+        ...(clone_url ? { cloneUrl: clone_url } : {}),
+        ...(name ? { name } : {}),
+      })
     } catch (error) {
       return failure(messageOf(error))
     }
@@ -117,7 +142,8 @@ const projectAdd = collaborationTool({
 
 const githubPrs = collaborationTool({
   name: 'github_pr_list',
-  description: "A project's GitHub pull requests: state, review, checks (failing ones named), branches. Uses the user's own gh login.",
+  description:
+    "A project's GitHub pull requests: state, review, checks (failing ones named), branches. Uses the user's own gh login.",
   parameters: z.object({
     project_id: z.number().int().describe('From workspace_list'),
     state: z.enum(['open', 'closed', 'merged', 'all']).optional().describe('open if left out'),
@@ -188,7 +214,13 @@ const boardList = collaborationTool({
     limit: limitParam,
   }),
   run: ({ project_id, status, offset, limit }, _caller, host) =>
-    attempt(() => host.actions.boardList(project_id, { ...(status ? { status } : {}), offset: offset ?? 0, limit: limit ?? DEFAULT_PAGE })),
+    attempt(() =>
+      host.actions.boardList(project_id, {
+        ...(status ? { status } : {}),
+        offset: offset ?? 0,
+        limit: limit ?? DEFAULT_PAGE,
+      }),
+    ),
 })
 
 const boardGet = collaborationTool({
@@ -251,7 +283,7 @@ const boardUpdate = collaborationTool({
 
 const boardComment = collaborationTool({
   name: 'board_comment',
-  description: "Comment on a board task. If an agent is working on it, it reads the comment and acts on it.",
+  description: 'Comment on a board task. If an agent is working on it, it reads the comment and acts on it.',
   parameters: z.object({ project_id: projectId, task: taskNumber, body: z.string(), description: changeDescription }),
   run: ({ project_id, task, body }, _caller, host) => attempt(() => host.actions.boardComment(project_id, task, body)),
 })
@@ -266,14 +298,15 @@ const boardAgents = collaborationTool({
 const boardDispatch = collaborationTool({
   name: 'board_dispatch',
   description:
-    'Hand a todo board task to an agent: assigns it, moves it to in_progress and starts the agent in its own worktree. The assignee is the user\'s choice each time: never pick one yourself.',
+    "Hand a todo board task to an agent: assigns it, moves it to in_progress and starts the agent in its own worktree. The assignee is the user's choice each time: never pick one yourself.",
   parameters: z.object({
     project_id: projectId,
     task: taskNumber,
     assignee: z.string().describe('A name from board_list_agents'),
     description: changeDescription,
   }),
-  run: async ({ project_id, task, assignee }, _caller, host) => settled(() => host.actions.boardDispatch(project_id, task, assignee)),
+  run: async ({ project_id, task, assignee }, _caller, host) =>
+    settled(() => host.actions.boardDispatch(project_id, task, assignee)),
 })
 
 const CODING_MODELS = 'coding_list_agents'

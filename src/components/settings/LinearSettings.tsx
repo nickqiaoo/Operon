@@ -1,14 +1,16 @@
 import { useChatApi } from '@/lib/chat-api-context'
-import { useCallback, useEffect, useState } from "react"
-import { FormattedMessage, useIntl } from "react-intl"
-import { CheckCircle2, Copy, Link2, Loader2, RefreshCw, Trash2, Unlink } from "lucide-react"
-import { toast } from "sonner"
-import { Button } from "@/components/ui/button"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { ApiError } from "@/lib/api-client"
-import { runIntegrationFlow } from "@/lib/integration-flow"
-import type { Agent } from "@/types/channel"
-import type { GithubCoverageProject, IntegrationAppStatus, LinearDelegationConfig, LinearInstallView } from "@/types/integrations"
+import { FormattedMessage, useIntl } from 'react-intl'
+import { CheckCircle2, Copy, Link2, Loader2, RefreshCw, Trash2, Unlink } from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { useQueryClient, useQuery, useMutation } from '@tanstack/react-query'
+import { isMissingFeature, settingsKeys, useIntegrationStatus, useGithubCoverage } from '@/lib/settings-queries'
+import { runIntegrationFlow } from '@/lib/integration-flow'
+import type { IntegrationAppStatus, LinearDelegationConfig, LinearInstallView } from '@/types/integrations'
+import { useKeyedAction } from '@/hooks/useKeyedAction'
+import { unwrap } from '@/lib/unwrap'
+import { botsQuery } from '@/lib/bot-queries'
 
 // Settings → Linear (docs/linear-github/design.md §13). The workspace agent is
 // installed once per workspace by an admin; every member then links their own
@@ -17,81 +19,43 @@ import type { GithubCoverageProject, IntegrationAppStatus, LinearDelegationConfi
 // the only local setting is which agent runs a delegation. No token lives
 // here — the broker holds the app token and proxies every Linear call.
 
-const NONE = "__none__"
+const NONE = '__none__'
 
 export function LinearSettings() {
   const api = useChatApi()
   const intl = useIntl()
-  const [status, setStatus] = useState<IntegrationAppStatus | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState<string | null>(null)
-  const [unavailable, setUnavailable] = useState(false)
+  const client = useQueryClient()
+  const { data: status, isPending, error: loadError, refetch } = useIntegrationStatus()
+  const setStatus = (next: IntegrationAppStatus) => client.setQueryData(settingsKeys.integrationStatus(), next)
+  const unavailable = isMissingFeature(loadError)
+  const { busy, error: actionError, run } = useKeyedAction()
+  const error = actionError?.message ?? (unavailable ? undefined : loadError?.message) ?? status?.brokerError
 
-  const refresh = useCallback(async () => {
-    setUnavailable(false)
-    try {
-      const res = await api.integrationAppStatus()
-      setStatus(res)
-      setError(res.brokerError ?? null)
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 404) {
-        setUnavailable(true)
-        setError(null)
-      } else {
-        setError(e instanceof Error ? e.message : intl.formatMessage({ id: "settings.loadFailed", defaultMessage: "Failed to load" }))
-      }
-    } finally {
-      setLoading(false)
-    }
-  }, [intl])
-
-  useEffect(() => {
-    void refresh()
-  }, [refresh])
-
-  const runFlow = async (kind: "linear/install" | "linear/link") => {
-    setBusy(kind)
-    setError(null)
-    try {
-      const next = await runIntegrationFlow(kind, () =>
-        kind === "linear/install" ? api.integrationLinearInstall() : api.integrationLinearLink(),
+  const runFlow = (kind: 'linear/install' | 'linear/link') =>
+    run(kind, async () => {
+      const next = await runIntegrationFlow(
+        kind,
+        () => (kind === 'linear/install' ? api.integrationLinearInstall() : api.integrationLinearLink()),
         api,
       )
       setStatus(next)
-      setError(next.brokerError ?? null)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Authorization failed")
-    } finally {
-      setBusy(null)
-    }
-  }
+    })
 
-  const unlink = async (orgId: string) => {
-    setBusy("unlink")
-    setError(null)
-    try {
+  const unlink = (orgId: string) =>
+    run('unlink', async () => {
       const res = await api.integrationLinearUnlink(orgId)
-      if (res.error) setError(res.error)
-      await refresh()
-    } finally {
-      setBusy(null)
-    }
-  }
+      await refetch()
+      unwrap(res)
+    })
 
-  const uninstall = async (orgId: string) => {
-    setBusy("uninstall")
-    setError(null)
-    try {
+  const uninstall = (orgId: string) =>
+    run('uninstall', async () => {
       const res = await api.integrationLinearUninstall(orgId)
-      if (res.error) setError(res.error)
-      await refresh()
-    } finally {
-      setBusy(null)
-    }
-  }
+      await refetch()
+      unwrap(res)
+    })
 
-  if (loading) {
+  if (isPending) {
     return (
       <div className="flex items-center gap-2 text-muted-foreground text-sm">
         <Loader2 className="h-4 w-4 animate-spin" />
@@ -103,7 +67,12 @@ export function LinearSettings() {
   if (unavailable || (status?.saasConnected && !status.brokerError && !status.linear.enabled)) {
     return (
       <div className="py-4 text-xs text-muted-foreground">
-        {unavailable ? intl.formatMessage({ id: "settings.linear.unavailable", defaultMessage: "Linear is currently unavailable on this machine." }) : intl.formatMessage({ id: "settings.linear.notEnabled", defaultMessage: "Linear is not enabled." })}
+        {unavailable
+          ? intl.formatMessage({
+              id: 'settings.linear.unavailable',
+              defaultMessage: 'Linear is currently unavailable on this machine.',
+            })
+          : intl.formatMessage({ id: 'settings.linear.notEnabled', defaultMessage: 'Linear is not enabled.' })}
       </div>
     )
   }
@@ -111,8 +80,7 @@ export function LinearSettings() {
   const saasConnected = status?.saasConnected ?? false
   const installs = (status?.linear.installs ?? []).filter((i) => !i.revoked)
   const local = status?.linear.local ?? null
-  const install: LinearInstallView | undefined =
-    installs.find((i) => i.orgId === local?.orgId) ?? installs[0]
+  const install: LinearInstallView | undefined = installs.find((i) => i.orgId === local?.orgId) ?? installs[0]
   const linked = !!local?.linearUserId
 
   return (
@@ -152,15 +120,21 @@ export function LinearSettings() {
 
         {install ? (
           <div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs text-muted-foreground py-3">
-            <span><FormattedMessage id="settings.linear.agent.workspace" defaultMessage="Workspace" /></span>
+            <span>
+              <FormattedMessage id="settings.linear.agent.workspace" defaultMessage="Workspace" />
+            </span>
             <span className="text-foreground/80">{install.workspaceName || install.urlKey}</span>
-            <span><FormattedMessage id="settings.linear.agent.name" defaultMessage="Agent" /></span>
-            <span className="text-foreground/80">{install.appUserName || "operon"}</span>
-            <span><FormattedMessage id="settings.linear.agent.installedBy" defaultMessage="Installed by" /></span>
+            <span>
+              <FormattedMessage id="settings.linear.agent.name" defaultMessage="Agent" />
+            </span>
+            <span className="text-foreground/80">{install.appUserName || 'operon'}</span>
+            <span>
+              <FormattedMessage id="settings.linear.agent.installedBy" defaultMessage="Installed by" />
+            </span>
             <span className="text-foreground/80">
               {install.installedByMe
-                ? intl.formatMessage({ id: "settings.linear.agent.you", defaultMessage: "You" })
-                : intl.formatMessage({ id: "settings.linear.agent.teammate", defaultMessage: "A teammate" })}
+                ? intl.formatMessage({ id: 'settings.linear.agent.you', defaultMessage: 'You' })
+                : intl.formatMessage({ id: 'settings.linear.agent.teammate', defaultMessage: 'A teammate' })}
             </span>
           </div>
         ) : (
@@ -179,12 +153,18 @@ export function LinearSettings() {
               variant="secondary"
               className="h-8 gap-1.5"
               disabled={!saasConnected || busy !== null}
-              onClick={() => void runFlow("linear/install")}
+              onClick={() => runFlow('linear/install')}
             >
-              {busy === "linear/install" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-              {install
-                ? <FormattedMessage id="settings.linear.agent.reinstall" defaultMessage="Reinstall" />
-                : <FormattedMessage id="settings.linear.agent.install" defaultMessage="Install operon agent" />}
+              {busy === 'linear/install' ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <RefreshCw className="h-3.5 w-3.5" />
+              )}
+              {install ? (
+                <FormattedMessage id="settings.linear.agent.reinstall" defaultMessage="Reinstall" />
+              ) : (
+                <FormattedMessage id="settings.linear.agent.install" defaultMessage="Install operon agent" />
+              )}
             </Button>
           ) : null}
           {install?.installedByMe && (
@@ -193,7 +173,7 @@ export function LinearSettings() {
               variant="ghost"
               className="h-7 gap-1.5 text-xs text-muted-foreground hover:text-destructive"
               disabled={busy !== null}
-              onClick={() => void uninstall(install.orgId)}
+              onClick={() => uninstall(install.orgId)}
             >
               <Trash2 className="h-3.5 w-3.5" />
               <FormattedMessage id="settings.linear.agent.uninstall" defaultMessage="Uninstall" />
@@ -201,7 +181,10 @@ export function LinearSettings() {
           )}
           {!install && (
             <span className="text-[11px] text-muted-foreground">
-              <FormattedMessage id="settings.linear.agent.adminHint" defaultMessage="Requires a Linear workspace admin" />
+              <FormattedMessage
+                id="settings.linear.agent.adminHint"
+                defaultMessage="Requires a Linear workspace admin"
+              />
             </span>
           )}
         </div>
@@ -224,16 +207,21 @@ export function LinearSettings() {
           {linked && (
             <div className="flex items-center gap-1.5 text-xs text-status-ok">
               <CheckCircle2 className="h-3.5 w-3.5" />
-              {local?.linearUserName ?? intl.formatMessage({ id: "settings.linear.account.linked", defaultMessage: "Linked" })}
+              {local?.linearUserName ??
+                intl.formatMessage({ id: 'settings.linear.account.linked', defaultMessage: 'Linked' })}
             </div>
           )}
         </div>
 
         {linked && local && (
           <div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs text-muted-foreground py-3">
-            <span><FormattedMessage id="settings.linear.account.user" defaultMessage="Linear user" /></span>
+            <span>
+              <FormattedMessage id="settings.linear.account.user" defaultMessage="Linear user" />
+            </span>
             <span className="text-foreground/80">{local.linearUserName ?? local.linearUserId}</span>
-            <span><FormattedMessage id="settings.linear.account.workspace" defaultMessage="Workspace" /></span>
+            <span>
+              <FormattedMessage id="settings.linear.account.workspace" defaultMessage="Workspace" />
+            </span>
             <span className="text-foreground/80">{local.orgName || local.urlKey}</span>
           </div>
         )}
@@ -244,12 +232,18 @@ export function LinearSettings() {
             variant="secondary"
             className="h-8 gap-1.5"
             disabled={!saasConnected || busy !== null}
-            onClick={() => void runFlow("linear/link")}
+            onClick={() => runFlow('linear/link')}
           >
-            {busy === "linear/link" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Link2 className="h-3.5 w-3.5" />}
-            {linked
-              ? <FormattedMessage id="settings.linear.account.relink" defaultMessage="Relink" />
-              : <FormattedMessage id="settings.linear.account.link" defaultMessage="Link my Linear account" />}
+            {busy === 'linear/link' ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Link2 className="h-3.5 w-3.5" />
+            )}
+            {linked ? (
+              <FormattedMessage id="settings.linear.account.relink" defaultMessage="Relink" />
+            ) : (
+              <FormattedMessage id="settings.linear.account.link" defaultMessage="Link my Linear account" />
+            )}
           </Button>
           {linked && local && (
             <Button
@@ -257,7 +251,7 @@ export function LinearSettings() {
               variant="ghost"
               className="h-7 gap-1.5 text-xs text-muted-foreground hover:text-destructive"
               disabled={busy !== null}
-              onClick={() => void unlink(local.orgId)}
+              onClick={() => unlink(local.orgId)}
             >
               <Unlink className="h-3.5 w-3.5" />
               <FormattedMessage id="settings.linear.account.unlink" defaultMessage="Unlink" />
@@ -270,7 +264,7 @@ export function LinearSettings() {
       <DelegationCard
         enabled={saasConnected && !!local}
         config={status?.delegation ?? { defaultAgentId: null }}
-        onChanged={(delegation) => setStatus((s) => (s ? { ...s, delegation } : s))}
+        onChanged={(delegation) => status && setStatus({ ...status, delegation })}
       />
     </div>
   )
@@ -287,46 +281,27 @@ function DelegationCard({
 }) {
   const api = useChatApi()
   const intl = useIntl()
-  const [agents, setAgents] = useState<Agent[]>([])
-  const [projects, setProjects] = useState<GithubCoverageProject[]>([])
-  const [error, setError] = useState<string | null>(null)
-  const [saving, setSaving] = useState(false)
+  const agentsQuery = useQuery({ ...botsQuery, enabled })
+  const coverageQuery = useGithubCoverage(enabled)
+  const agents = agentsQuery.data ?? []
+  const projects = coverageQuery.data ?? []
 
-  useEffect(() => {
-    if (!enabled) return
-    let cancelled = false
-    ;(async () => {
-      try {
-        const [a, c] = await Promise.all([api.agentList(), api.integrationGithubCoverage()])
-        if (cancelled) return
-        setAgents(a.agents)
-        setProjects(c.projects)
-      } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load")
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [enabled])
-
-  const save = async (defaultAgentId: number | null) => {
-    setSaving(true)
-    setError(null)
-    try {
-      const res = await api.integrationLinearDelegationSave({ defaultAgentId })
-      onChanged(res.delegation)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Save failed")
-    } finally {
-      setSaving(false)
-    }
-  }
+  const {
+    mutate: save,
+    isPending: saving,
+    error: saveError,
+  } = useMutation({
+    mutationFn: (defaultAgentId: number | null) => api.integrationLinearDelegationSave({ defaultAgentId }),
+    onSuccess: (res) => onChanged(res.delegation),
+  })
+  const error = saveError ?? agentsQuery.error ?? coverageQuery.error
 
   const copyLabel = async (label: string) => {
     try {
       await navigator.clipboard.writeText(label)
-      toast.success(intl.formatMessage({ id: "settings.linear.delegation.copied", defaultMessage: "Copied {label}" }, { label }))
+      toast.success(
+        intl.formatMessage({ id: 'settings.linear.delegation.copied', defaultMessage: 'Copied {label}' }, { label }),
+      )
     } catch {
       // Clipboard can be unavailable in a webview; the text is still visible to select.
     }
@@ -352,11 +327,14 @@ function DelegationCard({
 
       {!enabled ? (
         <p className="text-xs text-muted-foreground">
-          <FormattedMessage id="settings.linear.delegation.linkFirst" defaultMessage="Link your Linear account first." />
+          <FormattedMessage
+            id="settings.linear.delegation.linkFirst"
+            defaultMessage="Link your Linear account first."
+          />
         </p>
       ) : (
         <>
-          {error && <div className="flex items-center gap-2 text-xs text-destructive">{error}</div>}
+          {error && <div className="flex items-center gap-2 text-xs text-destructive">{error.message}</div>}
 
           <div className="flex items-center gap-3">
             <span className="text-xs text-muted-foreground w-24 shrink-0">
@@ -364,7 +342,7 @@ function DelegationCard({
             </span>
             <Select
               value={config.defaultAgentId != null ? String(config.defaultAgentId) : NONE}
-              onValueChange={(v) => void save(v === NONE ? null : Number(v))}
+              onValueChange={(v) => save(v === NONE ? null : Number(v))}
               disabled={saving}
             >
               <SelectTrigger size="sm" className="w-56">
@@ -372,7 +350,10 @@ function DelegationCard({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={NONE}>
-                  {intl.formatMessage({ id: "settings.linear.delegation.noAgent", defaultMessage: "Nobody — wait for me to start it" })}
+                  {intl.formatMessage({
+                    id: 'settings.linear.delegation.noAgent',
+                    defaultMessage: 'Nobody — wait for me to start it',
+                  })}
                 </SelectItem>
                 {agents.map((a) => (
                   <SelectItem key={a.id} value={String(a.id)}>
@@ -409,7 +390,7 @@ function DelegationCard({
                         type="button"
                         className="group inline-flex items-center gap-1.5 justify-self-start font-mono text-foreground/80 hover:text-foreground"
                         onClick={() => void copyLabel(label)}
-                        title={intl.formatMessage({ id: "settings.linear.delegation.copy", defaultMessage: "Copy" })}
+                        title={intl.formatMessage({ id: 'settings.linear.delegation.copy', defaultMessage: 'Copy' })}
                       >
                         {label}
                         <Copy className="h-3 w-3 text-muted-foreground/70 opacity-0 group-hover:opacity-100 transition-opacity" />

@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react"
-import { FormattedMessage } from "react-intl"
-import { terminalManager } from "@/components/terminal/TerminalManager"
-import type { TerminalState } from "@/components/terminal/TerminalInstance"
-import { useChatApi } from "@/lib/chat-api-context"
+import { useEffect, useMemo, useRef, useCallback, useSyncExternalStore } from 'react'
+import { FormattedMessage } from 'react-intl'
+import { terminalManager } from '@/components/terminal/TerminalManager'
+import { useChatApi } from '@/lib/chat-api-context'
 
 interface TerminalTabProps {
   terminalId: string
@@ -28,9 +27,8 @@ export function TerminalTab({ terminalId, cwd, isActive, launch }: TerminalTabPr
   const api = useChatApi()
   const instance = useMemo(
     () => terminalManager.ensure(terminalId, cwd.length > 0 ? cwd : undefined, launch, api),
-    // cwd/launch only matter at create time; ignore later changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [terminalId]
+    // cwd/launch only matter at create time: later changes get the same instance back.
+    [terminalId, cwd, launch, api],
   )
 
   // Track placeholder bounds.
@@ -50,15 +48,15 @@ export function TerminalTab({ terminalId, cwd, isActive, launch }: TerminalTabPr
     flush()
 
     const targets = new Set<Element>([el])
-    const ancestor = el.closest<HTMLElement>("[data-app-shell-focus-area]")
+    const ancestor = el.closest<HTMLElement>('[data-app-shell-focus-area]')
     if (ancestor != null) targets.add(ancestor)
 
     const observer = new ResizeObserver(flush)
     for (const target of targets) observer.observe(target)
-    window.addEventListener("resize", flush)
+    window.addEventListener('resize', flush)
     return () => {
       observer.disconnect()
-      window.removeEventListener("resize", flush)
+      window.removeEventListener('resize', flush)
     }
   }, [terminalId])
 
@@ -71,30 +69,26 @@ export function TerminalTab({ terminalId, cwd, isActive, launch }: TerminalTabPr
   }, [terminalId, isActive])
 
   // Subscribe to status for the overlay.
-  const [state, setState] = useState<TerminalState>(() => instance.getState())
-  useEffect(() => {
-    setState(instance.getState())
-    return instance.subscribe(setState)
-  }, [instance])
+  const state = useSyncExternalStore(
+    useCallback((notify: () => void) => instance.subscribe(notify), [instance]),
+    () => instance.getState(),
+  )
 
-  const showOverlay =
-    state.status !== "connected" && state.status !== "idle"
+  const showOverlay = state.status !== 'connected' && state.status !== 'idle'
 
   return (
     <div className="relative h-full w-full bg-background">
       <div ref={placeholderRef} className="h-full w-full" />
       {showOverlay && (
         <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-background/80 px-4 text-xs text-muted-foreground">
-          <div className="font-mono text-[11px] uppercase tracking-widest">
-            Terminal {state.status}
-          </div>
+          <div className="font-mono text-[11px] uppercase tracking-widest">Terminal {state.status}</div>
           {state.statusDetail != null && (
-            <div className="max-w-md text-center text-foreground">
-              {state.statusDetail}
-            </div>
+            <div className="max-w-md text-center text-foreground">{state.statusDetail}</div>
           )}
-          {state.status === "connecting" && (
-            <div className="animate-pulse"><FormattedMessage id="terminal.initializing" defaultMessage="Initializing shell…" /></div>
+          {state.status === 'connecting' && (
+            <div className="animate-pulse">
+              <FormattedMessage id="terminal.initializing" defaultMessage="Initializing shell…" />
+            </div>
           )}
         </div>
       )}

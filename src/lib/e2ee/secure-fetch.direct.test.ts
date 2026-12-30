@@ -1,7 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  bytesToBase64, decodeEnvelope, E2EE_CONTEXT_HEADER, E2EE_DEVICE_HEADER, E2EE_FRAMING_HEADER, E2EE_HEADER,
-  E2EE_INNER_CONTENT_TYPE_HEADER, E2EE_PROOF_HEADER, encodeStreamFrame, responseContext, responseFrameAad, utf8,
+  bytesToBase64,
+  decodeEnvelope,
+  E2EE_CONTEXT_HEADER,
+  E2EE_DEVICE_HEADER,
+  E2EE_FRAMING_HEADER,
+  E2EE_HEADER,
+  E2EE_INNER_CONTENT_TYPE_HEADER,
+  E2EE_PROOF_HEADER,
+  encodeStreamFrame,
+  responseContext,
+  responseFrameAad,
+  utf8,
   type StoredRemotePairing,
 } from '@shared/e2ee/protocol'
 import { createDeviceKeypair, deriveRemoteDirectionKeys, fingerprintPublicKey, seal } from '@shared/e2ee/crypto'
@@ -23,8 +33,12 @@ const brokerUrl = (path: string) => `${broker}/u/user-1/n/${node}/api${path}`
 const store = new Map<string, string>()
 vi.stubGlobal('localStorage', {
   getItem: (key: string) => store.get(key) ?? null,
-  setItem: (key: string, value: string) => { store.set(key, value) },
-  removeItem: (key: string) => { store.delete(key) },
+  setItem: (key: string, value: string) => {
+    store.set(key, value)
+  },
+  removeItem: (key: string) => {
+    store.delete(key)
+  },
   clear: () => store.clear(),
 })
 
@@ -43,11 +57,23 @@ vi.mock('./device-store', () => ({
 const { secureBrokerFetch } = await import('./secure-fetch')
 const { saveLanInfo } = await import('../lan-route')
 const {
-  clearRouteProbe, clientRouteStatus, directOnlyNodeBaseUrl, listLocalMachines, rememberLocalMachine, remoteRouteTestUtils, saveDirectAddress,
-  setAccountless, setRouteMode,
+  clearRouteProbe,
+  clientRouteStatus,
+  directOnlyNodeBaseUrl,
+  listLocalMachines,
+  rememberLocalMachine,
+  remoteRouteTestUtils,
+  saveDirectAddress,
+  setAccountless,
+  setRouteMode,
 } = await import('../remote-route')
 
-interface Sent { url: string; method: string; headers: Headers; body: string }
+interface Sent {
+  url: string
+  method: string
+  headers: Headers
+  body: string
+}
 let sent: Sent[]
 /** How the direct address behaves: answering, unreachable, or turning requests away unread. */
 let machine: 'up' | 'down' | 'turns-away'
@@ -66,22 +92,34 @@ const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Pr
   }
   sent.push({ url: request.url, method: request.method, headers: request.headers, body: await request.text() })
   if (url.origin === direct && machine === 'turns-away') {
-    return Response.json({ error: 'direct_unavailable', message: 'Direct connections need end-to-end encryption' }, { status: 503 })
+    return Response.json(
+      { error: 'direct_unavailable', message: 'Direct connections need end-to-end encryption' },
+      { status: 503 },
+    )
   }
   // Neither stand-in seals answers; an unencrypted error is handed back as is.
   return Response.json({ error: 'not_found' }, { status: 404 })
 })
 
 const call = (path: string, init?: RequestInit) =>
-  secureBrokerFetch(fetchImpl as typeof fetch, brokerUrl(path), { ...init, headers: { authorization: 'Bearer broker-token', ...init?.headers } })
+  secureBrokerFetch(fetchImpl as typeof fetch, brokerUrl(path), {
+    ...init,
+    headers: { authorization: 'Bearer broker-token', ...init?.headers },
+  })
 
 beforeEach(() => {
   const device = createDeviceKeypair()
   const machineKeys = createDeviceKeypair()
   pairing.value = {
-    v: 1, nodeId: node, desktopId: 'desk', deviceId: 'phone-1', pairedAt: 1,
-    nodePublicKey: bytesToBase64(machineKeys.publicKey), nodeFingerprint: fingerprintPublicKey(machineKeys.publicKey),
-    devicePrivateKey: bytesToBase64(device.privateKey), devicePublicKey: bytesToBase64(device.publicKey),
+    v: 1,
+    nodeId: node,
+    desktopId: 'desk',
+    deviceId: 'phone-1',
+    pairedAt: 1,
+    nodePublicKey: bytesToBase64(machineKeys.publicKey),
+    nodeFingerprint: fingerprintPublicKey(machineKeys.publicKey),
+    devicePrivateKey: bytesToBase64(device.privateKey),
+    devicePublicKey: bytesToBase64(device.publicKey),
     keyId: fingerprintPublicKey(device.publicKey),
   }
   sent = []
@@ -111,7 +149,11 @@ describe('the route a sealed request takes', () => {
     expect(sent[0].headers.get(E2EE_HEADER)).toBe('v1')
     expect(sent[0].headers.get(E2EE_DEVICE_HEADER)).toBe('phone-1')
     expect(sent[0].headers.get('authorization')).toBeNull()
-    expect(await clientRouteStatus(fetchImpl as typeof fetch, node)).toMatchObject({ mode: 'auto', address: direct, route: 'direct' })
+    expect(await clientRouteStatus(fetchImpl as typeof fetch, node)).toMatchObject({
+      mode: 'auto',
+      address: direct,
+      route: 'direct',
+    })
   })
 
   it('checks again on resume even when the previous failure is still cached', async () => {
@@ -136,7 +178,10 @@ describe('the route a sealed request takes', () => {
     machine = 'down'
     await call('/fs/read')
     expect(sent.map((s) => new URL(s.url).origin)).toEqual([broker])
-    expect(await clientRouteStatus(fetchImpl as typeof fetch, node)).toMatchObject({ route: 'broker', error: expect.any(String) })
+    expect(await clientRouteStatus(fetchImpl as typeof fetch, node)).toMatchObject({
+      route: 'broker',
+      error: expect.any(String),
+    })
   })
 
   it('sends a request the direct listener turned away through Broker, body and all', async () => {
@@ -234,12 +279,25 @@ function directInfoResponse(request: Request, info: LanInfo) {
   const context = responseContext({ method: 'GET', apiPath: DIRECT_INFO_PATH, requestNonce: nonce })
   const key = deriveRemoteDirectionKeys(pairing.value!).response
   const innerContentType = 'application/json'
-  const aad = responseFrameAad({ deviceId, keyId, context, status: 200, framing: 'ndjson', innerContentType, seq: 0, final: true })
+  const aad = responseFrameAad({
+    deviceId,
+    keyId,
+    context,
+    status: 200,
+    framing: 'ndjson',
+    innerContentType,
+    seq: 0,
+    final: true,
+  })
   const envelope = seal(utf8(JSON.stringify({ lan: info, address: null })), key, aad)
-  return new Response(encodeStreamFrame({ ...envelope, seq: 0, final: true }, 'ndjson'), { headers: {
-    [E2EE_HEADER]: 'v1', [E2EE_CONTEXT_HEADER]: context, [E2EE_FRAMING_HEADER]: 'ndjson',
-    [E2EE_INNER_CONTENT_TYPE_HEADER]: innerContentType,
-  } })
+  return new Response(encodeStreamFrame({ ...envelope, seq: 0, final: true }, 'ndjson'), {
+    headers: {
+      [E2EE_HEADER]: 'v1',
+      [E2EE_CONTEXT_HEADER]: context,
+      [E2EE_FRAMING_HEADER]: 'ndjson',
+      [E2EE_INNER_CONTENT_TYPE_HEADER]: innerContentType,
+    },
+  })
 }
 
 describe('Local Network on a paired phone', () => {
@@ -318,7 +376,7 @@ describe('Local Network on a paired phone', () => {
       vi.setSystemTime(Date.now() + 16_000)
       await Promise.all([call('/events'), call('/read')])
       expect(sent).toHaveLength(3)
-      expect(sent.slice(1).every(request => request.url.startsWith(lanOrigin(local)))).toBe(true)
+      expect(sent.slice(1).every((request) => request.url.startsWith(lanOrigin(local)))).toBe(true)
       expect(reconnect).toHaveBeenCalledOnce()
       // Rechecking the same healthy route must not restart the live streams.
       vi.setSystemTime(Date.now() + 46_000)
@@ -336,7 +394,7 @@ describe('Local Network on a paired phone', () => {
     native.lanFetch.mockRejectedValue(new TypeError('Wi-Fi lost'))
     machine = 'turns-away'
     await call('/read')
-    expect(sent.map(r => new URL(r.url).origin)).toEqual([direct, broker])
+    expect(sent.map((r) => new URL(r.url).origin)).toEqual([direct, broker])
   })
 
   it('never duplicates a write with an ambiguous outcome on Wi-Fi', async () => {
@@ -346,7 +404,7 @@ describe('Local Network on a paired phone', () => {
     await expect(call('/write', { method: 'POST', body: 'once' })).rejects.toThrow('Wi-Fi lost')
     expect(fetchImpl).not.toHaveBeenCalled()
     await call('/read')
-    expect(sent.map(r => new URL(r.url).origin)).toEqual([direct])
+    expect(sent.map((r) => new URL(r.url).origin)).toEqual([direct])
   })
 
   it('keeps direct-only traffic off Broker even on failure', async () => {
@@ -375,7 +433,7 @@ describe('Local Network on a paired phone', () => {
     setRouteMode(node, 'auto')
     native.supportsLan.mockReturnValue(false)
     await call('/read')
-    expect(sent.map(r => new URL(r.url).origin)).toEqual([broker, broker])
+    expect(sent.map((r) => new URL(r.url).origin)).toEqual([broker, broker])
     expect(native.lanFetch).not.toHaveBeenCalled()
     expect(native.discoverLan).not.toHaveBeenCalled()
   })

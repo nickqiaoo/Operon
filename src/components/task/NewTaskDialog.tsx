@@ -3,13 +3,7 @@ import { useIntl, FormattedMessage } from 'react-intl'
 import { CircleUser, Folder, Zap } from 'lucide-react'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useScopedTaskStore as useTaskStore } from '@/stores/task-store'
 import { useChatNodeId } from '@/lib/chat-api-context'
 import { projectsOn, useProjectStore } from '@/stores/project-store'
@@ -24,6 +18,7 @@ import { priorityMessage } from './task-i18n'
 import { TASK_PRIORITIES } from '@/types/task'
 import type { TaskDetail, TaskPriority, TaskWorkspaceMode } from '@/types/task'
 import type { Agent } from '@/types/channel'
+import { useMutation } from '@tanstack/react-query'
 
 interface NewTaskDialogProps {
   machine?: string
@@ -36,7 +31,14 @@ interface NewTaskDialogProps {
   onCreated: (task: TaskDetail, andDispatch: boolean, providerId?: string) => void
 }
 
-export function NewTaskDialog({ online = true, machine, agents, defaultProjectId, onClose, onCreated }: NewTaskDialogProps) {
+export function NewTaskDialog({
+  online = true,
+  machine,
+  agents,
+  defaultProjectId,
+  onClose,
+  onCreated,
+}: NewTaskDialogProps) {
   const intl = useIntl()
   const create = useTaskStore((s) => s.create)
   const nodeId = useChatNodeId()
@@ -49,7 +51,6 @@ export function NewTaskDialog({ online = true, machine, agents, defaultProjectId
   const [priority, setPriority] = useState<TaskPriority>(0)
   const [assignee, setAssignee] = useState<string>('unassigned')
   const [workspaceMode, setWorkspaceMode] = useState<TaskWorkspaceMode>('new')
-  const [saving, setSaving] = useState(false)
   const images = useImageUploads()
   const repositoryLabel = intl.formatMessage({ id: 'task.new.repository', defaultMessage: 'Repository' })
   const priorityLabel = intl.formatMessage({ id: 'task.detail.priorityLabel', defaultMessage: 'Priority' })
@@ -60,14 +61,10 @@ export function NewTaskDialog({ online = true, machine, agents, defaultProjectId
   const assignedAgentId = assignee === 'unassigned' || providerId ? null : Number(assignee)
   // A blank title is generated from the description by the server.
   const hasContent = title.trim().length > 0 || description.trim().length > 0
-  const canSubmit = online && hasContent && !!projectId && !saving && !images.uploading
 
-  const submit = async (andDispatch = !!providerId) => {
-    if (!canSubmit || savingRef.current) return
-    savingRef.current = true
-    setSaving(true)
-    try {
-      const task = await create({
+  const { mutate: save, isPending: saving } = useMutation({
+    mutationFn: (_choice: { andDispatch: boolean }) =>
+      create({
         projectId: Number(projectId),
         title: title.trim(),
         description: description.trim() || undefined,
@@ -75,36 +72,52 @@ export function NewTaskDialog({ online = true, machine, agents, defaultProjectId
         priority,
         assignedAgentId,
         workspaceMode,
-      })
-      onCreated(task, andDispatch, providerId)
-    } catch (error) {
-      toastTaskError(error, 'Could not create task')
-    } finally {
+      }),
+    onSuccess: (task, { andDispatch }) => onCreated(task, andDispatch, providerId),
+    onError: (error) => toastTaskError(error, 'Could not create task'),
+    onSettled: () => {
       savingRef.current = false
-      setSaving(false)
-    }
+    },
+  })
+  const canSubmit = online && hasContent && !!projectId && !saving && !images.uploading
+  const submit = (andDispatch = !!providerId) => {
+    if (!canSubmit || savingRef.current) return
+    savingRef.current = true
+    save({ andDispatch })
   }
 
   // Escape and a click outside are easy to hit by accident. Cancel is not: it closes at once.
   const dismiss = async () => {
     const written = hasContent || images.attachments.length > 0 || images.uploading
     if (saving) return
-    if (written && !(await confirmDialog({
-      title: intl.formatMessage({ id: 'task.new.discardTitle', defaultMessage: 'Discard this task?' }),
-      description: intl.formatMessage({ id: 'task.new.discardHint', defaultMessage: 'What you wrote will be lost.' }),
-      confirmLabel: intl.formatMessage({ id: 'common.discard', defaultMessage: 'Discard' }),
-      cancelLabel: intl.formatMessage({ id: 'common.keepEditing', defaultMessage: 'Keep editing' }),
-      destructive: true,
-    }))) return
+    if (
+      written &&
+      !(await confirmDialog({
+        title: intl.formatMessage({ id: 'task.new.discardTitle', defaultMessage: 'Discard this task?' }),
+        description: intl.formatMessage({ id: 'task.new.discardHint', defaultMessage: 'What you wrote will be lost.' }),
+        confirmLabel: intl.formatMessage({ id: 'common.discard', defaultMessage: 'Discard' }),
+        cancelLabel: intl.formatMessage({ id: 'common.keepEditing', defaultMessage: 'Keep editing' }),
+        destructive: true,
+      }))
+    )
+      return
     onClose()
   }
 
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) void dismiss() }}>
+    <Dialog
+      open
+      onOpenChange={(o) => {
+        if (!o) void dismiss()
+      }}
+    >
       <DialogContent aria-describedby={undefined} className="max-w-lg">
         {/* The title field says what this is; the heading only shows to name another machine. */}
         <DialogHeader className={machine ? undefined : 'sr-only'}>
-          <DialogTitle className="text-xs font-medium text-muted-foreground"><FormattedMessage id="task.new.title" defaultMessage="New task" />{machine && <span className="ml-2 font-normal">{machine}</span>}</DialogTitle>
+          <DialogTitle className="text-xs font-medium text-muted-foreground">
+            <FormattedMessage id="task.new.title" defaultMessage="New task" />
+            {machine && <span className="ml-2 font-normal">{machine}</span>}
+          </DialogTitle>
         </DialogHeader>
 
         <div className="space-y-5">
@@ -114,9 +127,12 @@ export function NewTaskDialog({ online = true, machine, agents, defaultProjectId
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void submit()
+                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit()
               }}
-              placeholder={intl.formatMessage({ id: 'task.new.titlePlaceholder', defaultMessage: 'Title (optional — generated from description)' })}
+              placeholder={intl.formatMessage({
+                id: 'task.new.titlePlaceholder',
+                defaultMessage: 'Title (optional — generated from description)',
+              })}
               className={machine ? undefined : 'pr-8'}
             />
             <TaskBodyField
@@ -124,10 +140,13 @@ export function NewTaskDialog({ online = true, machine, agents, defaultProjectId
               onChange={(e) => setDescription(e.target.value)}
               onKeyDown={(e) => {
                 // The title is optional, so the description is where a quick task ends.
-                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void submit()
+                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit()
               }}
               {...images.inputProps}
-              placeholder={intl.formatMessage({ id: 'task.new.descriptionPlaceholder', defaultMessage: 'Add a description… (markdown supported, paste or drop images)' })}
+              placeholder={intl.formatMessage({
+                id: 'task.new.descriptionPlaceholder',
+                defaultMessage: 'Add a description… (markdown supported, paste or drop images)',
+              })}
             />
             <PendingImageStrip uploads={images} />
           </div>
@@ -170,7 +189,9 @@ export function NewTaskDialog({ online = true, machine, agents, defaultProjectId
                 <SelectValue placeholder={assigneeLabel} />
               </SelectTrigger>
               <SelectContent position="popper" align="start" sideOffset={6}>
-                <SelectItem value="unassigned"><FormattedMessage id="task.unassigned" defaultMessage="Unassigned" /></SelectItem>
+                <SelectItem value="unassigned">
+                  <FormattedMessage id="task.unassigned" defaultMessage="Unassigned" />
+                </SelectItem>
                 <AssigneeOptions bots={agents} />
               </SelectContent>
             </Select>
@@ -188,23 +209,19 @@ export function NewTaskDialog({ online = true, machine, agents, defaultProjectId
           <Button size="sm" variant="ghost" className="h-8" onClick={onClose}>
             <FormattedMessage id="common.cancel" defaultMessage="Cancel" />
           </Button>
-          {!providerId && <Button
-            size="sm"
-            variant="ghost"
-            className="h-8"
-            disabled={!canSubmit}
-            onClick={() => void submit(false)}
-          >
-            {saving
-              ? intl.formatMessage({ id: 'task.new.creating', defaultMessage: 'Creating…' })
-              : intl.formatMessage({ id: 'task.new.create', defaultMessage: 'Create task' })}
-          </Button>}
+          {!providerId && (
+            <Button size="sm" variant="ghost" className="h-8" disabled={!canSubmit} onClick={() => submit(false)}>
+              {saving
+                ? intl.formatMessage({ id: 'task.new.creating', defaultMessage: 'Creating…' })
+                : intl.formatMessage({ id: 'task.new.create', defaultMessage: 'Create task' })}
+            </Button>
+          )}
           <Button
             size="sm"
             variant="secondary"
             className="h-8 gap-1.5"
             disabled={!canSubmit}
-            onClick={() => void submit(true)}
+            onClick={() => submit(true)}
           >
             <Zap className="h-3.5 w-3.5" />
             {intl.formatMessage({ id: 'task.new.createAndDispatch', defaultMessage: 'Create & dispatch' })}

@@ -36,24 +36,16 @@ export const CHROME_USE_SKILL: ManagedSkill = {
       : ''
     if (packaged && existsSync(packaged)) return packaged
     const req = createRequire(import.meta.url)
-    return path.join(
-      path.dirname(req.resolve('@operon/browser-use')),
-      'skill',
-      'chrome',
-      'SKILL.md',
-    )
+    return path.join(path.dirname(req.resolve('@operon/browser-use')), 'skill', 'chrome', 'SKILL.md')
   },
 }
 
-export const installChromeUseSkill = (
-  options: ManagedSkillOptions = {},
-): Promise<ManagedSkillInstallResult> => installManagedSkill(CHROME_USE_SKILL, options)
+export const installChromeUseSkill = (options: ManagedSkillOptions = {}): Promise<ManagedSkillInstallResult> =>
+  installManagedSkill(CHROME_USE_SKILL, options)
 
 export const uninstallChromeUseSkill = (
   options: Pick<ManagedSkillOptions, 'homeDir'> = {},
 ): Promise<ManagedSkillUninstallResult> => uninstallManagedSkill(CHROME_USE_SKILL, options)
 
-export const syncChromeUseSkill = (
-  enabled: boolean,
-  options: ManagedSkillOptions = {},
-): Promise<void> => syncManagedSkill(CHROME_USE_SKILL, enabled, options)
+export const syncChromeUseSkill = (enabled: boolean, options: ManagedSkillOptions = {}): Promise<void> =>
+  syncManagedSkill(CHROME_USE_SKILL, enabled, options)

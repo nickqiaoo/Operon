@@ -20,33 +20,22 @@ const noStoreHeaders = {
   Vary: 'User-Agent, Sec-CH-UA-Platform, Sec-CH-UA-Arch',
 }
 
-export async function onRequest(
-  context: PagesFunctionContext<DownloadBindings>,
-): Promise<Response> {
+export async function onRequest(context: PagesFunctionContext<DownloadBindings>): Promise<Response> {
   try {
     const config = await loadDownloadConfig(context.env)
     const url = new URL(context.request.url)
     const requestPlatform = normalizePlatform(url.searchParams.get('platform'))
     const requestArch = normalizeArch(url.searchParams.get('arch'))
-    const headerPlatform = normalizePlatform(
-      context.request.headers.get('sec-ch-ua-platform'),
-    )
-    const headerArch = normalizeArch(
-      context.request.headers.get('sec-ch-ua-arch'),
-    )
+    const headerPlatform = normalizePlatform(context.request.headers.get('sec-ch-ua-platform'))
+    const headerArch = normalizeArch(context.request.headers.get('sec-ch-ua-arch'))
     const userAgent = context.request.headers.get('user-agent') ?? ''
-    const platform =
-      requestPlatform ??
-      headerPlatform ??
-      detectPlatformFromUserAgent(userAgent)
-    const arch =
-      requestArch ?? headerArch ?? detectArchFromUserAgent(userAgent, platform)
+    const platform = requestPlatform ?? headerPlatform ?? detectPlatformFromUserAgent(userAgent)
+    const arch = requestArch ?? headerArch ?? detectArchFromUserAgent(userAgent, platform)
 
     const targetUrl =
       (platform || !/android|ipad|iphone|ipod/i.test(userAgent)
         ? resolveDownloadTarget(config, platform, arch)
-        : null) ??
-      buildGitHubReleasesPageUrl(config)
+        : null) ?? buildGitHubReleasesPageUrl(config)
 
     return new Response(null, {
       status: 302,

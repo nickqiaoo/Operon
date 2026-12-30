@@ -6,26 +6,37 @@ import { createRuntimeContext } from '../../context.js'
 import { createAntigravityUsage, parseAntigravityUsage } from './usage.js'
 
 /** `agy usage --json` as of 1.5.22, trimmed. */
-const report = (buckets: object[], response = '') => JSON.stringify({
-  status: 'SUCCESS', response, command: { name: 'usage', data: { groups: [{ name: 'Gemini Models', buckets }] } },
-})
+const report = (buckets: object[], response = '') =>
+  JSON.stringify({
+    status: 'SUCCESS',
+    response,
+    command: { name: 'usage', data: { groups: [{ name: 'Gemini Models', buckets }] } },
+  })
 const WEEKLY = { id: 'gemini-weekly', name: 'Weekly Limit Remaining', window: 'weekly' }
 
 describe('parseAntigravityUsage', () => {
   it('reads fraction and reset time', () => {
-    expect(parseAntigravityUsage(report([{ ...WEEKLY, remaining_fraction: 0.25, reset_time: '2026-12-09T06:25:29Z' }]))).toEqual([
-      { group: 'Gemini Models', label: 'Weekly Limit Remaining', remainingPercent: 25, resetsAt: Date.UTC(2026, 11, 9, 6, 25, 29) },
+    expect(
+      parseAntigravityUsage(report([{ ...WEEKLY, remaining_fraction: 0.25, reset_time: '2026-12-09T06:25:29Z' }])),
+    ).toEqual([
+      {
+        group: 'Gemini Models',
+        label: 'Weekly Limit Remaining',
+        remainingPercent: 25,
+        resetsAt: Date.UTC(2026, 11, 9, 6, 25, 29),
+      },
     ])
   })
 
   it('has no reset time for an untouched window, which reports the epoch', () => {
-    expect(parseAntigravityUsage(report([{ ...WEEKLY, remaining_fraction: 1, reset_time: '1970-01-01T00:00:00Z' }]))).toEqual([
-      { group: 'Gemini Models', label: 'Weekly Limit Remaining', remainingPercent: 100 },
-    ])
+    expect(
+      parseAntigravityUsage(report([{ ...WEEKLY, remaining_fraction: 1, reset_time: '1970-01-01T00:00:00Z' }])),
+    ).toEqual([{ group: 'Gemini Models', label: 'Weekly Limit Remaining', remainingPercent: 100 }])
   })
 
   it('takes a missing fraction from the text half: an exhausted bucket is not "available"', () => {
-    const [bucket] = parseAntigravityUsage(report([WEEKLY], 'Gemini Models\tWeekly Limit Remaining\t0%\t2026-12-09T06:25:29Z\n')) ?? []
+    const [bucket] =
+      parseAntigravityUsage(report([WEEKLY], 'Gemini Models\tWeekly Limit Remaining\t0%\t2026-12-09T06:25:29Z\n')) ?? []
     expect(bucket.remainingPercent).toBe(0)
   })
 
@@ -38,21 +49,29 @@ describe('parseAntigravityUsage', () => {
 
 describe('createAntigravityUsage', () => {
   let dir: string
-  beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), 'agy-usage-')) })
-  afterEach(async () => { await rm(dir, { recursive: true, force: true }) })
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'agy-usage-'))
+  })
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true })
+  })
 
   async function fixture(resetTime?: string) {
     const command = join(dir, 'agy')
     const log = join(dir, 'runs')
     const signedOut = join(dir, 'signed-out')
     const failed = join(dir, 'failed')
-    await writeFile(command, `#!${process.execPath}
+    await writeFile(
+      command,
+      `#!${process.execPath}
 const fs = require('node:fs')
 fs.appendFileSync(${JSON.stringify(log)}, process.argv.slice(2).join(' ') + '\\n')
 if (fs.existsSync(${JSON.stringify(signedOut)})) { console.error('Error: Please sign in to view account usage.'); process.exit(1) }
 if (fs.existsSync(${JSON.stringify(failed)})) { fs.unlinkSync(${JSON.stringify(failed)}); process.exit(1) }
 console.log(${JSON.stringify(report([{ ...WEEKLY, remaining_fraction: 0.5, reset_time: resetTime }]))})
-`, { mode: 0o700 })
+`,
+      { mode: 0o700 },
+    )
     const usage = createAntigravityUsage(createRuntimeContext({ resolveBinary: () => command }))
     const runs = async () => (await readFile(log, 'utf8')).trim().split('\n')
     return { usage, runs, signOut: () => writeFile(signedOut, ''), failNext: () => writeFile(failed, '') }

@@ -1,16 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from "react"
-import { AlertTriangle } from "lucide-react"
-import { useTabsStore } from "@/stores/tabs-store"
-import { browserManager } from "@/components/browser/BrowserManager"
-import { BrowserChrome } from "@/components/browser/BrowserChrome"
-import { DeviceToolbar } from "@/components/browser/DeviceToolbar"
-import { LocalServersLanding } from "@/components/browser/LocalServersLanding"
-import type { WebviewState } from "@/components/browser/WebviewInstance"
-import type { PanelId } from "@/components/app-shell/tabs/types"
-import { FormattedMessage } from "react-intl"
+import { useEffect, useMemo, useRef } from 'react'
+import { AlertTriangle } from 'lucide-react'
+import { useTabsStore } from '@/stores/tabs-store'
+import { browserManager } from '@/components/browser/BrowserManager'
+import { BrowserChrome } from '@/components/browser/BrowserChrome'
+import { DeviceToolbar } from '@/components/browser/DeviceToolbar'
+import { LocalServersLanding } from '@/components/browser/LocalServersLanding'
+import { useWebviewState } from '@/components/browser/useWebviewState'
+import type { PanelId } from '@/components/app-shell/tabs/types'
+import { FormattedMessage } from 'react-intl'
 
 /** No page loaded yet — show the local-servers landing instead of the webview. */
-const isLandingUrl = (url: string): boolean => url === "" || url === "about:blank"
+const isLandingUrl = (url: string): boolean => url === '' || url === 'about:blank'
 
 /**
  * Page titles are usually "<page> - <site tagline>" or "<page> · <repo> · GitHub";
@@ -18,7 +18,7 @@ const isLandingUrl = (url: string): boolean => url === "" || url === "about:blan
  * ("Wi-Fi") are part of a word, so only spaced separators split.
  */
 function shortPageTitle(title: string): string {
-  const head = title.split(/\s+[-–—|·•]\s+/)[0]?.trim() ?? ""
+  const head = title.split(/\s+[-–—|·•]\s+/)[0]?.trim() ?? ''
   return head.length >= 2 ? head : title
 }
 
@@ -44,14 +44,7 @@ interface BrowserTabProps {
  * Disposal is owned by the manager: it watches the tabs store and reaps
  * instances whose tab disappears.
  */
-export function BrowserTab({
-  panelId,
-  tabId,
-  instanceId,
-  initialUrl,
-  isActive,
-  chatId,
-}: BrowserTabProps) {
+export function BrowserTab({ panelId, tabId, instanceId, initialUrl, isActive, chatId }: BrowserTabProps) {
   const placeholderRef = useRef<HTMLDivElement | null>(null)
   // ensure() is idempotent — useMemo prevents creating duplicate instances
   // across re-renders while still picking up new IDs if instanceId changes.
@@ -59,18 +52,13 @@ export function BrowserTab({
     // owner (chatId) is baked in at creation, like initialUrl — a page does not
     // change conversations. Browser Use reads it to scope tab visibility.
     () => browserManager.ensure(instanceId, initialUrl, chatId == null ? undefined : String(chatId)),
-    // initialUrl/chatId are only used on FIRST creation for this id; ignore later changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [instanceId]
+    // initialUrl/chatId only count on FIRST creation for this id: later changes get the same instance back.
+    [instanceId, initialUrl, chatId],
   )
 
   // Track the whole webview state (url drives the landing state, loadError the
   // retry banner, deviceToolbar/zoom the device emulation bar).
-  const [wvState, setWvState] = useState<WebviewState>(() => instance.getState())
-  useEffect(() => {
-    setWvState(instance.getState())
-    return instance.subscribe(setWvState)
-  }, [instance])
+  const wvState = useWebviewState(instance)
 
   const url = wvState.url
   const loadError = wvState.loadError
@@ -80,7 +68,7 @@ export function BrowserTab({
   // at once, so a strip of identical "New tab" labels would be unreadable.
   // Falls back to the URL until `page-title-updated` arrives.
   useEffect(() => {
-    const title = isLanding ? "New tab" : shortPageTitle(wvState.title || url)
+    const title = isLanding ? 'New tab' : shortPageTitle(wvState.title || url)
     const iconUrl = isLanding ? undefined : (wvState.favicon ?? undefined)
     const store = useTabsStore.getState()
     const current = store[panelId].tabs.find((t) => t.tabId === tabId)
@@ -110,7 +98,7 @@ export function BrowserTab({
     // on screen. Observe both so we catch position changes that ResizeObserver
     // on the placeholder alone would miss.
     const targets = new Set<Element>([el])
-    const ancestor = el.closest<HTMLElement>("[data-app-shell-focus-area]")
+    const ancestor = el.closest<HTMLElement>('[data-app-shell-focus-area]')
     if (ancestor != null) targets.add(ancestor)
 
     const observer = new ResizeObserver(flush)
@@ -119,11 +107,11 @@ export function BrowserTab({
     // Window resize fires document layout shifts that ResizeObserver may
     // miss on ancestors we don't observe (e.g. the left sidebar).
     const handleWindowResize = () => flush()
-    window.addEventListener("resize", handleWindowResize)
+    window.addEventListener('resize', handleWindowResize)
 
     return () => {
       observer.disconnect()
-      window.removeEventListener("resize", handleWindowResize)
+      window.removeEventListener('resize', handleWindowResize)
     }
   }, [instanceId])
 
@@ -143,9 +131,7 @@ export function BrowserTab({
       <BrowserChrome instance={instance} />
       {wvState.deviceToolbar && <DeviceToolbar instance={instance} state={wvState} />}
       <div ref={placeholderRef} className="relative min-h-0 flex-1">
-        {isLanding && (
-          <LocalServersLanding onOpen={(nextUrl) => instance.navigate(nextUrl)} />
-        )}
+        {isLanding && <LocalServersLanding onOpen={(nextUrl) => instance.navigate(nextUrl)} />}
         {loadError != null && (
           <div className="pointer-events-auto absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-background px-6 text-center">
             <AlertTriangle className="h-6 w-6 text-destructive" />
@@ -155,9 +141,7 @@ export function BrowserTab({
             <div className="max-w-md text-xs text-muted-foreground">
               {loadError.description} ({loadError.code})
             </div>
-            <div className="max-w-md break-all text-[11px] text-muted-foreground">
-              {loadError.url}
-            </div>
+            <div className="max-w-md break-all text-[11px] text-muted-foreground">{loadError.url}</div>
             <button
               type="button"
               onClick={() => instance.navigate(loadError.url)}

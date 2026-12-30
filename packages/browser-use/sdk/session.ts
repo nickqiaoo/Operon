@@ -12,25 +12,25 @@
  */
 
 /** Turn metadata hangs off nodeRepl under the key `x-codex-turn-metadata`. */
-const TURN_METADATA_KEY = "x-codex-turn-metadata";
+const TURN_METADATA_KEY = 'x-codex-turn-metadata'
 
 export interface TurnMetadata {
-  session_id?: string;
-  turn_id?: string;
+  session_id?: string
+  turn_id?: string
   /** For a subagent, session_id is not the ownership key; see resolveSessionId. */
-  thread_source?: string;
-  thread_id?: string;
+  thread_source?: string
+  thread_id?: string
   /** Operon's conversation id (chatId), augmented by node-repl-mcp so Codex matches tab owners. */
-  operon_session_id?: string;
+  operon_session_id?: string
 }
 
 interface NodeReplLike {
-  requestMeta?: Record<string, TurnMetadata | undefined>;
+  requestMeta?: Record<string, TurnMetadata | undefined>
 }
 
 /** Read the turn metadata off `globalThis.nodeRepl.requestMeta`. */
 export function getTurnMetadata(): TurnMetadata | undefined {
-  return (globalThis as { nodeRepl?: NodeReplLike }).nodeRepl?.requestMeta?.[TURN_METADATA_KEY];
+  return (globalThis as { nodeRepl?: NodeReplLike }).nodeRepl?.requestMeta?.[TURN_METADATA_KEY]
 }
 
 /**
@@ -42,17 +42,17 @@ export function getTurnMetadata(): TurnMetadata | undefined {
  * out (see the echo-mode comment in IabBackend).
  */
 export function resolveSessionId(meta: TurnMetadata | undefined = getTurnMetadata()): string | undefined {
-  if (meta?.thread_source === "subagent" && typeof meta.thread_id === "string") return meta.thread_id;
-  if (typeof meta?.operon_session_id === "string" && meta.operon_session_id.length > 0) {
-    return meta.operon_session_id;
+  if (meta?.thread_source === 'subagent' && typeof meta.thread_id === 'string') return meta.thread_id
+  if (typeof meta?.operon_session_id === 'string' && meta.operon_session_id.length > 0) {
+    return meta.operon_session_id
   }
-  return typeof meta?.session_id === "string" ? meta.session_id : undefined;
+  return typeof meta?.session_id === 'string' ? meta.session_id : undefined
 }
 
 export interface SessionParams {
-  session_id: string;
-  turn_id: string;
-  session_context: "live" | "cached";
+  session_id: string
+  turn_id: string
+  session_context: 'live' | 'cached'
 }
 
 /**
@@ -81,18 +81,18 @@ export interface SessionParams {
  *   comment in `@operon/computer-use`.
  */
 export class SessionParamsSource {
-  private lastSessionParams: { session_id: string; turn_id: string } | undefined;
+  private lastSessionParams: { session_id: string; turn_id: string } | undefined
 
   get(): SessionParams {
-    const meta = getTurnMetadata();
+    const meta = getTurnMetadata()
     if (meta == null && this.lastSessionParams != null) {
-      return { ...this.lastSessionParams, session_context: "cached" };
+      return { ...this.lastSessionParams, session_context: 'cached' }
     }
-    const sessionId = resolveSessionId(meta);
-    if (typeof sessionId !== "string") throw new Error("Missing required browser session_id");
-    const turnId = meta?.turn_id;
-    if (typeof turnId !== "string") throw new Error("Missing required browser turn_id");
-    this.lastSessionParams = { session_id: sessionId, turn_id: turnId };
-    return { ...this.lastSessionParams, session_context: "live" };
+    const sessionId = resolveSessionId(meta)
+    if (typeof sessionId !== 'string') throw new Error('Missing required browser session_id')
+    const turnId = meta?.turn_id
+    if (typeof turnId !== 'string') throw new Error('Missing required browser turn_id')
+    this.lastSessionParams = { session_id: sessionId, turn_id: turnId }
+    return { ...this.lastSessionParams, session_context: 'live' }
   }
 }

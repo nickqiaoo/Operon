@@ -45,7 +45,9 @@ export function WorkspaceCreatedRenderer({ workspace }: { workspace: CreatedWork
     void ensureWorkspaceKnown(workspace.workspaceId).finally(() => {
       if (active) setChecked(true)
     })
-    return () => { active = false }
+    return () => {
+      active = false
+    }
   }, [workspace.workspaceId])
 
   const liveWorkspace = useProjectStore((s) => {
@@ -65,7 +67,9 @@ export function WorkspaceCreatedRenderer({ workspace }: { workspace: CreatedWork
       <Trace>
         <div className="opacity-65">
           <TraceLine>
-            <TraceIcon><FolderGit2 /></TraceIcon>
+            <TraceIcon>
+              <FolderGit2 />
+            </TraceIcon>
             <TraceTitle>
               <FormattedMessage
                 id="editor.workspaceCreated.title"
@@ -85,9 +89,16 @@ export function WorkspaceCreatedRenderer({ workspace }: { workspace: CreatedWork
 
   return (
     <Trace>
-      <button type="button" onClick={() => void activateWorkspace(workspace.workspaceId)} aria-label={openLabel} title={openLabel}>
+      <button
+        type="button"
+        onClick={() => void activateWorkspace(workspace.workspaceId)}
+        aria-label={openLabel}
+        title={openLabel}
+      >
         <TraceLine>
-          <TraceIcon><FolderGit2 /></TraceIcon>
+          <TraceIcon>
+            <FolderGit2 />
+          </TraceIcon>
           <TraceTitle>
             <FormattedMessage
               id="editor.workspaceCreated.title"
@@ -96,7 +107,9 @@ export function WorkspaceCreatedRenderer({ workspace }: { workspace: CreatedWork
             />
           </TraceTitle>
           <TraceDescription className="min-w-0 shrink truncate font-mono">{workspace.branch}</TraceDescription>
-          <TraceIcon><ChevronRightIcon /></TraceIcon>
+          <TraceIcon>
+            <ChevronRightIcon />
+          </TraceIcon>
         </TraceLine>
       </button>
     </Trace>

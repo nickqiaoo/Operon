@@ -1,10 +1,30 @@
 import { Hono } from 'hono'
 import { streamSSE } from 'hono/streaming'
-import type { CanvasWorkflowStorageAdapter, ChatStorageAdapter, CronjobStorageAdapter, ProjectStorageAdapter, NotificationStorageAdapter } from '../storage/interface.js'
+import type {
+  CanvasWorkflowStorageAdapter,
+  ChatStorageAdapter,
+  CronjobStorageAdapter,
+  ProjectStorageAdapter,
+  NotificationStorageAdapter,
+} from '../storage/interface.js'
 import type { CronjobUpsertInput } from '../types/cronjob.js'
-import { createCronjob, deleteCronjob, getCronjob, getCronjobExecutionHistory, getRunningCronjobIds, listCronjobs, startCronjobExecution, subscribeCronjobEvents, updateCronjob } from '../services/cronjob.js'
+import {
+  createCronjob,
+  deleteCronjob,
+  getCronjob,
+  getCronjobExecutionHistory,
+  getRunningCronjobIds,
+  listCronjobs,
+  startCronjobExecution,
+  subscribeCronjobEvents,
+  updateCronjob,
+} from '../services/cronjob.js'
 
-type CronjobStorage = CronjobStorageAdapter & ChatStorageAdapter & CanvasWorkflowStorageAdapter & ProjectStorageAdapter & NotificationStorageAdapter
+type CronjobStorage = CronjobStorageAdapter &
+  ChatStorageAdapter &
+  CanvasWorkflowStorageAdapter &
+  ProjectStorageAdapter &
+  NotificationStorageAdapter
 
 export function cronjobRoutes(storage: CronjobStorage) {
   const router = new Hono()
@@ -18,9 +38,11 @@ export function cronjobRoutes(storage: CronjobStorage) {
         finish = resolve
       })
       stream.onAbort(finish)
-      await stream.writeSSE({
-        data: JSON.stringify({ type: 'sync', runningJobIds: getRunningCronjobIds() }),
-      }).catch(finish)
+      await stream
+        .writeSSE({
+          data: JSON.stringify({ type: 'sync', runningJobIds: getRunningCronjobIds() }),
+        })
+        .catch(finish)
       const off = subscribeCronjobEvents((event) => {
         void stream.writeSSE({ data: JSON.stringify(event) }).catch(finish)
       })

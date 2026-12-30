@@ -1,7 +1,7 @@
-import { useState } from 'react';
-import { useIntl } from 'react-intl';
-import { CornerUpRightIcon } from 'lucide-react';
-import { MessageAction } from '@/components/ai-elements/message';
+import { useState } from 'react'
+import { useIntl } from 'react-intl'
+import { CornerUpRightIcon } from 'lucide-react'
+import { MessageAction } from '@/components/ai-elements/message'
 import {
   ModelSelector,
   ModelSelectorContent,
@@ -12,53 +12,57 @@ import {
   ModelSelectorLogo,
   ModelSelectorName,
   ModelSelectorTrigger,
-} from '@/components/ai-elements/model-selector';
+} from '@/components/ai-elements/model-selector'
+import { groupByName } from '@/lib/group-by-name'
 
 interface DynamicModel {
-  id: string;
-  label: string;
-  providerId: string;
-  provider: string;
-  group: string;
-  hasThinking: boolean;
+  id: string
+  label: string
+  providerId: string
+  provider: string
+  group: string
+  hasThinking: boolean
 }
 
-export type SendToModel = DynamicModel;
+export type SendToModel = DynamicModel
 
 interface SendToButtonProps {
-  availableModels: SendToModel[];
-  onSendTo: (modelId: string, providerId: string) => void;
-  onOpen?: () => void;
+  availableModels: SendToModel[]
+  onSendTo: (modelId: string, providerId: string) => void
+  onOpen?: () => void
 }
 
 export function SendToButton({ availableModels, onSendTo, onOpen }: SendToButtonProps) {
-  const intl = useIntl();
-  const [open, setOpen] = useState(false);
+  const intl = useIntl()
+  const [open, setOpen] = useState(false)
 
   return (
-    <ModelSelector open={open} onOpenChange={(v) => { setOpen(v); if (v) onOpen?.(); }}>
+    <ModelSelector
+      open={open}
+      onOpenChange={(v) => {
+        setOpen(v)
+        if (v) onOpen?.()
+      }}
+    >
       <ModelSelectorTrigger asChild>
         <MessageAction label={intl.formatMessage({ id: 'editor.action.sendTo', defaultMessage: 'Send to' })}>
           <CornerUpRightIcon className="size-3" />
         </MessageAction>
       </ModelSelectorTrigger>
       <ModelSelectorContent>
-        <ModelSelectorInput placeholder={intl.formatMessage({ id: 'editor.modelSearch', defaultMessage: 'Search models…' })} />
+        <ModelSelectorInput
+          placeholder={intl.formatMessage({ id: 'editor.modelSearch', defaultMessage: 'Search models…' })}
+        />
         <ModelSelectorList>
-          {Object.entries(
-            availableModels.reduce<Record<string, DynamicModel[]>>((groups, item) => {
-              (groups[item.group] ??= []).push(item);
-              return groups;
-            }, {})
-          ).map(([group, items]) => (
+          {groupByName(availableModels).map(([group, items]) => (
             <ModelSelectorGroup key={group} heading={group}>
               {items.map((item) => (
                 <ModelSelectorItem
                   key={`${item.providerId}:${item.id}`}
                   value={`${item.group} ${item.label} ${item.id}`}
                   onSelect={() => {
-                    onSendTo(item.id, item.providerId);
-                    setOpen(false);
+                    onSendTo(item.id, item.providerId)
+                    setOpen(false)
                   }}
                 >
                   <ModelSelectorLogo provider={item.provider} />
@@ -70,5 +74,5 @@ export function SendToButton({ availableModels, onSendTo, onOpen }: SendToButton
         </ModelSelectorList>
       </ModelSelectorContent>
     </ModelSelector>
-  );
+  )
 }

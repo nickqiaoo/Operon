@@ -57,7 +57,9 @@ export function AppsNav({ shown, onNavigate }: PanelListProps) {
               </button>
             ))}
           {catalog.isSuccess && !globalApps(catalog.data).length && (
-            <p className="px-2 text-xs text-muted-foreground">{intl.formatMessage({ id: 'apps.none', defaultMessage: 'No apps installed.' })}</p>
+            <p className="px-2 text-xs text-muted-foreground">
+              {intl.formatMessage({ id: 'apps.none', defaultMessage: 'No apps installed.' })}
+            </p>
           )}
         </>
       )}
@@ -109,7 +111,12 @@ export function AppsPage() {
 function BrowsePlugins({ variant }: { variant: 'secondary' | 'ghost' }) {
   const intl = useIntl()
   return (
-    <Button size="sm" variant={variant} className="h-8 gap-1.5" onClick={() => useNavigationStore.getState().selectPlugins({ section: 'plugins', pluginId: null })}>
+    <Button
+      size="sm"
+      variant={variant}
+      className="h-8 gap-1.5"
+      onClick={() => useNavigationStore.getState().selectPlugins({ section: 'plugins', pluginId: null })}
+    >
       <Plug className="size-3.5" />
       {intl.formatMessage({ id: 'apps.empty.browse', defaultMessage: 'Browse plugins' })}
     </Button>
@@ -125,7 +132,7 @@ export function AppsView({ selection: requested }: { selection?: AppSelection })
   // A history entry from before Apps became local-only must not open a same-ID local app.
   const selection = requested?.nodeId ? undefined : requested
   const catalog = useQuery({ ...appCatalog(), enabled: !!selection })
-  const app = catalog.data?.find(app => app.id === selection?.id)
+  const app = catalog.data?.find((app) => app.id === selection?.id)
   const created = app?.created
   const title = intl.formatMessage({ id: 'sidebar.apps', defaultMessage: 'Apps' })
   return (
@@ -133,7 +140,12 @@ export function AppsView({ selection: requested }: { selection?: AppSelection })
       <TitlebarRow className="drag-region flex h-10 shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
         {selection ? (
           <>
-            <TitlebarCrumb data-testid="apps-back" onClick={() => useNavigationStore.getState().showMain({ kind: 'apps' })}>{title}</TitlebarCrumb>
+            <TitlebarCrumb
+              data-testid="apps-back"
+              onClick={() => useNavigationStore.getState().showMain({ kind: 'apps' })}
+            >
+              {title}
+            </TitlebarCrumb>
             <TitlebarCurrent>{app?.title ?? selection.title}</TitlebarCurrent>
             {created && <CreatedAppActions app={created} />}
           </>
@@ -142,7 +154,15 @@ export function AppsView({ selection: requested }: { selection?: AppSelection })
         )}
       </TitlebarRow>
       <div className="min-h-0 flex-1">
-        {selection ? <AppEntry key={selection.id + ':' + selection.tool + ':' + (created?.revision ?? '')} location="global" selection={selection} /> : <AppsPage />}
+        {selection ? (
+          <AppEntry
+            key={selection.id + ':' + selection.tool + ':' + (created?.revision ?? '')}
+            location="global"
+            selection={selection}
+          />
+        ) : (
+          <AppsPage />
+        )}
       </div>
     </div>
   )

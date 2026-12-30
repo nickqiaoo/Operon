@@ -15,14 +15,14 @@ const CORE_TYPES = '/System/Library/CoreServices/CoreTypes.bundle/Contents'
 
 /** Per family, newest look first: which of them exist depends on the macOS version. */
 const ICON_FILES: Record<MacFamily, string[]> = {
-  'macmini': ['com.apple.macmini-2024', 'com.apple.macmini-2020', 'com.apple.macmini-unibody'],
+  macmini: ['com.apple.macmini-2024', 'com.apple.macmini-2020', 'com.apple.macmini-unibody'],
   'macbook-air': ['com.apple.macbookair-13-2022-silver', 'com.apple.macbookair-2018-silver'],
   'macbook-pro': ['com.apple.macbookpro-14-2021-space-gray', 'com.apple.macbookpro-16-space-gray'],
   'macbook-neo': ['com.apple.macbookneo-silver', 'com.apple.macbookair-13-2022-silver'],
-  'macbook': ['com.apple.macbookair-13-2022-silver', 'com.apple.macbook-retina-silver'],
-  'imac': ['com.apple.imac-2021-silver', 'com.apple.imac-unibody-27-no-optical'],
-  'macstudio': ['com.apple.macstudio'],
-  'macpro': ['com.apple.macpro-2019', 'com.apple.macpro-cylinder'],
+  macbook: ['com.apple.macbookair-13-2022-silver', 'com.apple.macbook-retina-silver'],
+  imac: ['com.apple.imac-2021-silver', 'com.apple.imac-unibody-27-no-optical'],
+  macstudio: ['com.apple.macstudio'],
+  macpro: ['com.apple.macpro-2019', 'com.apple.macpro-cylinder'],
 }
 
 /** Longest side in pixels: drawn at 36 CSS px, so 3x screens stay sharp. */
@@ -63,9 +63,11 @@ async function findIcon(names: string[]): Promise<string | null> {
   const bundles = await readdir(library).catch(() => [])
   const dirs = [join(CORE_TYPES, 'Resources'), ...bundles.map((bundle) => join(library, bundle, 'Contents/Resources'))]
   const found = new Map<string, string>()
-  await Promise.all(dirs.map(async (dir) => {
-    for (const name of await readdir(dir).catch(() => [])) found.set(name, join(dir, name))
-  }))
+  await Promise.all(
+    dirs.map(async (dir) => {
+      for (const name of await readdir(dir).catch(() => [])) found.set(name, join(dir, name))
+    }),
+  )
   for (const name of names) {
     const path = found.get(name)
     if (path) return path

@@ -33,7 +33,11 @@ describe('buildChatChildren', () => {
   })
 
   it('marks an agent with pending input as needing you, whatever its turn says', () => {
-    const [child] = buildChatChildren({ chatId: PARENT, externalAgents: [ext(1)], pendingByChat: new Map([[1, [approval]]]) })
+    const [child] = buildChatChildren({
+      chatId: PARENT,
+      externalAgents: [ext(1)],
+      pendingByChat: new Map([[1, [approval]]]),
+    })
     expect(child.state).toBe('needs-you')
     expect(child.pending).toEqual([approval])
   })
@@ -64,14 +68,27 @@ describe('buildChatChildren', () => {
 
   it('nests the board sub-tasks handed out from a task session, by their board status', () => {
     const sub = (taskId: number, chatId: number, status: string) => ({
-      taskId, number: taskId, title: `Sub ${taskId}`, status, parentChatId: PARENT, chatId,
-      workspaceId: 3, providerId: 'codex', modelId: null, updatedAt: taskId,
+      taskId,
+      number: taskId,
+      title: `Sub ${taskId}`,
+      status,
+      parentChatId: PARENT,
+      chatId,
+      workspaceId: 3,
+      providerId: 'codex',
+      modelId: null,
+      updatedAt: taskId,
     })
     const children = buildChatChildren({
       chatId: PARENT,
       externalAgents: [],
       pendingByChat: new Map([[22, [approval]]]),
-      taskChildren: [sub(1, 21, 'in_progress'), sub(2, 22, 'in_progress'), sub(3, 23, 'in_review'), { ...sub(4, 24, 'done'), parentChatId: 99 }],
+      taskChildren: [
+        sub(1, 21, 'in_progress'),
+        sub(2, 22, 'in_progress'),
+        sub(3, 23, 'in_review'),
+        { ...sub(4, 24, 'done'), parentChatId: 99 },
+      ],
     })
     expect(children.map((c) => [c.key, c.state, c.title])).toEqual([
       ['task:2', 'needs-you', '#2 Sub 2'],

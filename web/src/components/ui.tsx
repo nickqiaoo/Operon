@@ -29,11 +29,7 @@ export function Section({
   return (
     <section
       id={id}
-      className={cn(
-        'relative py-16 md:py-24',
-        tone === 'sidebar' && 'border-y border-border/40 bg-sidebar',
-        className,
-      )}
+      className={cn('relative py-16 md:py-24', tone === 'sidebar' && 'border-y border-border/40 bg-sidebar', className)}
     >
       <div className={cn('mx-auto w-full px-4 md:px-8', width === 'narrow' ? 'max-w-3xl' : 'max-w-6xl')}>
         {children}
@@ -105,15 +101,7 @@ export function FeatureList({ items, columns = 1 }: { items: Feature[]; columns?
 }
 
 /** Copy beside a visual; stacks on phones with the copy first. */
-export function Split({
-  copy,
-  visual,
-  reverse = false,
-}: {
-  copy: ReactNode
-  visual: ReactNode
-  reverse?: boolean
-}) {
+export function Split({ copy, visual, reverse = false }: { copy: ReactNode; visual: ReactNode; reverse?: boolean }) {
   return (
     <div
       className={cn(
@@ -144,10 +132,7 @@ export function Window({
 }) {
   return (
     <div
-      className={cn(
-        'overflow-hidden rounded-xl border border-border/60 bg-background shadow-float',
-        className,
-      )}
+      className={cn('overflow-hidden rounded-xl border border-border/60 bg-background shadow-float', className)}
       aria-hidden
     >
       <div className="flex h-9 items-center gap-3 border-b border-border/50 bg-sidebar px-3.5">
@@ -199,7 +184,8 @@ export function ThemedShot({
           loading={eager ? 'eager' : 'lazy'}
           fetchPriority={eager ? 'high' : 'auto'}
           decoding="async"
-          className="block h-full w-full object-cover object-top" />
+          className="block h-full w-full object-cover object-top"
+        />
       </ZoomablePicture>
     </div>
   )

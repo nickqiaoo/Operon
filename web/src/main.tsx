@@ -13,17 +13,17 @@ import { LocaleProvider } from './lib/locale-provider.tsx'
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <LocaleProvider>
-    <ImageZoomProvider>
-    <BrowserRouter>
-      <Routes>
-        <Route path="/" element={<App />} />
-        <Route path="/docs/:slug?" element={<Docs />} />
-        <Route path="/privacy" element={<Privacy />} />
-        <Route path="/terms" element={<Terms />} />
-        <Route path="/support" element={<Support />} />
-      </Routes>
-    </BrowserRouter>
-    </ImageZoomProvider>
+      <ImageZoomProvider>
+        <BrowserRouter>
+          <Routes>
+            <Route path="/" element={<App />} />
+            <Route path="/docs/:slug?" element={<Docs />} />
+            <Route path="/privacy" element={<Privacy />} />
+            <Route path="/terms" element={<Terms />} />
+            <Route path="/support" element={<Support />} />
+          </Routes>
+        </BrowserRouter>
+      </ImageZoomProvider>
     </LocaleProvider>
   </StrictMode>,
 )

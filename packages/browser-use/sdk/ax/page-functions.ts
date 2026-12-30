@@ -35,9 +35,9 @@ const view = (el) => el.ownerDocument.defaultView;
 const isEditable = (el) => el.isContentEditable
   || el.tagName === "TEXTAREA"
   || (el.tagName === "INPUT" && !/^(?:button|submit|reset|image|checkbox|radio|file|hidden|range|color)$/i.test(el.type));
-`;
+`
 
-const asFunction = (parameters: string, body: string): string => `function (${parameters}) { ${PRELUDE} ${body} }`;
+const asFunction = (parameters: string, body: string): string => `function (${parameters}) { ${PRELUDE} ${body} }`
 
 /**
  * Where to put the pointer: a point of the element, in its own frame's viewport,
@@ -46,7 +46,9 @@ const asFunction = (parameters: string, body: string): string => `function (${pa
  * Returns `{ point }`, `{ covered }` with what is on top of it, or `{ hidden }`
  * when it has no box at all. `scroll` brings it to the middle first.
  */
-export const LOCATE = asFunction("scroll", `
+export const LOCATE = asFunction(
+  'scroll',
+  `
   const el = elementOf(this);
   if (!el || !el.isConnected) return { gone: true };
   if (el.matches(":disabled")) return { disabled: true };
@@ -89,23 +91,32 @@ export const LOCATE = asFunction("scroll", `
     }
   }
   return outside ? { outside: true, size } : { covered: covered || "something else", size };
-`);
+`,
+)
 
 /** Whether a point of a frame is really that frame, and not something over it. */
-export const HITS = asFunction("x, y", `
+export const HITS = asFunction(
+  'x, y',
+  `
   const hit = deepest(this.ownerDocument, x, y);
   return hit && (isWithin(hit, this) || isWithin(this, hit)) ? null : hit ? describe(hit) : "something else";
-`);
+`,
+)
 
 /** Click without a pointer, for a control the page keeps out of sight. */
-export const ACTIVATE = asFunction("", `
+export const ACTIVATE = asFunction(
+  '',
+  `
   const el = elementOf(this);
   if (typeof el.focus === "function") el.focus({ preventScroll: true });
   el.click();
-`);
+`,
+)
 
 /** Focus for typing. False when the element cannot take it. */
-export const FOCUS = asFunction("", `
+export const FOCUS = asFunction(
+  '',
+  `
   const el = elementOf(this);
   const doc = el.ownerDocument;
   const inside = () => { const active = activeOf(doc); return !!active && active !== doc.body && isWithin(active, el); };
@@ -129,13 +140,16 @@ export const FOCUS = asFunction("", `
     }
   }
   return inside();
-`);
+`,
+)
 
 /**
  * Give a form control a value. Returns what is left for the pointer to do
  * (`{ click }`) or for the keyboard (`{ type }`), or what stands in the way.
  */
-export const SET_VALUE = asFunction("value", `
+export const SET_VALUE = asFunction(
+  'value',
+  `
   const el = elementOf(this);
   const win = view(el);
   const fire = (type, Type = win.Event, init = {}) =>
@@ -210,10 +224,13 @@ export const SET_VALUE = asFunction("value", `
   if (typed) send("keyup", win.KeyboardEvent, keyboard);
   send("change", win.Event, {});
   return {};
-`);
+`,
+)
 
 /** Choose an option of a closed native select, which has no box to click. */
-export const CHOOSE_OPTION = asFunction("", `
+export const CHOOSE_OPTION = asFunction(
+  '',
+  `
   const el = elementOf(this);
   const select = el.tagName === "OPTION" && el.closest("select");
   if (!select) return false;
@@ -224,20 +241,26 @@ export const CHOOSE_OPTION = asFunction("", `
   else select.selectedIndex = el.index;
   for (const type of ["input", "change"]) select.dispatchEvent(new Event(type, { bubbles: true, composed: true }));
   return true;
-`);
+`,
+)
 
 /** Select everything in the focused editor, ready to be replaced. */
-export const SELECT_CONTENTS = asFunction("", `
+export const SELECT_CONTENTS = asFunction(
+  '',
+  `
   let el = elementOf(this);
   if (!el.isContentEditable) el = el.querySelector("[contenteditable=''],[contenteditable=true]") || el;
   el.focus({ preventScroll: true });
   const selection = view(el).getSelection();
   selection.selectAllChildren(el);
   return !selection.isCollapsed;
-`);
+`,
+)
 
 /** Select text, or put the caret next to it. Returns an error, or null. */
-export const SELECT_TEXT = asFunction("text, prefix, suffix, type", `
+export const SELECT_TEXT = asFunction(
+  'text, prefix, suffix, type',
+  `
   let el = elementOf(this);
   if (!isEditable(el)) el = el.querySelector("textarea,input,[contenteditable=''],[contenteditable=true]") || el;
   const isField = el.tagName === "INPUT" || el.tagName === "TEXTAREA";
@@ -285,7 +308,8 @@ export const SELECT_TEXT = asFunction("text, prefix, suffix, type", `
   selection.addRange(range);
   (range.startContainer.parentElement || el).scrollIntoView({ block: "nearest", behavior: "instant" });
   return null;
-`);
+`,
+)
 
 const SCROLLER = `
   const scrollerOf = (start) => {
@@ -308,23 +332,28 @@ const SCROLLER = `
       left: scroller.scrollLeft, top: scroller.scrollTop,
     };
   };
-`;
+`
 
 /** How far a page of scrolling is around this element, and where it stands. */
-export const SCROLL_AROUND = asFunction("direction", `${SCROLLER} return measure(scrollerOf(elementOf(this)));`);
+export const SCROLL_AROUND = asFunction('direction', `${SCROLLER} return measure(scrollerOf(elementOf(this)));`)
 
 /** The same at a point; called on the document. */
-export const SCROLL_AT = asFunction("direction, x, y", `
+export const SCROLL_AT = asFunction(
+  'direction, x, y',
+  `
   ${SCROLLER}
   const hit = deepest(this, x, y);
   // Inside another frame only that frame could say; a page of this one is close.
   return hit ? { ...measure(scrollerOf(hit)), frame: /^I?FRAME$/.test(hit.tagName) } : null;
-`);
+`,
+)
 
 /** Hand pasted content to the page as a paste event does. True when the page
  *  took it from there. Called on the element, or on the document for whatever is
  *  focused; null when that is inside a frame this cannot reach. */
-export const PASTE = asFunction("text, html", `
+export const PASTE = asFunction(
+  'text, html',
+  `
   let target = this;
   let doc = this.nodeType === 9 ? this : this.ownerDocument;
   for (;;) {
@@ -345,12 +374,15 @@ export const PASTE = asFunction("text, html", `
   // A page may forbid markup from scripts; its plain text is inserted then.
   try { if (html !== null && target.isContentEditable) return doc.execCommand("insertHTML", false, html); } catch {}
   return false;
-`);
+`,
+)
 
 /** The selected text and markup, for a copy that leaves the system clipboard
  *  alone. The page is asked first, as with a real copy: an editor may have more
  *  to say than its markup. Called on the document. */
-export const COPY = asFunction("type", `
+export const COPY = asFunction(
+  'type',
+  `
   let doc = this;
   let active;
   for (;;) {
@@ -379,7 +411,8 @@ export const COPY = asFunction("type", `
   const holder = doc.createElement("div");
   for (let i = 0; i < selection.rangeCount; i++) holder.append(selection.getRangeAt(i).cloneContents());
   return { text: selection.toString(), html: holder.innerHTML };
-`);
+`,
+)
 
 /**
  * Resolve once the page has gone `quiet` ms without a change that a reader would
@@ -396,4 +429,4 @@ export const waitUntilQuiet = (quiet: number, limit: number): string => `new Pro
       "aria-checked", "aria-disabled", "aria-busy", "aria-label"],
   });
   timer = setTimeout(done, ${quiet});
-})`;
+})`

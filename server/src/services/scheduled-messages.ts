@@ -32,24 +32,44 @@ export class ScheduledMessages {
     const message = payload.messages[0]
     const previous = this.messages.get(message.id)
     if (previous) return { chatId: previous.chatId }
-    if (payload.chatId !== undefined && !this.storage.getChatMeta(payload.chatId)) throw new Error('Conversation unavailable')
+    if (payload.chatId !== undefined && !this.storage.getChatMeta(payload.chatId))
+      throw new Error('Conversation unavailable')
     const ssh = payload.sshEnvironmentId ? getSshEnvironment(payload.sshEnvironmentId) : undefined
     const additional = additionalSshRefs(payload.additionalSshEnvironmentIds, ssh?.id, payload.localEnvironmentCwd)
-    const chatId = payload.chatId ?? this.storage.createChat({
-      tp: payload.tp ?? 'chat', title: 'New chat', workspaceId: payload.workspaceId,
-      providerId: payload.providerId, model: payload.modelId, updatedAt: Date.now(),
-      metadata: ssh || additional.length ? { sshEnvironment: ssh && { id: ssh.id, name: ssh.name }, additionalSshEnvironments: additional } : undefined,
-    })
-    const preview = message.parts.map(p => p.type === 'text' ? p.text : p.type === 'file' ? p.filename || 'Attachment' : '').join(' ').trim().slice(0, 200)
+    const chatId =
+      payload.chatId ??
+      this.storage.createChat({
+        tp: payload.tp ?? 'chat',
+        title: 'New chat',
+        workspaceId: payload.workspaceId,
+        providerId: payload.providerId,
+        model: payload.modelId,
+        updatedAt: Date.now(),
+        metadata:
+          ssh || additional.length
+            ? { sshEnvironment: ssh && { id: ssh.id, name: ssh.name }, additionalSshEnvironments: additional }
+            : undefined,
+      })
+    const preview = message.parts
+      .map((p) => (p.type === 'text' ? p.text : p.type === 'file' ? p.filename || 'Attachment' : ''))
+      .join(' ')
+      .trim()
+      .slice(0, 200)
     this.messages.set(message.id, {
-      id: message.id, chatId, sendAt, preview, state: 'pending', payload: { ...payload, chatId },
+      id: message.id,
+      chatId,
+      sendAt,
+      preview,
+      state: 'pending',
+      payload: { ...payload, chatId },
     })
     this.arm()
     return { chatId }
   }
 
   list(chatId: number) {
-    return [...this.messages.values()].filter(item => item.chatId === chatId)
+    return [...this.messages.values()]
+      .filter((item) => item.chatId === chatId)
       .sort((a, b) => b.sendAt - a.sendAt)
       .map(({ id, sendAt, preview, state, error }) => ({ id, sendAt, preview, state, error }))
   }
@@ -76,7 +96,7 @@ export class ScheduledMessages {
 
   private tick() {
     const now = Date.now()
-    const due = [...this.messages.values()].filter(item => item.state === 'pending' && item.sendAt <= now)
+    const due = [...this.messages.values()].filter((item) => item.state === 'pending' && item.sendAt <= now)
     for (const item of due.sort((a, b) => a.sendAt - b.sendAt)) {
       if (isChatTurnBusy(item.chatId)) continue
       item.state = 'sending'

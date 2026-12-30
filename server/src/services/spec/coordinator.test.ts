@@ -10,9 +10,17 @@ import type { Task } from '../../types/task.js'
 vi.mock('../workflow/dispatch.js', () => ({ runProviderAgent: vi.fn() }))
 vi.mock('operon-agents', () => ({ LocalEnvironment: class {} }))
 vi.mock('operon-agents/advanced', () => ({ createWorktree: vi.fn(), newAgentId: () => 'a', validateValue: vi.fn() }))
-vi.mock('../workflow/store.js', () => ({ appendEvent: vi.fn(), markExecuting: vi.fn(), unmarkExecuting: vi.fn(), readRunView: vi.fn() }))
+vi.mock('../workflow/store.js', () => ({
+  appendEvent: vi.fn(),
+  markExecuting: vi.fn(),
+  unmarkExecuting: vi.fn(),
+  readRunView: vi.fn(),
+}))
 vi.mock('../workflow/registry.js', () => ({ registerWorkflowAbort: vi.fn(), unregisterWorkflowAbort: vi.fn() }))
-vi.mock('../workflow/completion.js', () => ({ deliverChatNotice: vi.fn(async () => true), deliverWorkflowResult: vi.fn() }))
+vi.mock('../workflow/completion.js', () => ({
+  deliverChatNotice: vi.fn(async () => true),
+  deliverWorkflowResult: vi.fn(),
+}))
 vi.mock('../task-events.js', () => ({ broadcastTask: vi.fn() }))
 const orchestrator = vi.hoisted(() => ({
   attachSpecCoordinator: vi.fn(),
@@ -30,7 +38,8 @@ vi.mock('./spec-service.js', () => ({
 const reviewRun = vi.hoisted(() => ({ onAllTicketsMerged: vi.fn() }))
 vi.mock('./review-run.js', () => reviewRun)
 
-const { escalate, integrationDone, isCoordinatorOf, onCoordinatorTurnEnded, retryTicket } = await import('./coordinator.js')
+const { escalate, integrationDone, isCoordinatorOf, onCoordinatorTurnEnded, retryTicket } =
+  await import('./coordinator.js')
 const { blockTicket } = await import('./build-run.js')
 const { MAX_COORDINATOR_RETRIES } = await import('./prompts.js')
 
@@ -42,12 +51,38 @@ function git(cwd: string, ...args: string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf8' })
 }
 
-const COORDINATOR: ScopedChat = { id: 77, agentId: 60, scopeKind: 'task', scopeKey: '1', status: 'idle', workspaceId: 9 } as ScopedChat
+const COORDINATOR: ScopedChat = {
+  id: 77,
+  agentId: 60,
+  scopeKind: 'task',
+  scopeKey: '1',
+  status: 'idle',
+  workspaceId: 9,
+} as ScopedChat
 
 function makeStorage(entries: SpecTicketBuild[] = [], stage: SpecRun['stage'] = 'building') {
-  const spec = { id: 1, number: 7, projectId: 1, title: 'Snooze', workspaceId: 9, executionChatId: 77, branchName: 'operon/task-7' } as Task
+  const spec = {
+    id: 1,
+    number: 7,
+    projectId: 1,
+    title: 'Snooze',
+    workspaceId: 9,
+    executionChatId: 77,
+    branchName: 'operon/task-7',
+  } as Task
   const tasks = new Map<number, Task>([
-    [101, { id: 101, number: 8, parentTaskId: 1, status: 'in_progress', workspaceId: 11, executionChatId: 5, assignedAgentId: 50 } as unknown as Task],
+    [
+      101,
+      {
+        id: 101,
+        number: 8,
+        parentTaskId: 1,
+        status: 'in_progress',
+        workspaceId: 11,
+        executionChatId: 5,
+        assignedAgentId: 50,
+      } as unknown as Task,
+    ],
   ])
   let run = {
     taskId: 1,
@@ -67,7 +102,7 @@ function makeStorage(entries: SpecTicketBuild[] = [], stage: SpecRun['stage'] = 
         else artifacts[file] = content
       }
     },
-    taskGet: (id: number) => (id === 1 ? spec : tasks.get(id) ?? null),
+    taskGet: (id: number) => (id === 1 ? spec : (tasks.get(id) ?? null)),
     taskGetByNumber: (_p: number, n: number) => [spec, ...tasks.values()].find((t) => t.number === n) ?? null,
     taskUpdate: (id: number, patch: Partial<Task>) => Object.assign(id === 1 ? spec : (tasks.get(id) as Task), patch),
     taskAppendActivity: (taskId: number, a: { body?: string }) => activity.push({ taskId, ...a }),
@@ -112,7 +147,7 @@ afterEach(async () => {
 })
 
 describe('who the coordinator is', () => {
-  it('is the agent of the spec\'s own binding', () => {
+  it("is the agent of the spec's own binding", () => {
     const { storage, spec } = makeStorage()
     expect(isCoordinatorOf(storage, spec, 60)).toBe(true)
     expect(isCoordinatorOf(storage, spec, 50)).toBe(false)
@@ -124,7 +159,10 @@ describe('a blocked ticket', () => {
     const { storage, spec, run } = makeStorage([blocked({ state: 'building', blockedReason: undefined })])
     await blockTicket(storage, spec, 101, 'it stopped twice', 'Ticket #8 stopped')
 
-    expect(orchestrator.wakeTaskChat).toHaveBeenCalledWith(77, expect.stringContaining('Ticket #8 (T1) of spec #7 is blocked: it stopped twice'))
+    expect(orchestrator.wakeTaskChat).toHaveBeenCalledWith(
+      77,
+      expect.stringContaining('Ticket #8 (T1) of spec #7 is blocked: it stopped twice'),
+    )
     expect(run().build[0]).toMatchObject({ state: 'blocked', coordinator: 'asked' })
     expect(notify).not.toHaveBeenCalled()
   })
@@ -135,7 +173,10 @@ describe('a blocked ticket', () => {
 
     expect(orchestrator.wakeTaskChat).not.toHaveBeenCalled()
     expect(run().build[0].coordinator).toBeUndefined()
-    expect(notify).toHaveBeenCalledWith(storage, expect.objectContaining({ kind: 'spec_blocked', body: 'Ticket #8 stopped' }))
+    expect(notify).toHaveBeenCalledWith(
+      storage,
+      expect.objectContaining({ kind: 'spec_blocked', body: 'Ticket #8 stopped' }),
+    )
   })
 
   it('goes to the user when the coordinator cannot be woken', async () => {
@@ -147,12 +188,15 @@ describe('a blocked ticket', () => {
     expect(notify).toHaveBeenCalledTimes(1)
   })
 
-  it('reaches the user when the coordinator\'s turn ends without acting on it', async () => {
+  it("reaches the user when the coordinator's turn ends without acting on it", async () => {
     const { storage, run } = makeStorage([blocked({ coordinator: 'asked' })])
     await onCoordinatorTurnEnded(storage, 1)
 
     expect(run().build[0].coordinator).toBe('escalated')
-    expect(notify).toHaveBeenCalledWith(storage, expect.objectContaining({ kind: 'spec_blocked', body: expect.stringContaining('#8') }))
+    expect(notify).toHaveBeenCalledWith(
+      storage,
+      expect.objectContaining({ kind: 'spec_blocked', body: expect.stringContaining('#8') }),
+    )
     // Told once.
     await onCoordinatorTurnEnded(storage, 1)
     expect(notify).toHaveBeenCalledTimes(1)
@@ -160,9 +204,14 @@ describe('a blocked ticket', () => {
 })
 
 describe('spec_retry_ticket', () => {
-  it('sets the ticket going in its implementer\'s session, rounds reset', async () => {
+  it("sets the ticket going in its implementer's session, rounds reset", async () => {
     const { storage, spec, run, tasks, activity } = makeStorage([blocked({ coordinator: 'asked', openIssues: ['x'] })])
-    const text = await retryTicket(storage, spec, { ticket: 8, instructions: 'Use the existing scheduler.', ruling: 'scheduler owns timers' }, 'Coord')
+    const text = await retryTicket(
+      storage,
+      spec,
+      { ticket: 8, instructions: 'Use the existing scheduler.', ruling: 'scheduler owns timers' },
+      'Coord',
+    )
 
     expect(text).toContain('building again')
     expect(run().build[0]).toMatchObject({ state: 'building', rounds: 0, retries: 1, openIssues: ['x'] })
@@ -175,15 +224,21 @@ describe('spec_retry_ticket', () => {
 
   it('refuses past the retry limit, and a ticket that is not blocked', async () => {
     const { storage, spec } = makeStorage([blocked({ retries: MAX_COORDINATOR_RETRIES })])
-    await expect(retryTicket(storage, spec, { ticket: 8, instructions: 'again' }, 'Coord')).rejects.toThrow(/spec_escalate/)
+    await expect(retryTicket(storage, spec, { ticket: 8, instructions: 'again' }, 'Coord')).rejects.toThrow(
+      /spec_escalate/,
+    )
     const other = makeStorage([blocked({ state: 'reviewing' })])
-    await expect(retryTicket(other.storage, other.spec, { ticket: 8, instructions: 'again' }, 'Coord')).rejects.toThrow(/not blocked/)
+    await expect(retryTicket(other.storage, other.spec, { ticket: 8, instructions: 'again' }, 'Coord')).rejects.toThrow(
+      /not blocked/,
+    )
   })
 
   it('blocks it again, for the coordinator, when the implementer cannot be woken', async () => {
     const { storage, spec, run } = makeStorage([blocked({ coordinator: 'asked' })])
     orchestrator.wakeTaskChat.mockResolvedValueOnce(false)
-    await expect(retryTicket(storage, spec, { ticket: 8, instructions: 'again' }, 'Coord')).rejects.toThrow(/could not be woken/)
+    await expect(retryTicket(storage, spec, { ticket: 8, instructions: 'again' }, 'Coord')).rejects.toThrow(
+      /could not be woken/,
+    )
     expect(run().build[0]).toMatchObject({ state: 'blocked', coordinator: 'asked' })
   })
 })
@@ -194,7 +249,10 @@ describe('spec_escalate', () => {
     escalate(storage, spec, 'The design has no place for timers. Recommend a scheduler ticket.', 'Coord', 8)
 
     expect(run().build[0].coordinator).toBe('escalated')
-    expect(notify).toHaveBeenCalledWith(storage, expect.objectContaining({ kind: 'spec_blocked', body: expect.stringContaining('no place for timers') }))
+    expect(notify).toHaveBeenCalledWith(
+      storage,
+      expect.objectContaining({ kind: 'spec_blocked', body: expect.stringContaining('no place for timers') }),
+    )
   })
 
   it('leaves a ticket it is not about to be reported on its own', () => {
@@ -207,7 +265,10 @@ describe('spec_escalate', () => {
 describe('spec_integration_done', () => {
   async function conflicted() {
     await fs.mkdir(path.join(worktree, '.operon/changes/task-7'), { recursive: true })
-    await fs.writeFile(path.join(worktree, '.operon/changes/task-7/integration.json'), JSON.stringify({ target: 'main', files: ['a.ts'], startedAt: 1 }))
+    await fs.writeFile(
+      path.join(worktree, '.operon/changes/task-7/integration.json'),
+      JSON.stringify({ target: 'main', files: ['a.ts'], startedAt: 1 }),
+    )
     await fs.writeFile(path.join(worktree, 'a.ts'), 'change\n')
     git(worktree, 'add', '-A')
     git(worktree, 'commit', '-q', '-m', 'the change')
@@ -240,7 +301,9 @@ describe('spec_integration_done', () => {
     git(worktree, 'commit', '-qam', 'merge main')
 
     expect(await integrationDone(storage, spec, 'kept both')).toContain('Handed in')
-    const integration = JSON.parse(await fs.readFile(path.join(worktree, '.operon/changes/task-7/integration.json'), 'utf8'))
+    const integration = JSON.parse(
+      await fs.readFile(path.join(worktree, '.operon/changes/task-7/integration.json'), 'utf8'),
+    )
     expect(integration.summary).toBe('kept both')
     expect(reviewRun.onAllTicketsMerged).toHaveBeenCalledWith(storage, 1)
   })

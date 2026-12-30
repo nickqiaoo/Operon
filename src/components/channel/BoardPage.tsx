@@ -1,6 +1,6 @@
-import { LoadFailed } from "@/components/ui/load-state"
-import { TitlebarSlot, TitlebarTitle } from "@/components/app-shell/TitlebarCrumbs"
-import { TitlebarRow } from "@/components/app-shell/TitlebarRow"
+import { LoadFailed } from '@/components/ui/load-state'
+import { TitlebarSlot, TitlebarTitle } from '@/components/app-shell/TitlebarCrumbs'
+import { TitlebarRow } from '@/components/app-shell/TitlebarRow'
 import { MachineSelect, MachineUnavailable, useMachineTarget } from '@/components/coordinator/MachineTarget'
 import { useNavigationStore } from '@/stores/navigation-store'
 import { ChannelScope } from './ChannelScope'
@@ -17,7 +17,12 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { cn } from '@/lib/utils'
 import { PageVisibleContext, usePageVisible } from '@/lib/page-visibility'
 import { useChannelStore } from '@/stores/channel-store'
-import { BOARD_PROJECT_FILTER_KEY, channelProjectFilterKey, ProjectFilterSelect, useProjectFilter } from '@/components/project/ProjectFilterSelect'
+import {
+  BOARD_PROJECT_FILTER_KEY,
+  channelProjectFilterKey,
+  ProjectFilterSelect,
+  useProjectFilter,
+} from '@/components/project/ProjectFilterSelect'
 import { useTaskStore } from '@/stores/task-store'
 import { AgentMenu, ProjectAgentDialog } from './AgentMenu'
 import { useLocalChannelList } from './ChannelList'
@@ -50,7 +55,16 @@ interface BoardPageProps {
  * each other: a task captured from a message opens that message, a message
  * shows the tasks made from it.
  */
-export function BoardPage({ projectNode, logicalProjectId, view, onViewChange, onOpenWorkspace, onOpenChat, initialTaskId, onInitialTaskConsumed }: BoardPageProps) {
+export function BoardPage({
+  projectNode,
+  logicalProjectId,
+  view,
+  onViewChange,
+  onOpenWorkspace,
+  onOpenChat,
+  initialTaskId,
+  onInitialTaskConsumed,
+}: BoardPageProps) {
   useLocalChannelList(true)
   const loadAgents = useChannelStore((s) => s.loadAgents)
   const loadSessions = useChannelStore((s) => s.loadSessions)
@@ -62,7 +76,7 @@ export function BoardPage({ projectNode, logicalProjectId, view, onViewChange, o
   const channel = useMachineTarget()
   const channelFilterKey = channelProjectFilterKey(channel.nodeId)
   const [channelFilter, changeChannelFilter] = useProjectFilter(channelFilterKey, channel.nodeId)
-  const route = useNavigationStore(s => s.main.kind === 'board' && s.main.view === 'channels' ? s.main : null)
+  const route = useNavigationStore((s) => (s.main.kind === 'board' && s.main.view === 'channels' ? s.main : null))
   const chooseChannelHost = channel.select
   useEffect(() => {
     if (route) chooseChannelHost(route.nodeId ?? LOCAL_NODE)
@@ -80,19 +94,31 @@ export function BoardPage({ projectNode, logicalProjectId, view, onViewChange, o
   const { currentLabel, boards: peers, discovering } = useMachineBoards(mountedViews.has('board'))
   const localLabel = currentLabel ?? intl.formatMessage({ id: 'board.thisMachine', defaultMessage: 'This machine' })
   const hosts = [{ label: localLabel }, ...peers]
-  const boards = peers.map(b => ({ ...b, label: distinctMachineLabel(b.label, b.nodeId, hosts) }))
+  const boards = peers.map((b) => ({ ...b, label: distinctMachineLabel(b.label, b.nodeId, hosts) }))
   const [selection, setSelection] = useState('all')
+  // The machine picked here is gone.
+  if (selection !== 'all' && selection !== LOCAL_NODE && !boards.some((b) => b.nodeId === selection))
+    setSelection('all')
   const scoped = useLogicalProject(logicalProjectId ?? null, projectNode)
-  const linkedTaskIds = logicalProjectId ? new Set(scoped.data?.links.flatMap(({ target }) =>
-    target.kind === 'task' && target.nodeId === scoped.data?.coordinatorRef.nodeId ? [target.id] : [])) : undefined
-  const machine = logicalProjectId ? projectNode ?? LOCAL_NODE : projectNode && initialTaskId ? projectNode : boards.length === 0 ? LOCAL_NODE
-    : selection === LOCAL_NODE || boards.some(b => b.nodeId === selection) ? selection : 'all'
-  const remoteId = boards.find(b => b.nodeId === machine)?.nodeId
+  const linkedTaskIds = logicalProjectId
+    ? new Set(
+        scoped.data?.links.flatMap(({ target }) =>
+          target.kind === 'task' && target.nodeId === scoped.data?.coordinatorRef.nodeId ? [target.id] : [],
+        ),
+      )
+    : undefined
+  const machine = logicalProjectId
+    ? (projectNode ?? LOCAL_NODE)
+    : projectNode && initialTaskId
+      ? projectNode
+      : boards.length === 0
+        ? LOCAL_NODE
+        : selection === LOCAL_NODE || boards.some((b) => b.nodeId === selection)
+          ? selection
+          : 'all'
+  const remoteId = boards.find((b) => b.nodeId === machine)?.nodeId
   const [remoteFilter, setRemoteFilter] = useProjectFilter(BOARD_PROJECT_FILTER_KEY + ':' + remoteId, remoteId)
   const localView = view === 'channels' ? !channel.nodeId : machine === LOCAL_NODE
-  useEffect(() => {
-    if (selection !== 'all' && selection !== LOCAL_NODE && !boards.some(b => b.nodeId === selection)) setSelection('all')
-  }, [boards, selection])
 
   // Both views read everything, filtered on the client: switching project or view
   // is instant, and the channel view's task chips need the tasks too.
@@ -126,70 +152,108 @@ export function BoardPage({ projectNode, logicalProjectId, view, onViewChange, o
         {/* An open task or channel fills this with its own crumbs, and the list's title and filters step aside. */}
         <div ref={setSlot} className="peer flex min-w-0 flex-1 items-center gap-1.5 empty:hidden" />
         <TitlebarTitle className="mr-auto peer-[:not(:empty)]:hidden">
-          {view === 'board'
-            ? <FormattedMessage id="sidebar.board" defaultMessage="Board" />
-            : <FormattedMessage id="sidebar.channels" defaultMessage="Channels" />}
+          {view === 'board' ? (
+            <FormattedMessage id="sidebar.board" defaultMessage="Board" />
+          ) : (
+            <FormattedMessage id="sidebar.channels" defaultMessage="Channels" />
+          )}
         </TitlebarTitle>
         {/* Stays with an open channel: it says which machine the channel is on. */}
-        {view === 'channels' && <MachineSelect target={channel} onSelect={value => showDirectory(nodeIdOf(value))} />}
+        {view === 'channels' && <MachineSelect target={channel} onSelect={(value) => showDirectory(nodeIdOf(value))} />}
         <div className="flex min-w-0 items-center gap-2 peer-[:not(:empty)]:hidden">
-        {view === 'channels' && <>
-          {channel.online && route?.channelId == null && <ProjectFilterSelect nodeId={channel.nodeId} value={channelFilter} onChange={changeChannelFilter} />}
-          <Button disabled={!channel.online}
-            size="sm"
-            variant="ghost"
-            className="no-drag h-7 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
-            onClick={() => setNewChannelOpen(true)}
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <FormattedMessage id="mobile.channel.newChannel" defaultMessage="New channel" />
-          </Button>
-        </>}
+          {view === 'channels' && (
+            <>
+              {channel.online && route?.channelId == null && (
+                <ProjectFilterSelect nodeId={channel.nodeId} value={channelFilter} onChange={changeChannelFilter} />
+              )}
+              <Button
+                disabled={!channel.online}
+                size="sm"
+                variant="ghost"
+                className="no-drag h-7 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+                onClick={() => setNewChannelOpen(true)}
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <FormattedMessage id="mobile.channel.newChannel" defaultMessage="New channel" />
+              </Button>
+            </>
+          )}
 
-        {logicalProjectId && (
-          <Button size="sm" variant="ghost" className="no-drag h-7 max-w-52 gap-1 text-xs" onClick={() => onViewChange('board')}
-            aria-label={intl.formatMessage({ id: 'board.clearProject', defaultMessage: 'Clear project filter' })}>
-            <span className="truncate">{scoped.data?.name ?? intl.formatMessage({ id: 'sidebar.projects', defaultMessage: 'Projects' })}</span>
-            <X className="size-3.5 shrink-0" />
-          </Button>
-        )}
-        {!logicalProjectId && view === 'board' && boards.length > 0 && (
-          <MachineFilter value={machine} onChange={setSelection} machines={[
-            { nodeId: LOCAL_NODE, label: localLabel, offline: failed,
-              status: failed ? intl.formatMessage({ id: 'settings.remote.machines.offline', defaultMessage: 'Offline' }) : undefined },
-            ...boards.map(b => ({
-              nodeId: b.nodeId!,
-              label: b.label, offline: !b.online,
-              status: b.loading ? intl.formatMessage({ id: 'common.loading', defaultMessage: 'Loading…' })
-                : b.online ? undefined : intl.formatMessage({ id: 'settings.remote.machines.offline', defaultMessage: 'Offline' }),
-              syncedAt: b.syncedAt,
-            })),
-          ]} />
-        )}
-        {view === 'board' && !logicalProjectId && localView && <ProjectFilterSelect value={filter} onChange={changeFilter} />}
-        {view === 'board' && !logicalProjectId && !localView && remoteId && <ProjectFilterSelect nodeId={remoteId} value={remoteFilter} onChange={setRemoteFilter} />}
-
-        {view === 'board' && localView && <Popover open={agentsOpen} onOpenChange={setAgentsOpen}>
-          <PopoverTrigger asChild>
-            <Button size="sm" variant="ghost" className="no-drag h-7 gap-1.5 text-xs text-muted-foreground hover:text-foreground">
-              <AgentStackIcon className="h-3.5 w-3.5" />
-              <FormattedMessage id="channel.section.agents" defaultMessage="Bots" />
-              {agentCount > 0 && <span className="text-xs tabular-nums text-muted-foreground">{agentCount}</span>}
+          {logicalProjectId && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="no-drag h-7 max-w-52 gap-1 text-xs"
+              onClick={() => onViewChange('board')}
+              aria-label={intl.formatMessage({ id: 'board.clearProject', defaultMessage: 'Clear project filter' })}
+            >
+              <span className="truncate">
+                {scoped.data?.name ?? intl.formatMessage({ id: 'sidebar.projects', defaultMessage: 'Projects' })}
+              </span>
+              <X className="size-3.5 shrink-0" />
             </Button>
-          </PopoverTrigger>
-          <PopoverContent align="end" className="w-64 p-0">
-            <AgentMenu
-              onOpenAgent={(agent) => {
-                setAgentsOpen(false)
-                setDetailAgent(agent)
-              }}
-              onManageAgents={() => {
-                setAgentsOpen(false)
-                useNavigationStore.getState().showMain({ kind: 'bots' })
-              }}
+          )}
+          {!logicalProjectId && view === 'board' && boards.length > 0 && (
+            <MachineFilter
+              value={machine}
+              onChange={setSelection}
+              machines={[
+                {
+                  nodeId: LOCAL_NODE,
+                  label: localLabel,
+                  offline: failed,
+                  status: failed
+                    ? intl.formatMessage({ id: 'settings.remote.machines.offline', defaultMessage: 'Offline' })
+                    : undefined,
+                },
+                ...boards.map((b) => ({
+                  nodeId: b.nodeId!,
+                  label: b.label,
+                  offline: !b.online,
+                  status: b.loading
+                    ? intl.formatMessage({ id: 'common.loading', defaultMessage: 'Loading…' })
+                    : b.online
+                      ? undefined
+                      : intl.formatMessage({ id: 'settings.remote.machines.offline', defaultMessage: 'Offline' }),
+                  syncedAt: b.syncedAt,
+                })),
+              ]}
             />
-          </PopoverContent>
-        </Popover>}
+          )}
+          {view === 'board' && !logicalProjectId && localView && (
+            <ProjectFilterSelect value={filter} onChange={changeFilter} />
+          )}
+          {view === 'board' && !logicalProjectId && !localView && remoteId && (
+            <ProjectFilterSelect nodeId={remoteId} value={remoteFilter} onChange={setRemoteFilter} />
+          )}
+
+          {view === 'board' && localView && (
+            <Popover open={agentsOpen} onOpenChange={setAgentsOpen}>
+              <PopoverTrigger asChild>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="no-drag h-7 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+                >
+                  <AgentStackIcon className="h-3.5 w-3.5" />
+                  <FormattedMessage id="channel.section.agents" defaultMessage="Bots" />
+                  {agentCount > 0 && <span className="text-xs tabular-nums text-muted-foreground">{agentCount}</span>}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-64 p-0">
+                <AgentMenu
+                  onOpenAgent={(agent) => {
+                    setAgentsOpen(false)
+                    setDetailAgent(agent)
+                  }}
+                  onManageAgents={() => {
+                    setAgentsOpen(false)
+                    useNavigationStore.getState().showMain({ kind: 'bots' })
+                  }}
+                />
+              </PopoverContent>
+            </Popover>
+          )}
         </div>
       </TitlebarRow>
 
@@ -197,41 +261,47 @@ export function BoardPage({ projectNode, logicalProjectId, view, onViewChange, o
         {mountedViews.has('board') && (
           <div className={cn('h-full', view !== 'board' && 'hidden')}>
             <PageVisibleContext value={pageVisible && view === 'board'}>
-            <TitlebarSlot value={view === 'board' ? slot : null}>
-              {logicalProjectId && scoped.isLoadingError ? <LoadFailed retry={scoped.refetch} /> : <TasksPage
-                linkedTaskIds={linkedTaskIds}
-                pendingScope={discovering || (!!logicalProjectId && scoped.isPending)}
-                showNewTask={!logicalProjectId}
-                boards={boards}
-                localLabel={localLabel}
-                machine={machine}
-                projectFilter={logicalProjectId || machine === 'all' ? null : remoteId ? remoteFilter : filter}
-                onOpenWorkspace={onOpenWorkspace}
-                onOpenChat={onOpenChat}
-                onOpenChannel={openChannel}
-                initialTaskNode={projectNode}
-                initialTaskId={initialTaskId}
-                onInitialTaskConsumed={onInitialTaskConsumed}
-              />}
-            </TitlebarSlot>
+              <TitlebarSlot value={view === 'board' ? slot : null}>
+                {logicalProjectId && scoped.isLoadingError ? (
+                  <LoadFailed retry={scoped.refetch} />
+                ) : (
+                  <TasksPage
+                    linkedTaskIds={linkedTaskIds}
+                    pendingScope={discovering || (!!logicalProjectId && scoped.isPending)}
+                    showNewTask={!logicalProjectId}
+                    boards={boards}
+                    localLabel={localLabel}
+                    machine={machine}
+                    projectFilter={logicalProjectId || machine === 'all' ? null : remoteId ? remoteFilter : filter}
+                    onOpenWorkspace={onOpenWorkspace}
+                    onOpenChat={onOpenChat}
+                    onOpenChannel={openChannel}
+                    initialTaskNode={projectNode}
+                    initialTaskId={initialTaskId}
+                    onInitialTaskConsumed={onInitialTaskConsumed}
+                  />
+                )}
+              </TitlebarSlot>
             </PageVisibleContext>
           </div>
         )}
         {mountedViews.has('channels') && (
           <div className={cn('h-full', view !== 'channels' && 'hidden')}>
             <PageVisibleContext value={pageVisible && view === 'channels'}>
-            <TitlebarSlot value={view === 'channels' ? slot : null}>
-              {route && route.nodeId !== channel.nodeId ? null : !channel.online ? <MachineUnavailable /> : (
-                <ChannelScope nodeId={channel.nodeId}>
-                  <ChannelsView
-                    projectFilter={route?.channelId == null ? channelFilter : null}
-                    onOpenTask={openTask}
-                    newChannelOpen={newChannelOpen}
-                    onNewChannelOpenChange={setNewChannelOpen}
-                  />
-                </ChannelScope>
-              )}
-            </TitlebarSlot>
+              <TitlebarSlot value={view === 'channels' ? slot : null}>
+                {route && route.nodeId !== channel.nodeId ? null : !channel.online ? (
+                  <MachineUnavailable />
+                ) : (
+                  <ChannelScope nodeId={channel.nodeId}>
+                    <ChannelsView
+                      projectFilter={route?.channelId == null ? channelFilter : null}
+                      onOpenTask={openTask}
+                      newChannelOpen={newChannelOpen}
+                      onNewChannelOpenChange={setNewChannelOpen}
+                    />
+                  </ChannelScope>
+                )}
+              </TitlebarSlot>
             </PageVisibleContext>
           </div>
         )}
@@ -245,7 +315,6 @@ export function BoardPage({ projectNode, logicalProjectId, view, onViewChange, o
           onOpenWorkspace={onOpenWorkspace}
         />
       )}
-
     </div>
   )
 }

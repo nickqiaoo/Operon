@@ -1,10 +1,10 @@
-import { useLayoutEffect } from "react"
-import { useAppShellStore } from "./app-shell-store"
-import { useEditorStore } from "./editor-store"
-import { useProjectStore } from "./project-store"
-import { useTabsStore, type CoordinatorPanels } from "./tabs-store"
-import { workspaceBucketKey } from "@/lib/chat-ref"
-import { projectsOn } from "./project-store"
+import { useLayoutEffect } from 'react'
+import { useAppShellStore } from './app-shell-store'
+import { useEditorStore } from './editor-store'
+import { useProjectStore } from './project-store'
+import { useTabsStore, type CoordinatorPanels } from './tabs-store'
+import { workspaceBucketKey } from '@/lib/chat-ref'
+import { projectsOn } from './project-store'
 
 type ProjectStoreState = ReturnType<typeof useProjectStore.getState>
 
@@ -16,7 +16,7 @@ export function switchPanelOwner(scope?: CoordinatorPanels) {
     const firstVisit = shell.panelWorkspaceKey !== scope.key && !shell.panelsOpenByWorkspace[scope.key]
     tabs.setActiveWorkspace(scope.key, scope)
     shell.switchPanelWorkspace(scope.key)
-    if (firstVisit && scope.sections.includes("overview")) shell.setRightPanelOpen(true)
+    if (firstVisit && scope.sections.includes('overview')) shell.setRightPanelOpen(true)
   } else if (tabs.coordinator) {
     const { activeWorkspaceId, activeNodeId } = useProjectStore.getState()
     const key = workspaceBucketKey(activeWorkspaceId, activeNodeId)
@@ -36,7 +36,7 @@ export interface WorkspaceSyncOptions {
 export const DESKTOP_WORKSPACE_SYNC: WorkspaceSyncOptions = {
   projectIdOf: (state) =>
     projectsOn(state, state.activeNodeId).find((project) =>
-      project.workspaces.some((workspace) => workspace.id === state.activeWorkspaceId)
+      project.workspaces.some((workspace) => workspace.id === state.activeWorkspaceId),
     )?.id ?? null,
   panelsPerWorkspace: true,
 }
@@ -79,7 +79,8 @@ export function bindWorkspaceStores({ projectIdOf, panelsPerWorkspace }: Workspa
       state.activeNodeId === previous.activeNodeId &&
       state.projects === previous.projects &&
       state.remoteProjects === previous.remoteProjects
-    ) return
+    )
+      return
     sync(state)
   })
 }

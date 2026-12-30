@@ -68,7 +68,11 @@ async function buildPrContext(repoPath: string, baseBranch: string): Promise<str
 
 /** Strip code fences the model sometimes wraps the whole answer in. */
 function stripFences(raw: string): string {
-  return raw.trim().replace(/^```[\w-]*\n?/, '').replace(/\n?```$/, '').trim()
+  return raw
+    .trim()
+    .replace(/^```[\w-]*\n?/, '')
+    .replace(/\n?```$/, '')
+    .trim()
 }
 
 /**

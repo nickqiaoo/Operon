@@ -1,7 +1,16 @@
 import path from 'node:path'
 import type { UIMessage } from 'ai'
 import { ChangeJournal, CheckpointStore, RewindService } from '../rewind/index.js'
-import { canTakeBack, changesBetween, netChange, sameState, takeBack, treesOf, type FileChange, type NetChange } from '../rewind/file-changes.js'
+import {
+  canTakeBack,
+  changesBetween,
+  netChange,
+  sameState,
+  takeBack,
+  treesOf,
+  type FileChange,
+  type NetChange,
+} from '../rewind/file-changes.js'
 
 /** Maximum rewind points kept per chat; older ones are pruned on each capture. */
 const MAX_CHECKPOINTS_PER_CHAT = 10
@@ -125,12 +134,21 @@ export async function previewRewind(
   const changes = await changesSince(chatId, messageUid.trim(), cwd)
   if (!changes || changes.length === 0) return { files: [] }
   const verdicts = await canTakeBack(cwd, changes)
-  const left = changes.flatMap((change, index) => (verdicts[index] === 'gone' ? [] : [{
-    change,
-    conflict: change.tangled || verdicts[index] === 'conflict',
-  }]))
+  const left = changes.flatMap((change, index) =>
+    verdicts[index] === 'gone'
+      ? []
+      : [
+          {
+            change,
+            conflict: change.tangled || verdicts[index] === 'conflict',
+          },
+        ],
+  )
   if (left.length === 0) return { files: [] }
-  const { before, after } = await treesOf(cwd, left.map(({ change }) => change))
+  const { before, after } = await treesOf(
+    cwd,
+    left.map(({ change }) => change),
+  )
   const counts = new Map((await RewindService.changedFilesBetween(cwd, before, after)).map((file) => [file.path, file]))
   return {
     files: left.map(({ change: { path: file, doubt, likely }, conflict }) => {
@@ -151,7 +169,8 @@ async function changesSince(chatId: number, messageUid: string, cwd: string): Pr
   if (from < 0) return null
   const now = Date.now()
   const steps: Step[] = []
-  for (let index = from; index < ordered.length; index++) steps.push(...await turnSteps(chatId, cwd, ordered, index, now))
+  for (let index = from; index < ordered.length; index++)
+    steps.push(...(await turnSteps(chatId, cwd, ordered, index, now)))
   return ownChanges(cwd, steps)
 }
 
@@ -248,17 +267,25 @@ interface Step extends FileChange {
 }
 
 /** What a turn changed, oldest first. */
-async function turnSteps(chatId: number, cwd: string, ordered: TurnPoint[], index: number, now: number): Promise<Step[]> {
+async function turnSteps(
+  chatId: number,
+  cwd: string,
+  ordered: TurnPoint[],
+  index: number,
+  now: number,
+): Promise<Step[]> {
   const turn = ordered[index]
-  const recorded = CheckpointStore.changes(chatId, turn.messageUid).map(({ path, before, after, doubt, source }): Step => ({
-    path,
-    before,
-    after,
-    ...(doubt ? { doubt: doubt === 'background' ? 'background' : 'concurrent-turn' } : {}),
-    ...(doubt === 'likely-own' ? { likely: 'own' } : doubt === 'likely-other' ? { likely: 'other' } : {}),
-    ...(source === 'rewind' ? { rewind: true } : {}),
-  }))
-  return turn.tracked ? recorded : [...await intervalSteps(cwd, ordered, index, now), ...recorded]
+  const recorded = CheckpointStore.changes(chatId, turn.messageUid).map(
+    ({ path, before, after, doubt, source }): Step => ({
+      path,
+      before,
+      after,
+      ...(doubt ? { doubt: doubt === 'background' ? 'background' : 'concurrent-turn' } : {}),
+      ...(doubt === 'likely-own' ? { likely: 'own' } : doubt === 'likely-other' ? { likely: 'other' } : {}),
+      ...(source === 'rewind' ? { rewind: true } : {}),
+    }),
+  )
+  return turn.tracked ? recorded : [...(await intervalSteps(cwd, ordered, index, now)), ...recorded]
 }
 
 /**
@@ -302,7 +329,10 @@ interface OwnChange extends NetChange {
 function withoutOthers(steps: readonly Step[]): readonly Step[] {
   const own = steps.findIndex((step) => !step.rewind && step.likely !== 'other')
   if (own < 0) return steps
-  const takenBack = steps.slice(0, own).map((step) => step.rewind).lastIndexOf(true)
+  const takenBack = steps
+    .slice(0, own)
+    .map((step) => step.rewind)
+    .lastIndexOf(true)
   return steps.filter((step, index) => step.likely !== 'other' || index < takenBack)
 }
 
@@ -321,7 +351,11 @@ async function ownChanges(cwd: string, steps: readonly Step[]): Promise<OwnChang
     if (sameState(net.before, net.after)) continue
     const doubtful = own.filter((step) => step.doubt)
     const { doubt, likely } = doubtful.find((step) => !step.likely) ?? doubtful[0] ?? {}
-    changes.push({ ...net, ...(doubt ? { doubt } : {}), ...(doubtful.every((step) => step.likely === likely) && likely ? { likely } : {}) })
+    changes.push({
+      ...net,
+      ...(doubt ? { doubt } : {}),
+      ...(doubtful.every((step) => step.likely === likely) && likely ? { likely } : {}),
+    })
   }
   return changes
 }
@@ -334,11 +368,20 @@ interface ShownTurn {
 }
 
 /** What a turn's agent changed, for showing; null when nothing, or it can no longer be read. */
-async function shownTurn(chatId: number, cwd: string, ordered: TurnPoint[], index: number, now: number): Promise<ShownTurn | null> {
+async function shownTurn(
+  chatId: number,
+  cwd: string,
+  ordered: TurnPoint[],
+  index: number,
+  now: number,
+): Promise<ShownTurn | null> {
   try {
     const steps = await turnSteps(chatId, cwd, ordered, index, now)
-    const changes = await ownChanges(cwd, steps.filter((step) => !step.rewind))
-    return changes.length > 0 ? { changes, ...await treesOf(cwd, changes) } : null
+    const changes = await ownChanges(
+      cwd,
+      steps.filter((step) => !step.rewind),
+    )
+    return changes.length > 0 ? { changes, ...(await treesOf(cwd, changes)) } : null
   } catch (error) {
     console.warn('[Rewind] Could not read what the turn changed:', error)
     return null
@@ -356,11 +399,7 @@ export interface TurnFileDiffs {
  * panel's "Last turn" scope. `messageUid` selects which turn (defaults to the
  * most recent).
  */
-export async function getTurnFileDiffs(
-  chatId: number,
-  cwd: string,
-  messageUid?: string,
-): Promise<TurnFileDiffs> {
+export async function getTurnFileDiffs(chatId: number, cwd: string, messageUid?: string): Promise<TurnFileDiffs> {
   const ordered = orderTurns(chatId)
   if (ordered.length === 0) return { snapshotId: null, files: [] }
 
@@ -391,20 +430,33 @@ export interface TurnDiffEntry {
 export async function getTurnDiffs(chatId: number, cwd: string): Promise<{ turns: TurnDiffEntry[] }> {
   const ordered = orderTurns(chatId)
   const now = Date.now()
-  const turns = await Promise.all(ordered.map(async ({ messageUid, snapshotId }, index): Promise<TurnDiffEntry[]> => {
-    const turn = await shownTurn(chatId, cwd, ordered, index, now)
-    if (!turn) return []
-    const uncertain = new Map(turn.changes.flatMap(({ path: file, doubt, likely }) =>
-      (doubt && likely !== 'own' ? [[file, likely === 'other' ? { uncertain: true, likelyOther: true } : { uncertain: true }] as const] : [])))
-    const files = (await RewindService.changedFilesBetween(cwd, turn.before, turn.after))
-      .map((file) => ({ ...file, ...uncertain.get(file.path) }))
-    return [{ messageUid, snapshotId, files, ...(uncertain.size > 0 ? { overlapped: true } : {}) }]
-  }))
+  const turns = await Promise.all(
+    ordered.map(async ({ messageUid, snapshotId }, index): Promise<TurnDiffEntry[]> => {
+      const turn = await shownTurn(chatId, cwd, ordered, index, now)
+      if (!turn) return []
+      const uncertain = new Map(
+        turn.changes.flatMap(({ path: file, doubt, likely }) =>
+          doubt && likely !== 'own'
+            ? [[file, likely === 'other' ? { uncertain: true, likelyOther: true } : { uncertain: true }] as const]
+            : [],
+        ),
+      )
+      const files = (await RewindService.changedFilesBetween(cwd, turn.before, turn.after)).map((file) => ({
+        ...file,
+        ...uncertain.get(file.path),
+      }))
+      return [{ messageUid, snapshotId, files, ...(uncertain.size > 0 ? { overlapped: true } : {}) }]
+    }),
+  )
   return { turns: turns.flat() }
 }
 
 /** The files one turn changed. */
-export async function getTurnFiles(chatId: number, cwd: string, messageUid: string): Promise<RewindService.TurnFileChange[]> {
+export async function getTurnFiles(
+  chatId: number,
+  cwd: string,
+  messageUid: string,
+): Promise<RewindService.TurnFileChange[]> {
   const ordered = orderTurns(chatId)
   const index = ordered.findIndex((turn) => turn.messageUid === messageUid)
   const turn = index < 0 ? null : await shownTurn(chatId, cwd, ordered, index, Date.now())
@@ -425,9 +477,13 @@ export interface UndoRewindParams {
  * Put back what a rewind took away, keeping whatever was edited since. Files
  * where that isn't possible stay as they are and are returned in `skipped`.
  */
-export async function undoRewind(
-  { cwd, chatId, written, backupSnapshotId, files }: UndoRewindParams,
-): Promise<{ success: boolean; message?: string; skipped?: string[] }> {
+export async function undoRewind({
+  cwd,
+  chatId,
+  written,
+  backupSnapshotId,
+  files,
+}: UndoRewindParams): Promise<{ success: boolean; message?: string; skipped?: string[] }> {
   if (!cwd || (!written && !backupSnapshotId)) {
     return { success: false, message: 'Missing backupSnapshotId or cwd' }
   }
@@ -445,7 +501,7 @@ export async function undoRewind(
         // Rewind reports absolute paths; the snapshot repo speaks project-relative
         // ones, with forward slashes on every platform.
         const relative = files.map((file) =>
-          (path.isAbsolute(file) ? path.relative(cwd, file) : file).replaceAll('\\', '/')
+          (path.isAbsolute(file) ? path.relative(cwd, file) : file).replaceAll('\\', '/'),
         )
         await RewindService.restoreFiles(cwd, backupSnapshotId!, relative)
       } else {

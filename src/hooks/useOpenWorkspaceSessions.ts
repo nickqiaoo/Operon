@@ -1,6 +1,6 @@
-import { useEffect } from "react"
-import { api } from "@/lib/api"
-import { useEditorStore } from "@/stores/editor-store"
+import { useEffect } from 'react'
+import { api } from '@/lib/api'
+import { useEditorStore } from '@/stores/editor-store'
 
 /** Workspaces whose agent sessions were already opened this app session. */
 const opened = new Set<number>()
@@ -33,7 +33,7 @@ export function useOpenWorkspaceSessions(workspaceId: number | null): void {
         sessions.forEach((session, index) => {
           store.openChatTab(
             `chat:${session.chatId}`,
-            session.title?.trim() || "Chat",
+            session.title?.trim() || 'Chat',
             hadTabs || index > 0 ? { background: true } : undefined,
             session.providerId ?? undefined,
           )
@@ -41,7 +41,7 @@ export function useOpenWorkspaceSessions(workspaceId: number | null): void {
       })
       .catch((error) => {
         opened.delete(workspaceId)
-        console.warn("[workspace-sessions] load failed:", error)
+        console.warn('[workspace-sessions] load failed:', error)
       })
   }, [workspaceId])
 }

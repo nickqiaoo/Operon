@@ -1,5 +1,5 @@
-import { defineMessages, type IntlShape, type MessageDescriptor } from "react-intl"
-import type { AgentSessionStatus, ScopedChatStatus, ChatScopeKind } from "@/types/channel"
+import { defineMessages, type IntlShape, type MessageDescriptor } from 'react-intl'
+import type { AgentSessionStatus, ScopedChatStatus, ChatScopeKind } from '@/types/channel'
 
 /**
  * Agent / binding session status labels as react-intl descriptors. These enum
@@ -8,10 +8,10 @@ import type { AgentSessionStatus, ScopedChatStatus, ChatScopeKind } from "@/type
  * statically extractable by @formatjs/cli (English is the source of truth).
  */
 export const AGENT_STATUS_MESSAGES = defineMessages({
-  active: { id: "channel.agentStatus.active", defaultMessage: "Active" },
-  idle: { id: "channel.agentStatus.idle", defaultMessage: "Idle" },
-  offline: { id: "channel.agentStatus.offline", defaultMessage: "Offline" },
-  completed: { id: "channel.agentStatus.completed", defaultMessage: "Completed" },
+  active: { id: 'channel.agentStatus.active', defaultMessage: 'Active' },
+  idle: { id: 'channel.agentStatus.idle', defaultMessage: 'Idle' },
+  offline: { id: 'channel.agentStatus.offline', defaultMessage: 'Offline' },
+  completed: { id: 'channel.agentStatus.completed', defaultMessage: 'Completed' },
 }) satisfies Record<AgentSessionStatus | ScopedChatStatus, MessageDescriptor>
 
 export function agentStatusLabel(intl: IntlShape, status: AgentSessionStatus | ScopedChatStatus): string {
@@ -23,12 +23,12 @@ export function agentStatusLabel(intl: IntlShape, status: AgentSessionStatus | S
  * names stay verbatim across locales.
  */
 export const SCOPE_MESSAGES = defineMessages({
-  app: { id: "channel.scope.app", defaultMessage: "channel" },
-  slack: { id: "channel.scope.slack", defaultMessage: "slack" },
-  telegram: { id: "channel.scope.telegram", defaultMessage: "telegram" },
-  linear: { id: "channel.scope.linear", defaultMessage: "linear" },
-  task: { id: "channel.scope.task", defaultMessage: "task" },
-  thread: { id: "channel.scope.thread", defaultMessage: "thread" },
+  app: { id: 'channel.scope.app', defaultMessage: 'channel' },
+  slack: { id: 'channel.scope.slack', defaultMessage: 'slack' },
+  telegram: { id: 'channel.scope.telegram', defaultMessage: 'telegram' },
+  linear: { id: 'channel.scope.linear', defaultMessage: 'linear' },
+  task: { id: 'channel.scope.task', defaultMessage: 'task' },
+  thread: { id: 'channel.scope.thread', defaultMessage: 'thread' },
 }) satisfies Record<ChatScopeKind, MessageDescriptor>
 
 export function scopeLabel(intl: IntlShape, kind: ChatScopeKind): string {

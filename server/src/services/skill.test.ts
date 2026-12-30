@@ -197,9 +197,9 @@ describe('updateSkill', () => {
     const result = await updateSkill('demo', { scope: 'project', workspacePath })
 
     expect(result.needsForce).toBeUndefined()
-    expect(
-      await readFile(path.join(workspacePath, '.agents', 'skills', 'demo', 'SKILL.md'), 'utf8'),
-    ).toContain('upstream rewrote this')
+    expect(await readFile(path.join(workspacePath, '.agents', 'skills', 'demo', 'SKILL.md'), 'utf8')).toContain(
+      'upstream rewrote this',
+    )
   })
 
   it('reports a no-op when the source is unchanged', async () => {

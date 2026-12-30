@@ -1,147 +1,181 @@
-import { memo, useCallback, useMemo, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
-import { Server } from 'lucide-react';
-import { useIntl } from 'react-intl';
-import type { SshEnvironmentRef } from '@shared/ssh-environment';
-import { Context, ContextContent, ContextDetailedContent, ContextTrigger } from '@/components/ai-elements/context';
-import { getChatDraftSkills, setChatDraftSkills } from '@/lib/chat-drafts';
-import { hasNativeComposer } from '@/lib/native-composer';
-import { cn } from '@/lib/utils';
-import { annotationsForWorkspace, useAnnotationsStore } from '@/stores/annotations-store';
-import { useChatPromptSuggestion } from '@/stores/chat-prompt-suggestion-store';
-import { lineCommentsForWorkspace, useLineCommentsStore } from '@/stores/line-comments-store';
-import { findWorkspaceOn, useProjectStore } from '@/stores/project-store';
-import { selectedTextForChat, useSelectedTextStore } from '@/stores/selected-text-store';
-import { AnnotationTray } from '../AnnotationTray';
-import { AppContextTray } from '../comments/AppContextTray';
-import { LineCommentTray } from '../comments/LineCommentTray';
-import { SelectedTextTray } from '../comments/SelectedTextTray';
-import { ChatComposer } from '../components/ChatComposer';
-import { DraftChatBar } from '../components/DraftChatBar';
-import { EnvironmentPicker } from '../components/EnvironmentPicker';
-import { GoalBanner } from '../components/GoalBanner';
-import { MobileContextUsage } from '../components/MobileContextUsage';
-import { RemoteMachineLabel } from '../components/RemoteChatStatus';
-import { ScheduledTray } from '../components/ScheduledTray';
-import { SteerTray } from '../components/SteerTray';
-import { TodoQueue } from '../components/TodoWriteRenderer';
-import type { VoiceBinding } from '../components/VoiceChat';
-import { WorkflowApprovalsBar } from '../components/WorkflowRunsWatcher';
-import type { useAgentSwitch } from '../hooks/useAgentSwitch';
-import type { useChatRuntime } from '../hooks/useChatRuntime';
-import type { SlashCommandItem } from '../hooks/useModelManagement';
-import type { useRecentDerivedState } from '../hooks/useRecentDerivedState';
-import { quotaSendTime } from '../utils/quota-send-time';
-import { CacheExpiredNotice, CompactionNotice, ConnectionNotice, type ConnectionState } from './ComposerNotices';
-import { useChatSession, useChatSessionStore } from './session-store';
-import type { ChatIdentity } from './useChatIdentity';
-import type { SubmitFromComposer } from './useComposerSubmit';
-import type { GoalMode } from './useGoalMode';
-import type { SessionUsage } from './useSessionUsage';
-import type { SteerQueue } from './useSteerQueue';
-import type { TurnControls } from './useTurnControls';
-import type { TurnSettings } from './useTurnSettings';
+import { memo, useCallback, useMemo, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
+import { Server } from 'lucide-react'
+import { useIntl } from 'react-intl'
+import type { SshEnvironmentRef } from '@shared/ssh-environment'
+import { Context, ContextContent, ContextDetailedContent, ContextTrigger } from '@/components/ai-elements/context'
+import { getChatDraftSkills, setChatDraftSkills } from '@/lib/chat-drafts'
+import { hasNativeComposer } from '@/lib/native-composer'
+import { cn } from '@/lib/utils'
+import { annotationsForWorkspace, useAnnotationsStore } from '@/stores/annotations-store'
+import { useChatPromptSuggestion } from '@/stores/chat-prompt-suggestion-store'
+import { lineCommentsForWorkspace, useLineCommentsStore } from '@/stores/line-comments-store'
+import { findWorkspaceOn, useProjectStore } from '@/stores/project-store'
+import { selectedTextForChat, useSelectedTextStore } from '@/stores/selected-text-store'
+import { AnnotationTray } from '../AnnotationTray'
+import { AppContextTray } from '../comments/AppContextTray'
+import { LineCommentTray } from '../comments/LineCommentTray'
+import { SelectedTextTray } from '../comments/SelectedTextTray'
+import { ChatComposer } from '../components/ChatComposer'
+import { DraftChatBar } from '../components/DraftChatBar'
+import { EnvironmentPicker } from '../components/EnvironmentPicker'
+import { GoalBanner } from '../components/GoalBanner'
+import { MobileContextUsage } from '../components/MobileContextUsage'
+import { RemoteMachineLabel } from '../components/RemoteChatStatus'
+import { ScheduledTray } from '../components/ScheduledTray'
+import { SteerTray } from '../components/SteerTray'
+import { TodoQueue } from '../components/TodoWriteRenderer'
+import type { VoiceBinding } from '../components/VoiceChat'
+import { WorkflowApprovalsBar } from '../components/WorkflowRunsWatcher'
+import type { useAgentSwitch } from '../hooks/useAgentSwitch'
+import type { useChatRuntime } from '../hooks/useChatRuntime'
+import type { SlashCommandItem } from '../hooks/useModelManagement'
+import type { useRecentDerivedState } from '../hooks/useRecentDerivedState'
+import { quotaSendTime } from '../utils/quota-send-time'
+import { CacheExpiredNotice, CompactionNotice, ConnectionNotice, type ConnectionState } from './ComposerNotices'
+import { useChatSession, useChatSessionStore } from './session-store'
+import type { ChatIdentity } from './useChatIdentity'
+import type { SubmitFromComposer } from './useComposerSubmit'
+import type { GoalMode } from './useGoalMode'
+import type { SessionUsage } from './useSessionUsage'
+import type { SteerQueue } from './useSteerQueue'
+import type { TurnControls } from './useTurnControls'
+import type { TurnSettings } from './useTurnSettings'
 
-type Runtime = ReturnType<typeof useChatRuntime>;
-type Derived = ReturnType<typeof useRecentDerivedState>;
-type AgentSwitch = ReturnType<typeof useAgentSwitch>;
+type Runtime = ReturnType<typeof useChatRuntime>
+type Derived = ReturnType<typeof useRecentDerivedState>
+type AgentSwitch = ReturnType<typeof useAgentSwitch>
 
 interface ComposerDockProps {
-  chat: ChatIdentity;
+  chat: ChatIdentity
   /** The saved id as soon as there is one, which on a first send is before the tab has it. */
-  liveChatId: number | undefined;
-  dockRef: RefObject<HTMLDivElement | null>;
-  pillsRef: RefObject<HTMLDivElement | null>;
+  liveChatId: number | undefined
+  dockRef: RefObject<HTMLDivElement | null>
+  pillsRef: RefObject<HTMLDivElement | null>
   /** The transcript's scrollbar gutter, so both columns stay the same width. */
-  gutter: number;
-  visible: boolean;
+  gutter: number
+  visible: boolean
   /** The transcript is loading, or did not load: nothing to write to yet. */
-  hidden: boolean;
-  status: Runtime['status'];
-  isGenerating: boolean;
+  hidden: boolean
+  status: Runtime['status']
+  isGenerating: boolean
   /** Stopped, and the node is still saving the partial reply. */
-  turnSettling: boolean;
-  canDynamicSwitch: boolean;
-  onStop: () => void;
-  onSubmit: SubmitFromComposer;
-  queue: SteerQueue;
-  settings: TurnSettings;
-  controls: TurnControls;
-  goal: GoalMode;
-  usage: SessionUsage;
+  turnSettling: boolean
+  canDynamicSwitch: boolean
+  onStop: () => void
+  onSubmit: SubmitFromComposer
+  queue: SteerQueue
+  settings: TurnSettings
+  controls: TurnControls
+  goal: GoalMode
+  usage: SessionUsage
   /** The provider has a Session panel, which then shows the context window. */
-  usageInPanel: boolean;
+  usageInPanel: boolean
   /** Undefined where the chat cannot move to another agent. */
-  onSwitchAgent: AgentSwitch['requestSwitch'] | undefined;
-  otherAgentModels: AgentSwitch['otherAgentModels'];
-  onModelsOpen: () => void;
-  voice: VoiceBinding | undefined;
+  onSwitchAgent: AgentSwitch['requestSwitch'] | undefined
+  otherAgentModels: AgentSwitch['otherAgentModels']
+  onModelsOpen: () => void
+  voice: VoiceBinding | undefined
   /** A Bot runs this chat, so what a turn runs with is not picked here. */
-  botManaged: boolean;
-  header?: ReactNode;
-  connection: ConnectionState;
-  compactingInTurn: boolean;
-  compacted: Derived['compactedInfo'];
-  cacheExpired: boolean;
-  onDismissCacheExpired: () => void;
-  todos: Derived['latestTodos'];
+  botManaged: boolean
+  header?: ReactNode
+  connection: ConnectionState
+  compactingInTurn: boolean
+  compacted: Derived['compactedInfo']
+  cacheExpired: boolean
+  onDismissCacheExpired: () => void
+  todos: Derived['latestTodos']
   /** Nothing sent yet: the agent and workspace can still be chosen. */
-  isDraft: boolean;
+  isDraft: boolean
   /** The agent this chat was saved with, once history says. */
-  savedProviderId: string | undefined;
-  sshEnvironment: SshEnvironmentRef | undefined;
-  readOnlyReason: string | null;
-  mobileKeyboardOpen: boolean;
+  savedProviderId: string | undefined
+  sshEnvironment: SshEnvironmentRef | undefined
+  readOnlyReason: string | null
+  mobileKeyboardOpen: boolean
 }
 
 /** Everything below the transcript: notices, what is queued, what goes with the next message, the composer. */
 export const ComposerDock = memo(function ComposerDock({
-  chat, liveChatId, dockRef, pillsRef, gutter, visible, hidden, status, isGenerating, turnSettling, canDynamicSwitch,
-  onStop, onSubmit, queue, settings, controls, goal, usage, usageInPanel, onSwitchAgent, otherAgentModels, onModelsOpen,
-  voice, botManaged, header, connection, compactingInTurn, compacted, cacheExpired, onDismissCacheExpired, todos,
-  isDraft, savedProviderId, sshEnvironment, readOnlyReason, mobileKeyboardOpen,
+  chat,
+  liveChatId,
+  dockRef,
+  pillsRef,
+  gutter,
+  visible,
+  hidden,
+  status,
+  isGenerating,
+  turnSettling,
+  canDynamicSwitch,
+  onStop,
+  onSubmit,
+  queue,
+  settings,
+  controls,
+  goal,
+  usage,
+  usageInPanel,
+  onSwitchAgent,
+  otherAgentModels,
+  onModelsOpen,
+  voice,
+  botManaged,
+  header,
+  connection,
+  compactingInTurn,
+  compacted,
+  cacheExpired,
+  onDismissCacheExpired,
+  todos,
+  isDraft,
+  savedProviderId,
+  sshEnvironment,
+  readOnlyReason,
+  mobileKeyboardOpen,
 }: ComposerDockProps) {
-  const { chatId, dbChatId, nodeId, composerScope, isMobile, isBotHome } = chat;
-  const session = useChatSessionStore();
-  const steers = useChatSession((state) => state.steers);
-  const changingEnvironment = useChatSession((state) => state.changingEnvironment);
-  const bindingVoice = useChatSession((state) => state.bindingVoice);
-  const compacting = useChatSession((state) => state.compacting) || compactingInTurn;
-  const pendingSkill = useChatSession((state) => state.pendingSkill);
-  const consumePendingSkill = useCallback(() => session.setState({ pendingSkill: null }), [session]);
+  const { chatId, dbChatId, nodeId, composerScope, isMobile, isBotHome } = chat
+  const session = useChatSessionStore()
+  const steers = useChatSession((state) => state.steers)
+  const changingEnvironment = useChatSession((state) => state.changingEnvironment)
+  const bindingVoice = useChatSession((state) => state.bindingVoice)
+  const compacting = useChatSession((state) => state.compacting) || compactingInTurn
+  const pendingSkill = useChatSession((state) => state.pendingSkill)
+  const consumePendingSkill = useCallback(() => session.setState({ pendingSkill: null }), [session])
 
-  const runsElsewhere = !!sshEnvironment;
-  const nativeComposer = isMobile && hasNativeComposer();
-  const pending = usePendingContext(chat, runsElsewhere);
+  const runsElsewhere = !!sshEnvironment
+  const nativeComposer = isMobile && hasNativeComposer()
+  const pending = usePendingContext(chat, runsElsewhere)
   // Claude Code's guess at what the user types next, pushed after each turn.
-  const promptSuggestion = useChatPromptSuggestion(chat.chatRef);
-  const messagePlaceholder = useMessagePlaceholder(chat);
-  const [initialSkills] = useState(() => getChatDraftSkills(chatId));
-  const saveSkills = useCallback((skills: SlashCommandItem[]) => setChatDraftSkills(chatId, skills), [chatId]);
-  const steerable = isGenerating && settings.supportsInjection && !!liveChatId;
+  const promptSuggestion = useChatPromptSuggestion(chat.chatRef)
+  const messagePlaceholder = useMessagePlaceholder(chat)
+  const [initialSkills] = useState(() => getChatDraftSkills(chatId))
+  const saveSkills = useCallback((skills: SlashCommandItem[]) => setChatDraftSkills(chatId, skills), [chatId])
+  const steerable = isGenerating && settings.supportsInjection && !!liveChatId
 
   return (
     <div
       ref={dockRef}
       style={{ '--transcript-gutter': `${gutter}px` } as CSSProperties}
       className={cn(
-        "relative w-full mx-auto pt-0",
+        'relative w-full mx-auto pt-0',
         isBotHome
-          ? "max-w-[min(48rem,calc(100%-2*var(--transcript-gutter,0px)))] px-6 pb-5"
-          : "max-w-[min(56rem,calc(100%-2*var(--transcript-gutter,0px)))] px-4 pb-[max(1rem,var(--ios-shell-safe-bottom,0px))]",
+          ? 'max-w-[min(48rem,calc(100%-2*var(--transcript-gutter,0px)))] px-6 pb-5'
+          : 'max-w-[min(56rem,calc(100%-2*var(--transcript-gutter,0px)))] px-4 pb-[max(1rem,var(--ios-shell-safe-bottom,0px))]',
         // Phone: floats over the bottom of the transcript, which scrolls on
         // under its glass (the card itself is frosted; around it, nothing).
         // `absolute` also anchors the floating metrics row (see below).
-        isMobile && "absolute inset-x-0 bottom-0 z-20 px-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))]",
+        isMobile && 'absolute inset-x-0 bottom-0 z-20 px-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))]',
         isMobile &&
-          "group-data-[keyboard-open=true]/mobile-shell:fixed group-data-[keyboard-open=true]/mobile-shell:bottom-[var(--keyboard-height)] group-data-[keyboard-open=true]/mobile-shell:z-50 group-data-[keyboard-open=true]/mobile-shell:max-w-none group-data-[keyboard-open=true]/mobile-shell:px-4 group-data-[keyboard-open=true]/mobile-shell:pb-1 group-data-[keyboard-open=true]/mobile-shell:pt-2",
+          'group-data-[keyboard-open=true]/mobile-shell:fixed group-data-[keyboard-open=true]/mobile-shell:bottom-[var(--keyboard-height)] group-data-[keyboard-open=true]/mobile-shell:z-50 group-data-[keyboard-open=true]/mobile-shell:max-w-none group-data-[keyboard-open=true]/mobile-shell:px-4 group-data-[keyboard-open=true]/mobile-shell:pb-1 group-data-[keyboard-open=true]/mobile-shell:pt-2',
         // Hidden, not unmounted, while the transcript loads: the composer keeps
         // its draft and its measured height, and it can't be tapped or focused.
-        hidden && "invisible"
+        hidden && 'invisible',
       )}
     >
       <ConnectionNotice connection={connection} glass={isMobile} />
       <CompactionNotice compacting={compacting} compacted={compacted} glass={isMobile} />
-      {cacheExpired && <CacheExpiredNotice usedTokens={usage.usedTokens} onDismiss={onDismissCacheExpired} glass={isMobile} />}
+      {cacheExpired && (
+        <CacheExpiredNotice usedTokens={usage.usedTokens} onDismiss={onDismissCacheExpired} glass={isMobile} />
+      )}
       {!usageInPanel && <ContextPill pillsRef={pillsRef} chat={chat} context={usage.context} />}
       {todos.length > 0 && (
         <div className="mb-2 max-h-[150px] overflow-y-auto rounded-xl border border-border/50 bg-background px-3 py-2 code-scrollbar dark:border-border/35">
@@ -180,8 +214,8 @@ export const ComposerDock = memo(function ComposerDock({
         <div
           role="status"
           className={cn(
-            "rounded-xl px-4 py-3 text-xs text-muted-foreground",
-            isMobile ? "liquid-glass" : "border border-border/50 bg-muted/20 dark:border-border/35",
+            'rounded-xl px-4 py-3 text-xs text-muted-foreground',
+            isMobile ? 'liquid-glass' : 'border border-border/50 bg-muted/20 dark:border-border/35',
           )}
         >
           {readOnlyReason}
@@ -238,7 +272,9 @@ export const ComposerDock = memo(function ComposerDock({
             serviceTierOptions={settings.serviceTierOptions}
             currentServiceTier={settings.currentServiceTier}
             toggleFastMode={controls.toggleFastMode}
-            contextWindow={botManaged || (isMobile && !usageInPanel && !nativeComposer) ? undefined : usage.contextWindow}
+            contextWindow={
+              botManaged || (isMobile && !usageInPanel && !nativeComposer) ? undefined : usage.contextWindow
+            }
             goalSupported={goal.supported}
             goalArmed={goal.armed}
             onToggleGoal={goal.toggle}
@@ -260,69 +296,110 @@ export const ComposerDock = memo(function ComposerDock({
         </>
       )}
     </div>
-  );
-});
+  )
+})
 
-const removeQuote = (id: string) => useSelectedTextStore.getState().remove(id);
+const removeQuote = (id: string) => useSelectedTextStore.getState().remove(id)
 
 /** What is waiting to go out with the next message, as far as the composer has to know. */
 function usePendingContext({ composerScope, nodeId, dbChatId }: ChatIdentity, runsElsewhere: boolean) {
-  const annotationItems = useAnnotationsStore((state) => state.items);
-  const lineComments = useLineCommentsStore((state) => lineCommentsForWorkspace(state.items, composerScope, nodeId).length > 0);
-  const selectedText = useSelectedTextStore((state) => state.items);
+  const annotationItems = useAnnotationsStore((state) => state.items)
+  const lineComments = useLineCommentsStore(
+    (state) => lineCommentsForWorkspace(state.items, composerScope, nodeId).length > 0,
+  )
+  const selectedText = useSelectedTextStore((state) => state.items)
   return useMemo(() => {
-    if (runsElsewhere) return { any: false, hasPreviewNotes: false, quotes: [] };
-    const annotations = annotationsForWorkspace(annotationItems, composerScope, nodeId, dbChatId);
-    const quotes = selectedTextForChat(selectedText, composerScope, dbChatId, nodeId);
+    if (runsElsewhere) return { any: false, hasPreviewNotes: false, quotes: [] }
+    const annotations = annotationsForWorkspace(annotationItems, composerScope, nodeId, dbChatId)
+    const quotes = selectedTextForChat(selectedText, composerScope, dbChatId, nodeId)
     return {
       any: annotations.length > 0 || lineComments || quotes.length > 0,
       hasPreviewNotes: annotations.some((note) => note.preview),
       quotes,
-    };
-  }, [runsElsewhere, annotationItems, lineComments, selectedText, composerScope, nodeId, dbChatId]);
+    }
+  }, [runsElsewhere, annotationItems, lineComments, selectedText, composerScope, nodeId, dbChatId])
 }
 
 /** Where a chat is not an ordinary one, the empty composer says who is being written to. */
-function useMessagePlaceholder({ embedded, isProjectChat, isReviewChat, isBotHome, coordinatorTitle }: ChatIdentity): string | undefined {
-  const intl = useIntl();
-  if (embedded) return intl.formatMessage({ id: 'project.thread.reply', defaultMessage: 'Reply directly to this thread…' });
-  if (isProjectChat) return intl.formatMessage({ id: 'project.chat.message', defaultMessage: 'Message the project…' });
-  if (isReviewChat) return intl.formatMessage({ id: 'codeReview.assistant.placeholder', defaultMessage: 'Ask about this pull request…' });
-  if (isBotHome && coordinatorTitle) return intl.formatMessage({ id: 'bots.messagePlaceholder', defaultMessage: 'Message {name}…' }, { name: coordinatorTitle });
-  return undefined;
+function useMessagePlaceholder({
+  embedded,
+  isProjectChat,
+  isReviewChat,
+  isBotHome,
+  coordinatorTitle,
+}: ChatIdentity): string | undefined {
+  const intl = useIntl()
+  if (embedded)
+    return intl.formatMessage({ id: 'project.thread.reply', defaultMessage: 'Reply directly to this thread…' })
+  if (isProjectChat) return intl.formatMessage({ id: 'project.chat.message', defaultMessage: 'Message the project…' })
+  if (isReviewChat)
+    return intl.formatMessage({
+      id: 'codeReview.assistant.placeholder',
+      defaultMessage: 'Ask about this pull request…',
+    })
+  if (isBotHome && coordinatorTitle)
+    return intl.formatMessage(
+      { id: 'bots.messagePlaceholder', defaultMessage: 'Message {name}…' },
+      { name: coordinatorTitle },
+    )
+  return undefined
 }
 
 /**
  * Where the chat runs: chosen here before the first send, stated afterwards
  * when it is somewhere else (an SSH host, another of the user's machines).
  */
-function EnvironmentLine({ chat, isDraft, sshEnvironment, canPick, busy }: {
-  chat: ChatIdentity;
-  isDraft: boolean;
-  sshEnvironment: SshEnvironmentRef | undefined;
+function EnvironmentLine({
+  chat,
+  isDraft,
+  sshEnvironment,
+  canPick,
+  busy,
+}: {
+  chat: ChatIdentity
+  isDraft: boolean
+  sshEnvironment: SshEnvironmentRef | undefined
   /** This agent can move between environments during a conversation. */
-  canPick: boolean;
-  busy: boolean;
+  canPick: boolean
+  busy: boolean
 }) {
-  const { chatId, tab, dbChatId, providerId, nodeId, workspaceId, isMobile } = chat;
-  const session = useChatSessionStore();
-  const bindingVoice = useChatSession((state) => state.bindingVoice);
-  const setChanging = useCallback((changingEnvironment: boolean) => session.setState({ changingEnvironment }), [session]);
-  const localDir = useProjectStore((s) => findWorkspaceOn(s, nodeId, workspaceId)?.worktreePath ?? null);
+  const { chatId, tab, dbChatId, providerId, nodeId, workspaceId, isMobile } = chat
+  const session = useChatSessionStore()
+  const bindingVoice = useChatSession((state) => state.bindingVoice)
+  const setChanging = useCallback(
+    (changingEnvironment: boolean) => session.setState({ changingEnvironment }),
+    [session],
+  )
+  const localDir = useProjectStore((s) => findWorkspaceOn(s, nodeId, workspaceId)?.worktreePath ?? null)
 
   if (isDraft) {
     return (
       <div inert={bindingVoice} className="contents">
-        <DraftChatBar onChanging={setChanging} tabId={chatId} providerId={tab?.providerId ?? providerId} workspaceId={workspaceId} sshEnvironment={sshEnvironment} isMobile={isMobile} />
+        <DraftChatBar
+          onChanging={setChanging}
+          tabId={chatId}
+          providerId={tab?.providerId ?? providerId}
+          workspaceId={workspaceId}
+          sshEnvironment={sshEnvironment}
+          isMobile={isMobile}
+        />
       </div>
-    );
+    )
   }
   if (dbChatId && canPick && !tab?.isSubAgent && !tab?.isSideChat) {
     return (
       <div className="mb-1.5 flex min-w-0 items-center px-1">
-        <EnvironmentPicker onChanging={setChanging} tabId={chatId} chatId={dbChatId} selected={sshEnvironment} localDir={localDir} isMobile={isMobile} busy={busy} />
+        <EnvironmentPicker
+          onChanging={setChanging}
+          tabId={chatId}
+          chatId={dbChatId}
+          selected={sshEnvironment}
+          localDir={localDir}
+          isMobile={isMobile}
+          busy={busy}
+        />
       </div>
-    );
+    )
   }
   if (sshEnvironment) {
     return (
@@ -331,9 +408,9 @@ function EnvironmentLine({ chat, isDraft, sshEnvironment, canPick, busy }: {
         <span className="truncate">{sshEnvironment.name}</span>
         <span className="shrink-0">SSH</span>
       </div>
-    );
+    )
   }
-  return nodeId != null ? <RemoteMachineLabel nodeId={nodeId} /> : null;
+  return nodeId != null ? <RemoteMachineLabel nodeId={nodeId} /> : null
 }
 
 /**
@@ -342,10 +419,14 @@ function EnvironmentLine({ chat, isDraft, sshEnvironment, canPick, busy }: {
  * instead of sitting in the layout, so it costs no height. The row lets clicks
  * through to the transcript underneath; only the pill itself takes them.
  */
-function ContextPill({ pillsRef, chat: { dbChatId, isMobile }, context }: {
-  pillsRef: RefObject<HTMLDivElement | null>;
-  chat: ChatIdentity;
-  context: SessionUsage['context'];
+function ContextPill({
+  pillsRef,
+  chat: { dbChatId, isMobile },
+  context,
+}: {
+  pillsRef: RefObject<HTMLDivElement | null>
+  chat: ChatIdentity
+  context: SessionUsage['context']
 }) {
   const details = context && {
     chatId: dbChatId,
@@ -353,29 +434,32 @@ function ContextPill({ pillsRef, chat: { dbChatId, isMobile }, context }: {
     maxTokens: context.maxTokens,
     usage: context.usage,
     usedTokens: context.usedTokens,
-  };
+  }
   return (
     <div
       ref={pillsRef}
       className={cn(
-        "flex items-start gap-2",
+        'flex items-start gap-2',
         isMobile
-          ? "pointer-events-none absolute bottom-full right-3 z-20 mb-1 max-w-[calc(100%-1.5rem)] flex-wrap justify-end [&>*]:pointer-events-auto"
-          // Spans the composer's width (not sized to content) so the
-          // `@container` queries below still have a width to measure.
-          : "@container pointer-events-none absolute inset-x-4 bottom-full z-10 mb-2 min-w-0 flex-nowrap items-center justify-end [&>*]:pointer-events-auto"
+          ? 'pointer-events-none absolute bottom-full right-3 z-20 mb-1 max-w-[calc(100%-1.5rem)] flex-wrap justify-end [&>*]:pointer-events-auto'
+          : // Spans the composer's width (not sized to content) so the
+            // `@container` queries below still have a width to measure.
+            '@container pointer-events-none absolute inset-x-4 bottom-full z-10 mb-2 min-w-0 flex-nowrap items-center justify-end [&>*]:pointer-events-auto',
       )}
     >
-      {details && (isMobile ? <MobileContextUsage {...details} /> : (
-        <Context {...details}>
-          <ContextTrigger className={PILL_CLASS} />
-          <ContextContent>
-            <ContextDetailedContent />
-          </ContextContent>
-        </Context>
-      ))}
+      {details &&
+        (isMobile ? (
+          <MobileContextUsage {...details} />
+        ) : (
+          <Context {...details}>
+            <ContextTrigger className={PILL_CLASS} />
+            <ContextContent>
+              <ContextDetailedContent />
+            </ContextContent>
+          </Context>
+        ))}
     </div>
-  );
+  )
 }
 
 // Keep the blur small: at 24px the black text underneath averaged out into a
@@ -384,4 +468,4 @@ function ContextPill({ pillsRef, chat: { dbChatId, isMobile }, context }: {
 // `!`: the triggers' own `shadow-none` survives cn(), which can't tell that
 // the custom `shadow-card` replaces it.
 const PILL_CLASS =
-  "shrink-0 border-border/50 bg-popover/75 shadow-card! backdrop-blur-sm backdrop-saturate-[1.8] dark:border-border/35 @max-[460px]:gap-1 @max-[460px]:px-2";
+  'shrink-0 border-border/50 bg-popover/75 shadow-card! backdrop-blur-sm backdrop-saturate-[1.8] dark:border-border/35 @max-[460px]:gap-1 @max-[460px]:px-2'

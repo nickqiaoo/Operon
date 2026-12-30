@@ -37,10 +37,7 @@ import { inputText } from './message-utils.js'
 import { stripSupersededParts } from '../../../../shared/superseded-part.js'
 import { UiReplyStream } from '../visual/ui-stream.js'
 import { trackAppResults } from '../mcp-apps/call-results.js'
-import {
-  attachHostApprovalStream,
-  observeHostApprovalStreamPart,
-} from './host-approval-broker.js'
+import { attachHostApprovalStream, observeHostApprovalStreamPart } from './host-approval-broker.js'
 
 interface PreparedMetadataState {
   hasExplicitMetadata: boolean
@@ -63,8 +60,8 @@ const partId = (p: RuntimeStreamPart): string => {
 }
 const logPart = (p: RuntimeStreamPart): void => {
   if (!partDebugEnabled()) return
-  const parent = (p as { providerMetadata?: { operon?: { parentToolCallId?: string } } })
-    .providerMetadata?.operon?.parentToolCallId
+  const parent = (p as { providerMetadata?: { operon?: { parentToolCallId?: string } } }).providerMetadata?.operon
+    ?.parentToolCallId
   console.error(`[part] ${p.type} id=${JSON.stringify(partId(p))}${parent ? ` parent=${JSON.stringify(parent)}` : ''}`)
 }
 
@@ -253,7 +250,8 @@ function createCheckpointPacer(onCheckpoint: (message: UIMessage) => number | vo
     deliver(message: UIMessage): void {
       if (!open) return
       const requested = onCheckpoint(message)
-      gapMs = typeof requested === 'number' ? Math.max(CHECKPOINT_MIN_INTERVAL_MS, requested) : CHECKPOINT_MIN_INTERVAL_MS
+      gapMs =
+        typeof requested === 'number' ? Math.max(CHECKPOINT_MIN_INTERVAL_MS, requested) : CHECKPOINT_MIN_INTERVAL_MS
     },
     close(): void {
       open = false
@@ -281,9 +279,7 @@ export function runAgentTurn(session: AgentSession, input: AgentTurnInput): Agen
   const turnChatId = input.traffic?.chatId
   const appResults = turnChatId != null && turnChatId > 0 ? trackAppResults(turnChatId) : undefined
 
-  const recorder = input.traffic
-    ? createTrafficRecorder({ requestId: input.requestId, ...input.traffic })
-    : null
+  const recorder = input.traffic ? createTrafficRecorder({ requestId: input.requestId, ...input.traffic }) : null
   const parts: AsyncIterable<RuntimeStreamPart> = recorder ? recorder.tee(rawParts) : rawParts
 
   const metaState: PreparedMetadataState = { hasExplicitMetadata: false }
@@ -300,11 +296,14 @@ export function runAgentTurn(session: AgentSession, input: AgentTurnInput): Agen
 
   const preparedStream = new ReadableStream<PreparedTextStreamPart<UiMessageMetadata>>({
     start(controller) {
-      ui = new UiReplyStream(part => {
-        if (streamClosed) return
-        if (part.text) input.onPart?.(part)
-        controller.enqueue({ part })
-      }, { signal: input.signal })
+      ui = new UiReplyStream(
+        (part) => {
+          if (streamClosed) return
+          if (part.text) input.onPart?.(part)
+          controller.enqueue({ part })
+        },
+        { signal: input.signal },
+      )
       const chatId = input.traffic?.chatId
       if (chatId == null || chatId <= 0) return
       detachHostApprovalStream = attachHostApprovalStream(chatId, (part) => {
@@ -338,7 +337,13 @@ export function runAgentTurn(session: AgentSession, input: AgentTurnInput): Agen
       }
       // An echoed steer is displayed and persisted as the user's message alone.
       if (next.value.type === 'injected-input' && next.value.text.startsWith('<voice_conversation_background>\n')) {
-        next.value = { ...next.value, text: next.value.text.replace(/^<voice_conversation_background>[\s\S]*?<\/voice_conversation_background>\s*/, '') }
+        next.value = {
+          ...next.value,
+          text: next.value.text.replace(
+            /^<voice_conversation_background>[\s\S]*?<\/voice_conversation_background>\s*/,
+            '',
+          ),
+        }
       }
       logPart(next.value)
       if (appResults) next.value = appResults.attach(next.value)
@@ -351,7 +356,10 @@ export function runAgentTurn(session: AgentSession, input: AgentTurnInput): Agen
         controller.enqueue({})
         return
       }
-      if ((next.value.type === 'text-end' || next.value.type === 'text-delta') && next.value.providerMetadata?.operonUI) {
+      if (
+        (next.value.type === 'text-end' || next.value.type === 'text-delta') &&
+        next.value.providerMetadata?.operonUI
+      ) {
         const { operonUI: _ui, ...providerMetadata } = next.value.providerMetadata
         input.onPart?.({ ...next.value, providerMetadata })
       } else input.onPart?.(next.value)
@@ -365,9 +373,8 @@ export function runAgentTurn(session: AgentSession, input: AgentTurnInput): Agen
         preparedPart = { ...preparedPart, metadata: { ...preparedPart.metadata, turnEndedAt: Date.now() } }
       }
       if (preparedPart.metadata?.usage) input.onUsage?.(preparedPart.metadata.usage)
-      const sessionId = 'providerMetadata' in next.value
-        ? getSessionIdFromProviderMetadata(next.value.providerMetadata)
-        : undefined
+      const sessionId =
+        'providerMetadata' in next.value ? getSessionIdFromProviderMetadata(next.value.providerMetadata) : undefined
       if (sessionId) input.onSessionId?.(sessionId)
       controller.enqueue(preparedPart)
     },
@@ -396,7 +403,12 @@ export function runAgentTurn(session: AgentSession, input: AgentTurnInput): Agen
         onFinish: ({ responseMessage }) => {
           assembled = stripSupersededParts(responseMessage)
         },
-        ...(checkpoints ? { onStepEnd: ({ responseMessage }: { responseMessage: UIMessage }) => checkpoints.deliver(stripSupersededParts(responseMessage)) } : {}),
+        ...(checkpoints
+          ? {
+              onStepEnd: ({ responseMessage }: { responseMessage: UIMessage }) =>
+                checkpoints.deliver(stripSupersededParts(responseMessage)),
+            }
+          : {}),
         execute: async ({ writer }) => {
           const target = checkpoints ? checkpoints.attach(writer) : writer
           try {
@@ -423,7 +435,10 @@ export function runAgentTurn(session: AgentSession, input: AgentTurnInput): Agen
         try {
           input.onChunk(chunk)
         } catch (error) {
-          console.warn('[AI] runAgentTurn onChunk observer failed:', error instanceof Error ? error.message : String(error))
+          console.warn(
+            '[AI] runAgentTurn onChunk observer failed:',
+            error instanceof Error ? error.message : String(error),
+          )
         }
       }
     } catch (err) {

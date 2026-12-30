@@ -110,7 +110,9 @@ describe('Browser Use Electron driver', () => {
       mock.guest.session = new EventEmitter()
       mock.guest.getURL.mockReturnValue(page)
     })
-    afterEach(() => { vi.useRealTimers() })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
 
     it.each([page, 'https://shop.example'])('saves what a page granted as %s starts, once', async (url) => {
       const driver = createElectronCdpDriver()
@@ -131,7 +133,8 @@ describe('Browser Use Electron driver', () => {
     it('leaves a download to the user once the page is another site, or the wait is over', async () => {
       vi.useFakeTimers()
       const driver = createElectronCdpDriver()
-      const grant = () => driver.allowDownload!(42, 'https://shop.example', 'session', { fromPage: true, timeoutMs: 60_000 })
+      const grant = () =>
+        driver.allowDownload!(42, 'https://shop.example', 'session', { fromPage: true, timeoutMs: 60_000 })
       await grant()
       vi.advanceTimersByTime(59_000)
       expect(download().savedTo).toBe('/nowhere/report.csv')
@@ -166,14 +169,18 @@ describe('Browser Use Electron driver', () => {
         },
       } as unknown as BrowserWindow)
       mock.handlers.get('browser:register-tab')!(null, 'tab', 42, '7')
-      let handler: Open = () => { throw new Error('no handler') }
+      let handler: Open = () => {
+        throw new Error('no handler')
+      }
       const guest = Object.assign(new EventEmitter(), {
         id: 42,
         session: mock.guest.session,
         getURL: () => page,
         mainFrame,
         focusedFrame: mainFrame as { origin: string },
-        setWindowOpenHandler: (fn: Open) => { handler = fn },
+        setWindowOpenHandler: (fn: Open) => {
+          handler = fn
+        },
       })
       openPageLinksInTabs(guest as unknown as WebContents)
       const open = (url: string, more: object = {}) =>
@@ -197,11 +204,14 @@ describe('Browser Use Electron driver', () => {
       const off = createElectronCdpDriver().onTabOpened!(opened)
       click()
       const data = [{ type: 'rawData', bytes: Buffer.from('k=v') }]
-      expect(open('https://pay.example/', { postBody: { data, contentType: 'multipart/form-data', boundary: 'xyz' } }))
-        .toEqual({ action: 'deny' })
+      expect(
+        open('https://pay.example/', { postBody: { data, contentType: 'multipart/form-data', boundary: 'xyz' } }),
+      ).toEqual({ action: 'deny' })
       await vi.waitFor(() => expect(child.loadURL).toHaveBeenCalledOnce())
       expect(created()[0].payload).toEqual({
-        url: 'https://pay.example/', chatId: '7', opener: { instanceId: 'tab', background: false },
+        url: 'https://pay.example/',
+        chatId: '7',
+        opener: { instanceId: 'tab', background: false },
       })
       expect(child.loadURL).toHaveBeenCalledWith('https://pay.example/', {
         httpReferrer: { url: page, policy: 'default' },

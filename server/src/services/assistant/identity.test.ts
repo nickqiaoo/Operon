@@ -8,7 +8,10 @@ describe('parseIdentity', () => {
   })
 
   it('reads both names', () => {
-    expect(parseIdentity('---\nname: 小M\nuser_name: 乔乔\navatar: default\n---\n\nhi')).toEqual({ name: '小M', userName: '乔乔' })
+    expect(parseIdentity('---\nname: 小M\nuser_name: 乔乔\navatar: default\n---\n\nhi')).toEqual({
+      name: '小M',
+      userName: '乔乔',
+    })
   })
 
   it('ignores a file without frontmatter', () => {

@@ -43,9 +43,16 @@ export function isUnattendedWorker(meta?: ChatMeta) {
  */
 export function isPrivateWorker(meta: ChatMeta, owner: CoordinatorOwner) {
   const child = meta.metadata?.externalAgent
-  return !!child?.operationId && !!child.worker && owner.kind === 'bot' && child.botId === owner.botId &&
-    meta.workspaceId == null && child.rootCoordinatorChatId === child.parentChatId &&
-    !child.remoteParent && !child.assistantActivityId
+  return (
+    !!child?.operationId &&
+    !!child.worker &&
+    owner.kind === 'bot' &&
+    child.botId === owner.botId &&
+    meta.workspaceId == null &&
+    child.rootCoordinatorChatId === child.parentChatId &&
+    !child.remoteParent &&
+    !child.assistantActivityId
+  )
 }
 
 /**
@@ -68,11 +75,16 @@ export type CoordinatorRole =
 /** The role's name as the turn profile and tool scoping use it. */
 export function roleName(role: CoordinatorRole): 'project' | 'bot' | 'thread' | 'worker' | 'side' {
   switch (role.kind) {
-    case 'side': return 'side'
-    case 'main': return role.self.kind
-    case 'thread': return 'thread'
-    case 'worker': return 'worker'
-    default: return unreachable(role)
+    case 'side':
+      return 'side'
+    case 'main':
+      return role.self.kind
+    case 'thread':
+      return 'thread'
+    case 'worker':
+      return 'worker'
+    default:
+      return unreachable(role)
   }
 }
 
@@ -85,7 +97,12 @@ function unreachable(value: never): never {
  * mirror of a remote project's thread must still be linked here; a worker must
  * still be its bot's private session. Throws when the records disagree.
  */
-export function resolveCoordinatorRole(store: CoordinatorStore, chatId: number, meta: ChatMeta | undefined, selfNode: string): CoordinatorRole | undefined {
+export function resolveCoordinatorRole(
+  store: CoordinatorStore,
+  chatId: number,
+  meta: ChatMeta | undefined,
+  selfNode: string,
+): CoordinatorRole | undefined {
   if (meta?.tp === 'side' && meta.metadata?.parentChatId) {
     const parent = store.owner(meta.metadata.parentChatId)
     if (parent) return { kind: 'side', owner: parent }
@@ -94,11 +111,14 @@ export function resolveCoordinatorRole(store: CoordinatorStore, chatId: number, 
   const child = meta?.metadata?.externalAgent
   if (!main && !child?.operationId) return
   const remote = child?.remoteParent
-  const mirror = remote && child.operationId && meta?.workspaceId
-    ? store.mirroredProject(remote, selfNode, chatId, child.operationId)
-    : undefined
+  const mirror =
+    remote && child.operationId && meta?.workspaceId
+      ? store.mirroredProject(remote, selfNode, chatId, child.operationId)
+      : undefined
   if (remote && !mirror) throw new CoordinatorError('invalid_link', 403)
-  const owner: CoordinatorOwner | undefined = mirror ? { kind: 'project', ...mirror } : main ?? (child && store.owner(child.parentChatId))
+  const owner: CoordinatorOwner | undefined = mirror
+    ? { kind: 'project', ...mirror }
+    : (main ?? (child && store.owner(child.parentChatId)))
   if (!meta || !owner) throw new CoordinatorError('coordinator_unavailable')
   if (child?.worker && (main || !isPrivateWorker(meta, owner))) throw new CoordinatorError('invalid_worker', 403)
   if (main) return { kind: 'main', owner, self: main }

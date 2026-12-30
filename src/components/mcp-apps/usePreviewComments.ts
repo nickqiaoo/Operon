@@ -103,8 +103,8 @@ export function usePreviewComments(preview: CreatorPreview, chatId: number, acti
     [instanceId, preview.hash],
   )
 
+  if (mode && !owner) setMode(false)
   useEffect(() => {
-    if (!owner) setMode(false)
     if (!owner || !mode) return
     const exit = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !e.isComposing) {
@@ -215,7 +215,7 @@ export function usePreviewComments(preview: CreatorPreview, chatId: number, acti
     return () => {
       view.removeEventListener('ipc-message', listener)
     }
-  }, [view, items, scope, instanceId, chatId, preview, owner, mode, intl])
+  }, [view, items, mine, scope, instanceId, chatId, preview, owner, mode, intl])
   return {
     setView,
     enabled: owner && !!view,

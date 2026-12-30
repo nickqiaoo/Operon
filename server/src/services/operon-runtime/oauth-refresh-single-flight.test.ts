@@ -14,8 +14,15 @@ const refresh = (token: string): RequestInit => ({
 describe('refreshKey', () => {
   it('keys only refresh-token grants', () => {
     expect(refreshKey('https://a/token', refresh('r1'))).toBe('https://a/token r1')
-    expect(refreshKey('https://a/token', { method: 'POST', body: 'grant_type=refresh_token&refresh_token=r2' })).toBe('https://a/token r2')
-    expect(refreshKey('https://a/token', { method: 'POST', body: new URLSearchParams({ grant_type: 'authorization_code' }) })).toBeUndefined()
+    expect(refreshKey('https://a/token', { method: 'POST', body: 'grant_type=refresh_token&refresh_token=r2' })).toBe(
+      'https://a/token r2',
+    )
+    expect(
+      refreshKey('https://a/token', {
+        method: 'POST',
+        body: new URLSearchParams({ grant_type: 'authorization_code' }),
+      }),
+    ).toBeUndefined()
     expect(refreshKey('https://a/mcp', { method: 'GET' })).toBeUndefined()
   })
 })
@@ -36,7 +43,8 @@ describe('installRefreshSingleFlight', () => {
     const [x, y] = await Promise.all([fetch('https://a/token', refresh('r1')), fetch('https://a/token', refresh('r1'))])
     const late = await fetch('https://a/token', refresh('r1'))
     expect(calls).toBe(1)
-    for (const response of [x, y, late]) expect(await response.json()).toEqual({ access_token: 'a1', refresh_token: 'r2' })
+    for (const response of [x, y, late])
+      expect(await response.json()).toEqual({ access_token: 'a1', refresh_token: 'r2' })
 
     await fetch('https://a/token', refresh('r2'))
     await fetch('https://a/mcp', { method: 'POST', body: '{}' })

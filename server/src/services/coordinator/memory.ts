@@ -1,5 +1,17 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { closeSync, constants, existsSync, fstatSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import {
+  closeSync,
+  constants,
+  existsSync,
+  fstatSync,
+  openSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import type { CoordinatorMemory } from '@shared/coordinators'
 import { MEMORY_FILE_NAME } from '../../../../shared/coordinators.js'
@@ -65,21 +77,25 @@ export function saveMemory(directory: string, input: CoordinatorMemory, file: Fi
 
 /** The memory files in a folder, by name without `.md`. */
 export function memoryFiles(directory: string): MemoryFile[] {
-  return readdirSync(directory, { withFileTypes: true }).flatMap(f => {
-    const name = f.name.endsWith('.md') ? f.name.slice(0, -3) : ''
-    return f.isFile() && isMemoryFile(name) ? [name] : []
-  }).sort()
+  return readdirSync(directory, { withFileTypes: true })
+    .flatMap((f) => {
+      const name = f.name.endsWith('.md') ? f.name.slice(0, -3) : ''
+      return f.isFile() && isMemoryFile(name) ? [name] : []
+    })
+    .sort()
 }
 
 /** Changes whenever a file in the folder is written, added or removed. */
 export function memoryStamp(directory: string): string {
   try {
     return readdirSync(directory, { withFileTypes: true })
-      .filter(f => f.isFile() && f.name.endsWith('.md'))
-      .map(f => {
+      .filter((f) => f.isFile() && f.name.endsWith('.md'))
+      .map((f) => {
         const stat = statSync(join(directory, f.name))
         return `${f.name}:${stat.mtimeMs}:${stat.size}`
-      }).sort().join('|')
+      })
+      .sort()
+      .join('|')
   } catch {
     return ''
   }
@@ -117,7 +133,11 @@ export function memoryFrontmatter(text: string): { name?: string; description?: 
 const MARKER = '.memory-layout-2'
 
 function firstLine(text: string) {
-  const line = text.split('\n').map(l => l.replace(/^[#>*\-\s]+/, '').trim()).find(Boolean) ?? ''
+  const line =
+    text
+      .split('\n')
+      .map((l) => l.replace(/^[#>*\-\s]+/, '').trim())
+      .find(Boolean) ?? ''
   return line.length > 120 ? line.slice(0, 119) + '…' : line
 }
 
@@ -146,11 +166,14 @@ export function indexLine(directory: string, file: MemoryFile) {
  */
 /** Whether memory.md holds only index lines pointing at memory files (comments and blank lines aside). */
 function isIndex(text: string) {
-  return text.replace(/<!--[\s\S]*?-->/g, '').split('\n').every(line => {
-    if (!line.trim()) return true
-    const target = /^\s*-\s*\[[^\]]*\]\(([^)\s]+)\.md\)/.exec(line)?.[1]
-    return !!target && isMemoryFile(target)
-  })
+  return text
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .split('\n')
+    .every((line) => {
+      if (!line.trim()) return true
+      const target = /^\s*-\s*\[[^\]]*\]\(([^)\s]+)\.md\)/.exec(line)?.[1]
+      return !!target && isMemoryFile(target)
+    })
 }
 
 export function upgradeMemoryLayout(directory: string, kind: 'project' | 'bot') {
@@ -162,7 +185,9 @@ export function upgradeMemoryLayout(directory: string, kind: 'project' | 'bot') 
     const source = join(directory, entry.name)
     const body = readFileSync(source, 'utf8')
     const file = freeName(directory, `project_${slug.replaceAll('-', '_')}` as MemoryFile)
-    const content = memoryFrontmatter(body).name ? body : withFrontmatter(slug, firstLine(body) || slug, 'project', body)
+    const content = memoryFrontmatter(body).name
+      ? body
+      : withFrontmatter(slug, firstLine(body) || slug, 'project', body)
     writeFileSync(join(directory, file + '.md'), content, { flag: 'wx', mode: 0o600 })
     rmSync(source)
     moved.push(file)
@@ -171,7 +196,7 @@ export function upgradeMemoryLayout(directory: string, kind: 'project' | 'bot') 
   // Already an index (written by an agent or by hand before this ran): keep it as is.
   if (old.trim() && isIndex(old)) {
     if (moved.length) {
-      const lines = moved.map(file => indexLine(directory, file)).join('\n')
+      const lines = moved.map((file) => indexLine(directory, file)).join('\n')
       saveMemory(directory, { text: old.trimEnd() + '\n' + lines + '\n', revision: readMemory(directory).revision })
     }
     writeFileSync(join(directory, MARKER), '', { mode: 0o600 })
@@ -179,17 +204,27 @@ export function upgradeMemoryLayout(directory: string, kind: 'project' | 'bot') 
   }
   const notes = old.trim() && old.trim() !== LEGACY_MEMORY_TEMPLATE.trim() ? old : ''
   if (notes) {
-    const file = kind === 'bot'
-      ? freeName(directory, 'user_profile')
-      : freeName(directory, 'project_notes')
-    const description = kind === 'bot'
-      ? 'About the user: who they are, people, preferences and matters in progress'
-      : 'Shared project notes saved before memory had one file per topic'
-    writeFileSync(join(directory, file + '.md'), withFrontmatter(file.slice(file.indexOf('_') + 1).replaceAll('_', '-'), description, kind === 'bot' ? 'user' : 'project', notes), { flag: 'wx', mode: 0o600 })
+    const file = kind === 'bot' ? freeName(directory, 'user_profile') : freeName(directory, 'project_notes')
+    const description =
+      kind === 'bot'
+        ? 'About the user: who they are, people, preferences and matters in progress'
+        : 'Shared project notes saved before memory had one file per topic'
+    writeFileSync(
+      join(directory, file + '.md'),
+      withFrontmatter(
+        file.slice(file.indexOf('_') + 1).replaceAll('_', '-'),
+        description,
+        kind === 'bot' ? 'user' : 'project',
+        notes,
+      ),
+      { flag: 'wx', mode: 0o600 },
+    )
     moved.push(file)
   }
   if (moved.length || notes || old) {
-    const index = memoryFiles(directory).map(file => indexLine(directory, file)).join('\n')
+    const index = memoryFiles(directory)
+      .map((file) => indexLine(directory, file))
+      .join('\n')
     saveMemory(directory, { text: index ? index + '\n' : '', revision: readMemory(directory).revision })
   }
   writeFileSync(join(directory, MARKER), '', { mode: 0o600 })

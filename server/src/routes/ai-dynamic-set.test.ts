@@ -21,9 +21,12 @@ describe('POST /cc/dynamic-set', () => {
     })
 
     expect(await response.json()).toEqual({ success: true })
-    expect(handleCCDynamicSet).toHaveBeenCalledWith(42, expect.objectContaining({
-      serviceTier: serviceTier === 'fast' ? 'fast' : undefined,
-    }))
+    expect(handleCCDynamicSet).toHaveBeenCalledWith(
+      42,
+      expect.objectContaining({
+        serviceTier: serviceTier === 'fast' ? 'fast' : undefined,
+      }),
+    )
     expect(vi.mocked(handleCCDynamicSet).mock.calls[0][1]).toHaveProperty('serviceTier')
   })
 

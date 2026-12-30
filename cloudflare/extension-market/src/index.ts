@@ -54,7 +54,10 @@ const publicEntry = (request: Request, entry: StoredExtension) => ({
   sha256: entry.artifact.sha256,
   size: entry.artifact.size,
   files: entry.artifact.files,
-  downloadUrl: new URL(`/v1/extensions/${encodeURIComponent(entry.id)}/${encodeURIComponent(entry.version)}/download`, request.url).toString(),
+  downloadUrl: new URL(
+    `/v1/extensions/${encodeURIComponent(entry.id)}/${encodeURIComponent(entry.version)}/download`,
+    request.url,
+  ).toString(),
 })
 
 async function download(request: Request, env: Env, entry: StoredExtension): Promise<Response> {
@@ -72,7 +75,8 @@ async function download(request: Request, env: Env, entry: StoredExtension): Pro
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: API_HEADERS })
-    if (request.method !== 'GET' && request.method !== 'HEAD') return json({ error: 'Method not allowed' }, 405, 'no-store')
+    if (request.method !== 'GET' && request.method !== 'HEAD')
+      return json({ error: 'Method not allowed' }, 405, 'no-store')
 
     const url = new URL(request.url)
     try {
@@ -83,7 +87,11 @@ export default {
 
       const index = await loadIndex(request, env)
       if (url.pathname === '/v1/extensions') {
-        return json({ schemaVersion: index.schemaVersion, generatedAt: index.generatedAt, extensions: index.extensions.map((entry) => publicEntry(request, entry)) })
+        return json({
+          schemaVersion: index.schemaVersion,
+          generatedAt: index.generatedAt,
+          extensions: index.extensions.map((entry) => publicEntry(request, entry)),
+        })
       }
 
       const match = /^\/v1\/extensions\/([^/]+)(?:\/([^/]+)\/download)?$/.exec(url.pathname)

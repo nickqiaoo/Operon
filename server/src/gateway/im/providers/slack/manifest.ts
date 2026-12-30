@@ -44,8 +44,16 @@ export interface SlackAppManifest {
   }
 }
 
-const BOT_SCOPES = ['app_mentions:read','chat:write','files:read','im:history','im:read','reactions:write','users:read']
-const BOT_EVENTS = ['message.im','app_mention']
+const BOT_SCOPES = [
+  'app_mentions:read',
+  'chat:write',
+  'files:read',
+  'im:history',
+  'im:read',
+  'reactions:write',
+  'users:read',
+]
+const BOT_EVENTS = ['message.im', 'app_mention']
 
 const MAX_NAME_LEN = 35
 

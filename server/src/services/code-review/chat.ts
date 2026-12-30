@@ -1,15 +1,29 @@
 import { mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { getOperonHome } from '@shared/operon-home'
-import { REVIEW_FENCE, lastReviewReport, parsePullUrl, pullUrl, type ReviewChat, type ReviewReport } from '@shared/code-review'
+import {
+  REVIEW_FENCE,
+  lastReviewReport,
+  parsePullUrl,
+  pullUrl,
+  type ReviewChat,
+  type ReviewReport,
+} from '@shared/code-review'
 import type { ChatHistoryStorage } from './types.js'
 
 /** The conversation about a pull request, made on its first question. One each: opening it again goes on where it was. */
-export function openReviewChat(storage: ChatHistoryStorage, input: { url: string; title: string; providerId: string }): ReviewChat {
+export function openReviewChat(
+  storage: ChatHistoryStorage,
+  input: { url: string; title: string; providerId: string },
+): ReviewChat {
   const existing = findReviewChat(storage, input.url)
   if (existing) return existing
   const chatId = storage.createChat({
-    tp: 'review', title: input.title, providerId: input.providerId, updatedAt: Date.now(), metadata: { codeReview: { url: input.url } },
+    tp: 'review',
+    title: input.title,
+    providerId: input.providerId,
+    updatedAt: Date.now(),
+    metadata: { codeReview: { url: input.url } },
   })
   return { url: input.url, chatId, title: input.title, providerId: input.providerId }
 }
@@ -20,7 +34,11 @@ export const findReviewChat = (storage: ChatHistoryStorage, url: string): Review
 function textOf(message: unknown): string {
   const { role, parts } = message as { role?: unknown; parts?: unknown }
   if (role !== 'assistant' || !Array.isArray(parts)) return ''
-  return parts.map((part: { type?: unknown; text?: unknown }) => part?.type === 'text' && typeof part.text === 'string' ? part.text : '').join('\n\n')
+  return parts
+    .map((part: { type?: unknown; text?: unknown }) =>
+      part?.type === 'text' && typeof part.text === 'string' ? part.text : '',
+    )
+    .join('\n\n')
 }
 
 /** What the last finished review in the conversation found. */

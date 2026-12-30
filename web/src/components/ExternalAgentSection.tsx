@@ -14,8 +14,10 @@ const COPY = {
     lead: 'The agent you’re chatting with can ask another agent on this computer or a paired machine to take on a task. You can see the reply here or open the other agent’s conversation to follow up.',
     alt: 'In one conversation, Claude Code plans invoice discounts, Codex builds them and runs the tests, and Antigravity reviews the changes',
     remoteTitle: 'Give the job to an agent on another machine',
-    remoteLead: 'You’re building a CSV export on your MacBook and using your Mac mini for testing. Push your branch, then ask Codex on the mini to pull it and run the export tests. The results come back to your conversation on the MacBook.',
-    remoteAlt: 'The conversation shows Codex running the export tests in acme-web on Mac mini and reporting that all 14 tests passed.',
+    remoteLead:
+      'You’re building a CSV export on your MacBook and using your Mac mini for testing. Push your branch, then ask Codex on the mini to pull it and run the export tests. The results come back to your conversation on the MacBook.',
+    remoteAlt:
+      'The conversation shows Codex running the export tests in acme-web on Mac mini and reporting that all 14 tests passed.',
     features: [
       {
         title: 'Plain-language handoffs',
@@ -42,7 +44,8 @@ const COPY = {
     lead: '和你聊天的 Agent 可以请本机的其他 Agent 帮忙，也可以把任务交给另一台已配对电脑上的 Agent。你可以在这里看结果，也可以点开对方的对话继续问。',
     alt: '同一个对话里：Claude Code 为发票折扣拟定方案，Codex 实现并跑测试，Antigravity 复查改动',
     remoteTitle: '让另一台电脑上的 Agent 接手',
-    remoteLead: '比如，你平时在 MacBook 上开发，用 Mac mini 跑测试。写好 CSV 导出功能，把分支推上去，就可以在对话里说：「让 Mac mini 上的 Codex 拉一下这个分支，跑一下导出测试。」测完，结果就回到 MacBook 上的这个对话里。',
+    remoteLead:
+      '比如，你平时在 MacBook 上开发，用 Mac mini 跑测试。写好 CSV 导出功能，把分支推上去，就可以在对话里说：「让 Mac mini 上的 Codex 拉一下这个分支，跑一下导出测试。」测完，结果就回到 MacBook 上的这个对话里。',
     remoteAlt: '对话中的委派记录显示 Codex 在 Mac mini 的 acme-web 工作区执行测试，随后回报 14 项测试全部通过。',
     features: [
       {
@@ -74,7 +77,8 @@ export function ExternalAgentSection() {
         <div className="max-w-2xl">
           <Eyebrow>{t.eyebrow}</Eyebrow>
           <Title>
-            {t.titleA}<Muted>{t.titleB}</Muted>
+            {t.titleA}
+            <Muted>{t.titleB}</Muted>
           </Title>
           <Lead>{t.lead}</Lead>
         </div>
@@ -88,10 +92,15 @@ export function ExternalAgentSection() {
         </div>
 
         <section id="cross-machine-delegation" className="mt-12 scroll-mt-20 border-t border-border/60 pt-10">
-          <Split copy={<>
-            <h3 className="font-display text-2xl font-semibold text-foreground md:text-3xl">{t.remoteTitle}</h3>
-            <Lead>{t.remoteLead}</Lead>
-          </>} visual={<ThemedShot light={remoteLight} dark={remoteDark} alt={t.remoteAlt} />} />
+          <Split
+            copy={
+              <>
+                <h3 className="font-display text-2xl font-semibold text-foreground md:text-3xl">{t.remoteTitle}</h3>
+                <Lead>{t.remoteLead}</Lead>
+              </>
+            }
+            visual={<ThemedShot light={remoteLight} dark={remoteDark} alt={t.remoteAlt} />}
+          />
         </section>
       </Reveal>
     </Section>

@@ -16,7 +16,11 @@ export const agentOfChoice = (value: string): string | undefined =>
  * is kept on the card. An agent is not: it also needs a model and a place, so
  * picking one goes on to the dispatch form.
  */
-export function AssigneeOptions({ bots, withAgents = true, agentsDisabled }: {
+export function AssigneeOptions({
+  bots,
+  withAgents = true,
+  agentsDisabled,
+}: {
   bots: Agent[]
   withAgents?: boolean
   /** The card cannot be dispatched now. */
@@ -28,10 +32,15 @@ export function AssigneeOptions({ bots, withAgents = true, agentsDisabled }: {
       {withAgents && providers.length > 0 && (
         <SelectGroup>
           <SelectSeparator />
-          <SelectLabel><FormattedMessage id="task.assignee.agents" defaultMessage="Agents" /></SelectLabel>
+          <SelectLabel>
+            <FormattedMessage id="task.assignee.agents" defaultMessage="Agents" />
+          </SelectLabel>
           {providers.map((p) => (
             <SelectItem key={p.id} value={AGENT_PREFIX + p.id} disabled={agentsDisabled}>
-              <span className="flex items-center gap-2"><ProviderIcon id={p.id} size={14} />{p.label}</span>
+              <span className="flex items-center gap-2">
+                <ProviderIcon id={p.id} size={14} />
+                {p.label}
+              </span>
             </SelectItem>
           ))}
         </SelectGroup>
@@ -39,10 +48,15 @@ export function AssigneeOptions({ bots, withAgents = true, agentsDisabled }: {
       {bots.length > 0 && (
         <SelectGroup>
           <SelectSeparator />
-          <SelectLabel><FormattedMessage id="sidebar.bots" defaultMessage="Bots" /></SelectLabel>
+          <SelectLabel>
+            <FormattedMessage id="sidebar.bots" defaultMessage="Bots" />
+          </SelectLabel>
           {bots.map((bot) => (
             <SelectItem key={bot.id} value={String(bot.id)}>
-              <span className="flex items-center gap-2"><BotAvatar bot={bot} className="size-5" />{bot.name}</span>
+              <span className="flex items-center gap-2">
+                <BotAvatar bot={bot} className="size-5" />
+                {bot.name}
+              </span>
             </SelectItem>
           ))}
         </SelectGroup>

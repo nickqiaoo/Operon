@@ -110,11 +110,8 @@ function truncateUserData(storage: SqliteStorage): void {
   // FTS5 virtual tables expose content/data/idx side-tables that cannot be
   // modified directly. Skip those — clearing the parent virtual table cascades
   // to its shadow tables automatically.
-  const isFtsShadow = (name: string) =>
-    /(_data|_idx|_content|_docsize|_config)$/.test(name)
-  const ftsRoots = rows
-    .filter((r) => r.sql?.toUpperCase().includes('USING FTS'))
-    .map((r) => r.name)
+  const isFtsShadow = (name: string) => /(_data|_idx|_content|_docsize|_config)$/.test(name)
+  const ftsRoots = rows.filter((r) => r.sql?.toUpperCase().includes('USING FTS')).map((r) => r.name)
   const targets = rows.filter((r) => {
     if (isFtsShadow(r.name)) return false
     return true

@@ -20,8 +20,9 @@ export function enqueueDirect(store: CoordinatorStore, chat: number, data: Direc
   const key =
     data.kind === 'external'
       ? 'external/' + (data.operationId ?? data.message.id)
-      : data.kind === 'peer' ? 'peer/' + data.message.id
-      : 'action/' + JSON.stringify([data.source ?? data.node, data.input.operationId])
+      : data.kind === 'peer'
+        ? 'peer/' + data.message.id
+        : 'action/' + JSON.stringify([data.source ?? data.node, data.input.operationId])
   if (!new AgentInbox(store.db).enqueue('direct', chat, key, data)) throw new Error('Duplicate delivery')
   return key
 }
@@ -88,7 +89,9 @@ export async function recoverDirect(store: CoordinatorStore, node: string) {
         await new CoordinatorService(store, node).sendQueued(row.event_key, data)
       } else if (data.kind === 'peer') {
         const { deliverPeer } = await import('./coordinator/thread-messages.js')
-        await deliverPeer(store, chat, row.event_key, data).catch(() => console.warn('[Inbox] Thread message recovery failed', chat))
+        await deliverPeer(store, chat, row.event_key, data).catch(() =>
+          console.warn('[Inbox] Thread message recovery failed', chat),
+        )
       } else {
         const { ownedExternalAgent } = await import('./external-agent.js')
         await sendDirect(store, chat, row.event_key, data, () => {

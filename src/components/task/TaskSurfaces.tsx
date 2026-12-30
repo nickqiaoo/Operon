@@ -1,9 +1,5 @@
 import { useState } from 'react'
-import {
-  ExternalLink,
-  Check,
-  Loader2,
-} from 'lucide-react'
+import { ExternalLink, Check, Loader2 } from 'lucide-react'
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import { GithubIcon } from '@/components/icons/GithubIcon'
 import { toast } from 'sonner'
@@ -15,10 +11,10 @@ import { type GithubLinkInfo } from '@/components/ai-elements/github-link-chip'
 import { githubLinkKey } from '@/lib/github-links'
 import { useIntl, FormattedMessage, type IntlShape } from 'react-intl'
 import type { TaskDetail, TaskSurface } from '@/types/task'
-import type { LinearPublishOptions } from '@/types/integrations'
 import { cn } from '@/lib/utils'
 import { toastTaskError } from './task-error-toast'
 import { FIELD, FIELD_BUTTON } from './TaskProperties'
+import { useMutation } from '@tanstack/react-query'
 
 /**
  * Where else this task is visible (docs/linear-github/design.md §13): the
@@ -29,29 +25,25 @@ export function SurfacesBlock({ detail }: { detail: TaskDetail }) {
   const api = useChatApi()
   const intl = useIntl()
   const [open, setOpen] = useState(false)
-  const [options, setOptions] = useState<LinearPublishOptions | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [publishing, setPublishing] = useState<string | null>(null)
   const hasIssue = detail.surfaces.some((s) => s.kind === 'linear_issue')
 
   // The team is chosen at publish time (there is no project ↔ team binding);
   // the one used last for this project is marked as the suggestion.
-  const load = async () => {
-    setLoading(true)
-    try {
-      setOptions(await api.integrationLinearPublishOptions(detail.projectId))
-    } catch (error) {
+  const {
+    mutate: load,
+    isPending: loading,
+    data: options,
+  } = useMutation({
+    mutationFn: () => api.integrationLinearPublishOptions(detail.projectId),
+    onError: (error) => {
       toastTaskError(error, 'Could not load Linear teams')
       setOpen(false)
-    } finally {
-      setLoading(false)
-    }
-  }
+    },
+  })
 
-  const publish = async (teamId: string) => {
-    setPublishing(teamId)
-    try {
-      const res = await api.integrationLinearPublishTask({ taskId: detail.id, teamId })
+  const publication = useMutation({
+    mutationFn: (teamId: string) => api.integrationLinearPublishTask({ taskId: detail.id, teamId }),
+    onSuccess: (res) => {
       const url = res.issue.url
       const subtasks = res.issue.subtasks ?? { published: 0, failed: 0 }
       toast.success(
@@ -81,19 +73,18 @@ export function SurfacesBlock({ detail }: { detail: TaskDetail }) {
           intl.formatMessage(
             {
               id: 'task.surfaces.subtasksFailed',
-              defaultMessage: '{count, plural, one {# subtask} other {# subtasks}} could not be published; they will be retried later.',
+              defaultMessage:
+                '{count, plural, one {# subtask} other {# subtasks}} could not be published; they will be retried later.',
             },
             { count: subtasks.failed },
           ),
         )
       }
       setOpen(false)
-    } catch (error) {
-      toastTaskError(error, 'Publish to Linear failed')
-    } finally {
-      setPublishing(null)
-    }
-  }
+    },
+    onError: (error) => toastTaskError(error, 'Publish to Linear failed'),
+  })
+  const publishing = publication.isPending ? publication.variables : null
 
   // One row: the issue. The agent session lives on that same Linear page, so
   // it gets no row of its own; pull requests have their own block.
@@ -109,7 +100,7 @@ export function SurfacesBlock({ detail }: { detail: TaskDetail }) {
           open={open}
           onOpenChange={(next) => {
             setOpen(next)
-            if (next && !options) void load()
+            if (next && !options) load()
           }}
         >
           <PopoverTrigger asChild>
@@ -118,11 +109,7 @@ export function SurfacesBlock({ detail }: { detail: TaskDetail }) {
               <FormattedMessage id="task.surfaces.publish" defaultMessage="Publish to Linear" />
             </button>
           </PopoverTrigger>
-          <PopoverContent
-            align="start"
-            sideOffset={6}
-            className="w-60 overflow-hidden p-0"
-          >
+          <PopoverContent align="start" sideOffset={6} className="w-60 overflow-hidden p-0">
             <div className="px-2 pt-2 pb-1 text-[11px] text-muted-foreground">
               <FormattedMessage id="task.surfaces.pickTeam" defaultMessage="Publish to which Linear team?" />
             </div>
@@ -143,7 +130,7 @@ export function SurfacesBlock({ detail }: { detail: TaskDetail }) {
                   key={t.id}
                   type="button"
                   disabled={publishing !== null}
-                  onClick={() => void publish(t.id)}
+                  onClick={() => publication.mutate(t.id)}
                   className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-row-hover text-sm transition-colors disabled:opacity-60"
                 >
                   <span className="font-mono text-[11px] text-muted-foreground w-10 shrink-0 text-left">{t.key}</span>
@@ -193,7 +180,9 @@ export function SurfaceRow({ surface: s }: { surface: TaskSurface }) {
   let label: string
   let state: string | null = null
   if (s.kind === 'linear_issue') {
-    label = String(meta.identifier ?? intl.formatMessage({ id: 'task.surfaces.linearIssue', defaultMessage: 'Linear issue' }))
+    label = String(
+      meta.identifier ?? intl.formatMessage({ id: 'task.surfaces.linearIssue', defaultMessage: 'Linear issue' }),
+    )
   } else if (s.kind === 'linear_session') {
     return null
   } else {

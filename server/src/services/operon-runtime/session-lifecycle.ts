@@ -1,4 +1,10 @@
-import { SessionAlreadyLoadedError, SessionAlreadyLoadingError, type Harness, type HarnessSession, type SessionConfig } from 'operon-agents'
+import {
+  SessionAlreadyLoadedError,
+  SessionAlreadyLoadingError,
+  type Harness,
+  type HarnessSession,
+  type SessionConfig,
+} from 'operon-agents'
 import type { SessionBindings } from 'operon-agents/advanced'
 import { observeSession } from './passive-observer.js'
 

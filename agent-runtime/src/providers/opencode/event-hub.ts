@@ -24,11 +24,17 @@ function abortError(): Error {
 
 class Subscriber implements EventSubscription {
   private readonly queue: OpenCodeEvent[] = []
-  private waiting: { resolve: (result: IteratorResult<OpenCodeEvent>) => void; reject: (error: unknown) => void } | null = null
+  private waiting: {
+    resolve: (result: IteratorResult<OpenCodeEvent>) => void
+    reject: (error: unknown) => void
+  } | null = null
   private ended: { error?: unknown } | null = null
   private readonly onAbort = () => this.end(abortError())
 
-  constructor(private readonly detach: (subscriber: Subscriber) => void, private readonly signal?: AbortSignal) {
+  constructor(
+    private readonly detach: (subscriber: Subscriber) => void,
+    private readonly signal?: AbortSignal,
+  ) {
     if (signal?.aborted) this.ended = { error: abortError() }
     else signal?.addEventListener('abort', this.onAbort, { once: true })
   }
@@ -184,7 +190,9 @@ export class OpencodeEventHub {
         try {
           this.observe(event)
         } catch (error) {
-          this.logger.warn(`[event-hub] observer failed on ${event.type}: ${error instanceof Error ? error.message : String(error)}`)
+          this.logger.warn(
+            `[event-hub] observer failed on ${event.type}: ${error instanceof Error ? error.message : String(error)}`,
+          )
         }
         for (const subscriber of this.subscribers) subscriber.push(event)
       }
@@ -196,7 +204,10 @@ export class OpencodeEventHub {
     // Readers see the stream end as it did when each turn owned its own: a turn
     // still waiting for its completion reports the disconnect.
     for (const subscriber of [...this.subscribers]) subscriber.end(failure)
-    if (failure !== undefined) this.logger.warn(`[event-hub] event stream failed: ${failure instanceof Error ? failure.message : String(failure)}`)
+    if (failure !== undefined)
+      this.logger.warn(
+        `[event-hub] event stream failed: ${failure instanceof Error ? failure.message : String(failure)}`,
+      )
     if (!this.closed && this.keepAlive()) {
       this.reconnectTimer = setTimeout(() => {
         this.reconnectTimer = null

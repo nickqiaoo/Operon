@@ -1,37 +1,29 @@
-import { useEffect, useMemo, useState } from 'react'
-import {
-  AlertTriangle,
-  ChevronRight,
-  Loader2,
-  Power,
-  PowerOff,
-  RefreshCw,
-} from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { AlertTriangle, ChevronRight, Loader2, Power, PowerOff, RefreshCw } from 'lucide-react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { cn } from '@/lib/utils'
 import { McpIcon } from '@/components/icons/McpIcon'
 
 import * as agent from './agentControl'
 import { INDENT, ROW, ROWS, Section } from './session-panel-parts'
-import type { McpServerDTO, McpToolDTO } from './agentControl'
+import type { McpServerDTO } from './agentControl'
 import { useChatRef } from '@/lib/chat-api-context'
+import { useMcpTools } from '@/lib/agent-session-queries'
 import { IconButton } from '@/components/ui/icon-button'
 import { type Resource, StateRow } from './section-state'
+import { useKeyedAction } from '@/hooks/useKeyedAction'
 
 // `agentControl` answers this when the chat has no runtime session yet — every
 // section would show the same error, so we swap the whole body for one message.
 
 export function isMcpProblem(server: McpServerDTO): boolean {
-  return (
-    server.status === 'failed' ||
-    server.status === 'needs-auth' ||
-    server.status === 'needs-client-registration'
-  )
+  return server.status === 'failed' || server.status === 'needs-auth' || server.status === 'needs-client-registration'
 }
 
 // ── MCP ──────────────────────────────────────────────────────────────────────
 // Broken servers sort to the top — with a dozen connected ones you shouldn't
 // have to hunt for the one that isn't.
+const NO_SERVERS: McpServerDTO[] = []
 const MCP_RANK: Record<McpServerDTO['status'], number> = {
   failed: 0,
   'needs-auth': 1,
@@ -59,27 +51,15 @@ export function McpSection({
   // The session runs on the machine this tab's chat lives on.
   const chat = useChatRef(chatId) ?? { chatId }
   const [expanded, setExpanded] = useState(true)
-  const [busyServer, setBusyServer] = useState<string | null>(null)
-  const [actionError, setActionError] = useState<string | null>(null)
-  const servers = res.data?.servers ?? []
+  const servers = res.data?.servers ?? NO_SERVERS
   const sorted = useMemo(
     () => [...servers].sort((a, b) => MCP_RANK[a.status] - MCP_RANK[b.status] || a.name.localeCompare(b.name)),
     [servers],
   )
   const problems = servers.filter(isMcpProblem).length
 
-  const runAction = async (name: string, action: () => Promise<unknown>) => {
-    setBusyServer(name)
-    setActionError(null)
-    try {
-      await action()
-      res.reload()
-    } catch (error) {
-      setActionError(error instanceof Error ? error.message : String(error))
-    } finally {
-      setBusyServer(null)
-    }
-  }
+  const { busy: busyServer, error: actionError, run } = useKeyedAction()
+  const reload = () => res.reload()
 
   return (
     <Section
@@ -93,7 +73,7 @@ export function McpSection({
       {actionError ? (
         <div className={cn(INDENT, 'flex items-start gap-2 py-2 text-[11px] text-destructive')}>
           <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
-          <span className="break-words">{actionError}</span>
+          <span className="break-words">{actionError.message}</span>
         </div>
       ) : null}
       <div className={ROWS}>
@@ -105,8 +85,8 @@ export function McpSection({
             busy={busyServer === s.name}
             canReconnect={canReconnect}
             canToggle={canToggle}
-            onReconnect={() => void runAction(s.name, () => agent.mcpReconnect(chat, s.name))}
-            onToggle={(enabled) => void runAction(s.name, () => agent.mcpToggle(chat, s.name, enabled))}
+            onReconnect={() => run(s.name, () => agent.mcpReconnect(chat, s.name).then(reload))}
+            onToggle={(enabled) => run(s.name, () => agent.mcpToggle(chat, s.name, enabled).then(reload))}
           />
         ))}
       </div>
@@ -119,42 +99,15 @@ export function McpSection({
 const MCP_STATUS_LABEL: Record<McpServerDTO['status'], { id: string; defaultMessage: string }> = {
   connected: { id: 'editor.session.mcpStatus.connected', defaultMessage: 'Connected' },
   'needs-auth': { id: 'editor.session.mcpStatus.needsAuth', defaultMessage: 'Needs auth' },
-  'needs-client-registration': { id: 'editor.session.mcpStatus.needsRegistration', defaultMessage: 'Needs registration' },
+  'needs-client-registration': {
+    id: 'editor.session.mcpStatus.needsRegistration',
+    defaultMessage: 'Needs registration',
+  },
   failed: { id: 'editor.session.mcpStatus.failed', defaultMessage: 'Failed' },
   pending: { id: 'editor.session.mcpStatus.pending', defaultMessage: 'Connecting' },
   disabled: { id: 'editor.session.mcpStatus.disabled', defaultMessage: 'Disabled' },
   cancelled: { id: 'editor.session.mcpStatus.cancelled', defaultMessage: 'Cancelled' },
   configured: { id: 'editor.session.mcpStatus.configured', defaultMessage: 'Configured' },
-}
-
-/**
- * A server's tools, fetched the first time you open the row.
- *
- * Not part of `mcp.list`: listing tools is a round trip to each server, and the panel
- * polls its list every few seconds — paying for six servers' tool lists on every tick,
- * to render something nobody has asked to see, is the kind of cost that makes a panel
- * feel heavy. Asked for once, then kept.
- */
-function useMcpTools(chatId: number, name: string, enabled: boolean) {
-  // The session runs on the machine this tab's chat lives on.
-  const chat = useChatRef(chatId) ?? { chatId }
-  const [tools, setTools] = useState<McpToolDTO[] | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (!enabled || tools != null) return
-    setError(null)
-    let cancelled = false
-    agent
-      .mcpTools(chat, name)
-      .then((r) => !cancelled && setTools(r.tools))
-      .catch((e: unknown) => !cancelled && setError(e instanceof Error ? e.message : String(e)))
-    return () => {
-      cancelled = true
-    }
-  }, [chatId, name, enabled, tools])
-
-  return { tools, error }
 }
 
 function McpRow({
@@ -176,11 +129,9 @@ function McpRow({
 }) {
   const intl = useIntl()
   const [open, setOpen] = useState(false)
-  const { tools, error: toolsError } = useMcpTools(chatId, server.name, open)
+  const { data: tools, error: toolsError } = useMcpTools(chatId, server.name, open)
   const needsAttention =
-    server.status === 'failed' ||
-    server.status === 'needs-auth' ||
-    server.status === 'needs-client-registration'
+    server.status === 'failed' || server.status === 'needs-auth' || server.status === 'needs-client-registration'
   return (
     // `group` so the row's controls can stay hidden until you point at it. Six copies
     // of the same refresh icon down the right edge read as decoration, not as buttons,
@@ -221,18 +172,33 @@ function McpRow({
               <IconButton
                 onClick={onReconnect}
                 disabled={server.status === 'disabled' || server.status === 'pending'}
-                label={intl.formatMessage({ id: 'editor.session.reconnect', defaultMessage: 'Reconnect {name}' }, { name: server.name })}
+                label={intl.formatMessage(
+                  { id: 'editor.session.reconnect', defaultMessage: 'Reconnect {name}' },
+                  { name: server.name },
+                )}
               >
                 <RefreshCw className="h-3 w-3" />
               </IconButton>
             ) : null}
             {canToggle ? (
               server.status === 'disabled' ? (
-                <IconButton onClick={() => onToggle(true)} label={intl.formatMessage({ id: 'editor.session.enable', defaultMessage: 'Enable {name}' }, { name: server.name })}>
+                <IconButton
+                  onClick={() => onToggle(true)}
+                  label={intl.formatMessage(
+                    { id: 'editor.session.enable', defaultMessage: 'Enable {name}' },
+                    { name: server.name },
+                  )}
+                >
                   <Power className="h-3 w-3" />
                 </IconButton>
               ) : (
-                <IconButton onClick={() => onToggle(false)} label={intl.formatMessage({ id: 'editor.session.disable', defaultMessage: 'Disable {name}' }, { name: server.name })}>
+                <IconButton
+                  onClick={() => onToggle(false)}
+                  label={intl.formatMessage(
+                    { id: 'editor.session.disable', defaultMessage: 'Disable {name}' },
+                    { name: server.name },
+                  )}
+                >
                   <PowerOff className="h-3 w-3" />
                 </IconButton>
               )
@@ -244,14 +210,16 @@ function McpRow({
       {open && (
         <div className="pb-1 pl-3.5">
           {toolsError ? (
-            <div className="py-0.5 text-[11px] text-status-error">{toolsError}</div>
+            <div className="py-0.5 text-[11px] text-status-error">{toolsError.message}</div>
           ) : tools == null ? (
             <div className="flex items-center gap-1.5 py-0.5 text-[11px] text-muted-foreground">
               <Loader2 className="h-3 w-3 animate-spin" />{' '}
               <FormattedMessage id="editor.session.loadingTools" defaultMessage="Loading tools…" />
             </div>
           ) : tools.length === 0 ? (
-            <div className="py-0.5 text-[11px] text-muted-foreground"><FormattedMessage id="editor.session.noTools" defaultMessage="No tools." /></div>
+            <div className="py-0.5 text-[11px] text-muted-foreground">
+              <FormattedMessage id="editor.session.noTools" defaultMessage="No tools." />
+            </div>
           ) : (
             tools.map((t) => (
               <div key={t.name} className="flex items-baseline gap-2 py-px" title={t.description}>

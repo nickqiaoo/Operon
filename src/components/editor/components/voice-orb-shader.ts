@@ -51,7 +51,10 @@ export function createOrbRenderer(canvas: HTMLCanvasElement) {
   if (!gl) return
   const program = gl.createProgram()
   if (!program) return
-  for (const [kind, code] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]] as const) {
+  for (const [kind, code] of [
+    [gl.VERTEX_SHADER, vertex],
+    [gl.FRAGMENT_SHADER, fragment],
+  ] as const) {
     const shader = gl.createShader(kind)
     if (!shader) {
       gl.deleteProgram(program)
@@ -71,7 +74,15 @@ export function createOrbRenderer(canvas: HTMLCanvasElement) {
   const sound = gl.getUniformLocation(program, 'sound')
   const mode = gl.getUniformLocation(program, 'mode')
   return {
-    draw(time: number, mic: number, playback: number, brightness: number, intro: number, thinking: number, muted: number) {
+    draw(
+      time: number,
+      mic: number,
+      playback: number,
+      brightness: number,
+      intro: number,
+      thinking: number,
+      muted: number,
+    ) {
       gl.uniform4f(sound, time, mic, playback, brightness)
       gl.uniform3f(mode, intro, thinking, muted)
       gl.drawArrays(gl.TRIANGLES, 0, 3)

@@ -56,9 +56,12 @@ export function initAutoUpdater() {
   // Check for updates 30s after launch, then every 4 hours
   setTimeout(() => {
     autoUpdater.checkForUpdates().catch(() => {})
-    setInterval(() => {
-      autoUpdater.checkForUpdates().catch(() => {})
-    }, 4 * 60 * 60 * 1000)
+    setInterval(
+      () => {
+        autoUpdater.checkForUpdates().catch(() => {})
+      },
+      4 * 60 * 60 * 1000,
+    )
   }, 30_000)
 }
 

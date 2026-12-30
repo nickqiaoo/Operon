@@ -19,32 +19,44 @@ function harness(window = WINDOW) {
   const ac = new AbortController()
   const fatal: string[] = []
   const uplink = new Uplink({
-    brokerUrl: 'http://broker', secret: 's', connId: 'c', window,
-    signal: ac.signal, onFatal: (r) => fatal.push(r), heartbeatMs: 60_000,
-    post: (_url, init) => new Promise<PostResult>((resolve, reject) => {
-      const parcels = (JSON.parse(init.body) as { parcels: Parcel[] }).parcels
-      posts.push({
-        parcels,
-        size: init.body.length,
-        ok: (gone = []) => resolve({ status: 200, body: JSON.stringify({ gone }) }),
-        status: (status) => resolve({ status, body: '' }),
-        fail: () => reject(new Error('network')),
-      })
-    }),
+    brokerUrl: 'http://broker',
+    secret: 's',
+    connId: 'c',
+    window,
+    signal: ac.signal,
+    onFatal: (r) => fatal.push(r),
+    heartbeatMs: 60_000,
+    post: (_url, init) =>
+      new Promise<PostResult>((resolve, reject) => {
+        const parcels = (JSON.parse(init.body) as { parcels: Parcel[] }).parcels
+        posts.push({
+          parcels,
+          size: init.body.length,
+          ok: (gone = []) => resolve({ status: 200, body: JSON.stringify({ gone }) }),
+          status: (status) => resolve({ status, body: '' }),
+          fail: () => reject(new Error('network')),
+        })
+      }),
   })
-  cleanups.push(() => { ac.abort(); uplink.stop() })
+  cleanups.push(() => {
+    ac.abort()
+    uplink.stop()
+  })
   return { uplink, posts, fatal }
 }
 
 const cleanups: Array<() => void> = []
-afterEach(() => { for (const fn of cleanups.splice(0)) fn() })
+afterEach(() => {
+  for (const fn of cleanups.splice(0)) fn()
+})
 
 const tick = (ms = 0): Promise<void> => new Promise((r) => setTimeout(r, ms))
 const bytes = (n: number): Uint8Array => new Uint8Array(n).fill(97)
 const ids = (p: Posted): string[] => p.parcels.map((x) => x.id)
-const bodyOf = (frames: OutboundFrame[]): string => Buffer.concat(frames.map((f) => (
-  f.t === 'res-chunk' || f.t === 'ws-msg' ? decodeBytes(f.data, f.enc) : Buffer.alloc(0)
-))).toString('utf-8')
+const bodyOf = (frames: OutboundFrame[]): string =>
+  Buffer.concat(
+    frames.map((f) => (f.t === 'res-chunk' || f.t === 'ws-msg' ? decodeBytes(f.data, f.enc) : Buffer.alloc(0))),
+  ).toString('utf-8')
 
 function respond(stream: UplinkStream, body: string): void {
   stream.send({ t: 'res-head', status: 200, headers: {} })
@@ -177,7 +189,9 @@ describe('Uplink', () => {
     const { uplink, posts } = harness()
     const a = uplink.open('a')
     let resumed = false
-    void a.write(bytes(2 << 20)).then((ok) => { resumed = ok })
+    void a.write(bytes(2 << 20)).then((ok) => {
+      resumed = ok
+    })
     expect(await uplink.open('b').write(Buffer.from('b'))).toBe(true)
     expect(posts.filter((p) => ids(p)[0] === 'a')).toHaveLength(3)
     expect(resumed).toBe(false)
@@ -242,14 +256,24 @@ describe('Uplink', () => {
     const posts: string[] = []
     const ac = new AbortController()
     const uplink = new Uplink({
-      brokerUrl: 'http://broker', secret: 's', connId: 'c', window: WINDOW, signal: ac.signal,
-      onFatal: () => undefined, heartbeatMs: 20,
+      brokerUrl: 'http://broker',
+      secret: 's',
+      connId: 'c',
+      window: WINDOW,
+      signal: ac.signal,
+      onFatal: () => undefined,
+      heartbeatMs: 20,
       post: (_url, init) => {
         posts.push(init.body)
-        return init.body === '{"parcels":[]}' ? Promise.resolve({ status: 200, body: '{}' }) : new Promise(() => undefined)
+        return init.body === '{"parcels":[]}'
+          ? Promise.resolve({ status: 200, body: '{}' })
+          : new Promise(() => undefined)
       },
     })
-    cleanups.push(() => { ac.abort(); uplink.stop() })
+    cleanups.push(() => {
+      ac.abort()
+      uplink.stop()
+    })
     for (let i = 0; i < 20; i++) void uplink.open(`s${i}`).write(Buffer.from('x'))
     await tick(70)
     expect(posts.filter((b) => b !== '{"parcels":[]}')).toHaveLength(8)

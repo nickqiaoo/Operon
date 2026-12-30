@@ -1,12 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import {
-  ChevronRight,
-  Loader2,
-  Radar,
-  SquareStack,
-  StopCircle,
-  Trash2,
-} from 'lucide-react'
+import { ChevronRight, Loader2, Radar, SquareStack, StopCircle, Trash2 } from 'lucide-react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { cn } from '@/lib/utils'
 
@@ -19,17 +12,26 @@ import type { OperonBackgroundTaskDTO } from './agentControl'
 import { useChatRef } from '@/lib/chat-api-context'
 import { IconButton } from '@/components/ui/icon-button'
 import { type Resource, StateRow } from './section-state'
+import { useMutation } from '@tanstack/react-query'
+import { toast } from 'sonner'
 
 // ── Background tasks ─────────────────────────────────────────────────────────
-export function TasksSection({ chatId, providerId, res }: { chatId: number; providerId: string | undefined; res: Resource<{ tasks: OperonBackgroundTaskDTO[] }> }) {
+export function TasksSection({
+  chatId,
+  providerId,
+  res,
+}: {
+  chatId: number
+  providerId: string | undefined
+  res: Resource<{ tasks: OperonBackgroundTaskDTO[] }>
+}) {
   const [expanded, setExpanded] = useState(true)
   const tasks = res.data?.tasks ?? []
   const running = tasks.filter((t) => t.status === 'running').length
   const failed = tasks.filter((t) => t.status === 'failed' || t.status === 'timed_out').length
   // Running work first, then most recently started.
-  const sorted = useMemo(
-    () => [...tasks].sort((a, b) => Number(b.status === 'running') - Number(a.status === 'running') || b.startedAt - a.startedAt),
-    [tasks],
+  const sorted = [...tasks].sort(
+    (a, b) => Number(b.status === 'running') - Number(a.status === 'running') || b.startedAt - a.startedAt,
   )
 
   return (
@@ -40,7 +42,13 @@ export function TasksSection({ chatId, providerId, res }: { chatId: number; prov
       expanded={expanded}
       onToggle={() => setExpanded((v) => !v)}
     >
-      <StateRow res={res} empty={tasks.length === 0} emptyText={<FormattedMessage id="editor.session.tasksEmpty" defaultMessage="Nothing running in the background." />} />
+      <StateRow
+        res={res}
+        empty={tasks.length === 0}
+        emptyText={
+          <FormattedMessage id="editor.session.tasksEmpty" defaultMessage="Nothing running in the background." />
+        }
+      />
       <div className={ROWS}>
         {sorted.map((t) => (
           <TaskRow key={t.taskId} chatId={chatId} providerId={providerId} task={t} onChanged={res.reload} />
@@ -74,12 +82,21 @@ const TASK_STATE: Record<OperonBackgroundTaskDTO['status'], RowState> = {
   killed: 'stopped',
 }
 
-function TaskRow({ chatId, providerId, task, onChanged }: { chatId: number; providerId: string | undefined; task: OperonBackgroundTaskDTO; onChanged: () => void }) {
+function TaskRow({
+  chatId,
+  providerId,
+  task,
+  onChanged,
+}: {
+  chatId: number
+  providerId: string | undefined
+  task: OperonBackgroundTaskDTO
+  onChanged: () => void
+}) {
   // The session runs on the machine this tab's chat lives on.
   const chat = useChatRef(chatId) ?? { chatId }
   const intl = useIntl()
   const [open, setOpen] = useState(false)
-  const [busy, setBusy] = useState(false)
   const isRunning = task.status === 'running'
   // Read while the row is open, and re-read while the task runs: a monitor's or a
   // background command's log keeps growing, and an open row should keep up with it.
@@ -95,15 +112,11 @@ function TaskRow({ chatId, providerId, task, onChanged }: { chatId: number; prov
     if (el && isRunning) el.scrollTop = el.scrollHeight
   }, [output.data, isRunning])
 
-  const stop = async () => {
-    setBusy(true)
-    try {
-      await agent.tasksStop(chat, task.taskId)
-      onChanged()
-    } finally {
-      setBusy(false)
-    }
-  }
+  const { mutate: stop, isPending: busy } = useMutation({
+    mutationFn: () => agent.tasksStop(chat, task.taskId),
+    onSuccess: () => onChanged(),
+    onError: (error) => toast.error(error.message),
+  })
 
   return (
     <div className={ROW}>
@@ -128,14 +141,22 @@ function TaskRow({ chatId, providerId, task, onChanged }: { chatId: number; prov
           </span>
         )}
         {isRunning && (
-          <IconButton onClick={stop} disabled={busy} label={intl.formatMessage({ id: 'editor.session.stopTask', defaultMessage: 'Stop task' })}>
+          <IconButton
+            onClick={() => stop()}
+            disabled={busy}
+            label={intl.formatMessage({ id: 'editor.session.stopTask', defaultMessage: 'Stop task' })}
+          >
             {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <StopCircle className="h-3 w-3" />}
           </IconButton>
         )}
       </div>
       {open && (
         <div className="mt-1 space-y-1.5 pb-1">
-          {task.command && <div className="truncate font-mono text-[11px] text-muted-foreground" title={task.command}>{task.command}</div>}
+          {task.command && (
+            <div className="truncate font-mono text-[11px] text-muted-foreground" title={task.command}>
+              {task.command}
+            </div>
+          )}
           {monitor && monitor.eventsSuppressed > 0 && (
             <div className="text-[11px] text-status-warn">
               <FormattedMessage
@@ -197,7 +218,15 @@ const CLAUDE_TASK_KIND: Record<string, string> = {
 const byNewest = (a: BackgroundTaskSummary, b: BackgroundTaskSummary) =>
   (b.endedAt ?? b.startedAt) - (a.endedAt ?? a.startedAt)
 
-export function ClaudeTasksSection({ chatId, providerId, tasks }: { chatId: number; providerId: string; tasks: BackgroundTaskSummary[] }) {
+export function ClaudeTasksSection({
+  chatId,
+  providerId,
+  tasks,
+}: {
+  chatId: number
+  providerId: string
+  tasks: BackgroundTaskSummary[]
+}) {
   // The session runs on the machine this tab's chat lives on.
   const chat = useChatRef(chatId) ?? { chatId }
   const intl = useIntl()
@@ -234,8 +263,14 @@ export function ClaudeTasksSection({ chatId, providerId, tasks }: { chatId: numb
             >
               {/* In the status-dot column, like the rows' dots, so the label starts
                   where their commands do. */}
-              <ChevronRight className={cn('absolute -left-4 h-3 w-3 shrink-0 transition-transform', finishedOpen && 'rotate-90')} />
-              <FormattedMessage id="editor.session.tasksFinished" defaultMessage="Finished {count}" values={{ count: finished.length }} />
+              <ChevronRight
+                className={cn('absolute -left-4 h-3 w-3 shrink-0 transition-transform', finishedOpen && 'rotate-90')}
+              />
+              <FormattedMessage
+                id="editor.session.tasksFinished"
+                defaultMessage="Finished {count}"
+                values={{ count: finished.length }}
+              />
             </button>
             <IconButton
               onClick={() => void agent.tasksClearFinished(chat)}
@@ -265,7 +300,15 @@ export function ClaudeTasksSection({ chatId, providerId, tasks }: { chatId: numb
   )
 }
 
-function ClaudeTaskRow({ chatId, providerId, task }: { chatId: number; providerId: string; task: BackgroundTaskSummary }) {
+function ClaudeTaskRow({
+  chatId,
+  providerId,
+  task,
+}: {
+  chatId: number
+  providerId: string
+  task: BackgroundTaskSummary
+}) {
   // The session runs on the machine this tab's chat lives on.
   const chat = useChatRef(chatId) ?? { chatId }
   const intl = useIntl()
@@ -277,7 +320,7 @@ function ClaudeTaskRow({ chatId, providerId, task }: { chatId: number; providerI
   const isShell = task.taskType === 'local_bash' || isMonitor
   const output = useTaskOutput(providerId, chatId, task.taskId, { enabled: open && isShell, live: isRunning })
   // A monitor's command is a long watch loop; the row names it by what it watches for.
-  const title = isMonitor ? task.description || task.command || '' : task.command ?? task.description
+  const title = isMonitor ? task.description || task.command || '' : (task.command ?? task.description)
   const titleIsCommand = !!task.command && title === task.command
   const kind = CLAUDE_TASK_KIND[task.taskType] ?? task.taskType
   const elapsed = isRunning || task.endedAt == null ? undefined : formatDuration(task.endedAt - task.startedAt)
@@ -308,16 +351,23 @@ function ClaudeTaskRow({ chatId, providerId, task }: { chatId: number; providerI
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
           title={title}
-          className={cn('min-w-0 flex-1 truncate text-left text-foreground/85 transition-colors hover:text-foreground', titleIsCommand && 'font-mono text-xs')}
+          className={cn(
+            'min-w-0 flex-1 truncate text-left text-foreground/85 transition-colors hover:text-foreground',
+            titleIsCommand && 'font-mono text-xs',
+          )}
         >
           {title}
         </button>
         <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
           {/* A finished monitor keeps its kind: the duration alone reads like any command's. */}
-          {isMonitor ? (elapsed ? `${kind} · ${elapsed}` : kind) : elapsed ?? kind}
+          {isMonitor ? (elapsed ? `${kind} · ${elapsed}` : kind) : (elapsed ?? kind)}
         </span>
         {isRunning && (
-          <IconButton onClick={stop} disabled={stopping} label={intl.formatMessage({ id: 'editor.session.stopTask', defaultMessage: 'Stop task' })}>
+          <IconButton
+            onClick={stop}
+            disabled={stopping}
+            label={intl.formatMessage({ id: 'editor.session.stopTask', defaultMessage: 'Stop task' })}
+          >
             {stopping ? <Loader2 className="h-3 w-3 animate-spin" /> : <StopCircle className="h-3 w-3" />}
           </IconButton>
         )}
@@ -326,9 +376,13 @@ function ClaudeTaskRow({ chatId, providerId, task }: { chatId: number; providerI
         <div className="mt-1 space-y-1.5 pb-1">
           {/* The row shows the command; the model's own words for it go here. A monitor's
               row shows those words, so its command goes here instead. */}
-          {titleIsCommand && task.description && <div className="text-xs text-muted-foreground">{task.description}</div>}
+          {titleIsCommand && task.description && (
+            <div className="text-xs text-muted-foreground">{task.description}</div>
+          )}
           {!titleIsCommand && task.command && (
-            <div className="truncate font-mono text-[11px] text-muted-foreground" title={task.command}>{task.command}</div>
+            <div className="truncate font-mono text-[11px] text-muted-foreground" title={task.command}>
+              {task.command}
+            </div>
           )}
           {isShell ? (
             output.isPending ? (
@@ -349,9 +403,15 @@ function ClaudeTaskRow({ chatId, providerId, task }: { chatId: number; providerI
                 {isRunning && isMonitor ? (
                   // Claude Code names a monitor's log only once the watch ends; until then its
                   // events are in the chat, one row each.
-                  <FormattedMessage id="editor.session.monitorOutputPending" defaultMessage="Events show in the chat as they arrive." />
+                  <FormattedMessage
+                    id="editor.session.monitorOutputPending"
+                    defaultMessage="Events show in the chat as they arrive."
+                  />
                 ) : isRunning && !task.backgrounded ? (
-                  <FormattedMessage id="editor.session.outputPending" defaultMessage="Output shows when the command finishes." />
+                  <FormattedMessage
+                    id="editor.session.outputPending"
+                    defaultMessage="Output shows when the command finishes."
+                  />
                 ) : (
                   <FormattedMessage id="editor.session.noOutput" defaultMessage="No output." />
                 )}

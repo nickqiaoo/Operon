@@ -91,9 +91,16 @@ export async function handleAppCall(call: AppCallRequest): Promise<void> {
     // A draft is checked and commented on through the desktop's webview, so only the desktop previews it.
     if (!hasMcpAppWebview() || !viewingChat(call)) return
     const { preview, chatId } = call
-    openThreadApp({
-      id: 'draft-' + chatId + '-' + preview.id, tool: creatorEntry, uri: preview.uri, title: preview.name, preview,
-    }, chatId)
+    openThreadApp(
+      {
+        id: 'draft-' + chatId + '-' + preview.id,
+        tool: creatorEntry,
+        uri: preview.uri,
+        title: preview.name,
+        preview,
+      },
+      chatId,
+    )
     // Wait for this revision's handshake, never answer from the previous webview.
     const target = await waitForAppCallTarget({ chatId, appId: preview.runtimeName }, APP_CALL_OPEN_WAIT_MS)
     const error = { ok: false, error: 'The app preview did not start. Check the source and reload.' } as const
@@ -112,7 +119,13 @@ export async function handleAppCall(call: AppCallRequest): Promise<void> {
     if (!target) return
   }
   // The desktop app and a browser can both show this panel. An edit must be made once.
-  if (!(await claimAppCall(call.id).then(() => true, () => false))) return
+  if (
+    !(await claimAppCall(call.id).then(
+      () => true,
+      () => false,
+    ))
+  )
+    return
   let outcome: AppCallOutcome
   try {
     outcome = await target(call.name, call.arguments)

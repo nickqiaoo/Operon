@@ -63,10 +63,7 @@ async function bindLoopback(): Promise<{ server: Server; port: number }> {
   throw new Error('all loopback ports busy (53421-53425)')
 }
 
-export async function beginSaasOAuth(
-  brokerUrl: string,
-  provider: SaasAuthProvider,
-): Promise<SaasOAuthResult> {
+export async function beginSaasOAuth(brokerUrl: string, provider: SaasAuthProvider): Promise<SaasOAuthResult> {
   const base = brokerUrl.replace(/\/$/, '')
   const { server, port } = await bindLoopback()
   // The path has to be exactly this. The broker validates a redirect_uri by
@@ -83,10 +80,15 @@ export async function beginSaasOAuth(
 
   const done = new Promise<{ accessToken: string }>((resolve, reject) => {
     const cleanup = () => server.close()
-    const timeout = setTimeout(() => {
-      cleanup()
-      reject(new SaasLoginError(SAAS_LOGIN_ERROR.loopbackTimeout, 'Sign-in timed out after 5 minutes. Please try again.'))
-    }, 5 * 60 * 1000)
+    const timeout = setTimeout(
+      () => {
+        cleanup()
+        reject(
+          new SaasLoginError(SAAS_LOGIN_ERROR.loopbackTimeout, 'Sign-in timed out after 5 minutes. Please try again.'),
+        )
+      },
+      5 * 60 * 1000,
+    )
 
     server.on('request', async (req: IncomingMessage, res: ServerResponse) => {
       try {
@@ -104,7 +106,12 @@ export async function beginSaasOAuth(
           respondHtml(res, '<h2>Sign-in failed. You can close this page.</h2>')
           clearTimeout(timeout)
           cleanup()
-          reject(new SaasLoginError(errorCode ?? error ?? SAAS_LOGIN_ERROR.loginFailed, message ?? error ?? 'No authorization code returned.'))
+          reject(
+            new SaasLoginError(
+              errorCode ?? error ?? SAAS_LOGIN_ERROR.loginFailed,
+              message ?? error ?? 'No authorization code returned.',
+            ),
+          )
           return
         }
 

@@ -32,7 +32,8 @@ const scheduleServer: ExtensionDefinition = {
       name: 'mcp__schedule__schedule_create',
       description: 'Create a scheduled task.',
       parameters: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] },
-      execute: (args: unknown) => JSON.stringify({ task: { id: 7, name: (args as { name: string }).name, enabled: true } }),
+      execute: (args: unknown) =>
+        JSON.stringify({ task: { id: 7, name: (args as { name: string }).name, enabled: true } }),
     })
   },
 }
@@ -78,7 +79,9 @@ describe('Code Mode through the operon stream', () => {
     await session.prompt('go')
     await harness.close()
 
-    expect(seen.tools?.find((tool) => tool.name === 'mcp__operon_cua_repl__js')?.description).toContain('Make the first call')
+    expect(seen.tools?.find((tool) => tool.name === 'mcp__operon_cua_repl__js')?.description).toContain(
+      'Make the first call',
+    )
     const program = seen.tools?.find((tool) => tool.name === RUN_CODE_NAME)?.description
     expect(program).toContain('mcp__schedule__schedule_create')
     expect(program).not.toContain('operon_cua_repl')
@@ -102,7 +105,13 @@ describe('Code Mode through the operon stream', () => {
       parts.push({
         type: 'tool-approval-request',
         approvalId: `approval-${request.toolCallId}`,
-        toolCall: { type: 'tool-call', toolCallId: request.toolCallId, toolName: request.toolName, input: {}, dynamic: true },
+        toolCall: {
+          type: 'tool-call',
+          toolCallId: request.toolCallId,
+          toolName: request.toolName,
+          input: {},
+          dynamic: true,
+        },
       } as unknown as RuntimeStreamPart)
       return { decision: 'approved' }
     })
@@ -126,7 +135,12 @@ return created;`,
     expect(offered).toContain(RUN_CODE_NAME)
     expect(offered).not.toContain('mcp__schedule__schedule_create')
 
-    type Call = { type: 'tool-call'; toolCallId: string; toolName: string; providerMetadata?: { operon?: { programToolCallId?: string } } }
+    type Call = {
+      type: 'tool-call'
+      toolCallId: string
+      toolName: string
+      providerMetadata?: { operon?: { programToolCallId?: string } }
+    }
     const calls = parts.filter((part): part is RuntimeStreamPart & Call => part.type === 'tool-call') as Call[]
     const program = calls.find((call) => call.toolName === RUN_CODE_NAME)
     const schedule = calls.find((call) => call.toolName === 'mcp__schedule__schedule_create')
@@ -135,19 +149,26 @@ return created;`,
     expect(bash?.providerMetadata?.operon?.programToolCallId).toBe(program?.toolCallId)
 
     // The schedule card has the output it parses.
-    const scheduleResult = parts.find((part) => part.type === 'tool-result' && part.toolCallId === schedule?.toolCallId) as { output?: unknown } | undefined
+    const scheduleResult = parts.find(
+      (part) => part.type === 'tool-result' && part.toolCallId === schedule?.toolCallId,
+    ) as { output?: unknown } | undefined
     expect(String(scheduleResult?.output)).toContain('"id":7')
 
     // Each approval (manual mode asks for both calls) names its nested call and comes after its part.
     const approvals = parts
       .map((part, index) => ({ part, index }))
-      .filter(({ part }) => part.type === 'tool-approval-request') as Array<{ part: { toolCall: { toolCallId: string; toolName: string } }; index: number }>
+      .filter(({ part }) => part.type === 'tool-approval-request') as Array<{
+      part: { toolCall: { toolCallId: string; toolName: string } }
+      index: number
+    }>
     expect(approvals.map(({ part }) => [part.toolCall.toolCallId, part.toolCall.toolName])).toEqual([
       [schedule?.toolCallId, 'mcp__schedule__schedule_create'],
       [bash?.toolCallId, 'Bash'],
     ])
     for (const { part, index } of approvals) {
-      expect(parts.findIndex((p) => p.type === 'tool-call' && p.toolCallId === part.toolCall.toolCallId)).toBeLessThan(index)
+      expect(parts.findIndex((p) => p.type === 'tool-call' && p.toolCallId === part.toolCall.toolCallId)).toBeLessThan(
+        index,
+      )
     }
   })
 })

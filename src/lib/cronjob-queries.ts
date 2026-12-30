@@ -18,25 +18,30 @@ export const cronjobKeys = {
 
 type CronjobListResponse = Awaited<ReturnType<Api['cronjobList']>>
 type CronjobEventFrame =
-  | { type: 'sync'; runningJobIds: number[] }
-  | { type: 'changed'; jobId: number; runningJobIds: number[] }
+  { type: 'sync'; runningJobIds: number[] } | { type: 'changed'; jobId: number; runningJobIds: number[] }
 
 /** The running ids are part of each machine's snapshot, including the snapshot after reconnect. */
 export function watchCronjobs(nodeId?: string) {
   let synced = false
-  return subscribeEvents<CronjobEventFrame>('cronjobs', {
-    onEvent: frame => {
-      queryClient.setQueryData<CronjobListResponse>(cronjobKeys.list(nodeId), prev =>
-        prev && { ...prev, runningJobIds: frame.runningJobIds })
-      if (frame.type === 'sync') {
-        if (synced) void queryClient.invalidateQueries({ queryKey: machineKey(nodeId) })
-        synced = true
-      } else {
-        void queryClient.invalidateQueries({ queryKey: cronjobKeys.list(nodeId) })
-        void queryClient.invalidateQueries({ queryKey: cronjobKeys.history(frame.jobId, nodeId) })
-      }
+  return subscribeEvents<CronjobEventFrame>(
+    'cronjobs',
+    {
+      onEvent: (frame) => {
+        queryClient.setQueryData<CronjobListResponse>(
+          cronjobKeys.list(nodeId),
+          (prev) => prev && { ...prev, runningJobIds: frame.runningJobIds },
+        )
+        if (frame.type === 'sync') {
+          if (synced) void queryClient.invalidateQueries({ queryKey: machineKey(nodeId) })
+          synced = true
+        } else {
+          void queryClient.invalidateQueries({ queryKey: cronjobKeys.list(nodeId) })
+          void queryClient.invalidateQueries({ queryKey: cronjobKeys.history(frame.jobId, nodeId) })
+        }
+      },
     },
-  }, nodeId)
+    nodeId,
+  )
 }
 
 export function useCronjobEvents(enabled = true) {
@@ -47,34 +52,48 @@ export function useCronjobEvents(enabled = true) {
   }, [enabled])
 }
 
-export const cronjobsQueryFor = (nodeId?: string) => queryOptions({
-  queryKey: cronjobKeys.list(nodeId),
-  queryFn: () => apiFor(nodeId).cronjobList(),
-})
+export const cronjobsQueryFor = (nodeId?: string) =>
+  queryOptions({
+    queryKey: cronjobKeys.list(nodeId),
+    queryFn: () => apiFor(nodeId).cronjobList(),
+  })
 
 export const cronjobsQuery = cronjobsQueryFor()
 
 /** The mobile screen only displays schedules on its current machine. */
 export function useCronjobs(enabled = true) {
-  return useQuery({ ...cronjobsQuery, enabled, select: res => res.cronjobs })
+  return useQuery({ ...cronjobsQuery, enabled, select: (res) => res.cronjobs })
 }
 
 export function useMachineSchedules(machines: ProjectMachine[], visible: boolean) {
-  const queries = useQueries({ queries: machines.map(({ remoteId, online }) => ({
-    ...cronjobsQueryFor(remoteId), enabled: visible && online, retry: false,
-    refetchInterval: (query: { state: { status: string } }) => query.state.status === 'error' ? 15_000 : false as const,
-  })) })
-  const connected = visible ? machines.filter(m => m.online).map(m => m.nodeId).join(',') : ''
+  const queries = useQueries({
+    queries: machines.map(({ remoteId, online }) => ({
+      ...cronjobsQueryFor(remoteId),
+      enabled: visible && online,
+      retry: false,
+      refetchInterval: (query: { state: { status: string } }) =>
+        query.state.status === 'error' ? 15_000 : (false as const),
+    })),
+  })
+  const connected = visible
+    ? machines
+        .filter((m) => m.online)
+        .map((m) => m.nodeId)
+        .join(',')
+    : ''
   useEffect(() => {
     if (!connected) return
-    const streams = connected.split(',').map(key => watchCronjobs(nodeIdOf(key)))
-    return () => streams.forEach(stream => stream.close())
+    const streams = connected.split(',').map((key) => watchCronjobs(nodeIdOf(key)))
+    return () => streams.forEach((stream) => stream.close())
   }, [connected])
   return machines.map((machine, index) => {
     const query = queries[index]
     return {
-      ...machine, query, online: machine.online && !query.isError,
-      jobs: query.data?.cronjobs ?? [], running: query.data?.runningJobIds ?? [],
+      ...machine,
+      query,
+      online: machine.online && !query.isError,
+      jobs: query.data?.cronjobs ?? [],
+      running: query.data?.runningJobIds ?? [],
     }
   })
 }
@@ -91,11 +110,13 @@ export function useCronjobHistory(id: number, enabled = true, nodeId?: string) {
 export function cronjobActionsFor(nodeId?: string) {
   const api = apiFor(nodeId)
   function patchList(update: (jobs: CronjobTask[]) => CronjobTask[]) {
-    queryClient.setQueryData<CronjobListResponse>(cronjobKeys.list(nodeId), prev =>
-      prev && { ...prev, cronjobs: update(prev.cronjobs) })
+    queryClient.setQueryData<CronjobListResponse>(
+      cronjobKeys.list(nodeId),
+      (prev) => prev && { ...prev, cronjobs: update(prev.cronjobs) },
+    )
   }
   function replaceJob(job: CronjobTask) {
-    patchList(jobs => jobs.map(item => item.id === job.id ? job : item))
+    patchList((jobs) => jobs.map((item) => (item.id === job.id ? job : item)))
   }
   async function update(id: number, input: CronjobUpsertInput) {
     const { cronjob } = await api.cronjobUpdate(id, input)
@@ -107,12 +128,12 @@ export function cronjobActionsFor(nodeId?: string) {
     setEnabled: (job: CronjobTask, enabled: boolean) => update(job.id, { ...toUpsertInput(job), enabled }),
     async create(input: CronjobUpsertInput) {
       const { cronjob } = await api.cronjobCreate(input)
-      patchList(jobs => [cronjob, ...jobs.filter(item => item.id !== cronjob.id)])
+      patchList((jobs) => [cronjob, ...jobs.filter((item) => item.id !== cronjob.id)])
       return cronjob
     },
     async remove(id: number) {
       await api.cronjobDelete(id)
-      patchList(jobs => jobs.filter(item => item.id !== id))
+      patchList((jobs) => jobs.filter((item) => item.id !== id))
       queryClient.removeQueries({ queryKey: cronjobKeys.history(id, nodeId) })
     },
     async run(job: CronjobTask) {
@@ -130,7 +151,7 @@ export function useCronjobActions(nodeId?: string) {
   const { mutateAsync: run } = useMutation({ mutationKey, mutationFn: actions.run })
   const starting = useMutationState({
     filters: { mutationKey, status: 'pending' },
-    select: mutation => (mutation.state.variables as CronjobTask).id,
+    select: (mutation) => (mutation.state.variables as CronjobTask).id,
   })
   return { ...actions, run, runningIds: new Set(starting) }
 }

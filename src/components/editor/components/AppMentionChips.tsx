@@ -95,7 +95,10 @@ export function AppMentionChips({
               <button
                 type="button"
                 onClick={() => onRemove(item.path)}
-                aria-label={intl.formatMessage({ id: 'common.removeNamed', defaultMessage: 'Remove {name}' }, { name: item.name })}
+                aria-label={intl.formatMessage(
+                  { id: 'common.removeNamed', defaultMessage: 'Remove {name}' },
+                  { name: item.name },
+                )}
                 className="flex size-4 shrink-0 items-center justify-center rounded text-status-info/55 transition-colors hover:bg-status-info/15 hover:text-status-info"
               >
                 <X className="size-3" />
@@ -116,10 +119,7 @@ export function AppMentionChips({
                     values={{ searchHint: pendingTabScope.searchHint }}
                   />
                 ) : (
-                  <FormattedMessage
-                    id="editor.mention.tabHint"
-                    defaultMessage="Press Tab to search"
-                  />
+                  <FormattedMessage id="editor.mention.tabHint" defaultMessage="Press Tab to search" />
                 )}
               </button>
             )}

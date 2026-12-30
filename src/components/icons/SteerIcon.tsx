@@ -1,5 +1,5 @@
-import type { SVGProps } from "react"
-import { cn } from "@/lib/utils"
+import type { SVGProps } from 'react'
+import { cn } from '@/lib/utils'
 
 /**
  * Steer a running turn: an arrow that changes lanes on its way up — the agent
@@ -16,7 +16,7 @@ export function SteerIcon({ className, strokeWidth = 2, ...props }: SVGProps<SVG
       strokeWidth={strokeWidth}
       strokeLinecap="round"
       strokeLinejoin="round"
-      className={cn("size-6", className)}
+      className={cn('size-6', className)}
       aria-hidden="true"
       {...props}
     >

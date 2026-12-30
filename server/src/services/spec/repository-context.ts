@@ -28,7 +28,11 @@ async function listAdrs(root: string): Promise<RecordedAdr[]> {
     if (!match) continue
     const text = await fs.readFile(path.join(root, ADR_DIR, name), 'utf8').catch(() => '')
     const heading = /^#\s+(.+)$/m.exec(text)?.[1]?.trim() ?? name
-    adrs.push({ number: Number(match[1]), title: heading.replace(/^\d+\.\s*/, ''), file: path.posix.join(ADR_DIR, name) })
+    adrs.push({
+      number: Number(match[1]),
+      title: heading.replace(/^\d+\.\s*/, ''),
+      file: path.posix.join(ADR_DIR, name),
+    })
   }
   return adrs.sort((a, b) => a.number - b.number)
 }
@@ -47,7 +51,10 @@ export async function readRecorded(root: string): Promise<string> {
     parts.push(`### ADRs (${ADR_DIR}/)\n${adrs.map((a) => `- ${pad(a.number)} ${a.title} — \`${a.file}\``).join('\n')}`)
   }
   if (glossary?.trim()) {
-    const text = glossary.length > MAX_GLOSSARY_CHARS ? `${glossary.slice(0, MAX_GLOSSARY_CHARS)}\n…(truncated; read ${GLOSSARY_FILE})` : glossary
+    const text =
+      glossary.length > MAX_GLOSSARY_CHARS
+        ? `${glossary.slice(0, MAX_GLOSSARY_CHARS)}\n…(truncated; read ${GLOSSARY_FILE})`
+        : glossary
     parts.push(`### ${GLOSSARY_FILE}\n${text.trim()}`)
   }
   return parts.join('\n\n')

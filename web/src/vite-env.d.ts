@@ -11,9 +11,7 @@ interface Window {
 
 interface NavigatorUAData {
   platform: string
-  getHighEntropyValues: (
-    hints: string[],
-  ) => Promise<{
+  getHighEntropyValues: (hints: string[]) => Promise<{
     architecture?: string
     platform?: string
   }>

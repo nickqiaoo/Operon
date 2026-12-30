@@ -56,9 +56,16 @@ describe('POST /:provider', () => {
 
   it('holds the call for the chat whose session reported it', async () => {
     findChat.mockImplementation((provider, id) => (id === 's1' ? 7 : undefined))
-    expect(await post('codex', { session_id: 's1', tool_use_id: 't1', tool_name: 'Bash', tool_input: { command: 'ls' } })).toEqual({})
+    expect(
+      await post('codex', { session_id: 's1', tool_use_id: 't1', tool_name: 'Bash', tool_input: { command: 'ls' } }),
+    ).toEqual({})
     expect(holdTool).toHaveBeenLastCalledWith(7, { id: 't1', name: 'Bash', input: { command: 'ls' } })
-    expect(await post('antigravity', { conversationId: 's1', toolCall: { id: 't2', name: 'write_file', args: { Path: 'a' } } })).toEqual({})
+    expect(
+      await post('antigravity', {
+        conversationId: 's1',
+        toolCall: { id: 't2', name: 'write_file', args: { Path: 'a' } },
+      }),
+    ).toEqual({})
     expect(holdTool).toHaveBeenLastCalledWith(7, { id: 't2', name: 'write_file', input: { Path: 'a' } })
   })
 

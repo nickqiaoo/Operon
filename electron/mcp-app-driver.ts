@@ -1,11 +1,6 @@
 import { ipcMain, webContents, type BrowserWindow, type WebContents } from 'electron'
 import { isDevelopmentProfile } from '../shared/operon-home.ts'
-import {
-  IabBackend,
-  type BrowserUseTab,
-  type CdpDriver,
-  type CdpEvent,
-} from '../packages/browser-use/IabBackend.ts'
+import { IabBackend, type BrowserUseTab, type CdpDriver, type CdpEvent } from '../packages/browser-use/IabBackend.ts'
 import { isMcpAppWebContents, MCP_APP_CONTENT_SCHEME } from './mcp-app-sandbox.ts'
 
 const CDP_VERSION = '1.3'
@@ -102,16 +97,13 @@ export function registerMcpAppDriverIpc(win: BrowserWindow): void {
     appTabRegistry.delete(instanceId)
   })
 
-  ipcMain.on(
-    'mcp-app:control-response',
-    (_e, res: { id: number; ok: boolean; result?: unknown; error?: string }) => {
-      const pending = pendingControlReqs.get(res.id)
-      if (!pending) return
-      pendingControlReqs.delete(res.id)
-      if (res.ok) pending.resolve(res.result)
-      else pending.reject(new Error(res.error ?? 'renderer error'))
-    },
-  )
+  ipcMain.on('mcp-app:control-response', (_e, res: { id: number; ok: boolean; result?: unknown; error?: string }) => {
+    const pending = pendingControlReqs.get(res.id)
+    if (!pending) return
+    pendingControlReqs.delete(res.id)
+    if (res.ok) pending.resolve(res.result)
+    else pending.reject(new Error(res.error ?? 'renderer error'))
+  })
 }
 
 function instanceIdOf(tabId: number): string | null {
@@ -159,10 +151,7 @@ export function isTopLevelCdpMethod(method: string): boolean {
   )
 }
 
-const TOP_LEVEL_FORWARDED_EVENTS = new Set([
-  'Page.screencastFrame',
-  'Page.screencastVisibilityChanged',
-])
+const TOP_LEVEL_FORWARDED_EVENTS = new Set(['Page.screencastFrame', 'Page.screencastVisibilityChanged'])
 
 export function createMcpAppCdpDriver(): CdpDriver {
   const eventSubscribers = new Set<(evt: CdpEvent) => void>()

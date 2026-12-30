@@ -59,7 +59,11 @@ import {
   PROMPT_SUGGESTION_SOURCE,
   PROMPT_SUGGESTION_TIMEOUT_MS,
 } from './prompt-suggestion.js'
-import { CodexBackgroundSubagents, readCodexSubagentTranscript, type CodexSubagentTranscript } from './background-subagents.js'
+import {
+  CodexBackgroundSubagents,
+  readCodexSubagentTranscript,
+  type CodexSubagentTranscript,
+} from './background-subagents.js'
 import { listModels } from './sdk/discovery.js'
 import type { AppServerClient } from './sdk/app-server-client.js'
 import { SessionImpl } from './sdk/session.js'
@@ -105,7 +109,12 @@ type Continuation = { threadId: string; kind: 'workspace' | 'account'; isCurrent
 
 function switchNotice({ kind }: Continuation, action: string): RuntimeStreamPart {
   const target = kind === 'account' ? 'accounts' : 'workspaces'
-  return { type: 'injected-input', id: randomUUID(), notice: true, text: `Operon switched Codex ${target} and ${action}.` }
+  return {
+    type: 'injected-input',
+    id: randomUUID(),
+    notice: true,
+    text: `Operon switched Codex ${target} and ${action}.`,
+  }
 }
 
 interface PendingSteer {
@@ -185,9 +194,7 @@ export interface CodexModelState {
   refreshInFlight: Promise<void> | null
 }
 
-export function toCodexMcpServers(
-  mcpServers?: RuntimeMcpServers,
-): Record<string, CodexSdkMcpServerConfig> | undefined {
+export function toCodexMcpServers(mcpServers?: RuntimeMcpServers): Record<string, CodexSdkMcpServerConfig> | undefined {
   if (!mcpServers || Object.keys(mcpServers).length === 0) return undefined
   const result: Record<string, CodexSdkMcpServerConfig> = {}
   for (const [name, entry] of Object.entries(mcpServers)) {
@@ -274,10 +281,7 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
   private codexSession: SessionImpl | null = null
   private activeRouter: NotificationRouter | null = null
   private abortController: AbortController | null = null
-  private pendingApprovals = new Map<
-    string,
-    ApprovalResolver
-  >()
+  private pendingApprovals = new Map<string, ApprovalResolver>()
   private activeSdkServers: SdkMcpServer[] = []
   private readonly mcpStartupStatuses = new Map<string, McpServerInfo>()
   private pendingMcpUpdates?: PendingMcpUpdate[]
@@ -306,12 +310,15 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
     (tasks) => this.backgroundListener?.({ type: 'tasks', tasks }),
   )
 
-  constructor(params: SessionOptions & CodexSessionOptions, private readonly ctx: RuntimeContext) {
+  constructor(
+    params: SessionOptions & CodexSessionOptions,
+    private readonly ctx: RuntimeContext,
+  ) {
     this.currentModelId = params.model ?? DEFAULT_CODEX_MODEL_ID
     this.currentModeId = resolveCodexModeId(params.mode)
     if (params.effort) this.currentThinkingLevel = params.effort
     const wsl = parseWslPath(ctx.resolveBinary('codex'))
-    this.agentPath = value => wsl ? toWslPath(value, wsl.distro) : value
+    this.agentPath = (value) => (wsl ? toWslPath(value, wsl.distro) : value)
     this.cwd = this.agentPath(params.cwd)
     this.env = withLocalMcpNoProxy(ctx.env(params.env))
     this.currentServiceTier = params.serviceTier
@@ -320,10 +327,14 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
     // Codex reads files through its shell: keeping files means keeping the shell,
     // inside the sandbox the permission mode gives.
     this.fileTools = this.coordinationOnly && !!params.allowFileTools
-    this.nativeOptions = this.coordinationOnly && !this.fileTools
-      ? { ...params.codex, sandbox: 'read-only', permissionProfile: ':read-only' }
-      : params.codex ?? {}
-    this.codexMcpServers = withApprovedTools(toCodexMcpServers(params.mcpServers), this.nativeOptions.approvedMcpServers)
+    this.nativeOptions =
+      this.coordinationOnly && !this.fileTools
+        ? { ...params.codex, sandbox: 'read-only', permissionProfile: ':read-only' }
+        : (params.codex ?? {})
+    this.codexMcpServers = withApprovedTools(
+      toCodexMcpServers(params.mcpServers),
+      this.nativeOptions.approvedMcpServers,
+    )
     this.disabledMcpServers = this.nativeOptions.disabledMcpServers ?? []
     this.instructions = params.instructions?.trim() || undefined
     this.forkFrom = params.fork
@@ -355,13 +366,20 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
       sandboxMode: this.nativeOptions.sandbox ?? modeConfig.sandboxMode,
       defaultPermissions: this.nativeOptions.permissionProfile ?? modeConfig.defaultPermissions,
       // The thread's sandbox reads them from config; a turn's sandboxPolicy carries them too (below).
-      ...(this.coordinationOnly ? { configOverrides: {
-        features: this.fileTools
-          ? { multi_agent: false, multi_agent_v2: false }
-          : { shell_tool: false, unified_exec: false, multi_agent: false, multi_agent_v2: false },
-        web_search: 'disabled',
-        ...(this.fileTools && this.writableDirs.length && { sandbox_workspace_write: { writable_roots: this.writableDirs } }),
-      } } : this.writableDirs.length ? { configOverrides: { sandbox_workspace_write: { writable_roots: this.writableDirs } } } : {}),
+      ...(this.coordinationOnly
+        ? {
+            configOverrides: {
+              features: this.fileTools
+                ? { multi_agent: false, multi_agent_v2: false }
+                : { shell_tool: false, unified_exec: false, multi_agent: false, multi_agent_v2: false },
+              web_search: 'disabled',
+              ...(this.fileTools &&
+                this.writableDirs.length && { sandbox_workspace_write: { writable_roots: this.writableDirs } }),
+            },
+          }
+        : this.writableDirs.length
+          ? { configOverrides: { sandbox_workspace_write: { writable_roots: this.writableDirs } } }
+          : {}),
       ...(memoryInstructions ? { baseInstructions: memoryInstructions } : {}),
       ...(codexMcp ? { mcpServers: codexMcp } : {}),
       ...(this.currentServiceTier ? { serviceTier: this.currentServiceTier } : {}),
@@ -369,9 +387,7 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
       resume: this.threadId,
       verbose: !!process.env.OPERON_VERBOSE,
       logger: this.logger,
-      ...(this.getCollaborationMode()
-        ? { collaborationMode: this.getCollaborationMode() }
-        : {}),
+      ...(this.getCollaborationMode() ? { collaborationMode: this.getCollaborationMode() } : {}),
       onCommandApproval: ((params: CommandApprovalRequestParams) =>
         new Promise((resolve, reject) => {
           this.pendingApprovals.set(params.itemId, {
@@ -425,16 +441,21 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
     if (!this.coordinationOnly && this.disabledMcpServers.length === 0) return undefined
     let defined: Record<string, unknown>
     try {
-      const { config } = await client.request<{ config: { mcp_servers?: Record<string, unknown> | null } }>('config/read', {
-        cwd: this.cwd,
-      })
+      const { config } = await client.request<{ config: { mcp_servers?: Record<string, unknown> | null } }>(
+        'config/read',
+        {
+          cwd: this.cwd,
+        },
+      )
       defined = config.mcp_servers ?? {}
     } catch (error) {
       if (this.coordinationOnly) throw error
       this.logger.warn(`config/read failed, not disabling ${this.disabledMcpServers.join(', ')}: ${String(error)}`)
       return undefined
     }
-    const disabled = this.coordinationOnly ? Object.keys(defined).filter(name => !(name in (this.codexMcpServers ?? {}))) : this.disabledMcpServers
+    const disabled = this.coordinationOnly
+      ? Object.keys(defined).filter((name) => !(name in (this.codexMcpServers ?? {})))
+      : this.disabledMcpServers
     return disabledMcpConfig(disabled, defined)
   }
 
@@ -570,12 +591,12 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
 
   private createAbortSignal(externalSignal?: AbortSignal): AbortSignal {
     this.abortController = new AbortController()
-    return externalSignal
-      ? AbortSignal.any([externalSignal, this.abortController.signal])
-      : this.abortController.signal
+    return externalSignal ? AbortSignal.any([externalSignal, this.abortController.signal]) : this.abortController.signal
   }
 
-  private async runCompactCommand(client: AppServerClient): Promise<ReadableStream<import('../../types.js').RuntimeTextStreamPart>> {
+  private async runCompactCommand(
+    client: AppServerClient,
+  ): Promise<ReadableStream<import('../../types.js').RuntimeTextStreamPart>> {
     const threadId = this.threadId
     const modelId = this.currentModelId
     return new ReadableStream({
@@ -686,7 +707,7 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
   }
 
   private async threadConfig(settings: CodexAppServerSettings): Promise<Record<string, unknown>> {
-    const hooks = this.toolHookCommand && await codexToolHooks(this.toolHookCommand, settings)
+    const hooks = this.toolHookCommand && (await codexToolHooks(this.toolHookCommand, settings))
     return { ...buildConfigOverrides(settings), 'features.instant_interrupt': false, ...(hooks ? { hooks } : {}) }
   }
 
@@ -823,10 +844,14 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
   }
 
   send(input: AgentInput, options?: SendOptions): AsyncIterable<RuntimeStreamPart> {
-    return this.followups.run(input, options, (next, opts, canContinue) => this.withAccountTurn(
-      (signal, continuation) => this.runTurn(toUserMessages(continuation ? 'continue' : next), signal, opts?.planMode, continuation),
-      opts?.signal, canContinue,
-    ))
+    return this.followups.run(input, options, (next, opts, canContinue) =>
+      this.withAccountTurn(
+        (signal, continuation) =>
+          this.runTurn(toUserMessages(continuation ? 'continue' : next), signal, opts?.planMode, continuation),
+        opts?.signal,
+        canContinue,
+      ),
+    )
   }
 
   private async *withAccountTurn(
@@ -873,10 +898,17 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
         }
       }
       if (interrupted) yield interrupted
-    } finally { release?.() }
+    } finally {
+      release?.()
+    }
   }
 
-  private async *runTurn(messages: ModelMessage[], abortSignal: AbortSignal, planMode?: boolean, continuation?: Continuation) {
+  private async *runTurn(
+    messages: ModelMessage[],
+    abortSignal: AbortSignal,
+    planMode?: boolean,
+    continuation?: Continuation,
+  ) {
     const client = this.getClient()
     this.logger.info(`Starting stream with model ${this.currentModelId} in mode ${this.currentModeId}`)
     if (isCompactCommand(messages)) {
@@ -925,7 +957,10 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
         approvalPolicy: mapApprovalMode(effectiveSettings.approvalMode),
         approvalsReviewer: effectiveSettings.approvalsReviewer,
         // Keep planning read-only without replacing the session's chosen reviewer or execution permissions.
-        sandboxPolicy: toSandboxPolicy(planMode ? 'read-only' : mapSandboxMode(effectiveSettings.sandboxMode), this.writableDirs),
+        sandboxPolicy: toSandboxPolicy(
+          planMode ? 'read-only' : mapSandboxMode(effectiveSettings.sandboxMode),
+          this.writableDirs,
+        ),
         model: this.currentModelId,
         serviceTier: effectiveSettings.serviceTier,
       }
@@ -943,7 +978,7 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
 
       // A fast quota failure can share the turn/start response's stdout chunk.
       // Capture it until we know the turn ID and can attach the regular router.
-      const unsubscribe = client.onNotification('turn/completed', raw => {
+      const unsubscribe = client.onNotification('turn/completed', (raw) => {
         const event = raw as { threadId: string; turn: Turn }
         if (event.threadId === threadId) earlyCompletions.set(String(event.turn.id), event.turn)
       })
@@ -956,7 +991,9 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
       cleanupTempFiles(tempFiles)
       if (continuation) {
         this.logger.warn(`Failed to continue Codex thread ${continuation.threadId}: ${String(error)}`)
-        throw new UserFacingRuntimeError('Codex reached its usage limit. Operon switched but could not confirm that this conversation resumed.')
+        throw new UserFacingRuntimeError(
+          'Codex reached its usage limit. Operon switched but could not confirm that this conversation resumed.',
+        )
       }
       throw error
     }
@@ -1174,7 +1211,10 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
           if (status === 'length' && this.currentGoal?.status === 'usageLimited') {
             // Codex can end a pursuit with only a goal status, without an errored turn.
             codexAccounts(this.ctx).reportUsageLimit()
-            finishTurn(controller, emitter, 'failed', { codexErrorInfo: 'usageLimitExceeded', message: 'Usage limit reached.' })
+            finishTurn(controller, emitter, 'failed', {
+              codexErrorInfo: 'usageLimitExceeded',
+              message: 'Usage limit reached.',
+            })
           } else finishTurn(controller, emitter, status ?? 'stop', error)
         }
 
@@ -1191,11 +1231,14 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
               pendingTurnWait = new AbortController()
               let outcomePromise: ReturnType<CodexRuntimeSession['runGoalTurn']> | undefined
               const turnStartedPromise = this.waitForGoalTurnStarted(
-                client, threadId, AbortSignal.any([abortSignal, pendingTurnWait.signal]),
+                client,
+                threadId,
+                AbortSignal.any([abortSignal, pendingTurnWait.signal]),
                 (turnId) => {
                   // Subscribe synchronously inside turn/started: more notifications
                   // can arrive in the same stdout chunk, before await resumes.
-                  if (continuation && iteration === 1) controller.enqueue(switchNotice(continuation, 'resumed this goal automatically'))
+                  if (continuation && iteration === 1)
+                    controller.enqueue(switchNotice(continuation, 'resumed this goal automatically'))
                   this.codexSession = new SessionImpl(client, threadId)
                   this.codexSession._setTurnId(turnId)
                   outcomePromise = this.runGoalTurn(client, emitter, effectiveSettings, threadId, turnId, (router) => {
@@ -1439,15 +1482,21 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
         if (!this.client || !this.threadId || !this.releaseThread) throw new Error('No active Codex thread')
         // Both identifiers are required to read the live connection's tool catalog.
         const { data } = await this.client.request<{
-          data: Array<{ name: string; tools: Record<string, { name: string; description?: string | null }>; toolsError?: string | null }>
+          data: Array<{
+            name: string
+            tools: Record<string, { name: string; description?: string | null }>
+            toolsError?: string | null
+          }>
         }>('mcpServerStatus/list', { threadId: this.threadId, serverName: name, detail: 'toolsAndAuthOnly' })
         const server = data.find((entry) => entry.name === name)
         if (!server) throw new Error(`MCP server "${name}" is unavailable in this thread`)
         if (server.toolsError) throw new Error(server.toolsError)
-        return Object.values(server.tools).map(({ name, description }) => ({
-          name,
-          ...(description ? { description } : {}),
-        })).sort((a, b) => a.name.localeCompare(b.name))
+        return Object.values(server.tools)
+          .map(({ name, description }) => ({
+            name,
+            ...(description ? { description } : {}),
+          }))
+          .sort((a, b) => a.name.localeCompare(b.name))
       },
     },
     tasks: {
@@ -1498,14 +1547,17 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
     ])
     try {
       if (isNearUsageLimit(await client.readRateLimits())) return null
-      const result = await client.sampleThread({
-        threadId: session.threadId,
-        expectedTurnId: session.turnId,
-        prompt: PROMPT_SUGGESTION_PROMPT,
-        effort: 'low',
-        threadSource: PROMPT_SUGGESTION_SOURCE,
-        disableMcp: true,
-      }, ended)
+      const result = await client.sampleThread(
+        {
+          threadId: session.threadId,
+          expectedTurnId: session.turnId,
+          prompt: PROMPT_SUGGESTION_PROMPT,
+          effort: 'low',
+          threadSource: PROMPT_SUGGESTION_SOURCE,
+          disableMcp: true,
+        },
+        ended,
+      )
       this.logger.info(
         `Prompt suggestion used ${result.inputTokens ?? '?'} input (${result.cachedInputTokens ?? '?'} cached), ${result.outputTokens ?? '?'} output tokens`,
       )
@@ -1550,7 +1602,12 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
     pending.resolve(
       pending.type === 'userInput'
         ? createUserInputResponse(decision)
-        : { decision: nativeApprovalDecision<CommandExecutionApprovalDecision | FileChangeApprovalDecision>(pending.choices, decision) } as ApprovalPayload,
+        : ({
+            decision: nativeApprovalDecision<CommandExecutionApprovalDecision | FileChangeApprovalDecision>(
+              pending.choices,
+              decision,
+            ),
+          } as ApprovalPayload),
     )
     return true
   }
@@ -1580,18 +1637,22 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
     const clicked = [...this.pendingInjections.values()].find((steer) => steer.id === id)
     if (!clicked) return false
     if (this.followups.continuing) return true
-    const undo = session?.isActive() ? this.followups.continueWith((finish) => {
-      const unread = [...this.pendingInjections].filter(([, steer]) => steer.accepted && steer.turnId === clicked.turnId)
-      for (const [clientId] of unread) this.pendingInjections.delete(clientId)
-      if (unread.length) {
-        return {
-          input: joinInputs(unread.map(([, steer]) => steer.content)),
-          injected: unread.map(([, steer]) => ({ id: steer.id, text: steer.text })),
-        }
-      }
-      // Codex read it just before the interruption, which then cut off the answer.
-      return finish?.rawFinishReason === 'interrupted' ? { input: clicked.content, injected: [] } : undefined
-    }) : undefined
+    const undo = session?.isActive()
+      ? this.followups.continueWith((finish) => {
+          const unread = [...this.pendingInjections].filter(
+            ([, steer]) => steer.accepted && steer.turnId === clicked.turnId,
+          )
+          for (const [clientId] of unread) this.pendingInjections.delete(clientId)
+          if (unread.length) {
+            return {
+              input: joinInputs(unread.map(([, steer]) => steer.content)),
+              injected: unread.map(([, steer]) => ({ id: steer.id, text: steer.text })),
+            }
+          }
+          // Codex read it just before the interruption, which then cut off the answer.
+          return finish?.rawFinishReason === 'interrupted' ? { input: clicked.content, injected: [] } : undefined
+        })
+      : undefined
     if (!session || !undo) throw new RuntimeInjectionUnavailableError('No active Codex turn to interrupt')
     try {
       await session.interrupt()
@@ -1629,10 +1690,14 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
       this.steerTempFiles.push(...converted.tempFiles)
       inputs = converted.inputs.flatMap((input): CodexUserInput[] => {
         switch (input.type) {
-          case 'text': return [{ type: 'text', text: input.text }]
-          case 'image': return [{ type: 'image', imageUrl: input.url }]
-          case 'localImage': return [{ type: 'localImage', path: input.path }]
-          default: return []
+          case 'text':
+            return [{ type: 'text', text: input.text }]
+          case 'image':
+            return [{ type: 'image', imageUrl: input.url }]
+          case 'localImage':
+            return [{ type: 'localImage', path: input.path }]
+          default:
+            return []
         }
       })
     }
@@ -1654,7 +1719,10 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
       const edits = this.goalEdits
       return this.withAccountTurn(
         (signal, continuation) => this.streamGoalLoop(toUserMessages(objective), signal, continuation),
-        options?.signal, () => edits === this.goalEdits && (this.currentGoal?.status === 'active' || this.currentGoal?.status === 'usageLimited'),
+        options?.signal,
+        () =>
+          edits === this.goalEdits &&
+          (this.currentGoal?.status === 'active' || this.currentGoal?.status === 'usageLimited'),
       )
     },
   }
@@ -1777,7 +1845,7 @@ export async function refreshCodexModels(ctx: RuntimeContext, modelState: CodexM
       const codexPath = ctx.resolveBinary('codex')
       if (!codexPath) return
       const { models, defaultModel } = await listModels({
-        acquire: settings => accounts.acquire(settings),
+        acquire: (settings) => accounts.acquire(settings),
         codexPath,
         env: ctx.env(),
       })
@@ -1791,11 +1859,10 @@ export async function refreshCodexModels(ctx: RuntimeContext, modelState: CodexM
         // still in the live list and is not the placeholder id.
         const knownIds = new Set(normalized.map((m) => m.id))
         const keepCurrent =
-          modelState.currentModelId !== DEFAULT_CODEX_MODEL_ID &&
-          knownIds.has(modelState.currentModelId)
+          modelState.currentModelId !== DEFAULT_CODEX_MODEL_ID && knownIds.has(modelState.currentModelId)
         modelState.currentModelId = keepCurrent
           ? modelState.currentModelId
-          : defaultModel?.id ?? normalized[0]?.id ?? modelState.currentModelId
+          : (defaultModel?.id ?? normalized[0]?.id ?? modelState.currentModelId)
         modelState.currentThinkingLevel = getDefaultThinkingLevelFromModelInfo(defaultModel, models)
       }
       loaded = normalized.length > 0

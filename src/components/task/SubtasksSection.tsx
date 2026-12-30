@@ -10,6 +10,7 @@ import type { TaskDetail } from '@/types/task'
 import type { Agent } from '@/types/channel'
 import { toastTaskError } from './task-error-toast'
 import { WaitingOn } from './TaskProperties'
+import { useMutation } from '@tanstack/react-query'
 
 export function SubtasksSection({ detail, agents }: { detail: TaskDetail; agents: Agent[] }) {
   const intl = useIntl()
@@ -17,28 +18,27 @@ export function SubtasksSection({ detail, agents }: { detail: TaskDetail; agents
   const openDetail = useTaskStore((s) => s.openDetail)
   const [adding, setAdding] = useState(false)
   const [title, setTitle] = useState('')
-  const [saving, setSaving] = useState(false)
   const children = detail.children
   const done = children.filter((c) => c.status === 'done').length
 
-  const add = async () => {
-    const t = title.trim()
-    if (!t || saving) return
-    setSaving(true)
-    try {
-      await createSubtask(detail.id, t)
-      setTitle('')
-    } catch (error) {
-      toastTaskError(error, 'Sub-task failed')
-    } finally {
-      setSaving(false)
-    }
+  const { mutate: create, isPending: saving } = useMutation({
+    mutationFn: (name: string) => createSubtask(detail.id, name),
+    onSuccess: () => setTitle(''),
+    onError: (error) => toastTaskError(error, 'Sub-task failed'),
+  })
+  const add = () => {
+    if (title.trim() && !saving) create(title.trim())
   }
 
   // Nothing to list yet: one quiet button, not a heading over an empty box.
   if (children.length === 0 && !adding) {
     return (
-      <Button size="sm" variant="ghost" className="-ml-2.5 h-8 gap-1.5 text-muted-foreground phone:min-h-11" onClick={() => setAdding(true)}>
+      <Button
+        size="sm"
+        variant="ghost"
+        className="-ml-2.5 h-8 gap-1.5 text-muted-foreground phone:min-h-11"
+        onClick={() => setAdding(true)}
+      >
         <Plus className="size-3.5" />
         <FormattedMessage id="task.detail.addSubtaskButton" defaultMessage="Add sub-task" />
       </Button>
@@ -76,7 +76,9 @@ export function SubtasksSection({ detail, agents }: { detail: TaskDetail; agents
             <span className="flex-1 text-sm truncate text-foreground/90">{c.title}</span>
             <WaitingOn task={c} siblings={children} />
             <TaskExecutionIndicator task={c} />
-            {(c.conversation || c.assignedAgentId != null) && <TaskAssigneeAvatar task={c} agents={agents} showRunning={false} />}
+            {(c.conversation || c.assignedAgentId != null) && (
+              <TaskAssigneeAvatar task={c} agents={agents} showRunning={false} />
+            )}
           </button>
         ))}
         {adding && (
@@ -85,7 +87,7 @@ export function SubtasksSection({ detail, agents }: { detail: TaskDetail; agents
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') void add()
+              if (e.key === 'Enter') add()
               if (e.key === 'Escape') {
                 setAdding(false)
                 setTitle('')
@@ -94,7 +96,10 @@ export function SubtasksSection({ detail, agents }: { detail: TaskDetail; agents
             onBlur={() => {
               if (!title.trim()) setAdding(false)
             }}
-            placeholder={intl.formatMessage({ id: 'task.detail.subtaskPlaceholder', defaultMessage: 'Sub-task title…' })}
+            placeholder={intl.formatMessage({
+              id: 'task.detail.subtaskPlaceholder',
+              defaultMessage: 'Sub-task title…',
+            })}
             className="h-8 px-2.5"
           />
         )}

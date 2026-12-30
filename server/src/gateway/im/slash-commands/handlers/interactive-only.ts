@@ -1,5 +1,5 @@
 import { ordinaryChat } from '../../interactive/dispatcher.js'
-import { pickWorkspace,runSetupWizard } from '../../interactive/setup-wizard.js'
+import { pickWorkspace, runSetupWizard } from '../../interactive/setup-wizard.js'
 import type { Choice } from '../../types.js'
 import type { SlashCommand } from '../types.js'
 
@@ -44,10 +44,16 @@ export const newCommand: SlashCommand = {
       ctx.ref,
     )
     if (!result.config) return
-    const {workspaceId,providerId,modelId}=result.config
-    const chatId=deps.storage.createChat({workspaceId,providerId,model:modelId,tp:'chat',
-      title:result.projectName ?? 'Workspace chat',updatedAt:Date.now()})
-    deps.storage.upsertIMInteractiveChat({source:ctx.source,externalId:ctx.externalId,chatId})
+    const { workspaceId, providerId, modelId } = result.config
+    const chatId = deps.storage.createChat({
+      workspaceId,
+      providerId,
+      model: modelId,
+      tp: 'chat',
+      title: result.projectName ?? 'Workspace chat',
+      updatedAt: Date.now(),
+    })
+    deps.storage.upsertIMInteractiveChat({ source: ctx.source, externalId: ctx.externalId, chatId })
   },
 }
 
@@ -58,10 +64,12 @@ export const continueCommand: SlashCommand = {
     const { provider } = ctx
     const sessionConfig = deps.sessionConfigStore.get(ctx.channelKey)
     try {
-      const workspaceId=sessionConfig?.workspaceId ?? (await pickWorkspace(provider,ctx.ref,deps.storage))?.workspaceId
+      const workspaceId =
+        sessionConfig?.workspaceId ?? (await pickWorkspace(provider, ctx.ref, deps.storage))?.workspaceId
       if (!workspaceId) return
-      const recentChats = deps.storage.listChatEntries({workspaceId,tp:'chat'})
-        .filter(c=>ordinaryChat(deps.storage,c.id))
+      const recentChats = deps.storage
+        .listChatEntries({ workspaceId, tp: 'chat' })
+        .filter((c) => ordinaryChat(deps.storage, c.id))
         .slice(0, 10)
       if (recentChats.length === 0) {
         await provider.sendPlain(ctx.ref, 'No chat history found.')
@@ -74,7 +82,7 @@ export const continueCommand: SlashCommand = {
       const selectedIdStr = await provider.askChoice(ctx.ref, 'Select a chat to continue:', choices)
       const selectedChatId = parseInt(selectedIdStr, 10)
       const chatEntry = deps.storage.getChatEntry(selectedChatId)
-      if (!chatEntry || !ordinaryChat(deps.storage,selectedChatId)) {
+      if (!chatEntry || !ordinaryChat(deps.storage, selectedChatId)) {
         await provider.send(ctx.ref, '❌ Chat not found.')
         return
       }
@@ -95,10 +103,7 @@ export const continueCommand: SlashCommand = {
       const msgCount = chatEntry.messages.length
       await provider.send(ctx.ref, `✅ Continuing: ${title} (${msgCount} messages)`)
     } catch (err) {
-      await provider.sendPlain(
-        ctx.ref,
-        `Failed: ${err instanceof Error ? err.message : 'Unknown'}`,
-      )
+      await provider.sendPlain(ctx.ref, `Failed: ${err instanceof Error ? err.message : 'Unknown'}`)
     }
   },
 }

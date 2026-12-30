@@ -88,7 +88,8 @@ export async function runHeadlessMemoryAgent(params: HeadlessRunParams): Promise
   const mounts = resolveSessionMcp(params.providerId, { vectorMemory: true })
   const memory = mounts?.servers.memory
   const memoryServer = withMaintenanceOrigin(memory)
-  const mcpAutoApprove = memory && operonMcpApprovals(params.providerId, { servers: { memory }, builtins: mounts.builtins })
+  const mcpAutoApprove =
+    memory && operonMcpApprovals(params.providerId, { servers: { memory }, builtins: mounts.builtins })
   const session = await manager.createStandaloneSession(params.providerId, {
     cwd: params.cwd,
     model: params.modelId,
@@ -179,7 +180,8 @@ export async function runHeadlessMemoryAgent(params: HeadlessRunParams): Promise
 
       case 'error': {
         const p = part as unknown as { error?: unknown }
-        errorMessage = p.error instanceof Error ? p.error.message : typeof p.error === 'string' ? p.error : 'unknown stream error'
+        errorMessage =
+          p.error instanceof Error ? p.error.message : typeof p.error === 'string' ? p.error : 'unknown stream error'
         finishReason = 'error'
         break
       }

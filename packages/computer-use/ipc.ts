@@ -15,108 +15,108 @@
  * approval dialog — so every request carries its origin.
  */
 export interface KernelRequest {
-  kind: "req";
-  id: number;
-  ctx: string;
-  method: PrivilegedMethod;
-  params: unknown;
+  kind: 'req'
+  id: number
+  ctx: string
+  method: PrivilegedMethod
+  params: unknown
 }
 
 export type PrivilegedMethod =
-  | "nativePipe.connect" // params {path} → {connectionId}
-  | "nativePipe.write" // params {connectionId, dataBase64}
-  | "nativePipe.close" // params {connectionId}
-  | "launchServices.openApplication" // params {target}
-  | "userInput" // params {pid} -> UserInput
-  | "createElicitation" // params {message, meta} → {action, content?, _meta?}
-  | "setResponseMeta" // params {meta}
-  | "emitImage" // params {mimeType?, dataBase64?, url?}
-  | "write" // params {text}
+  | 'nativePipe.connect' // params {path} → {connectionId}
+  | 'nativePipe.write' // params {connectionId, dataBase64}
+  | 'nativePipe.close' // params {connectionId}
+  | 'launchServices.openApplication' // params {target}
+  | 'userInput' // params {pid} -> UserInput
+  | 'createElicitation' // params {message, meta} → {action, content?, _meta?}
+  | 'setResponseMeta' // params {meta}
+  | 'emitImage' // params {mimeType?, dataBase64?, url?}
+  | 'write' // params {text}
   // ---- nodeRepl.config: the store behind browser security policy and approval
   //      memory (see the config comment in facade.ts) ----
   // File IO is privileged, so it goes through the host exactly as nativePipe does.
-  | "config.readRequirements" // params {} -> administrator policy {requirements?:{network?:…}}
-  | "config.read" // params {cwd, includeLayers} -> user config (permissions profile)
-  | "config.readToml" // params {path} -> the parsed object; path is relative to the root
-  | "config.writeToml"; // params {path, value}
+  | 'config.readRequirements' // params {} -> administrator policy {requirements?:{network?:…}}
+  | 'config.read' // params {cwd, includeLayers} -> user config (permissions profile)
+  | 'config.readToml' // params {path} -> the parsed object; path is relative to the root
+  | 'config.writeToml' // params {path, value}
 
 /** What the person at the machine did lately, as opposed to what an agent did.
  *  Times are `Date.now()` values. Empty where the host cannot tell. */
 export interface UserInput {
   /** Their last click, key press or scroll in the app that was asked about. */
-  lastInputAt?: number;
+  lastInputAt?: number
   /** Their last press of Escape in each app, by pid. */
-  escapes?: Array<{ pid: number; at: number }>;
+  escapes?: Array<{ pid: number; at: number }>
 }
 
 /** An image from `nodeRepl.emitImage(...)`, normalised for transport between
  *  kernel and host. */
 export interface EmittedImage {
-  mimeType?: string;
-  dataBase64?: string;
-  url?: string;
+  mimeType?: string
+  dataBase64?: string
+  url?: string
 }
 
 /** kernel to host: the result of one execution. `id` is unique across contexts,
  *  so the host routes on it alone. */
 export interface KernelExecResult {
-  kind: "execResult";
-  id: number;
-  ok: boolean;
-  result?: unknown;
-  error?: string;
+  kind: 'execResult'
+  id: number
+  ok: boolean
+  result?: unknown
+  error?: string
 }
 
 /** kernel to host: still answering. See `HostPing`. */
 export interface KernelPong {
-  kind: "pong";
+  kind: 'pong'
 }
 
-export type KernelToHost = KernelRequest | KernelExecResult | KernelPong;
+export type KernelToHost = KernelRequest | KernelExecResult | KernelPong
 
 /** host to kernel: the response to a KernelRequest. */
 export interface HostResponse {
-  kind: "res";
-  id: number;
-  ok: boolean;
-  result?: unknown;
-  error?: string;
+  kind: 'res'
+  id: number
+  ok: boolean
+  result?: unknown
+  error?: string
 }
 
 /** host to kernel: a socket event (data or closed). */
 export interface HostEvent {
-  kind: "event";
-  event: "nativePipe.data" | "nativePipe.closed";
-  connectionId: string;
-  dataBase64?: string;
-  error?: string;
+  kind: 'event'
+  event: 'nativePipe.data' | 'nativePipe.closed'
+  connectionId: string
+  dataBase64?: string
+  error?: string
 }
 
 /** host to kernel: create a vm context. Idempotent; the kernel replies "ready"
  *  for the id so the host can await it. */
 export interface HostCreateContext {
-  kind: "createContext";
-  id: number;
-  ctx: string;
+  kind: 'createContext'
+  id: number
+  ctx: string
 }
 
 /** host to kernel: drop a vm context and everything in it. The globals and any
  *  sockets it opened go with it; other contexts are untouched. */
 export interface HostDisposeContext {
-  kind: "disposeContext";
-  id: number;
-  ctx: string;
+  kind: 'disposeContext'
+  id: number
+  ctx: string
 }
 
 /** host to kernel: run a piece of model code in one context. */
 export interface HostExec {
-  kind: "exec";
-  id: number;
-  ctx: string;
-  code: string;
+  kind: 'exec'
+  id: number
+  ctx: string
+  code: string
   /** The call's time limit, which also bounds how long it may run without
    *  yielding; see `SYNC_LIMIT_MS` in kernel/entry.ts. */
-  timeoutMs?: number;
+  timeoutMs?: number
 }
 
 /**
@@ -126,9 +126,9 @@ export interface HostExec {
  * including `through` fails. Variables stay, and later executions are unaffected.
  */
 export interface HostStop {
-  kind: "stop";
-  ctx: string;
-  through: number;
+  kind: 'stop'
+  ctx: string
+  through: number
 }
 
 /**
@@ -137,7 +137,7 @@ export interface HostStop {
  * finds out.
  */
 export interface HostPing {
-  kind: "ping";
+  kind: 'ping'
 }
 
 /**
@@ -150,9 +150,9 @@ export interface HostPing {
  * call, which is why it has to stay updatable.
  */
 export interface HostSetRequestMeta {
-  kind: "setRequestMeta";
-  ctx: string;
-  requestMeta: Record<string, unknown>;
+  kind: 'setRequestMeta'
+  ctx: string
+  requestMeta: Record<string, unknown>
 }
 
 export type HostToKernel =
@@ -163,13 +163,13 @@ export type HostToKernel =
   | HostPing
   | HostSetRequestMeta
   | HostCreateContext
-  | HostDisposeContext;
+  | HostDisposeContext
 
 /**
  * The requestMeta key carrying turn metadata. The Computer Use client and the
  * browser client read the same one (see CodexTurnMetadata).
  */
-export const CODEX_TURN_METADATA_HEADER = "x-codex-turn-metadata";
+export const CODEX_TURN_METADATA_HEADER = 'x-codex-turn-metadata'
 
 /**
  * The value at `nodeRepl.requestMeta["x-codex-turn-metadata"]`. It is an object,
@@ -186,15 +186,15 @@ export const CODEX_TURN_METADATA_HEADER = "x-codex-turn-metadata";
  *   turn_id is missing.
  */
 export interface CodexTurnMetadata {
-  session_id?: string;
-  turn_id?: string;
+  session_id?: string
+  turn_id?: string
   /** Subagent thread id. When `thread_source === "subagent"` it replaces session_id. */
-  thread_id?: string;
+  thread_id?: string
   /** "subagent" is the only value given special treatment. */
-  thread_source?: string;
+  thread_source?: string
   /** Operon's own host session id. Used only to clean up the menu bar and PiP;
    *  it takes no part in wire routing. */
-  operon_session_id?: string;
+  operon_session_id?: string
 }
 
 /**
@@ -202,22 +202,21 @@ export interface CodexTurnMetadata {
  * it a browser session of its own, with its own tab ownership and leases.
  */
 export function resolveCodexSessionId(meta: CodexTurnMetadata | undefined): string | undefined {
-  if (meta?.thread_source === "subagent" && typeof meta.thread_id === "string") return meta.thread_id;
-  return typeof meta?.session_id === "string" ? meta.session_id : undefined;
+  if (meta?.thread_source === 'subagent' && typeof meta.thread_id === 'string') return meta.thread_id
+  return typeof meta?.session_id === 'string' ? meta.session_id : undefined
 }
 
-export const STOPPED_MESSAGE =
-  "This turn was stopped or is over, so its code was stopped too. Variables are kept.";
+export const STOPPED_MESSAGE = 'This turn was stopped or is over, so its code was stopped too. Variables are kept.'
 
 /** Initial configuration the host passes through env when bootstrapping the kernel. */
 export interface KernelInit {
-  env: Record<string, string>;
+  env: Record<string, string>
   /**
    * The value is `unknown` rather than `string`: turn metadata is an object and
    * consumers do not JSON.parse it. (KernelInit as a whole goes through env via
    * JSON.stringify/parse, so objects round-trip fine.)
    */
-  requestMeta: Record<string, unknown>;
+  requestMeta: Record<string, unknown>
   /** Override for `nodeRepl.tmpDir`; defaults to os.tmpdir(). */
-  tmpDir?: string;
+  tmpDir?: string
 }

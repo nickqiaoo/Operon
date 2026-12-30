@@ -6,9 +6,10 @@ import type { AccountRateLimitsReadResult } from './sdk/protocol/messages.js'
 import { SessionImpl } from './sdk/session.js'
 import { CodexRuntimeSession } from './session.js'
 
-const limits = (primary: number, secondary: number) => ({
-  rateLimits: { primary: { usedPercent: primary }, secondary: { usedPercent: secondary } },
-}) as AccountRateLimitsReadResult
+const limits = (primary: number, secondary: number) =>
+  ({
+    rateLimits: { primary: { usedPercent: primary }, secondary: { usedPercent: secondary } },
+  }) as AccountRateLimitsReadResult
 
 describe('parsePromptSuggestion', () => {
   it('keeps a message the user could send, without quotes around it', () => {
@@ -42,7 +43,10 @@ describe('CodexRuntimeSession.suggestPrompt', () => {
       createRuntimeContext({ resolveBinary: () => '/mock/codex' }),
     )
     sessions.push(session)
-    const sampleThread = vi.fn(async (_params: object, _signal: AbortSignal) => ({ sourceTurnId: 'turn-1', text: 'run the tests' as string | null }))
+    const sampleThread = vi.fn(async (_params: object, _signal: AbortSignal) => ({
+      sourceTurnId: 'turn-1',
+      text: 'run the tests' as string | null,
+    }))
     const client = {
       sampleThread,
       readRateLimits: async () => limits(options.used ?? 0, 0),
@@ -59,14 +63,21 @@ describe('CodexRuntimeSession.suggestPrompt', () => {
     const { session, sampleThread } = fixture()
     expect(await session.suggestPrompt()).toBe('run the tests')
     expect(sampleThread.mock.calls[0][0]).toMatchObject({
-      threadId: 'thread-1', expectedTurnId: 'turn-1', threadSource: PROMPT_SUGGESTION_SOURCE,
+      threadId: 'thread-1',
+      expectedTurnId: 'turn-1',
+      threadSource: PROMPT_SUGGESTION_SOURCE,
     })
   })
 
   it('sends nothing in Plan mode, a side chat, near a usage limit, or while a turn runs', async () => {
     const running = fixture()
     running.turn._setTurnId('turn-2')
-    for (const { session, sampleThread } of [fixture({ mode: 'plan' }), fixture({ fork: { from: 'parent' } }), fixture({ used: 80 }), running]) {
+    for (const { session, sampleThread } of [
+      fixture({ mode: 'plan' }),
+      fixture({ fork: { from: 'parent' } }),
+      fixture({ used: 80 }),
+      running,
+    ]) {
       expect(await session.suggestPrompt()).toBeNull()
       expect(sampleThread).not.toHaveBeenCalled()
     }
@@ -89,10 +100,13 @@ describe('CodexRuntimeSession.suggestPrompt', () => {
   it('is cancelled by closing the session', async () => {
     const { session, sampleThread } = fixture()
     let signal: AbortSignal | undefined
-    sampleThread.mockImplementationOnce((_params, ended) => new Promise((_resolve, reject) => {
-      signal = ended
-      ended.addEventListener('abort', () => reject(new Error('sample canceled')))
-    }))
+    sampleThread.mockImplementationOnce(
+      (_params, ended) =>
+        new Promise((_resolve, reject) => {
+          signal = ended
+          ended.addEventListener('abort', () => reject(new Error('sample canceled')))
+        }),
+    )
     const suggestion = session.suggestPrompt()
     await vi.waitFor(() => expect(signal).toBeDefined())
     await session.close()
@@ -113,7 +127,12 @@ describe('AppServerClient.sampleThread', () => {
     wire.initialized = true
     let fail = (_error: Error) => {}
     const rpc = vi.spyOn(wire, 'sendRequest').mockImplementation((method) =>
-      method === 'thread/sample' ? new Promise((_resolve, reject) => { fail = reject }) : Promise.resolve({}))
+      method === 'thread/sample'
+        ? new Promise((_resolve, reject) => {
+            fail = reject
+          })
+        : Promise.resolve({}),
+    )
     const controller = new AbortController()
     const sample = client.sampleThread(params, controller.signal)
     controller.abort()

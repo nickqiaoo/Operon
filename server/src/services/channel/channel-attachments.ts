@@ -53,11 +53,13 @@ const TYPE_BY_EXTENSION: Record<string, string> = {
 
 /** Images a client attached: only stored images survive (no remote / data: URLs). */
 export function sanitizeChannelAttachments(raw: unknown): ChannelAttachment[] {
-  return sanitizeTaskAttachments(raw).filter((attachment) => {
-    const hash = parseAttachmentUrl(attachment.url)
-    const blob = hash && attachmentBlobPath(hash)
-    return blob != null && fs.existsSync(blob)
-  }).slice(0, MAX_MESSAGE_IMAGES)
+  return sanitizeTaskAttachments(raw)
+    .filter((attachment) => {
+      const hash = parseAttachmentUrl(attachment.url)
+      const blob = hash && attachmentBlobPath(hash)
+      return blob != null && fs.existsSync(blob)
+    })
+    .slice(0, MAX_MESSAGE_IMAGES)
 }
 
 /** The images as file parts, for the turn an agent is woken with. */
@@ -110,7 +112,8 @@ export function storeLocalImages(paths: string[]): ChannelAttachment[] {
       throw new Error(`Image not found: ${p}`)
     }
     if (!stat.isFile()) throw new Error(`Not a file: ${p}`)
-    if (stat.size > MAX_LOCAL_IMAGE_BYTES) throw new Error(`Image is larger than ${MAX_LOCAL_IMAGE_BYTES / 1024 / 1024} MB: ${p}`)
+    if (stat.size > MAX_LOCAL_IMAGE_BYTES)
+      throw new Error(`Image is larger than ${MAX_LOCAL_IMAGE_BYTES / 1024 / 1024} MB: ${p}`)
     const stored = putAttachment(fs.readFileSync(p), { mediaType, filename: path.basename(p) })
     return { url: stored.url, mediaType, filename: path.basename(p) }
   })

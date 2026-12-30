@@ -34,10 +34,7 @@ interface JsonRpcNotificationMessage {
 }
 
 type JsonRpcIncomingMessage =
-  | JsonRpcSuccessResponse
-  | JsonRpcErrorResponse
-  | JsonRpcRequestMessage
-  | JsonRpcNotificationMessage
+  JsonRpcSuccessResponse | JsonRpcErrorResponse | JsonRpcRequestMessage | JsonRpcNotificationMessage
 
 type PendingResponse = {
   method: string
@@ -45,8 +42,7 @@ type PendingResponse = {
   reject: (error: Error) => void
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 
 const toError = (value: unknown): Error =>
   value instanceof Error ? value : new Error(typeof value === 'string' ? value : 'Unknown JSON-RPC error')
@@ -61,13 +57,7 @@ export class JsonRpcRequestError extends Error {
   readonly method: string
   readonly requestId: string
 
-  constructor(params: {
-    code: number
-    data?: unknown
-    message: string
-    method: string
-    requestId: string
-  }) {
+  constructor(params: { code: number; data?: unknown; message: string; method: string; requestId: string }) {
     super(params.message)
     this.name = 'JsonRpcRequestError'
     this.code = params.code
@@ -233,7 +223,9 @@ export class StdioJsonRpcClient {
     await this.exitPromise
   }
 
-  private writeMessage(message: JsonRpcRequestMessage | JsonRpcNotificationMessage | JsonRpcSuccessResponse | JsonRpcErrorResponse): void {
+  private writeMessage(
+    message: JsonRpcRequestMessage | JsonRpcNotificationMessage | JsonRpcSuccessResponse | JsonRpcErrorResponse,
+  ): void {
     const payload = JSON.stringify(message)
     this.child.stdin.write(`${payload}\n`)
   }

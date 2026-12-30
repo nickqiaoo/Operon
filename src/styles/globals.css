@@ -1,11 +1,10 @@
-@import "tailwindcss";
-@import "tw-animate-css";
-@import "@pierre/words/styles.css" layer(components);
-
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import '@pierre/words/styles.css' layer(components);
 
 /* Keep element specificity so prose modifiers override renderer defaults. */
 @plugin "@tailwindcss/typography" {
-  target: "legacy";
+  target: 'legacy';
 }
 @config "./typography.config.js";
 
@@ -44,15 +43,15 @@
    are written against these two. Only these and `shimmer` are copied; that
    file's `scroll-fade-*` would clash with our own `scroll-fade-y`. */
 @custom-variant data-open {
-  &:where([data-state="open"]),
-  &:where([data-open]:not([data-open="false"])) {
+  &:where([data-state='open']),
+  &:where([data-open]:not([data-open='false'])) {
     @slot;
   }
 }
 
 @custom-variant data-closed {
-  &:where([data-state="closed"]),
-  &:where([data-closed]:not([data-closed="false"])) {
+  &:where([data-state='closed']),
+  &:where([data-closed]:not([data-closed='false'])) {
     @slot;
   }
 }
@@ -64,17 +63,21 @@
 }
 
 @keyframes mobile-page-slide {
-  from { transform: translateX(100%); }
-  to { transform: translateX(0); }
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :root[data-page-transition="push"]::view-transition-new(root),
-  :root[data-page-transition="pop"]::view-transition-old(root) {
+  :root[data-page-transition='push']::view-transition-new(root),
+  :root[data-page-transition='pop']::view-transition-old(root) {
     animation: mobile-page-slide 290ms cubic-bezier(0.32, 0.08, 0.22, 1);
     z-index: 1;
   }
-  :root[data-page-transition="pop"]::view-transition-old(root) {
+  :root[data-page-transition='pop']::view-transition-old(root) {
     animation-direction: reverse;
     animation-timing-function: cubic-bezier(0.78, 0, 0.68, 0.92);
   }
@@ -86,8 +89,9 @@
      installed that file, and a WKWebView never finds it, so the rest of us got
      Avenir Next around an SF conversation. Settings › Appearance on the desktop
      overrides it (stores/ui-font-store.ts). */
-  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, "PingFang SC", "Microsoft YaHei",
-    sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif,
+    'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji';
 
   --spacing-mobile-row: 4.5rem;
 
@@ -156,8 +160,8 @@
   --color-sidebar-foreground: #1a1b23;
   --color-sidebar-border: #dfe3eb;
 
-  --color-brand: #6358DC;
-  --color-brand-soft: #7B72E4;
+  --color-brand: #6358dc;
+  --color-brand-soft: #7b72e4;
   --color-brand-muted: rgba(99, 88, 220, 0.08);
   --color-brand-fg: #ffffff;
   /* Brand as a large fill under white text (the phone's user bubble). Light: the
@@ -171,14 +175,14 @@
   --color-tint-muted: rgba(51, 65, 85, 0.08);
   --color-tint-fg: #ffffff;
 
-  --color-accent-warm: #FF9500;
-  --color-accent-green: #3DB87A;
+  --color-accent-warm: #ff9500;
+  --color-accent-green: #3db87a;
   /* Third step of the same family, for meters that run out: quota bars, and
      anything else where "spent" is a reading rather than an error. Not
      --color-destructive, which is a brick red mixed to carry white text on a
      button — as a 4px bar it reads as a fault light, and beside accent-warm /
      accent-green it is visibly from another set. These three are one ramp. */
-  --color-accent-red: #FF3B30;
+  --color-accent-red: #ff3b30;
 
   /* Status colours at *label* contrast — for text, thin borders and tinted
      backgrounds on badges, stat tiles and the approve/deny button pair.
@@ -232,7 +236,7 @@
      color alone — no resting underline. */
   --color-link: #0357a6;
 
-  --gradient-brand: linear-gradient(135deg, #6358DC 0%, #8B7DF0 100%);
+  --gradient-brand: linear-gradient(135deg, #6358dc 0%, #8b7df0 100%);
   --gradient-surface: linear-gradient(180deg, #f1f5f9 0%, #fafbfc 100%);
 
   --radius: 8px;
@@ -310,20 +314,20 @@
   --color-sidebar-foreground: #ececef;
   --color-sidebar-border: #2a2a2f;
 
-  --color-brand: #8B7DF0;
-  --color-brand-soft: #9D92F5;
-  --color-brand-muted: rgba(139, 125, 240, 0.10);
+  --color-brand: #8b7df0;
+  --color-brand-soft: #9d92f5;
+  --color-brand-muted: rgba(139, 125, 240, 0.1);
   --color-brand-fg: #ffffff;
   --color-brand-fill: color-mix(in srgb, var(--color-brand) 80%, #000);
 
   --color-tint: #d4d4d8;
   --color-tint-soft: #a1a1aa;
-  --color-tint-muted: rgba(212, 212, 216, 0.10);
+  --color-tint-muted: rgba(212, 212, 216, 0.1);
   --color-tint-fg: #09090b;
 
-  --color-accent-warm: #FF9F0A;
-  --color-accent-green: #4FCC8E;
-  --color-accent-red: #FF453A;
+  --color-accent-warm: #ff9f0a;
+  --color-accent-green: #4fcc8e;
+  --color-accent-red: #ff453a;
   --color-status-ok: #6ee7b7;
   --color-status-warn: #fcd34d;
   --color-status-error: #fca5a5;
@@ -344,7 +348,7 @@
   --color-scrim: rgba(0, 0, 0, 0.7);
   --color-link: #8cadd4;
 
-  --gradient-brand: linear-gradient(135deg, #6358DC 0%, #9D92F5 100%);
+  --gradient-brand: linear-gradient(135deg, #6358dc 0%, #9d92f5 100%);
   --gradient-surface: linear-gradient(180deg, #18181b 0%, #0c0c0e 100%);
 }
 
@@ -409,7 +413,7 @@
   --code-diff-hunk: #637777;
 }
 
-:root[data-code-theme="light"] {
+:root[data-code-theme='light'] {
   --code-bg: #fbf9f4;
   --code-fg: #221d16;
   --code-muted: #8a8074;
@@ -466,10 +470,18 @@
   align-items: center;
   justify-content: center;
 }
-.device-resize-handle--ew { cursor: ew-resize; }
-.device-resize-handle--ns { cursor: ns-resize; }
-.device-resize-handle--nesw { cursor: nesw-resize; }
-.device-resize-handle--nwse { cursor: nwse-resize; }
+.device-resize-handle--ew {
+  cursor: ew-resize;
+}
+.device-resize-handle--ns {
+  cursor: ns-resize;
+}
+.device-resize-handle--nesw {
+  cursor: nesw-resize;
+}
+.device-resize-handle--nwse {
+  cursor: nwse-resize;
+}
 .device-resize-grip {
   background: rgba(127, 127, 140, 0.55);
   border-radius: 999px;
@@ -478,9 +490,19 @@
 .device-resize-handle:hover .device-resize-grip {
   background: var(--color-brand);
 }
-.device-resize-grip--v { width: 4px; height: 36px; }
-.device-resize-grip--h { width: 36px; height: 4px; }
-.device-resize-grip--c { width: 8px; height: 8px; border-radius: 2px; }
+.device-resize-grip--v {
+  width: 4px;
+  height: 36px;
+}
+.device-resize-grip--h {
+  width: 36px;
+  height: 4px;
+}
+.device-resize-grip--c {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
 
 .scrollbar-none {
   scrollbar-width: none;
@@ -538,11 +560,11 @@
   transition: scrollbar-color 0.3s ease;
 }
 
-.transcript-scrollbar[data-scrolling="true"] {
+.transcript-scrollbar[data-scrolling='true'] {
   scrollbar-color: var(--scrollbar-thumb) transparent;
 }
 
-:root[data-code-theme="dark"] {
+:root[data-code-theme='dark'] {
   --code-bg: #1e1e1e;
   --code-fg: #d4d4d4;
   --code-muted: #808080;
@@ -568,7 +590,7 @@
   --code-diff-hunk: #6e7681;
 }
 
-:root[data-code-theme="dracula"] {
+:root[data-code-theme='dracula'] {
   --code-bg: #282a36;
   --code-fg: #f8f8f2;
   --code-muted: #6272a4;
@@ -594,7 +616,7 @@
   --code-diff-hunk: #6272a4;
 }
 
-:root[data-code-theme="monokai"] {
+:root[data-code-theme='monokai'] {
   --code-bg: #272822;
   --code-fg: #f8f8f2;
   --code-muted: #75715e;
@@ -620,7 +642,7 @@
   --code-diff-hunk: #75715e;
 }
 
-:root[data-code-theme="github-light"] {
+:root[data-code-theme='github-light'] {
   --code-bg: #ffffff;
   --code-fg: #24292e;
   --code-muted: #6a737d;
@@ -663,19 +685,14 @@
      bottom edge (drop 10) as a smudge. A tight even halo costs less ink overall
      and still reads on all four sides. */
   --elevation-input: 0 2px 8px rgba(15, 23, 42, 0.07);
-  --elevation-float:
-    0 12px 28px -18px rgba(15, 23, 42, 0.22),
-    0 0 0 1px rgba(15, 23, 42, 0.02);
-  --elevation-modal:
-    0 24px 80px -24px rgba(15, 23, 42, 0.32),
-    0 8px 28px -12px rgba(15, 23, 42, 0.22);
+  --elevation-float: 0 12px 28px -18px rgba(15, 23, 42, 0.22), 0 0 0 1px rgba(15, 23, 42, 0.02);
+  --elevation-modal: 0 24px 80px -24px rgba(15, 23, 42, 0.32), 0 8px 28px -12px rgba(15, 23, 42, 0.22);
   --elevation-drawer: -12px 0 32px -24px rgba(15, 23, 42, 0.45);
   /* Selected segment of a segmented switcher (the assistant side panel). The
      leading inset ring is the sanctioned "shadow draws the border" trick — a
      real border would shift the segment's box by a pixel against its siblings. */
-  --elevation-tab: inset 0 0 0 1px rgba(0, 0, 0, 0.04),
-    0 1px 2px rgba(0, 0, 0, 0.06),
-    0 4px 12px -4px rgba(0, 0, 0, 0.12);
+  --elevation-tab:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.06), 0 4px 12px -4px rgba(0, 0, 0, 0.12);
 }
 
 :root {
@@ -706,22 +723,17 @@
      depth: soft and spread out below. A tight, dense one (0 2px 8px / 0.6) read
      as a black outline round the edge rather than as elevation. */
   --elevation-input: 0 4px 16px -6px rgba(0, 0, 0, 0.35);
-  --elevation-float:
-    0 24px 48px -16px rgba(0, 0, 0, 0.55),
-    0 0 0 1px rgba(255, 255, 255, 0.06);
-  --elevation-modal:
-    0 28px 90px -24px rgba(0, 0, 0, 0.82),
-    0 10px 32px -16px rgba(0, 0, 0, 0.68);
+  --elevation-float: 0 24px 48px -16px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --elevation-modal: 0 28px 90px -24px rgba(0, 0, 0, 0.82), 0 10px 32px -16px rgba(0, 0, 0, 0.68);
   --elevation-drawer: -16px 0 40px -28px rgba(0, 0, 0, 0.8);
-  --elevation-tab: inset 0 0 0 1px rgba(255, 255, 255, 0.04),
-    0 1px 2px rgba(0, 0, 0, 0.4),
-    0 4px 12px -4px rgba(0, 0, 0, 0.5);
+  --elevation-tab:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.04), 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 12px -4px rgba(0, 0, 0, 0.5);
 }
 
 :root {
   /* First paint only; useApplyCodeFont (stores/code-font-store.ts) then writes
      the chosen stack. Keep in sync with its default preset. */
-  --font-code: Monaco, "SF Mono", ui-monospace, Menlo, monospace;
+  --font-code: Monaco, 'SF Mono', ui-monospace, Menlo, monospace;
 }
 
 body {
@@ -749,8 +761,7 @@ body {
    pages keep `.ios-workbench-frame`. */
 .ios-workbench-shell {
   position: fixed;
-  inset: env(safe-area-inset-top) env(safe-area-inset-right) var(--keyboard-height, 0px)
-    env(safe-area-inset-left);
+  inset: env(safe-area-inset-top) env(safe-area-inset-right) var(--keyboard-height, 0px) env(safe-area-inset-left);
   --ios-shell-safe-bottom: max(0px, calc(env(safe-area-inset-bottom) - var(--keyboard-height, 0px)));
 }
 
@@ -795,7 +806,7 @@ samp {
 }
 
 /* Holding a row or a button must not select its words, as it does not in a native list. */
-.mobile-shell :is(button, [role="button"], summary) {
+.mobile-shell :is(button, [role='button'], summary) {
   user-select: none;
   -webkit-user-select: none;
 }
@@ -895,18 +906,18 @@ samp {
   padding: 0;
 }
 
-.prose [data-markdown="code-block"] {
+.prose [data-markdown='code-block'] {
   background-color: var(--color-muted);
   border-color: var(--color-border);
 }
 
-.prose [data-markdown="code-header"] {
+.prose [data-markdown='code-header'] {
   padding: 0.25rem 0.75rem;
   color: var(--color-muted-foreground);
   border-color: color-mix(in srgb, var(--color-border) 50%, transparent);
 }
 
-.prose [data-markdown="code-block"] pre {
+.prose [data-markdown='code-block'] pre {
   margin: 0;
   padding: 0.5rem 0.75rem;
   background: transparent;
@@ -955,25 +966,33 @@ samp {
  * (Radix ScrollArea).
  */
 @property --scroll-fade-top {
-  syntax: "<length>";
+  syntax: '<length>';
   inherits: false;
   initial-value: 0px;
 }
 
 @property --scroll-fade-bottom {
-  syntax: "<length>";
+  syntax: '<length>';
   inherits: false;
   initial-value: 0px;
 }
 
 @keyframes scroll-fade-top {
-  from { --scroll-fade-top: 0px; }
-  to { --scroll-fade-top: var(--scroll-fade-size); }
+  from {
+    --scroll-fade-top: 0px;
+  }
+  to {
+    --scroll-fade-top: var(--scroll-fade-size);
+  }
 }
 
 @keyframes scroll-fade-bottom {
-  from { --scroll-fade-bottom: var(--scroll-fade-size); }
-  to { --scroll-fade-bottom: 0px; }
+  from {
+    --scroll-fade-bottom: var(--scroll-fade-size);
+  }
+  to {
+    --scroll-fade-bottom: 0px;
+  }
 }
 
 @utility sidebar-title-fade {
@@ -988,7 +1007,6 @@ samp {
   opacity: var(--sidebar-label-opacity, 1);
 }
 
-
 @utility scroll-fade-y {
   --scroll-fade-size: 24px;
   mask-image:
@@ -1000,11 +1018,17 @@ samp {
       transparent 100%
     ),
     linear-gradient(#000, #000);
-  mask-size: 100% 100%, var(--scroll-fade-gutter, 12px) 100%;
-  mask-position: 0 0, 100% 0;
+  mask-size:
+    100% 100%,
+    var(--scroll-fade-gutter, 12px) 100%;
+  mask-position:
+    0 0,
+    100% 0;
   mask-repeat: no-repeat;
   /* `animation` resets the timeline and range, so they must come after it. */
-  animation: scroll-fade-top linear both, scroll-fade-bottom linear both;
+  animation:
+    scroll-fade-top linear both,
+    scroll-fade-bottom linear both;
   animation-timeline: scroll(self), scroll(self);
   animation-range:
     0px var(--scroll-fade-size),
@@ -1021,28 +1045,32 @@ samp {
    colour sweeps across it, so it works on any text colour in both themes.
    Copied from shadcn's `shadcn/tailwind.css`. */
 @property --shimmer-angle {
-  syntax: "<angle>";
+  syntax: '<angle>';
   inherits: true;
   initial-value: 20deg;
 }
 @property --shimmer-image {
-  syntax: "*";
+  syntax: '*';
   inherits: false;
 }
 @property --shimmer-text-fill {
-  syntax: "*";
+  syntax: '*';
   inherits: false;
 }
 
 @keyframes tw-shimmer {
-  from { background-position: 100% 0; }
-  to { background-position: 0 0; }
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
 }
 
 @utility shimmer {
   --_spread: var(--shimmer-spread, calc(3ch + 40px));
   --_base: currentColor;
-  --_highlight: var(--shimmer-color, oklch(from currentColor l c h / calc(alpha * 0.2)));
+  --_highlight: var(--shimmer-color, oklch(from currentColor l c h / calc(alpha* 0.2)));
   background-image: var(
     --shimmer-image,
     linear-gradient(
@@ -1063,10 +1091,7 @@ samp {
   animation: tw-shimmer var(--shimmer-duration, 2s) linear infinite;
 
   @variant dark {
-    --_highlight: var(
-      --shimmer-color,
-      oklch(from currentColor max(0.8, calc(l + 0.4)) c h / calc(alpha + 0.4))
-    );
+    --_highlight: var(--shimmer-color, oklch(from currentColor max(0.8, calc(l + 0.4)) c h / calc(alpha + 0.4)));
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -1192,7 +1217,7 @@ samp {
   background: transparent;
 }
 
-:root[data-code-theme="dracula"] {
+:root[data-code-theme='dracula'] {
   --code-bg: #282a36;
   --code-fg: #f8f8f2;
   --code-muted: #6272a4;
@@ -1218,7 +1243,7 @@ samp {
   --code-diff-hunk: #6272a4;
 }
 
-:root[data-code-theme="monokai"] {
+:root[data-code-theme='monokai'] {
   --code-bg: #272822;
   --code-fg: #f8f8f2;
   --code-muted: #75715e;
@@ -1244,7 +1269,7 @@ samp {
   --code-diff-hunk: #75715e;
 }
 
-:root[data-code-theme="github-light"] {
+:root[data-code-theme='github-light'] {
   --code-bg: #ffffff;
   --code-fg: #24292e;
   --code-muted: #6a737d;
@@ -1270,7 +1295,7 @@ samp {
   --code-diff-hunk: #005cc5;
 }
 
-:root[data-code-theme="github-dark"] {
+:root[data-code-theme='github-dark'] {
   --code-bg: #24292e;
   --code-fg: #d1d5da;
   --code-muted: #959da5;
@@ -1296,7 +1321,7 @@ samp {
   --code-diff-hunk: #79b8ff;
 }
 
-:root[data-code-theme="solarized-light"] {
+:root[data-code-theme='solarized-light'] {
   --code-bg: #fdf6e3;
   --code-fg: #657b83;
   --code-muted: #93a1a1;
@@ -1322,7 +1347,7 @@ samp {
   --code-diff-hunk: #268bd2;
 }
 
-:root[data-code-theme="solarized-dark"] {
+:root[data-code-theme='solarized-dark'] {
   --code-bg: #002b36;
   --code-fg: #839496;
   --code-muted: #586e75;

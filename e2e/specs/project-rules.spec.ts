@@ -14,10 +14,13 @@ const INSTRUCTIONS = 'Report to me every Friday.'
 test.describe('Project rules', () => {
   test.beforeEach(() => fakeOnly())
 
-  test('are written on the Context page; a dispatched sub-task gets its parent task, not the instructions', async ({ page }) => {
+  test('are written on the Context page; a dispatched sub-task gets its parent task, not the instructions', async ({
+    page,
+  }) => {
     const root = mkdtempSync(join(realpathSync(tmpdir()), 'operon-rules-'))
     writeFileSync(join(root, 'README.md'), '# Shop\n')
-    const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=e2e', '-c', 'user.email=e2e@example.com', ...args], { cwd: root })
+    const git = (...args: string[]) =>
+      execFileSync('git', ['-c', 'user.name=e2e', '-c', 'user.email=e2e@example.com', ...args], { cwd: root })
     git('init', '-b', 'main')
     git('add', '.')
     git('commit', '-m', 'init')
@@ -46,23 +49,42 @@ test.describe('Project rules', () => {
     const json = async <T>(response: Promise<import('@playwright/test').APIResponse>) => {
       const result = await response
       expect(result.ok(), await result.text()).toBe(true)
-      return await result.json() as T
+      return (await result.json()) as T
     }
-    const { project } = await json<{ project: Project }>(page.request.post(`${apiUrl}/projects`, { data: { name: 'shop', rootPath: root } }))
-    await json(page.request.post(`${apiUrl}/projects/${project.id}/workspaces`, { data: { name: 'shop-main', branchName: 'main', worktreePath: root } }))
-    const { items: [shop] } = await json<{ items: LogicalProject[] }>(page.request.get(`${apiUrl}/logical-projects`))
-    const { task: parent } = await json<{ task: TaskDetail }>(page.request.post(`${apiUrl}/tasks`, {
-      data: { projectId: project.id, title: 'Checkout', description: 'Prices are in cents.' },
-    }))
-    const { task: child } = await json<{ task: TaskDetail }>(page.request.post(`${apiUrl}/tasks`, {
-      data: { projectId: project.id, title: 'Checkout API', parentTaskId: parent.id },
-    }))
-    await json(page.request.post(`${apiUrl}/logical-projects/${shop.logicalProjectId}/links`, {
-      data: { linkId: crypto.randomUUID(), target: { nodeId: shop.coordinatorRef.nodeId, kind: 'task', id: parent.id } },
-    }))
+    const { project } = await json<{ project: Project }>(
+      page.request.post(`${apiUrl}/projects`, { data: { name: 'shop', rootPath: root } }),
+    )
+    await json(
+      page.request.post(`${apiUrl}/projects/${project.id}/workspaces`, {
+        data: { name: 'shop-main', branchName: 'main', worktreePath: root },
+      }),
+    )
+    const {
+      items: [shop],
+    } = await json<{ items: LogicalProject[] }>(page.request.get(`${apiUrl}/logical-projects`))
+    const { task: parent } = await json<{ task: TaskDetail }>(
+      page.request.post(`${apiUrl}/tasks`, {
+        data: { projectId: project.id, title: 'Checkout', description: 'Prices are in cents.' },
+      }),
+    )
+    const { task: child } = await json<{ task: TaskDetail }>(
+      page.request.post(`${apiUrl}/tasks`, {
+        data: { projectId: project.id, title: 'Checkout API', parentTaskId: parent.id },
+      }),
+    )
+    await json(
+      page.request.post(`${apiUrl}/logical-projects/${shop.logicalProjectId}/links`, {
+        data: {
+          linkId: crypto.randomUUID(),
+          target: { nodeId: shop.coordinatorRef.nodeId, kind: 'task', id: parent.id },
+        },
+      }),
+    )
     await setFakeScript('echo')
     // That the thread is given the rules is covered by server/src/services/task-conversation.test.ts.
-    await json(page.request.post(`${apiUrl}/tasks/${child.id}/dispatch`, { data: { providerId: 'fake', model: 'fake-1' } }))
+    await json(
+      page.request.post(`${apiUrl}/tasks/${child.id}/dispatch`, { data: { providerId: 'fake', model: 'fake-1' } }),
+    )
 
     const { task: started } = await json<{ task: TaskDetail }>(page.request.get(`${apiUrl}/tasks/${child.id}`))
     expect(started.conversation?.logicalProjectId).toBe(shop.logicalProjectId)

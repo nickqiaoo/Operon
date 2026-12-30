@@ -1,18 +1,18 @@
-"use client";
+'use client'
 
-import { useState } from "react";
-import { FormattedMessage } from "react-intl";
-import { ChevronRightIcon } from "lucide-react";
-import { cn } from "@/lib/utils";
-import { countAxNodes, type AxNode, type AxSnapshot } from "@shared/tool-rendering/accessibilityTree";
+import { useState } from 'react'
+import { FormattedMessage } from 'react-intl'
+import { ChevronRightIcon } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { countAxNodes, type AxNode, type AxSnapshot } from '@shared/tool-rendering/accessibilityTree'
 
 /** Nodes at or below this depth start expanded; deeper containers stay folded. */
-const DEFAULT_OPEN_DEPTH = 2;
+const DEFAULT_OPEN_DEPTH = 2
 
 export type AccessibilityTreeOutputProps = {
-  snapshot: AxSnapshot;
-  className?: string;
-};
+  snapshot: AxSnapshot
+  className?: string
+}
 
 /**
  * Renders the accessibility tree of an app or a web page as a collapsible tree.
@@ -26,13 +26,12 @@ export const AccessibilityTreeOutput = ({ snapshot, className }: AccessibilityTr
   const [expansion, setExpansion] = useState<{ version: number; openAll: boolean | null }>({
     version: 0,
     openAll: null,
-  });
+  })
 
-  const setAll = (openAll: boolean) =>
-    setExpansion((prev) => ({ version: prev.version + 1, openAll }));
+  const setAll = (openAll: boolean) => setExpansion((prev) => ({ version: prev.version + 1, openAll }))
 
   return (
-    <div className={cn("space-y-2", className)}>
+    <div className={cn('space-y-2', className)}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         {snapshot.header.map((line) => (
           <span key={line} className="font-mono text-[11px] text-muted-foreground">
@@ -75,50 +74,35 @@ export const AccessibilityTreeOutput = ({ snapshot, className }: AccessibilityTr
         ))}
       </div>
     </div>
-  );
-};
+  )
+}
 
-const AxRow = ({
-  node,
-  depth,
-  openAll,
-}: {
-  node: AxNode;
-  depth: number;
-  openAll: boolean | null;
-}) => {
-  const hasChildren = node.children.length > 0;
-  const [open, setOpen] = useState(openAll ?? depth < DEFAULT_OPEN_DEPTH);
+const AxRow = ({ node, depth, openAll }: { node: AxNode; depth: number; openAll: boolean | null }) => {
+  const hasChildren = node.children.length > 0
+  const [open, setOpen] = useState(openAll ?? depth < DEFAULT_OPEN_DEPTH)
 
-  const row = "flex w-full items-start gap-1.5 rounded px-1 py-0.5 text-left text-xs";
-  const indent = { paddingLeft: `${depth * 12 + 4}px` };
+  const row = 'flex w-full items-start gap-1.5 rounded px-1 py-0.5 text-left text-xs'
+  const indent = { paddingLeft: `${depth * 12 + 4}px` }
   const content = (
     <>
       {hasChildren ? (
         <ChevronRightIcon
-          className={cn(
-            "mt-[3px] size-3 shrink-0 text-muted-foreground/70 transition-transform",
-            open && "rotate-90",
-          )}
+          className={cn('mt-[3px] size-3 shrink-0 text-muted-foreground/70 transition-transform', open && 'rotate-90')}
         />
       ) : (
         <span className="size-3 shrink-0" />
       )}
 
       {node.index !== undefined && (
-        <span className="shrink-0 font-mono tabular-nums text-muted-foreground">
-          {node.index}
-        </span>
+        <span className="shrink-0 font-mono tabular-nums text-muted-foreground">{node.index}</span>
       )}
       {node.role && <span className="shrink-0 font-mono text-muted-foreground">{node.role}</span>}
       {node.label && <span className="min-w-0 break-words">{node.label}</span>}
       {hasChildren && !open && (
-        <span className="ml-auto shrink-0 pl-2 text-[10px] text-muted-foreground">
-          {countAxNodes(node) - 1}
-        </span>
+        <span className="ml-auto shrink-0 pl-2 text-[10px] text-muted-foreground">{countAxNodes(node) - 1}</span>
       )}
     </>
-  );
+  )
 
   return (
     <div>
@@ -127,13 +111,15 @@ const AxRow = ({
           type="button"
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
-          className={cn(row, "hover:bg-row-hover")}
+          className={cn(row, 'hover:bg-row-hover')}
           style={indent}
         >
           {content}
         </button>
       ) : (
-        <div className={row} style={indent}>{content}</div>
+        <div className={row} style={indent}>
+          {content}
+        </div>
       )}
 
       {hasChildren && open && (
@@ -144,5 +130,5 @@ const AxRow = ({
         </div>
       )}
     </div>
-  );
-};
+  )
+}

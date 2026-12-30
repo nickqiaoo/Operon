@@ -1,23 +1,23 @@
-import { useCallback, useContext, useEffect, useMemo, type ReactNode } from "react"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { useIntl, FormattedMessage } from "react-intl"
-import { Folder, FolderOpen, KeyRound } from "lucide-react"
-import { useCodexSelection } from "@/components/app-shell/useAccountUsage"
-import { MachineActionsContext } from "@/components/web/MachineSwitcher"
-import { cn } from "@/lib/utils"
-import { subscribeEvents } from "@/lib/event-stream"
-import { delegationMachinesQuery } from "@/lib/delegation-queries"
-import { machineDisplayName, machineShortNames } from "@/lib/machine-device"
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
-import { remoteFoldKey, useProjectStore, type Project, type Workspace } from "@/stores/project-store"
-import { useChatPendingInputStore } from "@/stores/chat-pending-input-store"
-import { MachineDeviceIcon } from "./MachineDeviceIcon"
-import { useChatRunningStore } from "@/stores/chat-running-store"
-import { chatHistoryKeys } from "@/lib/chat-queries"
-import { providersQueryFor } from "@/lib/provider-queries"
-import { LOCAL_NODE, nodeChatIds, nodeEntries } from "@/lib/chat-ref"
-import type { DelegationMachine } from "@shared/delegations"
-import type { MachineDevice } from "@shared/machine-device"
+import { useCallback, useContext, useEffect, useMemo, type ReactNode } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useIntl, FormattedMessage } from 'react-intl'
+import { Folder, FolderOpen, KeyRound } from 'lucide-react'
+import { useCodexSelection } from '@/components/app-shell/useAccountUsage'
+import { MachineActionsContext } from '@/components/web/MachineSwitcher'
+import { cn } from '@/lib/utils'
+import { subscribeEvents } from '@/lib/event-stream'
+import { delegationMachinesQuery } from '@/lib/delegation-queries'
+import { machineDisplayName, machineShortNames } from '@/lib/machine-device'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { remoteFoldKey, useProjectStore, type Project, type Workspace } from '@/stores/project-store'
+import { useChatPendingInputStore } from '@/stores/chat-pending-input-store'
+import { MachineDeviceIcon } from './MachineDeviceIcon'
+import { useChatRunningStore } from '@/stores/chat-running-store'
+import { chatHistoryKeys } from '@/lib/chat-queries'
+import { providersQueryFor } from '@/lib/provider-queries'
+import { LOCAL_NODE, nodeChatIds, nodeEntries } from '@/lib/chat-ref'
+import type { DelegationMachine } from '@shared/delegations'
+import type { MachineDevice } from '@shared/machine-device'
 
 /**
  * The account's other machines, each with its own project tree: a page beside
@@ -76,15 +76,17 @@ export function useThisMachineLabel(): string | null {
  */
 export function useMachinePages(machines: DelegationMachine[]): DelegationMachine[] {
   const canPair = useContext(MachineActionsContext) != null
-  const shown = useProjectStore((s) => machines
-    .filter(({ nodeId, online }) => {
-      const tree = s.remoteProjects[nodeId]
-      return online && tree?.loaded === true && (tree.error == null || (canPair && tree.needsPairing === true))
-    })
-    .map((machine) => machine.nodeId)
-    .join("\n"))
+  const shown = useProjectStore((s) =>
+    machines
+      .filter(({ nodeId, online }) => {
+        const tree = s.remoteProjects[nodeId]
+        return online && tree?.loaded === true && (tree.error == null || (canPair && tree.needsPairing === true))
+      })
+      .map((machine) => machine.nodeId)
+      .join('\n'),
+  )
   return useMemo(() => {
-    const ids = new Set(shown.split("\n"))
+    const ids = new Set(shown.split('\n'))
     return machines.filter((machine) => ids.has(machine.nodeId))
   }, [machines, shown])
 }
@@ -101,7 +103,11 @@ export interface MachineChoice {
  * name. The name comes after the pictures, not inside the selected one, so none
  * moves when another is picked; the selection slides as the trees do.
  */
-export function MachineStrip({ machines, selected, onSelect }: {
+export function MachineStrip({
+  machines,
+  selected,
+  onSelect,
+}: {
   machines: MachineChoice[]
   selected: string | null
   onSelect: (nodeId: string | null) => void
@@ -114,7 +120,7 @@ export function MachineStrip({ machines, selected, onSelect }: {
     <div data-testid="machine-strip" className="flex shrink-0 items-center gap-2.5 pb-1.5 pl-2 pr-4">
       <div
         role="group"
-        aria-label={intl.formatMessage({ id: "sidebar.machine.list", defaultMessage: "Machines" })}
+        aria-label={intl.formatMessage({ id: 'sidebar.machine.list', defaultMessage: 'Machines' })}
         className="relative flex min-w-0 overflow-x-auto [scrollbar-width:none]"
       >
         {index >= 0 && (
@@ -136,7 +142,10 @@ export function MachineStrip({ machines, selected, onSelect }: {
       </div>
       {/* With more than three there is no room left for a name worth reading: hover has it. */}
       {index >= 0 && machines.length <= 3 && (
-        <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground/85" title={machineDisplayName(machines[index].label)}>
+        <span
+          className="min-w-0 flex-1 truncate text-sm font-medium text-foreground/85"
+          title={machineDisplayName(machines[index].label)}
+        >
           {names[index]}
         </span>
       )}
@@ -144,15 +153,21 @@ export function MachineStrip({ machines, selected, onSelect }: {
   )
 }
 
-function MachineIcon({ machine, name, selected, onSelect }: {
+function MachineIcon({
+  machine,
+  name,
+  selected,
+  onSelect,
+}: {
   machine: MachineChoice
   name: string
   selected: boolean
   onSelect: (nodeId: string | null) => void
 }) {
   // Its tree is out of sight, so a chat there waiting on the user shows here.
-  const waiting = useChatPendingInputStore((s) =>
-    !selected && nodeEntries(s.pendingByChat, machine.nodeId ?? LOCAL_NODE).size > 0)
+  const waiting = useChatPendingInputStore(
+    (s) => !selected && nodeEntries(s.pendingByChat, machine.nodeId ?? LOCAL_NODE).size > 0,
+  )
   return (
     <button
       type="button"
@@ -161,30 +176,44 @@ function MachineIcon({ machine, name, selected, onSelect }: {
       aria-label={name}
       title={machineDisplayName(machine.label)}
       className={cn(
-        "group/machine relative flex h-9 w-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 [@media(pointer:coarse)]:h-11",
-        selected ? "text-foreground" : "hover:bg-row-hover",
+        'group/machine relative flex h-9 w-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 [@media(pointer:coarse)]:h-11',
+        selected ? 'text-foreground' : 'hover:bg-row-hover',
       )}
     >
       <MachineDeviceIcon
         label={machine.label}
         device={machine.device}
-        className={cn("transition-opacity", !selected && "opacity-70 group-hover/machine:opacity-100 group-focus-visible/machine:opacity-100")}
+        className={cn(
+          'transition-opacity',
+          !selected && 'opacity-70 group-hover/machine:opacity-100 group-focus-visible/machine:opacity-100',
+        )}
       />
-      {waiting && <span data-testid="machine-waiting" aria-hidden className="absolute right-1 top-1 size-1.5 rounded-full bg-accent-warm" />}
+      {waiting && (
+        <span
+          data-testid="machine-waiting"
+          aria-hidden
+          className="absolute right-1 top-1 size-1.5 rounded-full bg-accent-warm"
+        />
+      )}
     </button>
   )
 }
 
 /** One workspace row of another machine, drawn by the sidebar the way it draws its own. */
-export type RenderRemoteWorkspace = (nodeId: string, workspace: Workspace, projectId: number, isActive: boolean) => ReactNode
+export type RenderRemoteWorkspace = (
+  nodeId: string,
+  workspace: Workspace,
+  projectId: number,
+  isActive: boolean,
+) => ReactNode
 
 /** Keeps the other machines' trees loaded and fresh, whichever page shows. Renders nothing. */
 export function RemoteMachinesSync({ machines }: { machines: DelegationMachine[] }) {
   const dropRemoteProjects = useProjectStore((s) => s.dropRemoteProjects)
   // Forget the tree of a machine that left the account.
-  const nodeIds = machines.map((machine) => machine.nodeId).join("\n")
+  const nodeIds = machines.map((machine) => machine.nodeId).join('\n')
   useEffect(() => {
-    const listed = new Set(nodeIds.split("\n").filter(Boolean))
+    const listed = new Set(nodeIds.split('\n').filter(Boolean))
     for (const nodeId of Object.keys(useProjectStore.getState().remoteProjects)) {
       if (!listed.has(nodeId)) dropRemoteProjects(nodeId)
     }
@@ -195,7 +224,7 @@ export function RemoteMachinesSync({ machines }: { machines: DelegationMachine[]
     .map((machine) => <RemoteMachineSync key={machine.nodeId} machine={machine} />)
 }
 
-type ProjectTreeFrame = { type: "ready" } | { type: "tree_changed"; projectId: number }
+type ProjectTreeFrame = { type: 'ready' } | { type: 'tree_changed'; projectId: number }
 
 function RemoteMachineSync({ machine }: { machine: DelegationMachine }) {
   const { nodeId, online } = machine
@@ -235,8 +264,8 @@ function RemoteMachineSync({ machine }: { machine: DelegationMachine }) {
   useEffect(() => {
     if (!online || !failed) return
     const retry = () => void loadRemoteProjects(nodeId)
-    window.addEventListener("focus", retry)
-    return () => window.removeEventListener("focus", retry)
+    window.addEventListener('focus', retry)
+    return () => window.removeEventListener('focus', retry)
   }, [nodeId, online, failed, loadRemoteProjects])
 
   // Then follow it the way this machine's tree follows its own server. Only
@@ -252,19 +281,23 @@ function RemoteMachineSync({ machine }: { machine: DelegationMachine }) {
         void loadRemoteProjects(nodeId)
       }, 150)
     }
-    const subscription = subscribeEvents<ProjectTreeFrame>("projects", {
-      onEvent: (frame) => {
-        if (frame.type === "ready") {
-          if (seenReady) schedule()
-          seenReady = true
-          return
-        }
-        schedule()
+    const subscription = subscribeEvents<ProjectTreeFrame>(
+      'projects',
+      {
+        onEvent: (frame) => {
+          if (frame.type === 'ready') {
+            if (seenReady) schedule()
+            seenReady = true
+            return
+          }
+          schedule()
+        },
+        // The stream dropping is how a machine going away shows up first: read
+        // the tree again, and if that fails too the machine is hidden.
+        onError: schedule,
       },
-      // The stream dropping is how a machine going away shows up first: read
-      // the tree again, and if that fails too the machine is hidden.
-      onError: schedule,
-    }, nodeId)
+      nodeId,
+    )
     return () => {
       if (timer != null) clearTimeout(timer)
       subscription.close()
@@ -281,13 +314,16 @@ function RemoteMachineSync({ machine }: { machine: DelegationMachine }) {
   // A turn starting or ending there moves its chat to the top of its workspace's
   // rows, as this machine's do (ActiveConversations). Turn status of another machine
   // is followed while one of its chats is open; the lists also poll.
-  const runningKey = useChatRunningStore((s) => [...nodeChatIds(s.runningChats, nodeId)].sort((a, b) => a - b).join(","))
+  const runningKey = useChatRunningStore((s) =>
+    [...nodeChatIds(s.runningChats, nodeId)].sort((a, b) => a - b).join(','),
+  )
   // It is also when an agent's edits land, so the rows' +N/-N are read again.
   useEffect(() => {
     void queryClient.invalidateQueries({
       predicate: (query) =>
-        query.queryKey.at(-1) === nodeId
-        && (query.queryKey[0] === chatHistoryKeys.allLists()[0] || (query.queryKey[0] === "git" && query.queryKey[2] === "diff-stat")),
+        query.queryKey.at(-1) === nodeId &&
+        (query.queryKey[0] === chatHistoryKeys.allLists()[0] ||
+          (query.queryKey[0] === 'git' && query.queryKey[2] === 'diff-stat')),
     })
   }, [queryClient, nodeId, runningKey])
 
@@ -297,7 +333,11 @@ function RemoteMachineSync({ machine }: { machine: DelegationMachine }) {
 const NO_PROJECTS: Project[] = []
 
 /** One machine's page: its projects, or (web) the way to pair this browser with it. */
-export function RemoteMachineTree({ machine, activeWorkspaceId, renderWorkspace }: {
+export function RemoteMachineTree({
+  machine,
+  activeWorkspaceId,
+  renderWorkspace,
+}: {
   machine: DelegationMachine
   /** The current workspace, when it is on this machine. */
   activeWorkspaceId: number | null
@@ -319,7 +359,7 @@ export function RemoteMachineTree({ machine, activeWorkspaceId, renderWorkspace 
     <div data-testid={`machine-tree-${nodeId}`}>
       {projects.length === 0 && (
         <div className="px-4 py-1 text-xs text-muted-foreground">
-          {intl.formatMessage({ id: "sidebar.machine.empty", defaultMessage: "No repositories yet." })}
+          {intl.formatMessage({ id: 'sidebar.machine.empty', defaultMessage: 'No repositories yet.' })}
         </div>
       )}
       {projects.map((project) => (
@@ -344,19 +384,21 @@ function UnpairedMachine({ machine, onPaired }: { machine: DelegationMachine; on
     <div data-testid={`machine-unpaired-${machine.nodeId}`} className="px-2">
       <button
         type="button"
-        onClick={() => actions.onPairMachine({ nodeId: machine.nodeId, label: machineDisplayName(machine.label), onPaired })}
+        onClick={() =>
+          actions.onPairMachine({ nodeId: machine.nodeId, label: machineDisplayName(machine.label), onPaired })
+        }
         className="flex w-full min-w-0 items-center gap-2.5 rounded-lg py-1 pl-2 pr-2 text-left text-xs text-muted-foreground transition-colors hover:bg-row-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 [@media(pointer:coarse)]:py-2"
       >
         <KeyRound className="size-4 shrink-0" strokeWidth={1.5} aria-hidden />
         <span className="min-w-0 flex-1 truncate">
-          {intl.formatMessage({ id: "sidebar.machine.pairBrowser", defaultMessage: "Pair this browser" })}
+          {intl.formatMessage({ id: 'sidebar.machine.pairBrowser', defaultMessage: 'Pair this browser' })}
         </span>
       </button>
     </div>
   )
 }
 
-const trimSlash = (p: string) => p.replace(/[\\/]+$/, "")
+const trimSlash = (p: string) => p.replace(/[\\/]+$/, '')
 
 /** Open / set-open for a persisted fold in another machine's tree (collapsed unless expanded). */
 function useRemoteFold(key: string): [boolean, (open: boolean) => void] {
@@ -366,18 +408,25 @@ function useRemoteFold(key: string): [boolean, (open: boolean) => void] {
   return [open, setOpen]
 }
 
-function RemoteProject({ nodeId, project, activeWorkspaceId, renderWorkspace }: {
+function RemoteProject({
+  nodeId,
+  project,
+  activeWorkspaceId,
+  renderWorkspace,
+}: {
   nodeId: string
   project: Project
   activeWorkspaceId: number | null
   renderWorkspace: RenderRemoteWorkspace
 }) {
   const intl = useIntl()
-  const [open, setOpen] = useRemoteFold(remoteFoldKey("project", nodeId, project.id))
+  const [open, setOpen] = useRemoteFold(remoteFoldKey('project', nodeId, project.id))
   const ProjectIcon = open ? FolderOpen : Folder
   const containsActive = project.workspaces.some((w) => w.id === activeWorkspaceId)
   const workspaces = [...project.workspaces].sort(
-    (a, b) => Number(trimSlash(b.worktreePath) === trimSlash(project.rootPath)) - Number(trimSlash(a.worktreePath) === trimSlash(project.rootPath)),
+    (a, b) =>
+      Number(trimSlash(b.worktreePath) === trimSlash(project.rootPath)) -
+      Number(trimSlash(a.worktreePath) === trimSlash(project.rootPath)),
   )
   return (
     <Collapsible open={open} onOpenChange={setOpen} className="px-2">
@@ -385,12 +434,20 @@ function RemoteProject({ nodeId, project, activeWorkspaceId, renderWorkspace }: 
         <button
           type="button"
           title={project.name}
-          aria-label={open
-            ? intl.formatMessage({ id: "sidebar.tree.collapse", defaultMessage: "Collapse {name}" }, { name: project.name })
-            : intl.formatMessage({ id: "sidebar.tree.expand", defaultMessage: "Expand {name}" }, { name: project.name })}
+          aria-label={
+            open
+              ? intl.formatMessage(
+                  { id: 'sidebar.tree.collapse', defaultMessage: 'Collapse {name}' },
+                  { name: project.name },
+                )
+              : intl.formatMessage(
+                  { id: 'sidebar.tree.expand', defaultMessage: 'Expand {name}' },
+                  { name: project.name },
+                )
+          }
           className={cn(
-            "mb-0.5 flex w-full min-w-0 items-center gap-2.5 rounded-lg py-1 pl-2 text-left text-sm font-medium text-foreground/80 transition-colors hover:bg-row-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 [@media(pointer:coarse)]:py-2",
-            !open && containsActive && "bg-row-selected text-foreground hover:bg-row-selected",
+            'mb-0.5 flex w-full min-w-0 items-center gap-2.5 rounded-lg py-1 pl-2 text-left text-sm font-medium text-foreground/80 transition-colors hover:bg-row-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 [@media(pointer:coarse)]:py-2',
+            !open && containsActive && 'bg-row-selected text-foreground hover:bg-row-selected',
           )}
         >
           <ProjectIcon className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.5} aria-hidden />
@@ -399,8 +456,14 @@ function RemoteProject({ nodeId, project, activeWorkspaceId, renderWorkspace }: 
       </CollapsibleTrigger>
       <CollapsibleContent>
         <div className="pb-1">
-          {workspaces.map((workspace) => renderWorkspace(nodeId, workspace, project.id, workspace.id === activeWorkspaceId))}
-          {workspaces.length === 0 && <div className="px-6 py-1 text-xs text-muted-foreground"><FormattedMessage id="sidebar.tree.noWorkspaces" defaultMessage="No workspaces yet." /></div>}
+          {workspaces.map((workspace) =>
+            renderWorkspace(nodeId, workspace, project.id, workspace.id === activeWorkspaceId),
+          )}
+          {workspaces.length === 0 && (
+            <div className="px-6 py-1 text-xs text-muted-foreground">
+              <FormattedMessage id="sidebar.tree.noWorkspaces" defaultMessage="No workspaces yet." />
+            </div>
+          )}
         </div>
       </CollapsibleContent>
     </Collapsible>

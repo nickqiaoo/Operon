@@ -111,8 +111,7 @@ export async function memorySearch(
 
   // Detect which existing entities the query names, for a lightweight
   // entity-aware boost applied during reranking (see ENTITY_BOOST_WEIGHT).
-  const queryEntities =
-    opts.entityBoost === false ? [] : detectQueryEntities(engine, query)
+  const queryEntities = opts.entityBoost === false ? [] : detectQueryEntities(engine, query)
 
   // Rank groups by best hit
   const rankedAll = Array.from(groups.entries())
@@ -271,19 +270,18 @@ async function rerankResults(
   const boosts = computeEntityBoosts(results, queryEntities, opts.entityBoostWeight)
   // Keyword searches can produce multiple candidates even with embeddings off.
   // Recheck after the asynchronous vector lookup in case the user disabled it.
-  const fusionOrder = () => results
-    .map((result, i) => ({ result, boost: boosts[i] ?? 0 }))
-    .sort((a, b) => b.boost - a.boost)
-    .slice(0, limit)
-    .map((x) => x.result)
+  const fusionOrder = () =>
+    results
+      .map((result, i) => ({ result, boost: boosts[i] ?? 0 }))
+      .sort((a, b) => b.boost - a.boost)
+      .slice(0, limit)
+      .map((x) => x.result)
   if (!getEmbeddingConfig().enabled) return fusionOrder()
 
   const floor = opts.rerankFloor ?? 0
   const docs = results.map((r, i) => ({
     id: String(i),
-    text: [r.truth, ...r.timeline.filter((t) => t.matched).map((t) => t.entry)]
-      .filter(Boolean)
-      .join('\n'),
+    text: [r.truth, ...r.timeline.filter((t) => t.matched).map((t) => t.entry)].filter(Boolean).join('\n'),
   }))
 
   try {
@@ -393,10 +391,7 @@ type AnyHit = KeywordHit | VectorHit | FusedHit
  * Reciprocal Rank Fusion over N ranked lists.
  *   RRF(d) = Σ 1 / (k + rank_i(d))
  */
-function rrfFusion<T extends AnyHit>(
-  lists: T[][],
-  keyFn: (h: T) => string,
-): FusedHit[] {
+function rrfFusion<T extends AnyHit>(lists: T[][], keyFn: (h: T) => string): FusedHit[] {
   const scores = new Map<string, FusedHit>()
 
   for (const list of lists) {
@@ -430,8 +425,7 @@ function toFused(hit: AnyHit, score: number): FusedHit {
     return { ...hit, fusedScore: score }
   }
   if ('source_type' in hit && hit.source_type === 'timeline') {
-    const timelineId =
-      'timeline_id' in hit ? hit.timeline_id : 'row_id' in hit ? hit.row_id : undefined
+    const timelineId = 'timeline_id' in hit ? hit.timeline_id : 'row_id' in hit ? hit.row_id : undefined
     return {
       source_type: 'timeline',
       page_type: hit.page_type,

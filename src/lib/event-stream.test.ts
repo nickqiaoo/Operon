@@ -11,16 +11,33 @@ type Handle = {
 const handles: Handle[] = []
 
 vi.mock('./sse', () => ({
-  subscribeSse: ({ url, headers, onEvent, onError, onOpen }: {
+  subscribeSse: ({
+    url,
+    headers,
+    onEvent,
+    onError,
+    onOpen,
+  }: {
     url: () => Promise<string>
     headers?: () => Record<string, string>
     onEvent: (e: unknown) => void
     onError?: (e: unknown) => void
     onOpen?: () => void
   }) => {
-    const handle: Handle = { url, headers, emit: onEvent, fail: (error) => onError?.(error), connect: () => onOpen?.(), closed: false }
+    const handle: Handle = {
+      url,
+      headers,
+      emit: onEvent,
+      fail: (error) => onError?.(error),
+      connect: () => onOpen?.(),
+      closed: false,
+    }
     handles.push(handle)
-    return { close: () => { handle.closed = true } }
+    return {
+      close: () => {
+        handle.closed = true
+      },
+    }
   },
 }))
 vi.mock('./api', () => ({
@@ -180,7 +197,9 @@ describe('one connection per machine', () => {
     subscribeEvents('chat-status', { onEvent: () => {}, onError: () => errors.push('remote') }, 'node-b')
     vi.runAllTimers()
 
-    open().find((h) => h.headers)!.fail(new Error('relay down'))
+    open()
+      .find((h) => h.headers)!
+      .fail(new Error('relay down'))
     expect(errors).toEqual(['remote'])
   })
 })
@@ -241,7 +260,11 @@ describe('channels an older server may not know', () => {
     open()[0].fail(refused(400))
     expect(errors).toEqual(['inbox'])
 
-    subscribeEvents('coordinators', { onEvent: () => {}, onError: () => errors.push('coordinators'), onUnsupported: unsupported })
+    subscribeEvents('coordinators', {
+      onEvent: () => {},
+      onError: () => errors.push('coordinators'),
+      onUnsupported: unsupported,
+    })
     vi.runAllTimers()
     open()[0].fail(refused(502))
     expect(unsupported).not.toHaveBeenCalled()
@@ -252,7 +275,9 @@ describe('channels an older server may not know', () => {
     subscribeEvents('coordinators', { onEvent: () => {} }, 'node-old')
     subscribeEvents('coordinators', { onEvent: () => {} })
     vi.runAllTimers()
-    open().find((h) => h.headers)!.fail(refused(400))
+    open()
+      .find((h) => h.headers)!
+      .fail(refused(400))
     vi.runAllTimers()
     expect(open()).toHaveLength(1)
     expect(await open()[0].url()).toBe('/events?ch=coordinators')

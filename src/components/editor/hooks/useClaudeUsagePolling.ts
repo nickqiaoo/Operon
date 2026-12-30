@@ -1,29 +1,29 @@
-import { useEffect, useRef } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useChatApi, useChatNodeId } from '@/lib/chat-api-context';
-import { aiUsageKeys, usageQueries } from '@/lib/chat-queries';
-import type { DetailedContextUsage } from '@/types/context-usage';
-import type { ClaudeRateLimits } from '../utils/chatMetadata';
+import { useEffect, useRef } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useChatApi, useChatNodeId } from '@/lib/chat-api-context'
+import { aiUsageKeys, usageQueries } from '@/lib/chat-queries'
+import type { DetailedContextUsage } from '@/types/context-usage'
+import type { ClaudeRateLimits } from '../utils/chatMetadata'
 
-const CONTEXT_USAGE_POLL_MS = 5_000;
+const CONTEXT_USAGE_POLL_MS = 5_000
 interface ClaudeUsagePollingOptions {
-  chatId?: number;
+  chatId?: number
   /** Gates the subscription-quota poll — that number only exists for Claude. */
-  isClaudeCode: boolean;
+  isClaudeCode: boolean
   /**
    * Gates the context-breakdown poll. A provider capability rather than an id
    * check: Claude Code answers it from its SDK, the Operon agent from the
    * engine's own turn-boundary snapshot, and others simply don't advertise it.
    */
-  supportsContextUsage: boolean;
-  isActive: boolean;
-  isGenerating: boolean;
+  supportsContextUsage: boolean
+  isActive: boolean
+  isGenerating: boolean
   /**
    * Quota pushed onto the live stream by the turn that is streaming right now,
    * or null. Folded into the same cache the poll writes, so the badge reads one
    * value from one place — see the note on the effect below.
    */
-  pushedRateLimits?: ClaudeRateLimits | null;
+  pushedRateLimits?: ClaudeRateLimits | null
 }
 
 /**
@@ -39,31 +39,27 @@ export function useClaudeUsagePolling({
   isGenerating,
   pushedRateLimits,
 }: ClaudeUsagePollingOptions): {
-  detailedContextUsage: DetailedContextUsage | null;
-  claudeRateLimits: ClaudeRateLimits | null;
+  detailedContextUsage: DetailedContextUsage | null
+  claudeRateLimits: ClaudeRateLimits | null
 } {
-  const api = useChatApi();
-  const node = useChatNodeId();
-  const claudeUsageQueryKey = aiUsageKeys.claude(node);
-  const hasContextSession = supportsContextUsage && chatId !== undefined;
-  const shouldPollContext = hasContextSession && isActive;
+  const api = useChatApi()
+  const node = useChatNodeId()
+  const hasContextSession = supportsContextUsage && chatId !== undefined
+  const shouldPollContext = hasContextSession && isActive
 
-  const {
-    data: detailedContextUsage = null,
-    refetch: refetchContextUsage,
-  } = useQuery({
+  const { data: detailedContextUsage = null, refetch: refetchContextUsage } = useQuery({
     queryKey: aiUsageKeys.context(chatId ?? 0, node),
     queryFn: async (): Promise<DetailedContextUsage | null> => {
-      if (chatId === undefined) return null;
-      const result = await api.aiGetContextUsage(chatId);
-      return result.success ? (result.data ?? null) : null;
+      if (chatId === undefined) return null
+      const result = await api.aiGetContextUsage(chatId)
+      return result.success ? (result.data ?? null) : null
     },
     enabled: shouldPollContext,
     retry: false,
     staleTime: CONTEXT_USAGE_POLL_MS,
     refetchInterval: shouldPollContext && isGenerating ? CONTEXT_USAGE_POLL_MS : false,
     refetchIntervalInBackground: false,
-  });
+  })
 
   // Quota is served by a dedicated chat-less probe process, so it needs no open
   // session and cannot contend with the message stream — one plain interval,
@@ -73,7 +69,7 @@ export function useClaudeUsagePolling({
   const { data: claudeRateLimits = null, refetch: refetchClaudeUsage } = useQuery({
     ...usageQueries.claude(node),
     enabled: isClaudeCode && isActive,
-  });
+  })
 
   // Write the push into the poll's cache instead of letting the UI choose
   // between two sources. Switching sources is what makes a badge jump: at the
@@ -81,24 +77,24 @@ export function useClaudeUsagePolling({
   // fetched — up to two minutes old — would show through until the refetch
   // below lands. Folding the push in means the cache is never behind what the
   // user has already seen, so the handover changes nothing on screen.
-  const queryClient = useQueryClient();
+  const queryClient = useQueryClient()
   useEffect(() => {
-    if (!pushedRateLimits) return;
-    queryClient.setQueryData(claudeUsageQueryKey, pushedRateLimits);
-  }, [pushedRateLimits, queryClient]);
+    if (!pushedRateLimits) return
+    queryClient.setQueryData(aiUsageKeys.claude(node), pushedRateLimits)
+  }, [pushedRateLimits, queryClient, node])
 
   // Both numbers are refreshed the moment a turn ends rather than on the next
   // tick. Context usage because it is computed locally and is accurate straight
   // away; quota to pick up what a push cannot report — spend by other clients —
   // now that this turn's own usage is already in the cache.
-  const wasGeneratingRef = useRef(isGenerating);
+  const wasGeneratingRef = useRef(isGenerating)
   useEffect(() => {
-    const turnJustFinished = wasGeneratingRef.current && !isGenerating;
-    wasGeneratingRef.current = isGenerating;
-    if (!turnJustFinished) return;
-    if (hasContextSession) void refetchContextUsage();
-    if (isClaudeCode) void refetchClaudeUsage();
-  }, [hasContextSession, isClaudeCode, isGenerating, refetchClaudeUsage, refetchContextUsage]);
+    const turnJustFinished = wasGeneratingRef.current && !isGenerating
+    wasGeneratingRef.current = isGenerating
+    if (!turnJustFinished) return
+    if (hasContextSession) void refetchContextUsage()
+    if (isClaudeCode) void refetchClaudeUsage()
+  }, [hasContextSession, isClaudeCode, isGenerating, refetchClaudeUsage, refetchContextUsage])
 
-  return { detailedContextUsage, claudeRateLimits };
+  return { detailedContextUsage, claudeRateLimits }
 }

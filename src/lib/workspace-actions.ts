@@ -1,8 +1,8 @@
-import { api } from "@/lib/api"
-import { apiOn } from "@/lib/chat-api-context"
-import { projectsOn, useProjectStore, type Project, type Workspace } from "@/stores/project-store"
+import { api } from '@/lib/api'
+import { apiOn } from '@/lib/chat-api-context'
+import { projectsOn, useProjectStore, type Project, type Workspace } from '@/stores/project-store'
 
-const trimSlash = (p: string) => p.replace(/[\\/]+$/, "")
+const trimSlash = (p: string) => p.replace(/[\\/]+$/, '')
 
 /** Re-read a project's workspaces from the server (picks up worktrees made outside operon). */
 export async function syncProjectWorkspaces(project: Project): Promise<Workspace[]> {
@@ -39,7 +39,7 @@ export async function createAutoWorkspace(
     return findSyncedWorkspace(await syncProjectWorkspaces(project), workspace)
   } catch (error) {
     // The workspace exists; the sidebar picks up the rest on its next load.
-    console.warn("[workspace] Failed to sync workspaces:", error)
+    console.warn('[workspace] Failed to sync workspaces:', error)
     return workspace
   }
 }
@@ -64,9 +64,9 @@ export async function deleteWorktreeWorkspace(project: Project, workspace: Works
   const remaining = project.workspaces.filter((w) => w.id !== workspace.id)
   const root = trimSlash(project.rootPath)
   const fallback =
-    remaining.find((w) => trimSlash(w.worktreePath) === root)
-    ?? remaining.find((w) => w.originChatId == null)
-    ?? remaining[0]
+    remaining.find((w) => trimSlash(w.worktreePath) === root) ??
+    remaining.find((w) => w.originChatId == null) ??
+    remaining[0]
   await store.removeWorkspace(project.id, workspace.id)
   if (wasActive && fallback) {
     useProjectStore.getState().setActiveWorkspace(fallback.id, project.id)

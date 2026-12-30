@@ -1,10 +1,12 @@
-import type { Edge, Node } from "@xyflow/react"
-import type {
-  CanvasNodeDef,
-  CanvasEdgeDef,
-  CanvasAISessionNodeData,
-} from "@/types/canvas-workflow"
-import { DEFAULT_GROUP_SIZE, NODE_TYPES, fromReactFlowNodeType, isGroupReactFlowType, toReactFlowNodeType } from "../node-registry"
+import type { Edge, Node } from '@xyflow/react'
+import type { CanvasNodeDef, CanvasEdgeDef, CanvasAISessionNodeData } from '@/types/canvas-workflow'
+import {
+  DEFAULT_GROUP_SIZE,
+  NODE_TYPES,
+  fromReactFlowNodeType,
+  isGroupReactFlowType,
+  toReactFlowNodeType,
+} from '../node-registry'
 
 export { fromReactFlowNodeType, toReactFlowNodeType }
 
@@ -18,15 +20,15 @@ function getNodeName(node: CanvasNodeDef): string {
 /** Walk parentNodeId chain to find root AI node info */
 export function findRootAINodeInfo(
   nodeId: string,
-  allDefs: CanvasNodeDef[]
+  allDefs: CanvasNodeDef[],
 ): { name: string; providerId: string } | null {
-  const node = allDefs.find(n => n.id === nodeId)
+  const node = allDefs.find((n) => n.id === nodeId)
   if (!node) return null
-  if (node.type === "ai") {
+  if (node.type === 'ai') {
     const data = node.data as { providerId?: string }
-    return { name: getNodeName(node), providerId: data.providerId || "" }
+    return { name: getNodeName(node), providerId: data.providerId || '' }
   }
-  if (node.type === "ai-session") {
+  if (node.type === 'ai-session') {
     const data = node.data as CanvasAISessionNodeData
     return findRootAINodeInfo(data.parentNodeId, allDefs)
   }
@@ -44,9 +46,9 @@ export function toReactFlowNodes(defs: CanvasNodeDef[]): CanvasNode[] {
     }
 
     // For ai-session nodes, resolve parent info for display
-    if (n.type === "ai-session") {
+    if (n.type === 'ai-session') {
       const sessionData = n.data as CanvasAISessionNodeData
-      const parentDef = defs.find(d => d.id === sessionData.parentNodeId)
+      const parentDef = defs.find((d) => d.id === sessionData.parentNodeId)
       baseData.parentName = parentDef ? getNodeName(parentDef) : sessionData.parentNodeId
       const rootInfo = findRootAINodeInfo(sessionData.parentNodeId, defs)
       if (rootInfo) {
@@ -62,7 +64,7 @@ export function toReactFlowNodes(defs: CanvasNodeDef[]): CanvasNode[] {
     }
     if (n.parentId) {
       node.parentId = n.parentId
-      node.extent = "parent"
+      node.extent = 'parent'
     }
     if (n.size) {
       node.width = n.size.width
@@ -80,7 +82,7 @@ export function toReactFlowNodes(defs: CanvasNodeDef[]): CanvasNode[] {
 /** Convert backend edges to ReactFlow edges, with session edge styling */
 export function toReactFlowEdges(defs: CanvasEdgeDef[], nodes: CanvasNodeDef[]): CanvasEdge[] {
   return defs.map((e) => {
-    const targetNode = nodes.find(n => n.id === e.target)
+    const targetNode = nodes.find((n) => n.id === e.target)
 
     // Check if this is a session edge (target is a session node and source is its parent)
     if (targetNode?.type === 'ai-session') {
@@ -102,8 +104,8 @@ export function toReactFlowEdges(defs: CanvasEdgeDef[], nodes: CanvasNodeDef[]):
       }
     }
 
-    const sourceNode = nodes.find(n => n.id === e.source)
-    const branchLabel = sourceNode?.type === "if" && e.sourceHandle ? e.sourceHandle : undefined
+    const sourceNode = nodes.find((n) => n.id === e.source)
+    const branchLabel = sourceNode?.type === 'if' && e.sourceHandle ? e.sourceHandle : undefined
 
     return {
       id: e.id,
@@ -113,8 +115,8 @@ export function toReactFlowEdges(defs: CanvasEdgeDef[], nodes: CanvasNodeDef[]):
       ...(branchLabel
         ? {
             label: branchLabel,
-            labelStyle: { fontSize: 10, fill: "var(--color-muted-foreground)" },
-            labelBgStyle: { fill: "var(--color-background)", fillOpacity: 0.9 },
+            labelStyle: { fontSize: 10, fill: 'var(--color-muted-foreground)' },
+            labelBgStyle: { fill: 'var(--color-background)', fillOpacity: 0.9 },
             labelBgPadding: [4, 2] as [number, number],
             labelBgBorderRadius: 4,
           }
@@ -128,10 +130,10 @@ export function fromReactFlowNodes(nodes: CanvasNode[]): CanvasNodeDef[] {
   return nodes.map((n) => {
     const def: CanvasNodeDef = {
       id: n.id,
-      type: fromReactFlowNodeType(n.type || "aiNode"),
-      name: (n.data.name as string) || "Untitled",
+      type: fromReactFlowNodeType(n.type || 'aiNode'),
+      name: (n.data.name as string) || 'Untitled',
       position: n.position,
-      data: n.data.nodeData as CanvasNodeDef["data"],
+      data: n.data.nodeData as CanvasNodeDef['data'],
     }
     if (n.parentId) def.parentId = n.parentId
     if (isGroupReactFlowType(n.type)) {

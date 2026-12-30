@@ -52,7 +52,9 @@ async function runSync(manager: OperonPluginManager, homeDir?: string): Promise<
     conflictsByPlugin.set(plugin, [...(conflictsByPlugin.get(plugin) ?? []), name])
   }
   if (conflicts.length > 0) {
-    console.warn(`[plugins] skills not synced (name taken): ${conflicts.map((c) => `${c.plugin}/${c.name}`).join(', ')}`)
+    console.warn(
+      `[plugins] skills not synced (name taken): ${conflicts.map((c) => `${c.plugin}/${c.name}`).join(', ')}`,
+    )
   }
 }
 

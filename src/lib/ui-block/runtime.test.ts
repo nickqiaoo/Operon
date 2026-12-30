@@ -15,20 +15,24 @@ const output = (value: unknown) => {
   return { state, elements }
 }
 let wasm: Awaited<ReturnType<typeof loadUiModule>>
-beforeAll(async () => { wasm = await loadUiModule() })
+beforeAll(async () => {
+  wasm = await loadUiModule()
+})
 const sessions: ReturnType<typeof createUiRuntime>[] = []
 function create(state?: UiState) {
   const vm = createUiRuntime(wasm, state)
   sessions.push(vm)
   return vm
 }
-afterEach(() => { for (const vm of sessions.splice(0)) vm.dispose() })
+afterEach(() => {
+  for (const vm of sessions.splice(0)) vm.dispose()
+})
 
 describe('isolated ui runtime', () => {
   it('excludes cold startup from the execution budget but interrupts the first guest program', async () => {
     const spin = await program('while (true) {}\n---\n<text>Never</text>')
     let time = 0
-    const clock = vi.spyOn(performance, 'now').mockImplementation(() => time += 100)
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => (time += 100))
     try {
       const vm = create()
       expect(() => vm.update(spin)).toThrow('UI execution failed')
@@ -59,12 +63,15 @@ describe('isolated ui runtime', () => {
 
   it('supports computed lists, mixed text and state updaters without host callbacks', async () => {
     const vm = create()
-    const code = await program([
-      'const [n, set] = useState(1)', '---',
-      '<button onClick={() => set(v => v + 1)}>Next</button>',
-      '<text>{n}/3</text>',
-      '<bar-chart max={6}>{[1, 2].map(i => <bar label={"Item " + i} value={i*n}/>)}</bar-chart>',
-    ].join('\n'))
+    const code = await program(
+      [
+        'const [n, set] = useState(1)',
+        '---',
+        '<button onClick={() => set(v => v + 1)}>Next</button>',
+        '<text>{n}/3</text>',
+        '<bar-chart max={6}>{[1, 2].map(i => <bar label={"Item " + i} value={i*n}/>)}</bar-chart>',
+      ].join('\n'),
+    )
     vm.update(code)
     const { elements } = output(vm.dispatch({ key: '0:onClick', value: null }))
     expect(elements[1].children[0].props).toEqual({ text: '2/3' })
@@ -72,9 +79,22 @@ describe('isolated ui runtime', () => {
   })
 
   it('has no network, DOM, file, action or host messaging APIs', async () => {
-    const names = ['fetch', 'document', 'window', 'localStorage', 'WebSocket', 'XMLHttpRequest',
-      'process', 'require', 'postMessage', 'Action', 'tools', 'setTimeout']
-    const source = 'const types = [' + names.map(name => 'typeof ' + name).join(',') + ']\n---\n<text>{types.join(",")}</text>'
+    const names = [
+      'fetch',
+      'document',
+      'window',
+      'localStorage',
+      'WebSocket',
+      'XMLHttpRequest',
+      'process',
+      'require',
+      'postMessage',
+      'Action',
+      'tools',
+      'setTimeout',
+    ]
+    const source =
+      'const types = [' + names.map((name) => 'typeof ' + name).join(',') + ']\n---\n<text>{types.join(",")}</text>'
     const { elements } = output(create().update(await program(source)))
     expect(elements[0].children[0].props).toEqual({ text: names.map(() => 'undefined').join(',') })
   })
@@ -89,22 +109,29 @@ describe('isolated ui runtime', () => {
     }
   })
 
-  it.each([
-    'while (true) {}', 'const huge = "a".repeat(10000000)', 'throw Error("bad prefix")',
-  ])('stops invalid or over-budget computation (%s)', async state => {
-    const vm = create()
-    const code = await program(state + '\n---\n<text>Done</text>')
-    expect(() => vm.update(code)).toThrow('UI execution failed')
-  })
+  it.each(['while (true) {}', 'const huge = "a".repeat(10000000)', 'throw Error("bad prefix")'])(
+    'stops invalid or over-budget computation (%s)',
+    async (state) => {
+      const vm = create()
+      const code = await program(state + '\n---\n<text>Done</text>')
+      expect(() => vm.update(code)).toThrow('UI execution failed')
+    },
+  )
 
   it('limits untrusted trees, state and event ownership before rendering', () => {
     const node = { type: 'slider', props: { onChange: '1:onChange' }, children: [] }
     expect(() => readUiFrame({ state: [], tree: [node] })).toThrow('Invalid event target')
     expect(() => readUiFrame({ state: [{}], tree: [] })).toThrow('Invalid UI frame')
     expect(() => readUiFrame({ state: [], tree: Array(301).fill('x') })).toThrow('UI tree too large')
-    const nested = Array.from({ length: 8 }).reduce<unknown>(child => ({ type: 'box', props: {}, children: [child] }), 'x')
+    const nested = Array.from({ length: 8 }).reduce<unknown>(
+      (child) => ({ type: 'box', props: {}, children: [child] }),
+      'x',
+    )
     expect(() => readUiFrame({ state: [], tree: [nested] })).toThrow('UI tree too large')
-    const { nodes } = readUiFrame({ state: [], tree: [{ type: 'text', props: { style: 'color:red' }, children: ['ok'] }] })
+    const { nodes } = readUiFrame({
+      state: [],
+      tree: [{ type: 'text', props: { style: 'color:red' }, children: ['ok'] }],
+    })
     expect(validateUi(nodes).diagnostics).toContainEqual({ code: 'unknown_prop', key: '0', name: 'style' })
   })
 })

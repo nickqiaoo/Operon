@@ -14,7 +14,11 @@
  * chat title / navigator show what the user actually asked.
  */
 
-import { parseArtifactEditRequests, stripArtifactFooter, type ArtifactEditRequest } from '@shared/open-artifacts-request'
+import {
+  parseArtifactEditRequests,
+  stripArtifactFooter,
+  type ArtifactEditRequest,
+} from '@shared/open-artifacts-request'
 
 export interface ContextBlock {
   filename: string
@@ -35,8 +39,7 @@ const CLOSE = '\n[/File]'
 // Only accept the generated heading, quoted lines and paragraph boundary.
 const LEGACY_STEER_QUOTE = /^Selected (?:text|from `[^`\n]+`):\n\n> [^\n]*(?:\n> [^\n]*)*(?=\n\n|$)/
 
-export const wrapContextBlock = (filename: string, content: string): string =>
-  `[File: ${filename}]\n${content}${CLOSE}`
+export const wrapContextBlock = (filename: string, content: string): string => `[File: ${filename}]\n${content}${CLOSE}`
 
 /**
  * Split leading `[File: …] … [/File]` blocks off a message. A message written
@@ -106,13 +109,7 @@ export const parseContextBlocks = (text: string, options?: { steer?: boolean }):
 export const stripContextBlocks = (text: string): string => parseContextBlocks(text).body
 
 export type ContextBlockKind =
-  | 'selected-text'
-  | 'line-comment'
-  | 'annotation'
-  | 'pasted-text'
-  | 'plugin-mention'
-  | 'app-mention'
-  | 'file'
+  'selected-text' | 'line-comment' | 'annotation' | 'pasted-text' | 'plugin-mention' | 'app-mention' | 'file'
 
 export interface ContextMentionInfo {
   /** Display name of the mentioned plugin or resource. */
@@ -152,8 +149,7 @@ export const describeContextBlock = (block: ContextBlock): ContextBlockView => {
   if (filename === 'selected-text.md') {
     // `Selected from \`path (line 3-9)\`:` or bare `Selected text:`
     const lifted =
-      headingLocation(content, /^Selected from `([^`]+)`:$/) ??
-      headingLocation(content, /^Selected (text):$/)
+      headingLocation(content, /^Selected from `([^`]+)`:$/) ?? headingLocation(content, /^Selected (text):$/)
     return {
       kind: 'selected-text',
       location: lifted?.location === 'text' ? undefined : lifted?.location,

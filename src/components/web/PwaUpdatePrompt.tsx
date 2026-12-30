@@ -1,7 +1,7 @@
-import { RefreshCw, X } from "lucide-react"
+import { RefreshCw, X } from 'lucide-react'
 
-import { Button } from "@/components/ui/button"
-import { FormattedMessage, useIntl } from "react-intl"
+import { Button } from '@/components/ui/button'
+import { FormattedMessage, useIntl } from 'react-intl'
 
 interface PwaUpdatePromptProps {
   updateAvailable: boolean
@@ -9,11 +9,7 @@ interface PwaUpdatePromptProps {
   onDismiss: () => void
 }
 
-export function PwaUpdatePrompt({
-  updateAvailable,
-  onRefresh,
-  onDismiss,
-}: PwaUpdatePromptProps) {
+export function PwaUpdatePrompt({ updateAvailable, onRefresh, onDismiss }: PwaUpdatePromptProps) {
   const intl = useIntl()
   if (!updateAvailable) return null
 
@@ -32,13 +28,7 @@ export function PwaUpdatePrompt({
             <FormattedMessage id="web.update.hint" defaultMessage="Refresh to load the latest version." />
           </p>
         </div>
-        <Button
-          type="button"
-          size="sm"
-          variant="secondary"
-          className="h-8 gap-1.5"
-          onClick={onRefresh}
-        >
+        <Button type="button" size="sm" variant="secondary" className="h-8 gap-1.5" onClick={onRefresh}>
           <RefreshCw className="size-3.5" />
           <FormattedMessage id="common.refresh" defaultMessage="Refresh" />
         </Button>
@@ -48,7 +38,7 @@ export function PwaUpdatePrompt({
           size="icon-sm"
           className="shrink-0"
           onClick={onDismiss}
-          aria-label={intl.formatMessage({ id: "codeReview.finding.dismiss", defaultMessage: "Dismiss" })}
+          aria-label={intl.formatMessage({ id: 'codeReview.finding.dismiss', defaultMessage: 'Dismiss' })}
         >
           <X className="size-4 text-muted-foreground" />
         </Button>

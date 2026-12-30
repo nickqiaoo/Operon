@@ -126,7 +126,11 @@ export interface ProviderAdapter {
   dispose(): Promise<void>
 
   // ---- Chat ----
-  chat(params: ChatParams): StreamTextResult<ToolSet, Record<string, unknown>, OutputInterface> | Promise<StreamTextResult<ToolSet, Record<string, unknown>, OutputInterface>>
+  chat(
+    params: ChatParams,
+  ):
+    | StreamTextResult<ToolSet, Record<string, unknown>, OutputInterface>
+    | Promise<StreamTextResult<ToolSet, Record<string, unknown>, OutputInterface>>
   abort(): void
 
   // ---- Session resume ----

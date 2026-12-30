@@ -1,7 +1,14 @@
 import { useEffect, useRef } from 'react'
 import { useNotificationStore } from '@/stores/notification-store'
-import { botNotificationText, botReplyText, notificationIcon, type NotificationBot, type NotificationIcon } from '@shared/notification-sender'
+import {
+  botNotificationText,
+  botReplyText,
+  notificationIcon,
+  type NotificationBot,
+  type NotificationIcon,
+} from '@shared/notification-sender'
 import type { UIMessage } from 'ai'
+import { useLatest } from '@/hooks/useLatest'
 
 type ChatStatus = 'submitted' | 'streaming' | 'ready' | 'error'
 
@@ -29,18 +36,13 @@ interface NotificationContext {
  * Monitors chat status and messages to fire native notifications
  * when the LLM finishes responding or needs user approval.
  */
-export function useChatNotifications(
-  status: ChatStatus,
-  messages: UIMessage[],
-  context?: NotificationContext,
-) {
+export function useChatNotifications(status: ChatStatus, messages: UIMessage[], context?: NotificationContext) {
   const enabled = useNotificationStore((s) => s.enabled)
   const notifyOnComplete = useNotificationStore((s) => s.notifyOnComplete)
   const notifyOnApproval = useNotificationStore((s) => s.notifyOnApproval)
   const prevStatusRef = useRef<ChatStatus>(status)
   const notifiedApprovalIdsRef = useRef<Set<string>>(new Set())
-  const contextRef = useRef(context)
-  contextRef.current = context
+  const contextRef = useLatest(context)
 
   // Notify when LLM response completes
   useEffect(() => {
@@ -52,15 +54,22 @@ export function useChatNotifications(
       const ctx = contextRef.current
       if (ctx?.bot || ctx?.botHome) {
         const text = botReplyText(messages.at(-1))
-        if (text) void sendNotification(ctx.bot?.name || ctx.botName || 'Bot', botNotificationText(text), notificationIcon(ctx.bot))
+        if (text)
+          void sendNotification(
+            ctx.bot?.name || ctx.botName || 'Bot',
+            botNotificationText(text),
+            notificationIcon(ctx.bot),
+          )
         return
       }
-      const who = ctx?.modelLabel
-        ? `${ctx.modelLabel}${ctx.providerGroup ? ` (${ctx.providerGroup})` : ''}`
-        : 'AI'
-      void sendNotification('Response Complete', `${who} has finished its response.`, notificationIcon(undefined, ctx?.providerId))
+      const who = ctx?.modelLabel ? `${ctx.modelLabel}${ctx.providerGroup ? ` (${ctx.providerGroup})` : ''}` : 'AI'
+      void sendNotification(
+        'Response Complete',
+        `${who} has finished its response.`,
+        notificationIcon(undefined, ctx?.providerId),
+      )
     }
-  }, [status, messages, enabled, notifyOnComplete])
+  }, [status, messages, enabled, notifyOnComplete, contextRef])
 
   // Notify when approval is requested
   // Include `status` in deps so the effect re-runs when streaming state changes,
@@ -98,16 +107,18 @@ export function useChatNotifications(
         notifiedApprovalIdsRef.current.add(id)
         const ctx = contextRef.current
         if (ctx?.bot) {
-          void sendNotification(ctx.bot.name, isQuestion ? 'Question for you' : 'Approval required', notificationIcon(ctx.bot))
+          void sendNotification(
+            ctx.bot.name,
+            isQuestion ? 'Question for you' : 'Approval required',
+            notificationIcon(ctx.bot),
+          )
           continue
         }
         const who = ctx?.providerGroup ?? 'AI'
         const title = isQuestion ? 'Question from Agent' : 'Approval Required'
-        const body = isQuestion
-          ? `${who} is asking a question.`
-          : `${who}: "${toolName}" needs your permission.`
+        const body = isQuestion ? `${who} is asking a question.` : `${who}: "${toolName}" needs your permission.`
         void sendNotification(title, body, notificationIcon(undefined, ctx?.providerId))
       }
     }
-  }, [messages, status, enabled, notifyOnApproval])
+  }, [messages, status, enabled, notifyOnApproval, contextRef])
 }

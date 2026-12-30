@@ -9,12 +9,13 @@ export const machinePeerKeys = {
   code: () => ['machine-peers', getBaseUrlSync(), 'code'] as const,
 }
 
-export const machinePeersQuery = () => queryOptions({
-  queryKey: machinePeerKeys.peers(),
-  queryFn: api.machinePeers,
-  staleTime: 5_000,
-  retry: false,
-})
+export const machinePeersQuery = () =>
+  queryOptions({
+    queryKey: machinePeerKeys.peers(),
+    queryFn: api.machinePeers,
+    staleTime: 5_000,
+    retry: false,
+  })
 
 /** Refreshed now and then: a machine paired elsewhere in the group shows up here by itself. */
 export function useMachinePeers() {

@@ -47,8 +47,7 @@ export type TaskTitleSource = 'user' | 'auto'
 
 /** Who a task is dispatched to and where it runs. Left out, the task's own workspace mode applies. */
 export type TaskDispatchInput = (
-  | { providerId: string; model: string; effort?: string; modeId?: string }
-  | { assignedAgentId: number }
+  { providerId: string; model: string; effort?: string; modeId?: string } | { assignedAgentId: number }
 ) & {
   workspaceMode?: TaskWorkspaceMode
   workspaceId?: number
@@ -96,7 +95,7 @@ export interface Task {
   project?: { logicalProjectId: string; name: string }
   parentTaskId: number | null
   sourceChatId?: number | null
-  sourceChat?: import("@shared/spec").SpecChatRef | null
+  sourceChat?: import('@shared/spec').SpecChatRef | null
   sourceChannelId: number | null
   sourceMessageId: number | null
   branchName: string | null

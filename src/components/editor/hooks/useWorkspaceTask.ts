@@ -1,6 +1,6 @@
-import { useTaskByChat, useTaskByWorkspace } from "@/lib/task-queries"
-import { useEditorStore } from "@/stores/editor-store"
-import type { Task } from "@/types/task"
+import { useTaskByChat, useTaskByWorkspace } from '@/lib/task-queries'
+import { useEditorStore } from '@/stores/editor-store'
+import type { Task } from '@/types/task'
 
 /**
  * The task the open conversation or its workspace was dispatched for, or null
@@ -16,9 +16,9 @@ export function useWorkspaceTask(): { task: Task | null; projectId: number | nul
   const projectId = useEditorStore((s) => s.currentProjectId)
   const chatId = useEditorStore((s) => {
     const tab = s.tabs.find((t) => t.id === s.activeTabId)
-    return tab?.type === "chat" && tab.chatId != null ? tab.chatId : null
+    return tab?.type === 'chat' && tab.chatId != null ? tab.chatId : null
   })
   const byChat = useTaskByChat(chatId)
   const byWorkspace = useTaskByWorkspace(workspaceId)
-  return { task: byChat.data ?? byWorkspace.data ?? null, projectId: (byChat.data?.projectId ?? projectId) }
+  return { task: byChat.data ?? byWorkspace.data ?? null, projectId: byChat.data?.projectId ?? projectId }
 }

@@ -55,18 +55,19 @@ export const ChannelMessageItem = memo(function ChannelMessageItem({
   const isSystem = message.senderType === 'system'
   const mentions = useAgentMentions(agents)
 
-  const agent = isAgent && message.senderId
-    ? agents.find((a) => a.id === message.senderId)
-    : null
+  const agent = isAgent && message.senderId ? agents.find((a) => a.id === message.senderId) : null
 
   // Only flips to the check once the write actually resolves — a clipboard write
   // can be rejected (denied permission, non-secure context), and confirming a
   // copy that never happened is worse than showing nothing.
   const [copied, setCopied] = useState(false)
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  useEffect(() => () => {
-    if (copyTimer.current != null) clearTimeout(copyTimer.current)
-  }, [])
+  useEffect(
+    () => () => {
+      if (copyTimer.current != null) clearTimeout(copyTimer.current)
+    },
+    [],
+  )
 
   const handleCopy = useCallback(async () => {
     try {
@@ -92,32 +93,40 @@ export const ChannelMessageItem = memo(function ChannelMessageItem({
 
   const buttons = (
     <>
-      <ActionButton icon={<MessageSquare className="size-3.5" />} label={intl.formatMessage({ id: 'channel.message.reply', defaultMessage: 'Reply' })} onClick={() => onReply(message.id)} />
-      {hasText && <ActionButton
-        icon={copied
-          ? <Check className="size-3.5 text-status-ok" />
-          : <Copy className="size-3.5" />}
-        label={copied
-          ? intl.formatMessage({ id: 'common.copied', defaultMessage: 'Copied' })
-          : intl.formatMessage({ id: 'common.copy', defaultMessage: 'Copy' })}
-        onClick={() => void handleCopy()}
-      />}
+      <ActionButton
+        icon={<MessageSquare className="size-3.5" />}
+        label={intl.formatMessage({ id: 'channel.message.reply', defaultMessage: 'Reply' })}
+        onClick={() => onReply(message.id)}
+      />
+      {hasText && (
+        <ActionButton
+          icon={copied ? <Check className="size-3.5 text-status-ok" /> : <Copy className="size-3.5" />}
+          label={
+            copied
+              ? intl.formatMessage({ id: 'common.copied', defaultMessage: 'Copied' })
+              : intl.formatMessage({ id: 'common.copy', defaultMessage: 'Copy' })
+          }
+          onClick={() => void handleCopy()}
+        />
+      )}
     </>
   )
 
   const actions = (
-    <div className={cn(
-      'absolute z-10 flex [@media(hover:none)]:hidden items-center gap-0.5 rounded-lg border border-border/60 bg-popover p-0.5 shadow-float dark:border-border/35',
-      // Keyboard focus keeps it open; a mouse click must not — focus-within
-      // left the bar pinned after clicking Copy, so two bars showed at once.
-      'opacity-0 pointer-events-none transition-opacity group-hover:opacity-100 group-hover:pointer-events-auto has-[:focus-visible]:opacity-100 has-[:focus-visible]:pointer-events-auto',
-      // Yours: beside the bubble, in the empty space on its left — anchored
-      // over the bubble it covered short messages ("hi") and ran past the
-      // column edge. Agents': on the name row's empty right end, not poking up
-      // into the previous message; grouped lines have no name row, so it sits
-      // above as before.
-      isUser ? 'right-full top-0 mr-1.5' : cn('right-2', grouped ? '-top-3.5' : 'top-1.5'),
-    )}>
+    <div
+      className={cn(
+        'absolute z-10 flex [@media(hover:none)]:hidden items-center gap-0.5 rounded-lg border border-border/60 bg-popover p-0.5 shadow-float dark:border-border/35',
+        // Keyboard focus keeps it open; a mouse click must not — focus-within
+        // left the bar pinned after clicking Copy, so two bars showed at once.
+        'opacity-0 pointer-events-none transition-opacity group-hover:opacity-100 group-hover:pointer-events-auto has-[:focus-visible]:opacity-100 has-[:focus-visible]:pointer-events-auto',
+        // Yours: beside the bubble, in the empty space on its left — anchored
+        // over the bubble it covered short messages ("hi") and ran past the
+        // column edge. Agents': on the name row's empty right end, not poking up
+        // into the previous message; grouped lines have no name row, so it sits
+        // above as before.
+        isUser ? 'right-full top-0 mr-1.5' : cn('right-2', grouped ? '-top-3.5' : 'top-1.5'),
+      )}
+    >
       {buttons}
     </div>
   )
@@ -126,10 +135,7 @@ export const ChannelMessageItem = memo(function ChannelMessageItem({
     <>
       {/* Align the outer glyph with the content edge, keeping the full button tappable. */}
       {message.localState == null && (
-        <div className={cn(
-          '-mb-1 hidden items-center [@media(hover:none)]:flex',
-          isUser ? '-mr-2' : '-ml-2',
-        )}>
+        <div className={cn('-mb-1 hidden items-center [@media(hover:none)]:flex', isUser ? '-mr-2' : '-ml-2')}>
           {isUser && !grouped && (
             <span className="mr-1.5 text-[11px] text-muted-foreground tabular-nums">
               {formatTime(message.createdAt)}
@@ -183,17 +189,21 @@ export const ChannelMessageItem = memo(function ChannelMessageItem({
         )}
       >
         {!grouped && (
-          <span className={cn(
-            'mb-1 pr-1 text-[11px] leading-none text-muted-foreground tabular-nums',
-            message.localState == null && '[@media(hover:none)]:hidden',
-          )}>
+          <span
+            className={cn(
+              'mb-1 pr-1 text-[11px] leading-none text-muted-foreground tabular-nums',
+              message.localState == null && '[@media(hover:none)]:hidden',
+            )}
+          >
             {formatTime(message.createdAt)}
           </span>
         )}
-        <div className={cn(
-          'relative flex max-w-[85%] flex-col items-end transition-opacity md:max-w-[75%]',
-          message.localState === 'sending' && 'opacity-60',
-        )}>
+        <div
+          className={cn(
+            'relative flex max-w-[85%] flex-col items-end transition-opacity md:max-w-[75%]',
+            message.localState === 'sending' && 'opacity-60',
+          )}
+        >
           {/* Not saved yet: nothing to reply under or act on. */}
           {message.localState == null && actions}
           {hasText && (
@@ -229,12 +239,8 @@ export const ChannelMessageItem = memo(function ChannelMessageItem({
       <div className="min-w-0 flex-1">
         {!grouped && (
           <div className="mb-1 flex items-baseline gap-2 leading-none">
-            <span className={cn('text-[13px] font-semibold', agentNameColor(agent?.id))}>
-              {senderName}
-            </span>
-            <span className="text-[11px] text-muted-foreground tabular-nums">
-              {formatTime(message.createdAt)}
-            </span>
+            <span className={cn('text-[13px] font-semibold', agentNameColor(agent?.id))}>{senderName}</span>
+            <span className="text-[11px] text-muted-foreground tabular-nums">{formatTime(message.createdAt)}</span>
           </div>
         )}
         {hasText && (
@@ -250,17 +256,33 @@ export const ChannelMessageItem = memo(function ChannelMessageItem({
 })
 
 /** Under your message when the server never took it: say so, and offer to send it again or drop it. */
-export function SendFailed({ onRetry, onDiscard, className }: { onRetry: () => void; onDiscard: () => void; className?: string }) {
+export function SendFailed({
+  onRetry,
+  onDiscard,
+  className,
+}: {
+  onRetry: () => void
+  onDiscard: () => void
+  className?: string
+}) {
   return (
     <div role="alert" className={cn('mt-1 flex items-center gap-1.5 pr-1 text-xs', className)}>
       <CircleAlert className="size-3.5 shrink-0 text-status-error" />
       <span className="text-status-error">
         <FormattedMessage id="channel.composer.sendFailed" defaultMessage="Message could not be sent" />
       </span>
-      <button type="button" onClick={onRetry} className="rounded-md px-1 font-medium text-foreground transition-colors hover:bg-accent-hover">
+      <button
+        type="button"
+        onClick={onRetry}
+        className="rounded-md px-1 font-medium text-foreground transition-colors hover:bg-accent-hover"
+      >
         <FormattedMessage id="common.retry" defaultMessage="Retry" />
       </button>
-      <button type="button" onClick={onDiscard} className="rounded-md px-1 text-muted-foreground transition-colors hover:bg-accent-hover hover:text-foreground">
+      <button
+        type="button"
+        onClick={onDiscard}
+        className="rounded-md px-1 text-muted-foreground transition-colors hover:bg-accent-hover hover:text-foreground"
+      >
         <FormattedMessage id="common.delete" defaultMessage="Delete" />
       </button>
     </div>
@@ -269,10 +291,7 @@ export function SendFailed({ onRetry, onDiscard, className }: { onRetry: () => v
 
 /** `@name` highlights for every agent, each in its name color (same as the sender row). */
 export function useAgentMentions(agents: Agent[]): MarkdownMention[] {
-  return useMemo(
-    () => agents.map((a) => ({ name: a.name, className: agentNameColor(a.id) })),
-    [agents],
-  )
+  return useMemo(() => agents.map((a) => ({ name: a.name, className: agentNameColor(a.id) })), [agents])
 }
 
 /** A one-line event ("Reset Claude…") between messages: a quiet rule, not a pill. */
@@ -292,7 +311,14 @@ function SystemNotice({ content }: { content: string }) {
  * missed: a small bordered row with the count in link color, who owns the
  * thread, what state it is in, and the owner's one-line summary.
  */
-function ThreadSummary({ count, lastReplyAt, thread, unread, agents, onClick }: {
+function ThreadSummary({
+  count,
+  lastReplyAt,
+  thread,
+  unread,
+  agents,
+  onClick,
+}: {
   count: number
   unread: number
   lastReplyAt: number | null | undefined
@@ -334,7 +360,9 @@ function ThreadSummary({ count, lastReplyAt, thread, unread, agents, onClick }: 
             <span className={cn('truncate font-medium', agentNameColor(owner.id))}>{owner.name}</span>
           </span>
         )}
-        {thread && <ThreadStatusLabel status={thread.status} running={running} needsApproval={thread.waiting.length > 0} />}
+        {thread && (
+          <ThreadStatusLabel status={thread.status} running={running} needsApproval={thread.waiting.length > 0} />
+        )}
         {lastReplyAt != null && !running && (
           <span className="truncate text-muted-foreground tabular-nums">
             <span className="[@media(hover:none)]:sr-only">
@@ -344,14 +372,14 @@ function ThreadSummary({ count, lastReplyAt, thread, unread, agents, onClick }: 
                 values={{ time: formatReplyTime(lastReplyAt, now) }}
               />
             </span>
-            <span aria-hidden="true" className="hidden [@media(hover:none)]:inline">{formatReplyTime(lastReplyAt, now)}</span>
+            <span aria-hidden="true" className="hidden [@media(hover:none)]:inline">
+              {formatReplyTime(lastReplyAt, now)}
+            </span>
           </span>
         )}
         <ChevronRight className="-mr-1 size-3.5 shrink-0 text-muted-foreground/70 opacity-0 transition-opacity group-hover/thread:opacity-100 [@media(hover:none)]:hidden" />
       </span>
-      {thread?.summary && (
-        <span className="max-w-full truncate pl-5.5 text-muted-foreground">{thread.summary}</span>
-      )}
+      {thread?.summary && <span className="max-w-full truncate pl-5.5 text-muted-foreground">{thread.summary}</span>}
     </button>
   )
 }
@@ -362,7 +390,12 @@ function ThreadSummary({ count, lastReplyAt, thread, unread, agents, onClick }: 
  * the owner reported — "Needs input" or "Done". An open thread with nothing
  * running says nothing.
  */
-export function ThreadStatusLabel({ status, running, needsApproval = false, className }: {
+export function ThreadStatusLabel({
+  status,
+  running,
+  needsApproval = false,
+  className,
+}: {
   status: ChannelThread['status']
   running: boolean
   needsApproval?: boolean
@@ -424,7 +457,8 @@ function formatTime(ts: number): string {
 function formatReplyTime(ts: number, minute: number): string {
   const d = new Date(ts)
   const now = new Date(minute)
-  const sameDay = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()
+  const sameDay =
+    d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()
   if (sameDay) return formatTime(ts)
   return formatDateTime(d, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 }

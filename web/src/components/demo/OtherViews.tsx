@@ -131,7 +131,7 @@ export function BotDetails() {
           </div>
         </div>
         <div className="mt-3 divide-y divide-border/40 border-t border-border/40">
-          {rows.map(row => (
+          {rows.map((row) => (
             <div key={row.label} className="flex items-center py-3 text-[13px]">
               <span className="font-semibold text-foreground">{row.label}</span>
               <span className="flex-1" />
@@ -151,7 +151,7 @@ export function BotDetails() {
               label: 'Memory',
               file: 'memory.md',
             },
-          ].map(item => (
+          ].map((item) => (
             <div key={item.label} className="flex items-center gap-2 py-2 text-[13px]">
               <span className="text-muted-foreground">{item.icon}</span>
               <span className="text-foreground">{item.label}</span>
@@ -204,7 +204,13 @@ const COLUMNS: { name: string; icon: React.ReactNode; cards: Card[] }[] = [
         agent: 'headphones',
         running: true,
       },
-      { id: 'api-server #1', title: 'Rate-limit requests per API key', priority: 'urgent', agent: 'fox', running: true },
+      {
+        id: 'api-server #1',
+        title: 'Rate-limit requests per API key',
+        priority: 'urgent',
+        agent: 'fox',
+        running: true,
+      },
     ],
   },
   {
@@ -270,7 +276,7 @@ export function BoardView() {
       </div>
       {/* As in the app: fixed-width columns, and the row scrolls to Done. */}
       <div className="no-scrollbar flex min-h-0 flex-1 gap-3 overflow-x-auto px-4 pt-1 pb-4">
-        {COLUMNS.map(column => (
+        {COLUMNS.map((column) => (
           <div
             key={column.name}
             className="flex min-h-0 w-[259px] shrink-0 flex-col rounded-xl border border-border/50 bg-muted/20 p-2 dark:border-border/35 dark:bg-muted/15"
@@ -281,7 +287,7 @@ export function BoardView() {
               <span className="text-muted-foreground/50">{column.cards.length}</span>
             </div>
             <div className="space-y-2">
-              {column.cards.map(card => (
+              {column.cards.map((card) => (
                 <button
                   key={card.id}
                   type="button"

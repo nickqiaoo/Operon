@@ -55,13 +55,7 @@ const PRIORITY_ICON: Record<TaskPriority, { Icon: typeof Minus; className: strin
   4: { Icon: AlertTriangle, className: 'text-status-error' },
 }
 
-export function PriorityIcon({
-  priority,
-  className,
-}: {
-  priority: TaskPriority
-  className?: string
-}) {
+export function PriorityIcon({ priority, className }: { priority: TaskPriority; className?: string }) {
   const { Icon, className: color } = PRIORITY_ICON[priority]
   return <Icon className={cn('w-3.5 h-3.5 shrink-0', color, className)} />
 }
@@ -90,8 +84,16 @@ export function useProjectName(projectId: number, nodeId?: string): string | nul
 }
 
 /** `#12`, or `operon #12` on a board that mixes projects. */
-export function TaskRef({ projectId, number, className, source }: {
-  projectId: number; number: number; className?: string; source?: { nodeId?: string; label: string }
+export function TaskRef({
+  projectId,
+  number,
+  className,
+  source,
+}: {
+  projectId: number
+  number: number
+  className?: string
+  source?: { nodeId?: string; label: string }
 }) {
   const scope = useContext(TaskScopeContext)
   const { mixed } = scope
@@ -100,7 +102,9 @@ export function TaskRef({ projectId, number, className, source }: {
   return (
     <span className={cn('inline-flex min-w-0 items-center gap-1 tabular-nums', className)}>
       {(machine || (mixed && projectName)) && (
-        <span className="truncate" title={[machine, projectName].filter(Boolean).join(' · ')}>{[machine, mixed && projectName].filter(Boolean).join(' · ')}</span>
+        <span className="truncate" title={[machine, projectName].filter(Boolean).join(' · ')}>
+          {[machine, mixed && projectName].filter(Boolean).join(' · ')}
+        </span>
       )}
       <span className="shrink-0">#{number}</span>
     </span>
@@ -138,13 +142,9 @@ export function AssigneeAvatar({
   projectId?: number
   size?: 'sm' | 'md'
 }) {
-  const agent = agentId != null ? agents.find((a) => a.id === agentId) ?? null : null
+  const agent = agentId != null ? (agents.find((a) => a.id === agentId) ?? null) : null
   if (!agent) {
-    return (
-      <CircleDashed
-        className={cn('text-muted-foreground/70', size === 'sm' ? 'w-5 h-5' : 'w-6 h-6')}
-      />
-    )
+    return <CircleDashed className={cn('text-muted-foreground/70', size === 'sm' ? 'w-5 h-5' : 'w-6 h-6')} />
   }
   const status = agentStatus(sessions, agent.id, projectId)
   return (
@@ -161,7 +161,6 @@ export function AssigneeAvatar({
     </span>
   )
 }
-
 
 /* ── Pull request ── */
 

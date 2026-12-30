@@ -59,9 +59,7 @@ export async function handleCompact(
   const updatedEntry = chatHistoryService.getChat(chatId)
   const updatedMessages = updatedEntry.messages as UIMessage[]
   const last = updatedMessages[updatedMessages.length - 1]
-  const marked =
-    last?.role === 'assistant' &&
-    (last.metadata as { compact?: boolean } | undefined)?.compact === true
+  const marked = last?.role === 'assistant' && (last.metadata as { compact?: boolean } | undefined)?.compact === true
   if (!marked) {
     return {
       success: false,
@@ -71,9 +69,7 @@ export async function handleCompact(
     }
   }
 
-  console.log(
-    `[Compact] Chat ${chatId}: ${originalCount} → marker at index ${updatedMessages.length - 1}`,
-  )
+  console.log(`[Compact] Chat ${chatId}: ${originalCount} → marker at index ${updatedMessages.length - 1}`)
 
   return {
     success: true,

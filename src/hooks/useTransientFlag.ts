@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 /**
  * A flag that turns itself off: "Saved ✓", "Copied", a brief error tick.

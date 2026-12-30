@@ -1,8 +1,4 @@
-import {
-  AlertTriangle,
-  ChevronRight,
-  Loader2,
-} from 'lucide-react'
+import { AlertTriangle, ChevronRight, Loader2 } from 'lucide-react'
 import { FormattedMessage } from 'react-intl'
 import { cn } from '@/lib/utils'
 
@@ -31,11 +27,20 @@ export function Stat({ tone, children }: { tone?: keyof typeof STAT_TONE; childr
 }
 
 /** Loading / error / empty for a section body — never all three at once. */
-export function StateRow({ res, empty, emptyText }: { res: Resource<unknown>; empty: boolean; emptyText: React.ReactNode }) {
+export function StateRow({
+  res,
+  empty,
+  emptyText,
+}: {
+  res: Resource<unknown>
+  empty: boolean
+  emptyText: React.ReactNode
+}) {
   if (!res.settled)
     return (
       <div className={cn(INDENT, 'flex items-center gap-2 py-1.5 text-xs text-muted-foreground')}>
-        <Loader2 className="h-3.5 w-3.5 animate-spin" /> <FormattedMessage id="common.loading" defaultMessage="Loading…" />
+        <Loader2 className="h-3.5 w-3.5 animate-spin" />{' '}
+        <FormattedMessage id="common.loading" defaultMessage="Loading…" />
       </div>
     )
   if (res.error)
@@ -73,7 +78,10 @@ export function SectionLink({ onClick, label }: { onClick: () => void; label: Re
     <button
       type="button"
       onClick={onClick}
-      className={cn(INDENT, 'flex w-full items-center gap-1 py-1.5 text-left text-[11px] text-muted-foreground hover:text-foreground')}
+      className={cn(
+        INDENT,
+        'flex w-full items-center gap-1 py-1.5 text-left text-[11px] text-muted-foreground hover:text-foreground',
+      )}
     >
       {label}
       <ChevronRight className="h-3 w-3" />

@@ -22,8 +22,11 @@ const ENABLED_KEY = 'delegations:accepting'
 const RECENT_LIMIT = 30
 
 export function delegationProviderIds(): string[] {
-  return getProviders().filter((provider) => provider.available &&
-    (SUPPORTED_EXTERNAL_AGENT_IDS as readonly string[]).includes(provider.id)).map(({ id }) => id)
+  return getProviders()
+    .filter(
+      (provider) => provider.available && (SUPPORTED_EXTERNAL_AGENT_IDS as readonly string[]).includes(provider.id),
+    )
+    .map(({ id }) => id)
 }
 
 export class DelegationHost {
@@ -34,7 +37,9 @@ export class DelegationHost {
     return () => undefined
   }
 
-  accepting(): boolean { return this.storage.get(ENABLED_KEY) === true }
+  accepting(): boolean {
+    return this.storage.get(ENABLED_KEY) === true
+  }
 
   /** Turning it off also stops what other machines are running here. */
   setAccepting(enabled: boolean): void {
@@ -62,22 +67,29 @@ export class DelegationHost {
       return workspaces.get(id) || undefined
     }
     return listExternalAgents()
-      .flatMap((agent) => agent.remoteParent ? [{
-        childChatId: agent.childChatId,
-        sourceNodeId: agent.remoteParent.nodeId,
-        ...(agent.remoteParent.label ? { sourceLabel: agent.remoteParent.label } : {}),
-        providerId: agent.providerId,
-        description: agent.description,
-        ...(workspaceName(agent.workspaceId) ? { workspace: workspaceName(agent.workspaceId) } : {}),
-        status: agent.status,
-        updatedAt: agent.updatedAt ?? 0,
-      }] : [])
+      .flatMap((agent) =>
+        agent.remoteParent
+          ? [
+              {
+                childChatId: agent.childChatId,
+                sourceNodeId: agent.remoteParent.nodeId,
+                ...(agent.remoteParent.label ? { sourceLabel: agent.remoteParent.label } : {}),
+                providerId: agent.providerId,
+                description: agent.description,
+                ...(workspaceName(agent.workspaceId) ? { workspace: workspaceName(agent.workspaceId) } : {}),
+                status: agent.status,
+                updatedAt: agent.updatedAt ?? 0,
+              },
+            ]
+          : [],
+      )
       .sort((a, b) => b.updatedAt - a.updatedAt)
       .slice(0, RECENT_LIMIT)
   }
 
   private requireAccepting(): void {
-    if (!this.accepting()) throw new DelegationHttpError(403, 'This machine is not accepting remote agents', 'delegations_disabled')
+    if (!this.accepting())
+      throw new DelegationHttpError(403, 'This machine is not accepting remote agents', 'delegations_disabled')
   }
 
   private requireProvider(providerId: string): void {
@@ -87,16 +99,24 @@ export class DelegationHost {
     }
   }
 
-  async catalog(providerIds?: string[], query?: string, models?: string): Promise<{ agents: AgentModelCatalogEntry[]; workspaces: DelegationWorkspace[] }> {
+  async catalog(
+    providerIds?: string[],
+    query?: string,
+    models?: string,
+  ): Promise<{ agents: AgentModelCatalogEntry[]; workspaces: DelegationWorkspace[] }> {
     this.requireAccepting()
     for (const id of providerIds ?? []) this.requireProvider(id)
     const available = providerIds?.length ? providerIds : delegationProviderIds()
-    const workspaces = this.storage.listProjects().flatMap((project) => this.storage.listWorkspaces(project.id)
-      .map(({ id, name }) => ({ id, name, project: project.name })))
+    const workspaces = this.storage
+      .listProjects()
+      .flatMap((project) =>
+        this.storage.listWorkspaces(project.id).map(({ id, name }) => ({ id, name, project: project.name })),
+      )
     const agentTypes = available.map(agentTypeForProvider)
-    const agents: AgentModelCatalogEntry[] = models === '0'
-      ? agentTypes.map((agentType) => ({ agentType }))
-      : await agentModelCatalog(agentTypes, query, 'external_agent_list_models', models === 'full')
+    const agents: AgentModelCatalogEntry[] =
+      models === '0'
+        ? agentTypes.map((agentType) => ({ agentType }))
+        : await agentModelCatalog(agentTypes, query, 'external_agent_list_models', models === 'full')
     return { agents, workspaces }
   }
 }

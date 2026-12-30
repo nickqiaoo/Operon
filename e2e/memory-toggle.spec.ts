@@ -41,7 +41,10 @@ test.describe('Memory toggle', () => {
 
     // Tool invocation card should contain a tool with "memory" in its name
     await expect(
-      page.locator('[data-testid="tool-invocation"] [data-testid="tool-name"]').filter({ hasText: /memory/i }).first()
+      page
+        .locator('[data-testid="tool-invocation"] [data-testid="tool-name"]')
+        .filter({ hasText: /memory/i })
+        .first(),
     ).toBeVisible({ timeout: 10_000 })
   })
 
@@ -55,7 +58,7 @@ test.describe('Memory toggle', () => {
     // Give extra time for the full response to complete
     await page.waitForTimeout(5_000)
     await expect(
-      page.locator('[data-testid="tool-invocation"] [data-testid="tool-name"]').filter({ hasText: /memory/i })
+      page.locator('[data-testid="tool-invocation"] [data-testid="tool-name"]').filter({ hasText: /memory/i }),
     ).toHaveCount(0)
   })
 })

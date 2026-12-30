@@ -3,12 +3,20 @@ import { test, expect, fakeOnly, setFakeScript } from '../ci-fixtures'
 
 const api = 'http://127.0.0.1:' + (process.env.PW_CI_SERVER_PORT ?? 4100) + '/api'
 
-test('the project directory and its context distinguish hosts with identical project and chat IDs', async ({ page }) => {
+test('the project directory and its context distinguish hosts with identical project and chat IDs', async ({
+  page,
+}) => {
   fakeOnly()
   const id = randomUUID()
-  const created = await page.request.post(api + '/logical-projects', { data: {
-    logicalProjectId: id, name: 'Home release', providerId: 'fake', model: 'fake-1', instructions: 'Only at home',
-  } })
+  const created = await page.request.post(api + '/logical-projects', {
+    data: {
+      logicalProjectId: id,
+      name: 'Home release',
+      providerId: 'fake',
+      model: 'fake-1',
+      instructions: 'Only at home',
+    },
+  })
   expect(created.ok()).toBe(true)
   const local = await created.json()
   const air = 'b'.repeat(32)
@@ -16,20 +24,31 @@ test('the project directory and its context distinguish hosts with identical pro
   const remote = { ...local, coordinatorRef: ref, name: 'Office release', instructions: 'Only at work' }
   const reads: string[] = []
   let releaseOffice!: () => void
-  const ready = new Promise<void>(resolve => { releaseOffice = resolve })
-  await page.route('**/api/delegations/local/machines', route => route.fulfill({ json: { machines: [
-    { nodeId: local.coordinatorRef.nodeId, label: 'Home', online: true, current: true },
-    { nodeId: air, label: 'Office', online: true, current: false, paired: true },
-  ] } }))
-  await page.route('**/api/remote/' + air + '/**', async route => {
+  const ready = new Promise<void>((resolve) => {
+    releaseOffice = resolve
+  })
+  await page.route('**/api/delegations/local/machines', (route) =>
+    route.fulfill({
+      json: {
+        machines: [
+          { nodeId: local.coordinatorRef.nodeId, label: 'Home', online: true, current: true },
+          { nodeId: air, label: 'Office', online: true, current: false, paired: true },
+        ],
+      },
+    }),
+  )
+  await page.route('**/api/remote/' + air + '/**', async (route) => {
     const path = new URL(route.request().url()).pathname.split(air)[1]
     reads.push(path)
     if (path === '/logical-projects') await ready
     if (path === '/logical-projects') return route.fulfill({ json: { items: [remote] } })
     if (path === '/logical-projects/' + id) return route.fulfill({ json: remote })
-    if (path === '/coordinators/open') return route.fulfill({ json: { ref, title: remote.name, providerId: 'fake', cwd: '/office', git: false } })
-    if (path === '/coordinators/' + ref.chatId + '/work') return route.fulfill({ json: { items: [], unavailableNodes: [] } })
-    if (path === '/coordinators/' + ref.chatId + '/memory') return route.fulfill({ json: { text: 'Remote notes', revision: 'f'.repeat(64) } })
+    if (path === '/coordinators/open')
+      return route.fulfill({ json: { ref, title: remote.name, providerId: 'fake', cwd: '/office', git: false } })
+    if (path === '/coordinators/' + ref.chatId + '/work')
+      return route.fulfill({ json: { items: [], unavailableNodes: [] } })
+    if (path === '/coordinators/' + ref.chatId + '/memory')
+      return route.fulfill({ json: { text: 'Remote notes', revision: 'f'.repeat(64) } })
     if (path === '/projects') return route.fulfill({ json: { projects: [] } })
     if (path === '/agents') return route.fulfill({ json: { agents: [] } })
     return route.fulfill({ status: 404, json: { error: 'unsupported' } })
@@ -65,18 +84,24 @@ test('the project directory and its context distinguish hosts with identical pro
 test('a thread creates a linked task and opens the board scoped to that project', async ({ page }) => {
   fakeOnly()
   await setFakeScript('default')
-  const { projects: [repo] } = await (await page.request.get(api + '/projects?include=workspaces')).json()
+  const {
+    projects: [repo],
+  } = await (await page.request.get(api + '/projects?include=workspaces')).json()
   await page.request.post(api + '/tasks', { data: { projectId: repo.id, title: 'Unrelated task' } })
   const id = randomUUID()
-  const result = await page.request.post(api + '/logical-projects', { data: {
-    logicalProjectId: id, name: 'Release review', providerId: 'fake', model: 'fake-1',
-    repositories: [{ kind: 'repository', nodeId: 'local', id: repo.id }],
-  } })
+  const result = await page.request.post(api + '/logical-projects', {
+    data: {
+      logicalProjectId: id,
+      name: 'Release review',
+      providerId: 'fake',
+      model: 'fake-1',
+      repositories: [{ kind: 'repository', nodeId: 'local', id: repo.id }],
+    },
+  })
   expect(result.ok()).toBe(true)
   await page.evaluate(() => localStorage.setItem('operon.chat.last-provider:v1', 'fake'))
   await page.reload()
   await page.getByTestId('sidebar-project-' + id).click()
-  await page.getByTestId('project-new').click()
   await page.getByTestId('project-new-thread').click()
   await page.getByTestId('new-thread-dialog').locator('textarea').fill('Review the release')
   await page.getByTestId('new-thread-submit').click()
@@ -98,11 +123,18 @@ test('the project model picker confirms moving the same chat to another agent', 
   fakeOnly()
   await setFakeScript('default')
   const id = randomUUID()
-  const created = await page.request.post(api + '/logical-projects', { data: {
-    logicalProjectId: id, name: 'Agent switch', providerId: 'custom', model: 'default',
-  } })
+  const created = await page.request.post(api + '/logical-projects', {
+    data: {
+      logicalProjectId: id,
+      name: 'Agent switch',
+      providerId: 'custom',
+      model: 'default',
+    },
+  })
   expect(created.ok()).toBe(true)
-  const { coordinatorRef: { chatId } } = await created.json()
+  const {
+    coordinatorRef: { chatId },
+  } = await created.json()
   await page.reload()
   await page.getByTestId('sidebar-project-' + id).click()
   const home = page.getByTestId('logical-project-page')
@@ -116,7 +148,7 @@ test('the project model picker confirms moving the same chat to another agent', 
   const dialog = page.getByRole('dialog', { name: 'Move this chat to Fake?' })
   await choose()
   await dialog.getByRole('button', { name: 'Cancel' }).click()
-  const history = () => page.request.get(api + '/chat-history/' + chatId + '?limit=10').then(r => r.json())
+  const history = () => page.request.get(api + '/chat-history/' + chatId + '?limit=10').then((r) => r.json())
   expect((await history()).providerId).toBe('custom')
   await choose()
   await dialog.getByRole('button', { name: 'Move to Fake' }).click()
@@ -131,9 +163,14 @@ test('the project model picker confirms moving the same chat to another agent', 
 test('project notes preview Markdown and preserve the draft on a concurrent edit', async ({ page }) => {
   fakeOnly()
   const id = randomUUID()
-  const created = await page.request.post(api + '/logical-projects', { data: {
-    logicalProjectId: id, name: 'Notes', providerId: 'fake', model: 'fake-1',
-  } })
+  const created = await page.request.post(api + '/logical-projects', {
+    data: {
+      logicalProjectId: id,
+      name: 'Notes',
+      providerId: 'fake',
+      model: 'fake-1',
+    },
+  })
   expect(created.ok()).toBe(true)
   const { coordinatorRef } = await created.json()
   const url = api + '/coordinators/' + coordinatorRef.chatId + '/memory'
@@ -183,9 +220,14 @@ test('project notes preview Markdown and preserve the draft on a concurrent edit
 test('only the memory card is shown until the file list opens', async ({ page }) => {
   fakeOnly()
   const id = randomUUID()
-  const created = await page.request.post(api + '/logical-projects', { data: {
-    logicalProjectId: id, name: 'Shared notes', providerId: 'fake', model: 'fake-1',
-  } })
+  const created = await page.request.post(api + '/logical-projects', {
+    data: {
+      logicalProjectId: id,
+      name: 'Shared notes',
+      providerId: 'fake',
+      model: 'fake-1',
+    },
+  })
   expect(created.ok()).toBe(true)
   await page.reload()
   await page.getByTestId('sidebar-project-' + id).click()

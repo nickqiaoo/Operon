@@ -1,6 +1,6 @@
-import { api as localApi, type Api } from "@/lib/api"
-import type { BranchInfo, DiffScope, FileChange, ReviewRefs } from "./types"
-import { buildUntrackedDiff, countDiffMetrics, isUntracked, joinPath, mapEntryPatches } from "./diff-utils"
+import { api as localApi, type Api } from '@/lib/api'
+import type { BranchInfo, DiffScope, FileChange, ReviewRefs } from './types'
+import { buildUntrackedDiff, countDiffMetrics, isUntracked, joinPath, mapEntryPatches } from './diff-utils'
 
 export async function loadRangeFiles(
   rootPath: string,
@@ -14,28 +14,26 @@ export async function loadRangeFiles(
   // `--numstat` (entries) still drive the authoritative path + line counts.
   const [entries, combined] = await Promise.all([
     api.gitDiffRange(rootPath, baseRef, headRef),
-    api.gitFileDiffRange(rootPath, undefined, baseRef, headRef).catch(() => ""),
+    api.gitFileDiffRange(rootPath, undefined, baseRef, headRef).catch(() => ''),
   ])
-  const trackedEntries = entries.filter((entry) => entry.status !== "?")
-  const untrackedEntries = headRef === null ? entries.filter((entry) => entry.status === "?") : []
+  const trackedEntries = entries.filter((entry) => entry.status !== '?')
+  const untrackedEntries = headRef === null ? entries.filter((entry) => entry.status === '?') : []
   const [patchMap, untrackedPatches] = await Promise.all([
-    mapEntryPatches(trackedEntries, combined, (path) =>
-      api.gitFileDiffRange(rootPath, path, baseRef, headRef),
-    ),
+    mapEntryPatches(trackedEntries, combined, (path) => api.gitFileDiffRange(rootPath, path, baseRef, headRef)),
     Promise.all(
       untrackedEntries.map(async (entry) => {
         try {
           const content = await api.readFile(joinPath(rootPath, entry.path))
           return [entry.path, buildUntrackedDiff(entry.path, content)] as const
         } catch {
-          return [entry.path, ""] as const
+          return [entry.path, ''] as const
         }
       }),
     ),
   ])
   for (const [path, diff] of untrackedPatches) patchMap.set(path, diff)
   const files = entries.map((entry) => {
-    const diff = patchMap.get(entry.path) ?? ""
+    const diff = patchMap.get(entry.path) ?? ''
     const fromPatch = countDiffMetrics(diff)
     // Line counts: prefer `git diff --numstat` (what Codex sums for the
     // header). Patch parsing under-counts when a per-file `git diff` fails,
@@ -57,11 +55,11 @@ export async function loadRangeFiles(
       f.diff.length > 0 ||
       f.additions > 0 ||
       f.deletions > 0 ||
-      f.status === "A" ||
-      f.status === "D" ||
-      f.status === "R" ||
-      f.status === "C" ||
-      f.status === "?",
+      f.status === 'A' ||
+      f.status === 'D' ||
+      f.status === 'R' ||
+      f.status === 'C' ||
+      f.status === '?',
   )
 }
 
@@ -86,8 +84,8 @@ export async function loadReview(
   api: Api = localApi,
 ): Promise<{ files: FileChange[]; branch: BranchInfo; refs: ReviewRefs }> {
   let status: Awaited<ReturnType<typeof api.gitStatus>>
-  let diffStat: Awaited<ReturnType<typeof api.gitStatusWithDiffStat>>["diffStat"] | null = null
-  if (scope === "unstaged" || scope === "staged") {
+  let diffStat: Awaited<ReturnType<typeof api.gitStatusWithDiffStat>>['diffStat'] | null = null
+  if (scope === 'unstaged' || scope === 'staged') {
     const result = await api.gitStatusWithDiffStat(rootPath)
     status = result.status
     diffStat = result.diffStat
@@ -100,15 +98,16 @@ export async function loadReview(
     behind: status.behind,
   }
 
-  if (scope === "lastTurn") {
+  if (scope === 'lastTurn') {
     // Diff the turn's start snapshot → its end snapshot, sourced from the
     // sidecar repo via a single AI rewind call (not the project git, and not
     // one request per file). Both ends are recorded, so this stays put as the
     // worktree moves on — it shows what the turn did, not what changed since.
     if (opts.turnChatId == null) return { files: [], branch, refs: { scope } }
-    const turn = opts.linkId && opts.turnMessageUid
-      ? await api.threadChanges(opts.turnChatId, opts.linkId, opts.turnMessageUid)
-      : await api.aiGetTurnFileDiffs(opts.turnChatId, rootPath, opts.turnMessageUid ?? undefined)
+    const turn =
+      opts.linkId && opts.turnMessageUid
+        ? await api.threadChanges(opts.turnChatId, opts.linkId, opts.turnMessageUid)
+        : await api.aiGetTurnFileDiffs(opts.turnChatId, rootPath, opts.turnMessageUid ?? undefined)
     const files = turn.files
       .map((f) => ({
         path: f.path,
@@ -120,7 +119,7 @@ export async function loadReview(
     return { files, branch, refs: { scope } }
   }
 
-  if (scope === "branch") {
+  if (scope === 'branch') {
     if (!opts.baseBranch) return { files: [], branch, refs: { scope } }
     const mergeBase = await api.gitMergeBase(rootPath, opts.baseBranch)
     if (!mergeBase) return { files: [], branch, refs: { scope } }
@@ -128,7 +127,7 @@ export async function loadReview(
     return { files, branch, refs: { scope, oldRef: mergeBase, newRef: null } }
   }
 
-  if (scope === "commit") {
+  if (scope === 'commit') {
     if (!opts.commitSha) return { files: [], branch, refs: { scope } }
     const parent = await api.gitCommitParent(rootPath, opts.commitSha)
     const files = await loadRangeFiles(rootPath, parent, opts.commitSha, api)
@@ -139,21 +138,19 @@ export async function loadReview(
     }
   }
 
-  if (scope === "staged") {
+  if (scope === 'staged') {
     // Single `git diff --cached` for the whole index, split per file.
-    const combined = await api.gitDiff(rootPath, undefined, true).catch(() => "")
-    const patchMap = await mapEntryPatches(status.staged, combined, (path) =>
-      api.gitDiff(rootPath, path, true),
-    )
+    const combined = await api.gitDiff(rootPath, undefined, true).catch(() => '')
+    const patchMap = await mapEntryPatches(status.staged, combined, (path) => api.gitDiff(rootPath, path, true))
     const files: FileChange[] = status.staged
       .map((entry) => {
-        const diff = patchMap.get(entry.path) ?? ""
+        const diff = patchMap.get(entry.path) ?? ''
         const fromPatch = countDiffMetrics(diff)
         const fromNumstat = diffStat?.staged[entry.path]
         return {
-        path: entry.path,
-        status: entry.status,
-        diff,
+          path: entry.path,
+          status: entry.status,
+          diff,
           ...fromPatch,
           additions: fromNumstat?.additions ?? fromPatch.additions,
           deletions: fromNumstat?.deletions ?? fromPatch.deletions,
@@ -169,14 +166,14 @@ export async function loadReview(
   // Single `git diff` covers all tracked working-tree changes; untracked files
   // aren't in `git diff` output, so they're still read individually from disk.
   const [combinedUnstaged, untrackedDiffs] = await Promise.all([
-    api.gitDiff(rootPath).catch(() => ""),
+    api.gitDiff(rootPath).catch(() => ''),
     Promise.all(
       untrackedEntries.map(async (entry) => {
         try {
           const content = await api.readFile(joinPath(rootPath, entry.path))
           return { entry, diff: buildUntrackedDiff(entry.path, content) }
         } catch {
-          return { entry, diff: "" }
+          return { entry, diff: '' }
         }
       }),
     ),
@@ -187,13 +184,13 @@ export async function loadReview(
 
   const files: FileChange[] = [
     ...unstagedEntries.map((entry) => {
-      const diff = unstagedPatchMap.get(entry.path) ?? ""
+      const diff = unstagedPatchMap.get(entry.path) ?? ''
       const fromPatch = countDiffMetrics(diff)
       const fromNumstat = diffStat?.unstaged[entry.path]
       return {
-      path: entry.path,
-      status: entry.status,
-      diff,
+        path: entry.path,
+        status: entry.status,
+        diff,
         ...fromPatch,
         additions: fromNumstat?.additions ?? fromPatch.additions,
         deletions: fromNumstat?.deletions ?? fromPatch.deletions,
@@ -203,9 +200,9 @@ export async function loadReview(
       const fromPatch = countDiffMetrics(diff)
       const fromNumstat = diffStat?.unstaged[entry.path]
       return {
-      path: entry.path,
-      status: "?",
-      diff,
+        path: entry.path,
+        status: '?',
+        diff,
         ...fromPatch,
         additions: fromNumstat?.additions ?? fromPatch.additions,
         deletions: fromNumstat?.deletions ?? fromPatch.deletions,

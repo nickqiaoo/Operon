@@ -1,9 +1,9 @@
-import { memo, useEffect, useMemo, useState } from 'react';
-import { FormattedMessage, useIntl } from 'react-intl';
-import { useQueryClient } from '@tanstack/react-query';
-import { Check, ChevronDown, Ellipsis, Folder, GitBranch, Loader2, Monitor, Split } from 'lucide-react';
-import { toast } from 'sonner';
-import { ProviderIcon } from '@/components/icons/ProviderLabel';
+import { memo, useEffect, useMemo, useState } from 'react'
+import { FormattedMessage, useIntl } from 'react-intl'
+import { useQueryClient, useMutation } from '@tanstack/react-query'
+import { Check, ChevronDown, Ellipsis, Folder, GitBranch, Loader2, Monitor, Split } from 'lucide-react'
+import { toast } from 'sonner'
+import { ProviderIcon } from '@/components/icons/ProviderLabel'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,35 +14,35 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { Switch } from '@/components/ui/switch';
-import { useChatApi, useChatNodeId } from '@/lib/chat-api-context';
-import type { GitBranchEntry } from '@/lib/api-client';
-import { gitKeys, useGitBranches } from '@/lib/git-queries';
-import { moveDraftToMachine, moveDraftToWorkspace, rememberChatProvider } from '@/lib/new-chat';
-import { useProviders, type ProviderSummary } from '@/lib/provider-queries';
-import { cn } from '@/lib/utils';
-import { mainWorkspaceOf } from '@/lib/workspace-actions';
-import { useDraftChatStore } from '@/stores/draft-chat-store';
-import { useEditorStore } from '@/stores/editor-store';
-import { projectsOn, useProjectStore, type Project, type Workspace } from '@/stores/project-store';
-import { useOtherMachines, useThisMachineLabel } from '@/components/project/RemoteMachineTrees';
-import { machineDisplayName } from '@/lib/machine-device';
-import { EnvironmentPicker } from './EnvironmentPicker';
-import type { SshEnvironmentRef } from '@shared/ssh-environment';
+} from '@/components/ui/dropdown-menu'
+import { Switch } from '@/components/ui/switch'
+import { useChatApi, useChatNodeId } from '@/lib/chat-api-context'
+import type { GitBranchEntry } from '@/lib/api-client'
+import { gitKeys, useGitBranches } from '@/lib/git-queries'
+import { moveDraftToMachine, moveDraftToWorkspace, rememberChatProvider } from '@/lib/new-chat'
+import { useProviders, type ProviderSummary } from '@/lib/provider-queries'
+import { cn } from '@/lib/utils'
+import { mainWorkspaceOf } from '@/lib/workspace-actions'
+import { useDraftChatStore } from '@/stores/draft-chat-store'
+import { useEditorStore } from '@/stores/editor-store'
+import { findWorkspaceIn, projectsOn, useProjectStore, type Project, type Workspace } from '@/stores/project-store'
+import { useOtherMachines, useThisMachineLabel } from '@/components/project/RemoteMachineTrees'
+import { machineDisplayName } from '@/lib/machine-device'
+import { EnvironmentPicker } from './EnvironmentPicker'
+import type { SshEnvironmentRef } from '@shared/ssh-environment'
 
-const NO_PROVIDERS: ProviderSummary[] = [];
+const NO_PROVIDERS: ProviderSummary[] = []
 
 const triggerClassName =
-  'flex h-7 min-w-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-muted-foreground transition-colors outline-none hover:bg-accent-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=open]:bg-accent-active data-[state=open]:text-foreground';
+  'flex h-7 min-w-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-muted-foreground transition-colors outline-none hover:bg-accent-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=open]:bg-accent-active data-[state=open]:text-foreground'
 
 interface DraftChatBarProps {
-  tabId: string;
-  providerId: string | undefined;
-  workspaceId: number | null;
-  sshEnvironment?: SshEnvironmentRef;
-  isMobile: boolean;
-  onChanging?: (changing: boolean) => void;
+  tabId: string
+  providerId: string | undefined
+  workspaceId: number | null
+  sshEnvironment?: SshEnvironmentRef
+  isMobile: boolean
+  onChanging?: (changing: boolean) => void
 }
 
 /**
@@ -51,44 +51,55 @@ interface DraftChatBarProps {
  * cuts a new worktree and from which branch. All are fixed by the first send,
  * after which the tab icon and the header breadcrumb say the same, so the bar goes away.
  */
-export const DraftChatBar = memo(function DraftChatBar({ tabId, providerId, workspaceId, sshEnvironment, isMobile, onChanging }: DraftChatBarProps) {
+export const DraftChatBar = memo(function DraftChatBar({
+  tabId,
+  providerId,
+  workspaceId,
+  sshEnvironment,
+  isMobile,
+  onChanging,
+}: DraftChatBarProps) {
   // The draft's machine: its projects are the ones it can run in.
-  const nodeId = useChatNodeId();
-  const projects = useProjectStore((s) => projectsOn(s, nodeId));
-  const current = useMemo(() => {
-    for (const project of projects) {
-      const workspace = project.workspaces.find((w) => w.id === workspaceId);
-      if (workspace) return { project, workspace };
-    }
-    return null;
-  }, [projects, workspaceId]);
+  const nodeId = useChatNodeId()
+  const projects = useProjectStore((s) => projectsOn(s, nodeId))
+  const current = useMemo(() => findWorkspaceIn(projects, workspaceId), [projects, workspaceId])
   // The intent lives only as long as the draft does: once sent, the bar goes.
-  const clearIntent = useDraftChatStore((s) => s.clear);
-  useEffect(() => () => clearIntent(tabId), [clearIntent, tabId]);
+  const clearIntent = useDraftChatStore((s) => s.clear)
+  useEffect(() => () => clearIntent(tabId), [clearIntent, tabId])
 
   return (
     <div data-testid="draft-chat-bar" className="mb-1.5 flex min-w-0 items-center gap-0.5 px-1">
       {!isMobile && <AgentPicker tabId={tabId} providerId={providerId} />}
-      {providerId === 'custom' && <EnvironmentPicker tabId={tabId} selected={sshEnvironment} onChanging={onChanging} localDir={current?.workspace.worktreePath} isMobile={isMobile} />}
+      {providerId === 'custom' && (
+        <EnvironmentPicker
+          tabId={tabId}
+          selected={sshEnvironment}
+          onChanging={onChanging}
+          localDir={current?.workspace.worktreePath}
+          isMobile={isMobile}
+        />
+      )}
       {!isMobile && !sshEnvironment && (
         <>
-          <span aria-hidden className="text-muted-foreground/70">·</span>
+          <span aria-hidden className="text-muted-foreground/70">
+            ·
+          </span>
           <ProjectPicker tabId={tabId} current={current} />
           {current && <MoreSettings tabId={tabId} workspace={current.workspace} />}
         </>
       )}
     </div>
-  );
-});
+  )
+})
 
 function AgentPicker({ tabId, providerId }: { tabId: string; providerId: string | undefined }) {
-  const intl = useIntl();
-  const [open, setOpen] = useState(false);
+  const intl = useIntl()
+  const [open, setOpen] = useState(false)
   // Always on: the trigger shows the current agent's name.
-  const { data: providers = NO_PROVIDERS } = useProviders();
-  const switchDraftProvider = useEditorStore((s) => s.switchDraftProvider);
-  const current = providers.find((p) => p.id === providerId);
-  const label = current?.label ?? providerId ?? intl.formatMessage({ id: 'draftChat.agent', defaultMessage: 'Agent' });
+  const { data: providers = NO_PROVIDERS } = useProviders()
+  const switchDraftProvider = useEditorStore((s) => s.switchDraftProvider)
+  const current = providers.find((p) => p.id === providerId)
+  const label = current?.label ?? providerId ?? intl.formatMessage({ id: 'draftChat.agent', defaultMessage: 'Agent' })
 
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
@@ -112,8 +123,8 @@ function AgentPicker({ tabId, providerId }: { tabId: string; providerId: string 
             className="gap-2"
             disabled={!p.available}
             onSelect={() => {
-              rememberChatProvider(p.id);
-              switchDraftProvider(tabId, p.id);
+              rememberChatProvider(p.id)
+              switchDraftProvider(tabId, p.id)
             }}
           >
             <ProviderIcon id={p.id} size={16} />
@@ -123,65 +134,77 @@ function AgentPicker({ tabId, providerId }: { tabId: string; providerId: string 
         ))}
       </DropdownMenuContent>
     </DropdownMenu>
-  );
+  )
 }
 
 /** One machine's projects in the picker; `nodeId` null is this machine. */
 interface MachineProjects {
-  nodeId: string | null;
-  label: string | null;
-  projects: Project[];
+  nodeId: string | null
+  label: string | null
+  projects: Project[]
 }
 
 const byPinned = (projects: Project[]) =>
-  [...projects].sort((a, b) => Number(b.pinnedAt != null) - Number(a.pinnedAt != null));
+  [...projects].sort((a, b) => Number(b.pinnedAt != null) - Number(a.pinnedAt != null))
 
 /**
  * Every machine's projects, this one first, then the others whose tree answered
  * (the ones the sidebar shows). A draft can go to any of them.
  */
 function useMachineProjects(): MachineProjects[] {
-  const thisLabel = useThisMachineLabel();
-  const others = useOtherMachines();
-  const local = useProjectStore((s) => s.projects);
-  const remote = useProjectStore((s) => s.remoteProjects);
+  const thisLabel = useThisMachineLabel()
+  const others = useOtherMachines()
+  const local = useProjectStore((s) => s.projects)
+  const remote = useProjectStore((s) => s.remoteProjects)
   return useMemo(() => {
-    const groups: MachineProjects[] = [{ nodeId: null, label: thisLabel, projects: byPinned(local) }];
+    const groups: MachineProjects[] = [{ nodeId: null, label: thisLabel, projects: byPinned(local) }]
     for (const machine of others) {
-      const tree = remote[machine.nodeId];
-      if (!machine.online || !tree?.loaded || tree.error != null) continue;
-      groups.push({ nodeId: machine.nodeId, label: machine.label, projects: byPinned(tree.projects) });
+      const tree = remote[machine.nodeId]
+      if (!machine.online || !tree?.loaded || tree.error != null) continue
+      groups.push({ nodeId: machine.nodeId, label: machine.label, projects: byPinned(tree.projects) })
     }
-    return groups;
-  }, [thisLabel, others, local, remote]);
+    return groups
+  }, [thisLabel, others, local, remote])
 }
 
-function ProjectPicker({ tabId, current }: { tabId: string; current: { project: Project; workspace: Workspace } | null }) {
-  const intl = useIntl();
-  const [open, setOpen] = useState(false);
+function ProjectPicker({
+  tabId,
+  current,
+}: {
+  tabId: string
+  current: { project: Project; workspace: Workspace } | null
+}) {
+  const intl = useIntl()
+  const [open, setOpen] = useState(false)
   // The draft's machine. Picking a project on another one moves the draft there.
-  const nodeId = useChatNodeId() ?? null;
-  const groups = useMachineProjects();
-  const creating = useDraftChatStore((s) => s.byTab[tabId]?.creating ?? false);
-  const machineCount = groups.length;
-  const empty = groups.every((group) => group.projects.length === 0);
+  const nodeId = useChatNodeId() ?? null
+  const groups = useMachineProjects()
+  const creating = useDraftChatStore((s) => s.byTab[tabId]?.creating ?? false)
+  const machineCount = groups.length
+  const empty = groups.every((group) => group.projects.length === 0)
   // A draft opened inside a worktree keeps saying which one.
-  const inWorktree = current != null && mainWorkspaceOf(current.project)?.id !== current.workspace.id;
-  const draftMachine = machineCount > 1 ? groups.find((group) => group.nodeId === nodeId)?.label : null;
+  const inWorktree = current != null && mainWorkspaceOf(current.project)?.id !== current.workspace.id
+  const draftMachine = machineCount > 1 ? groups.find((group) => group.nodeId === nodeId)?.label : null
 
   const pick = (group: MachineProjects, project: Project) => {
-    const target = mainWorkspaceOf(project);
-    if (!target) return;
+    const target = mainWorkspaceOf(project)
+    if (!target) return
     if (group.nodeId === nodeId) {
-      if (target.id !== current?.workspace.id) moveDraftToWorkspace(tabId, target.id, project.id, nodeId ?? undefined);
-      return;
+      if (target.id !== current?.workspace.id) moveDraftToWorkspace(tabId, target.id, project.id, nodeId ?? undefined)
+      return
     }
     void moveDraftToMachine(tabId, target.id, project.id, group.nodeId).catch((error: unknown) => {
-      toast.error(intl.formatMessage({ id: 'draftChat.moveMachineFailed', defaultMessage: 'Could not open the chat on that machine' }), {
-        description: error instanceof Error ? error.message : String(error),
-      });
-    });
-  };
+      toast.error(
+        intl.formatMessage({
+          id: 'draftChat.moveMachineFailed',
+          defaultMessage: 'Could not open the chat on that machine',
+        }),
+        {
+          description: error instanceof Error ? error.message : String(error),
+        },
+      )
+    })
+  }
 
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
@@ -197,13 +220,17 @@ function ProjectPicker({ tabId, current }: { tabId: string; current: { project: 
             {draftMachine && (
               <>
                 <span className="min-w-0 max-w-32 shrink-[0.5] truncate">{machineDisplayName(draftMachine)}</span>
-                <span aria-hidden className="shrink-0 text-muted-foreground/70">›</span>
+                <span aria-hidden className="shrink-0 text-muted-foreground/70">
+                  ›
+                </span>
               </>
             )}
             <span className="min-w-0 shrink truncate">{current.project.name}</span>
             {inWorktree && (
               <>
-                <span aria-hidden className="shrink-0 text-muted-foreground/70">›</span>
+                <span aria-hidden className="shrink-0 text-muted-foreground/70">
+                  ›
+                </span>
                 <span className="min-w-0 max-w-40 shrink-[0.5] truncate">{current.workspace.name}</span>
               </>
             )}
@@ -226,43 +253,50 @@ function ProjectPicker({ tabId, current }: { tabId: string; current: { project: 
             <FormattedMessage id="draftChat.noProjects" defaultMessage="No repositories yet" />
           </div>
         )}
-        {groups.map((group, index) => group.projects.length > 0 && (
-          <div key={group.nodeId ?? 'local'} role="group">
-            {machineCount > 1 && (
-              <>
-                {index > 0 && <DropdownMenuSeparator />}
-                <DropdownMenuLabel className="flex items-center gap-1.5 text-xs font-normal text-muted-foreground">
-                  <Monitor className="size-3.5 shrink-0" strokeWidth={1.75} />
-                  <span className="min-w-0 truncate">
-                    {group.label
-                      ? machineDisplayName(group.label)
-                      : intl.formatMessage({ id: 'draftChat.thisMachine', defaultMessage: 'This machine' })}
-                  </span>
-                </DropdownMenuLabel>
-              </>
-            )}
-            {group.projects.map((project) => {
-              const selected = group.nodeId === nodeId && current?.project.id === project.id;
-              return (
-                <DropdownMenuItem
-                  key={project.id}
-                  data-testid={group.nodeId ? `draft-project-option-${group.nodeId}-${project.id}` : `draft-project-option-${project.id}`}
-                  className="gap-2"
-                  title={project.rootPath}
-                  disabled={!mainWorkspaceOf(project)}
-                  onSelect={() => pick(group, project)}
-                >
-                  <Folder className="size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.75} />
-                  <span className="min-w-0 flex-1 truncate">{project.name}</span>
-                  {selected && <Check className="size-3.5 shrink-0 text-muted-foreground" />}
-                </DropdownMenuItem>
-              );
-            })}
-          </div>
-        ))}
+        {groups.map(
+          (group, index) =>
+            group.projects.length > 0 && (
+              <div key={group.nodeId ?? 'local'} role="group">
+                {machineCount > 1 && (
+                  <>
+                    {index > 0 && <DropdownMenuSeparator />}
+                    <DropdownMenuLabel className="flex items-center gap-1.5 text-xs font-normal text-muted-foreground">
+                      <Monitor className="size-3.5 shrink-0" strokeWidth={1.75} />
+                      <span className="min-w-0 truncate">
+                        {group.label
+                          ? machineDisplayName(group.label)
+                          : intl.formatMessage({ id: 'draftChat.thisMachine', defaultMessage: 'This machine' })}
+                      </span>
+                    </DropdownMenuLabel>
+                  </>
+                )}
+                {group.projects.map((project) => {
+                  const selected = group.nodeId === nodeId && current?.project.id === project.id
+                  return (
+                    <DropdownMenuItem
+                      key={project.id}
+                      data-testid={
+                        group.nodeId
+                          ? `draft-project-option-${group.nodeId}-${project.id}`
+                          : `draft-project-option-${project.id}`
+                      }
+                      className="gap-2"
+                      title={project.rootPath}
+                      disabled={!mainWorkspaceOf(project)}
+                      onSelect={() => pick(group, project)}
+                    >
+                      <Folder className="size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.75} />
+                      <span className="min-w-0 flex-1 truncate">{project.name}</span>
+                      {selected && <Check className="size-3.5 shrink-0 text-muted-foreground" />}
+                    </DropdownMenuItem>
+                  )
+                })}
+              </div>
+            ),
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
-  );
+  )
 }
 
 /**
@@ -272,47 +306,45 @@ function ProjectPicker({ tabId, current }: { tabId: string; current: { project: 
  * the chat runs in.
  */
 function MoreSettings({ tabId, workspace }: { tabId: string; workspace: Workspace }) {
-  const api = useChatApi();
-  const intl = useIntl();
-  const queryClient = useQueryClient();
-  const [open, setOpen] = useState(false);
-  const [switching, setSwitching] = useState<string | null>(null);
-  const intent = useDraftChatStore((s) => s.byTab[tabId]);
-  const setNewWorktree = useDraftChatStore((s) => s.setNewWorktree);
-  const setBaseBranch = useDraftChatStore((s) => s.setBaseBranch);
-  const root = workspace.worktreePath;
-  const { data: branches = NO_BRANCHES, isError } = useGitBranches(root);
+  const api = useChatApi()
+  const intl = useIntl()
+  const queryClient = useQueryClient()
+  const [open, setOpen] = useState(false)
+  const intent = useDraftChatStore((s) => s.byTab[tabId])
+  const setNewWorktree = useDraftChatStore((s) => s.setNewWorktree)
+  const setBaseBranch = useDraftChatStore((s) => s.setBaseBranch)
+  const root = workspace.worktreePath
+  const { data: branches = NO_BRANCHES, isError } = useGitBranches(root)
 
-  const newWorktree = intent?.newWorktree ?? false;
-  const creating = intent?.creating ?? false;
-  const checkedOut = branches.find((b) => b.current && !b.remote)?.name ?? null;
-  const shownBranch = (newWorktree ? intent?.baseBranch : null) ?? checkedOut;
-  const local = branches.filter((b) => !b.remote);
+  const newWorktree = intent?.newWorktree ?? false
+  const creating = intent?.creating ?? false
+  const checkedOut = branches.find((b) => b.current && !b.remote)?.name ?? null
+  const shownBranch = (newWorktree ? intent?.baseBranch : null) ?? checkedOut
+  const local = branches.filter((b) => !b.remote)
   // A remote is only a useful start point when there is no local branch of that name.
   const remote = newWorktree
     ? branches.filter((b) => b.remote && !local.some((l) => b.name.endsWith(`/${l.name}`)))
-    : NO_BRANCHES;
+    : NO_BRANCHES
   // No branches at all: not a git repository, so neither setting applies.
-  const isRepo = !isError && branches.length > 0;
+  const isRepo = !isError && branches.length > 0
 
-  const pickBranch = async (name: string) => {
-    if (newWorktree) {
-      setBaseBranch(tabId, name === checkedOut ? null : name);
-      return;
-    }
-    if (name === checkedOut) return;
-    setSwitching(name);
-    try {
-      await api.gitCheckout(root, name);
-      await queryClient.invalidateQueries({ queryKey: gitKeys.all(root) });
-    } catch (error) {
-      toast.error(intl.formatMessage({ id: 'draftChat.checkoutFailed', defaultMessage: 'Could not switch to {branch}' }, { branch: name }), {
-        description: error instanceof Error ? error.message : String(error),
-      });
-    } finally {
-      setSwitching(null);
-    }
-  };
+  const checkout = useMutation({
+    mutationFn: (name: string) => api.gitCheckout(root, name),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: gitKeys.all(root) }),
+    onError: (error, name) =>
+      toast.error(
+        intl.formatMessage(
+          { id: 'draftChat.checkoutFailed', defaultMessage: 'Could not switch to {branch}' },
+          { branch: name },
+        ),
+        { description: error.message },
+      ),
+  })
+  const switching = checkout.isPending ? checkout.variables : null
+  const pickBranch = (name: string) => {
+    if (newWorktree) setBaseBranch(tabId, name === checkedOut ? null : name)
+    else if (name !== checkedOut) checkout.mutate(name)
+  }
 
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
@@ -345,8 +377,8 @@ function MoreSettings({ tabId, workspace }: { tabId: string; workspace: Workspac
           className="gap-2"
           // A switch row: toggling keeps the menu open.
           onSelect={(e) => {
-            e.preventDefault();
-            setNewWorktree(tabId, !newWorktree);
+            e.preventDefault()
+            setNewWorktree(tabId, !newWorktree)
           }}
         >
           <Split className="size-3.5 shrink-0" strokeWidth={1.75} />
@@ -382,10 +414,10 @@ function MoreSettings({ tabId, workspace }: { tabId: string; workspace: Workspac
         </DropdownMenuSub>
       </DropdownMenuContent>
     </DropdownMenu>
-  );
+  )
 }
 
-const NO_BRANCHES: GitBranchEntry[] = [];
+const NO_BRANCHES: GitBranchEntry[] = []
 
 function BranchItems({
   branches,
@@ -393,10 +425,10 @@ function BranchItems({
   busy,
   onPick,
 }: {
-  branches: GitBranchEntry[];
-  selected: string | null;
-  busy: string | null;
-  onPick: (name: string) => void;
+  branches: GitBranchEntry[]
+  selected: string | null
+  busy: string | null
+  onPick: (name: string) => void
 }) {
   return (
     <>
@@ -417,5 +449,5 @@ function BranchItems({
         </DropdownMenuItem>
       ))}
     </>
-  );
+  )
 }

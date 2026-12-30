@@ -123,7 +123,11 @@ export class McpCallStreamUnwrapper {
     const at = (event: StreamEvent): SDKPartialAssistantMessage => ({ ...stop, event })
     return [
       at({ ...held.start, content_block: { ...block, name, input: {} } }),
-      at({ type: 'content_block_delta', index: held.index, delta: { type: 'input_json_delta', partial_json: partialJson } }),
+      at({
+        type: 'content_block_delta',
+        index: held.index,
+        delta: { type: 'input_json_delta', partial_json: partialJson },
+      }),
       stop,
     ]
   }

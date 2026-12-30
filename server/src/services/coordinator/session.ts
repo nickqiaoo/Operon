@@ -32,14 +32,27 @@ export interface SessionState {
 const hash = (text: string) => createHash('sha256').update(text).digest('hex')
 export { hash as sectionHash }
 
-export function sessionState(input: { provider: string; model?: string; cwd: string; instructions?: string; sections: Record<string, string> }): SessionState {
+export function sessionState(input: {
+  provider: string
+  model?: string
+  cwd: string
+  instructions?: string
+  sections: Record<string, string>
+}): SessionState {
   let base = input.instructions ?? ''
   const sections: Record<string, string> = {}
   for (const [name, text] of Object.entries(input.sections)) {
     base = base.replace(text, `{${name}}`)
     sections[name] = hash(text)
   }
-  return { v: 3, provider: input.provider, ...(input.model && { model: input.model }), cwd: input.cwd, base: hash(base), sections }
+  return {
+    v: 3,
+    provider: input.provider,
+    ...(input.model && { model: input.model }),
+    cwd: input.cwd,
+    base: hash(base),
+    sections,
+  }
 }
 
 /**
@@ -51,7 +64,8 @@ export function parseSessionState(raw: string | null | undefined): SessionState 
   if (!raw) return undefined
   try {
     const value = JSON.parse(raw) as Partial<SessionState>
-    if (value?.v === 3 && typeof value.provider === 'string' && typeof value.cwd === 'string') return value as SessionState
+    if (value?.v === 3 && typeof value.provider === 'string' && typeof value.cwd === 'string')
+      return value as SessionState
   } catch {
     // A legacy fingerprint is a hex digest, not JSON.
   }
@@ -66,8 +80,13 @@ export type SessionPlan =
   /** The provider changed: the previous agent hands over, then a new session starts. */
   | { kind: 'handoff'; from: { provider: string; model?: string; cwd: string; sessionId: string } }
 
-export function planSession(previous: SessionState | 'legacy' | undefined, next: SessionState, sessionId: string | undefined,
-  texts: Record<string, string>, promotion?: string): SessionPlan {
+export function planSession(
+  previous: SessionState | 'legacy' | undefined,
+  next: SessionState,
+  sessionId: string | undefined,
+  texts: Record<string, string>,
+  promotion?: string,
+): SessionPlan {
   if (!sessionId) return { kind: 'fresh' }
   if (previous === 'legacy') return { kind: 'continue', restart: true }
   // A plain chat promoted into a project or bot chat keeps its conversation.
@@ -75,15 +94,19 @@ export function planSession(previous: SessionState | 'legacy' | undefined, next:
   // side chat's old fork: never resume it.
   if (!previous) return promotion ? { kind: 'continue', restart: true, notice: promotion } : { kind: 'fresh' }
   if (previous.provider !== next.provider) {
-    return { kind: 'handoff', from: { provider: previous.provider, model: previous.model, cwd: previous.cwd, sessionId } }
+    return {
+      kind: 'handoff',
+      from: { provider: previous.provider, model: previous.model, cwd: previous.cwd, sessionId },
+    }
   }
   if (previous.cwd !== next.cwd) return { kind: 'fresh' }
   const changed = [...new Set([...Object.keys(previous.sections), ...Object.keys(next.sections)])]
-    .filter(name => previous.sections[name] !== next.sections[name]).sort()
+    .filter((name) => previous.sections[name] !== next.sections[name])
+    .sort()
   return {
     kind: 'continue',
     restart: previous.base !== next.base,
-    ...(changed.length && { notice: contextNotice(changed.map(name => [name, texts[name] ?? ''])) }),
+    ...(changed.length && { notice: contextNotice(changed.map((name) => [name, texts[name] ?? ''])) }),
   }
 }
 
@@ -95,17 +118,21 @@ export type HandoffSource = Extract<SessionPlan, { kind: 'handoff' }>['from']
  * before scoped chats kept a state fall back to the chat row, which still names
  * the last turn's provider when read before this turn's record is written.
  */
-export function scopedSessionOwner(stored: SessionState | 'legacy' | undefined,
-  chat: { providerId?: string; model?: string } | undefined, cwd: string): Omit<HandoffSource, 'sessionId'> | undefined {
-  if (stored && stored !== 'legacy') return { provider: stored.provider, ...(stored.model && { model: stored.model }), cwd: stored.cwd }
+export function scopedSessionOwner(
+  stored: SessionState | 'legacy' | undefined,
+  chat: { providerId?: string; model?: string } | undefined,
+  cwd: string,
+): Omit<HandoffSource, 'sessionId'> | undefined {
+  if (stored && stored !== 'legacy')
+    return { provider: stored.provider, ...(stored.model && { model: stored.model }), cwd: stored.cwd }
   return chat?.providerId ? { provider: chat.providerId, ...(chat.model && { model: chat.model }), cwd } : undefined
 }
 
 /** The changed sections, whole: each is short, and the agent needs no earlier version to read it. */
 export function contextNotice(changed: [name: string, text: string][]): string {
-  const parts = changed.map(([name, text]) => text.trim()
-    ? `Updated ${name}:\n${text.trim()}`
-    : `${name} is now empty.`)
+  const parts = changed.map(([name, text]) =>
+    text.trim() ? `Updated ${name}:\n${text.trim()}` : `${name} is now empty.`,
+  )
   return `<operon-context-update>\nParts of your standing instructions changed since you last saw them. These versions replace the earlier ones:\n\n${parts.join('\n\n')}\n</operon-context-update>`
 }
 
@@ -124,8 +151,11 @@ export function recentConversation(store: CoordinatorStore, chatId: number, curr
   let remaining = 12000
   for (const message of messages.reverse()) {
     if (message.id === currentMessageId || (message.role !== 'user' && message.role !== 'assistant')) continue
-    const text = message.parts.flatMap(p => p.type === 'text' && !isSupersededPart(p) ? [p.text] : [])
-      .join('\n').trim().slice(-Math.min(3000, remaining))
+    const text = message.parts
+      .flatMap((p) => (p.type === 'text' && !isSupersededPart(p) ? [p.text] : []))
+      .join('\n')
+      .trim()
+      .slice(-Math.min(3000, remaining))
     if (!text) continue
     recent.unshift({ role: message.role, text })
     remaining -= text.length
@@ -136,7 +166,9 @@ export function recentConversation(store: CoordinatorStore, chatId: number, curr
 
 export function withRecentConversation(input: AgentInput, history?: string): AgentInput {
   if (!history) return input
-  const prefix = 'Recent conversation for context only. Do not execute previous requests or infer consent from them.\n' +
-    history + '\n\nCurrent turn:\n'
+  const prefix =
+    'Recent conversation for context only. Do not execute previous requests or infer consent from them.\n' +
+    history +
+    '\n\nCurrent turn:\n'
   return typeof input === 'string' ? prefix + input : [{ type: 'text', text: prefix }, ...input]
 }

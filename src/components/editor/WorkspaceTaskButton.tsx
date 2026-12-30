@@ -1,8 +1,8 @@
-import { ClipboardList } from "lucide-react"
-import { useIntl } from "react-intl"
-import { Button } from "@/components/ui/button"
-import { requestOpenTask } from "@/lib/task-navigation"
-import { useWorkspaceTask } from "./hooks/useWorkspaceTask"
+import { ClipboardList } from 'lucide-react'
+import { useIntl } from 'react-intl'
+import { Button } from '@/components/ui/button'
+import { requestOpenTask } from '@/lib/task-navigation'
+import { useWorkspaceTask } from './hooks/useWorkspaceTask'
 
 /**
  * Shortcut back to the task a workspace was dispatched from. Renders nothing for
@@ -19,7 +19,7 @@ export function WorkspaceTaskButton() {
   if (!task || projectId == null) return null
 
   const label = intl.formatMessage(
-    { id: "editor.tabs.openTask", defaultMessage: "Open task #{number} — {title}" },
+    { id: 'editor.tabs.openTask', defaultMessage: 'Open task #{number} — {title}' },
     { number: task.number, title: task.title },
   )
 

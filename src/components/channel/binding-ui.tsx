@@ -52,13 +52,7 @@ export function StatusDot({
   )
 }
 
-export function BindingCountBadge({
-  count,
-  total,
-}: {
-  count: number
-  total: number
-}) {
+export function BindingCountBadge({ count, total }: { count: number; total: number }) {
   const intl = useIntl()
   if (total === 0) {
     return (

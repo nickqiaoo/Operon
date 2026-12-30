@@ -50,14 +50,24 @@ describe('Browser Use auto review', () => {
   })
 
   it('never auto-reviews sensitive Browser Use capabilities', () => {
-    expect(shouldAutoReviewBrowserOrigin({
-      ...request,
-      meta: { ...request.meta, full_cdp_access: true },
-    }, 'Fetch Bilibili hot top 10')).toBe(false)
-    expect(shouldAutoReviewBrowserOrigin({
-      ...request,
-      meta: { ...request.meta, file_transfer: 'upload' },
-    }, 'Upload this file to Bilibili')).toBe(false)
+    expect(
+      shouldAutoReviewBrowserOrigin(
+        {
+          ...request,
+          meta: { ...request.meta, full_cdp_access: true },
+        },
+        'Fetch Bilibili hot top 10',
+      ),
+    ).toBe(false)
+    expect(
+      shouldAutoReviewBrowserOrigin(
+        {
+          ...request,
+          meta: { ...request.meta, file_transfer: 'upload' },
+        },
+        'Upload this file to Bilibili',
+      ),
+    ).toBe(false)
   })
 })
 

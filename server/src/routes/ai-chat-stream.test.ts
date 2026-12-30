@@ -85,11 +85,12 @@ describe('GET /chat/status (every chat on one stream)', () => {
     const chats = [5161, 5162, 5163, 5164]
     const mock = vi.spyOn(state, 'getChatStorage').mockReturnValue({
       coordinators: {
-        owner: (id: number) => id === 5161 ? { kind: 'bot', botId: 7 } : id === 50 ? { kind: 'project' } : undefined,
-        storage: { getChatScope: (id: number) => id === 5163 ? { agentId: 8 } : null },
+        owner: (id: number) => (id === 5161 ? { kind: 'bot', botId: 7 } : id === 50 ? { kind: 'project' } : undefined),
+        storage: { getChatScope: (id: number) => (id === 5163 ? { agentId: 8 } : null) },
       },
       getChatMeta: (id: number) => {
-        if (id === 5162) return { metadata: { externalAgent: { parentChatId: 50, botId: 9, description: 'Review PR' } } }
+        if (id === 5162)
+          return { metadata: { externalAgent: { parentChatId: 50, botId: 9, description: 'Review PR' } } }
         if (id === 5164) return { metadata: { externalAgent: { parentChatId: 5161, worker: 'heartbeat' } } }
         return { title: id === 5161 ? 'Astra' : '#Updates' }
       },
@@ -100,12 +101,14 @@ describe('GET /chat/status (every chat on one stream)', () => {
       const frame = await readFrame(reader)
       await reader.cancel()
       const { turns } = JSON.parse(frame.slice(frame.indexOf('{')))
-      expect(turns).toEqual(expect.arrayContaining([
-        expect.objectContaining({ chatId: 5161, botId: 7, workTitle: 'Astra' }),
-        expect.objectContaining({ chatId: 5162, botId: 9, workTitle: 'Review PR' }),
-        expect.objectContaining({ chatId: 5163, botId: 8, workTitle: '#Updates' }),
-        expect.objectContaining({ chatId: 5164, workTitle: null }),
-      ]))
+      expect(turns).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ chatId: 5161, botId: 7, workTitle: 'Astra' }),
+          expect.objectContaining({ chatId: 5162, botId: 9, workTitle: 'Review PR' }),
+          expect.objectContaining({ chatId: 5163, botId: 8, workTitle: '#Updates' }),
+          expect.objectContaining({ chatId: 5164, workTitle: null }),
+        ]),
+      )
     } finally {
       mock.mockRestore()
       for (const id of chats) finish(id, 'work')

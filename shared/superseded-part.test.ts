@@ -3,8 +3,12 @@ import { isSupersededPart, stripSupersededParts } from './superseded-part.js'
 
 describe('superseded-part helpers', () => {
   it('recognizes parts carrying providerMetadata.runtime.superseded === true', () => {
-    expect(isSupersededPart({ type: 'text', text: 'draft', providerMetadata: { runtime: { superseded: true } } })).toBe(true)
-    expect(isSupersededPart({ type: 'text', text: 'final', providerMetadata: { runtime: { superseded: false } } })).toBe(false)
+    expect(isSupersededPart({ type: 'text', text: 'draft', providerMetadata: { runtime: { superseded: true } } })).toBe(
+      true,
+    )
+    expect(
+      isSupersededPart({ type: 'text', text: 'final', providerMetadata: { runtime: { superseded: false } } }),
+    ).toBe(false)
     expect(isSupersededPart({ type: 'text', text: 'final' })).toBe(false)
     expect(isSupersededPart(null)).toBe(false)
   })

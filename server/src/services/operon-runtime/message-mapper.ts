@@ -1,7 +1,14 @@
 import { offerDetach, withdrawDetachOffer } from './detach-offers.js'
 import { record } from '../../../../shared/mcp-apps.js'
 import { randomUUID } from 'node:crypto'
-import { LocalEnvironment, type HarnessSession, type ApprovalRequest, type AgentEvent, type QuestionRequest, type Usage } from 'operon-agents'
+import {
+  LocalEnvironment,
+  type HarnessSession,
+  type ApprovalRequest,
+  type AgentEvent,
+  type QuestionRequest,
+  type Usage,
+} from 'operon-agents'
 import type { RuntimeStreamPart } from '@operon/agent-runtime'
 import { automatedNoticeText } from './transcript-text.js'
 
@@ -82,7 +89,16 @@ interface WorkflowProgressAcc {
 /** Structural view of the framework `WorkflowProgressEvent` (carried in the tool update's customData). */
 type WorkflowEvent =
   | { type: 'phase'; index: number; title: string }
-  | { type: 'agent'; record: { index: number; label: string; state: 'running' | 'done' | 'error'; resultPreview?: string; error?: string } }
+  | {
+      type: 'agent'
+      record: {
+        index: number
+        label: string
+        state: 'running' | 'done' | 'error'
+        resultPreview?: string
+        error?: string
+      }
+    }
   | { type: 'log'; message: string }
 
 export class OperonStreamMapper {
@@ -129,14 +145,20 @@ export class OperonStreamMapper {
   /** Arguments of calls still running. The engine's approval and question requests carry none. */
   private readonly runningToolInputs = new Map<string, unknown>()
 
-  constructor(private readonly takeInjection?: (steerId: string) => { id: string; text: string } | undefined,
+  constructor(
+    private readonly takeInjection?: (steerId: string) => { id: string; text: string } | undefined,
     private readonly session?: HarnessSession,
   ) {}
 
   mapApprovalTarget(request: ApprovalRequest): RuntimeStreamPart[] {
     const parts: RuntimeStreamPart[] = []
-    this.emitToolCallOnce(part => parts.push(part), request.toolCallId, request.toolName,
-      this.toolInput(request.toolCallId) ?? {}, callTag(undefined, this.environmentMeta(request.environment)))
+    this.emitToolCallOnce(
+      (part) => parts.push(part),
+      request.toolCallId,
+      request.toolName,
+      this.toolInput(request.toolCallId) ?? {},
+      callTag(undefined, this.environmentMeta(request.environment)),
+    )
     return parts
   }
 
@@ -144,7 +166,9 @@ export class OperonStreamMapper {
     if (!target) return undefined
     const entry = this.session?.core?.environments.get(target)
     if (!entry) return { environment: target, remote: true }
-    const remote = (entry.name !== 'local' && entry.name !== this.session?.core.environments.rootName) || !(entry.environment instanceof LocalEnvironment)
+    const remote =
+      (entry.name !== 'local' && entry.name !== this.session?.core.environments.rootName) ||
+      !(entry.environment instanceof LocalEnvironment)
     return { environment: entry.description ?? (remote ? entry.environment.name : 'Local'), remote }
   }
 
@@ -223,10 +247,18 @@ export class OperonStreamMapper {
     }
 
     // Keep the retry visible through the next request until it produces output or settles.
-    if (this.retrying && [
-      'assistant.delta', 'thinking.delta', 'tool.call.started', 'turn.step.completed',
-      'turn.ended', 'agent.ended', 'error',
-    ].includes(event.type)) {
+    if (
+      this.retrying &&
+      [
+        'assistant.delta',
+        'thinking.delta',
+        'tool.call.started',
+        'turn.step.completed',
+        'turn.ended',
+        'agent.ended',
+        'error',
+      ].includes(event.type)
+    ) {
       this.retrying = false
       push({ type: 'message-metadata', metadata: { retry: null } })
     }
@@ -331,7 +363,12 @@ export class OperonStreamMapper {
         // toolName is present on the first delta, so surface a single tool-input-start per call.
         if (event.toolName !== undefined && !this.startedInputs.has(event.toolCallId)) {
           this.startedInputs.set(event.toolCallId, Date.now())
-          push({ type: 'tool-input-start', id: event.toolCallId, toolName: remapToolName(event.toolName), dynamic: true } as RuntimeStreamPart)
+          push({
+            type: 'tool-input-start',
+            id: event.toolCallId,
+            toolName: remapToolName(event.toolName),
+            dynamic: true,
+          } as RuntimeStreamPart)
         }
         if (event.argumentsPart.length > 0) {
           push({ type: 'tool-input-delta', id: event.toolCallId, delta: event.argumentsPart } as RuntimeStreamPart)
@@ -346,7 +383,13 @@ export class OperonStreamMapper {
         // part of its own, so its card and approval render as for a direct call; the tag only
         // records which program made it (the OpenCode provider tags its nested calls the same way).
         if (event.parentToolCallId) this.programCalls.add(event.toolCallId)
-        this.emitToolCallOnce(push, event.toolCallId, event.toolName, event.args, callTag(event.parentToolCallId, this.environmentMeta(event.environment)))
+        this.emitToolCallOnce(
+          push,
+          event.toolCallId,
+          event.toolName,
+          event.args,
+          callTag(event.parentToolCallId, this.environmentMeta(event.environment)),
+        )
         break
 
       case 'tool.progress': {
@@ -357,7 +400,11 @@ export class OperonStreamMapper {
         const up = event.update
         if (up.customKind === 'workflow' && up.customData) {
           // Workflow phases/agents → a live activity list (the generic SubAgentRenderer path).
-          const acc = this.workflowProgress.get(event.toolCallId) ?? { agentName: event.toolName, activities: new Map(), logSeq: 0 }
+          const acc = this.workflowProgress.get(event.toolCallId) ?? {
+            agentName: event.toolName,
+            activities: new Map(),
+            logSeq: 0,
+          }
           applyWorkflowEvent(acc, up.customData as WorkflowEvent)
           this.workflowProgress.set(event.toolCallId, acc)
           push(progressPart(event.toolCallId, event.toolName, acc, 'running'))
@@ -386,7 +433,13 @@ export class OperonStreamMapper {
         this.endDetachable(push, event.toolCallId)
         // Ensure the tool-call exists before its result (covers a stream we joined mid-flight) —
         // never emit an orphan result.
-        this.emitToolCallOnce(push, event.toolCallId, event.toolName, undefined, callTag(undefined, this.environmentMeta(event.environment)))
+        this.emitToolCallOnce(
+          push,
+          event.toolCallId,
+          event.toolName,
+          undefined,
+          callTag(undefined, this.environmentMeta(event.environment)),
+        )
         const acc = this.workflowProgress.get(event.toolCallId)
         this.workflowProgress.delete(event.toolCallId)
         this.toolProgress.delete(event.toolCallId)
@@ -422,7 +475,11 @@ export class OperonStreamMapper {
       // the assistant message, not as an `error` event — without this the turn reads as an empty
       // success and the user sees nothing at all.
       case 'message.appended': {
-        if (event.message.role === 'user' && (event.origin?.kind === 'user' || event.origin?.kind === 'user_follow_up') && event.origin.steerId) {
+        if (
+          event.message.role === 'user' &&
+          (event.origin?.kind === 'user' || event.origin?.kind === 'user_follow_up') &&
+          event.origin.steerId
+        ) {
           const injected = this.takeInjection?.(event.origin.steerId)
           if (injected) {
             push({ type: 'injected-input', ...injected })
@@ -434,7 +491,13 @@ export class OperonStreamMapper {
           if (notice) push({ type: 'injected-input', id: randomUUID(), text: notice, notice: true })
         }
         const message = event.message as { role?: unknown; stopReason?: unknown; errorMessage?: unknown }
-        if (message.role === 'assistant' && message.stopReason === 'error' && typeof message.errorMessage === 'string' && message.errorMessage.trim() && !this.errorSent) {
+        if (
+          message.role === 'assistant' &&
+          message.stopReason === 'error' &&
+          typeof message.errorMessage === 'string' &&
+          message.errorMessage.trim() &&
+          !this.errorSent
+        ) {
           this.errorSent = true
           push({ type: 'error', error: message.errorMessage } as RuntimeStreamPart)
         }
@@ -532,7 +595,13 @@ export class OperonStreamMapper {
         // Stream the sub-agent's tool arguments as a child part under the parent task.
         if (event.toolName !== undefined && !this.startedInputs.has(event.toolCallId)) {
           this.startedInputs.set(event.toolCallId, Date.now())
-          push({ type: 'tool-input-start', id: event.toolCallId, toolName: event.toolName, dynamic: true, providerMetadata: meta } as RuntimeStreamPart)
+          push({
+            type: 'tool-input-start',
+            id: event.toolCallId,
+            toolName: event.toolName,
+            dynamic: true,
+            providerMetadata: meta,
+          } as RuntimeStreamPart)
         }
         if (event.argumentsPart.length > 0) {
           push({ type: 'tool-input-delta', id: event.toolCallId, delta: event.argumentsPart } as RuntimeStreamPart)
@@ -571,7 +640,13 @@ export class OperonStreamMapper {
       : meta
     const tag = providerMetadata ? { providerMetadata } : {}
     if (event.isError) {
-      return { type: 'tool-error', toolCallId: event.toolCallId, error: text, dynamic: true, ...tag } as RuntimeStreamPart
+      return {
+        type: 'tool-error',
+        toolCallId: event.toolCallId,
+        error: text,
+        dynamic: true,
+        ...tag,
+      } as RuntimeStreamPart
     }
     return {
       type: 'tool-result',
@@ -588,7 +663,12 @@ export class OperonStreamMapper {
 /** Fold one workflow progress event into the accumulator (activities dedup by id). */
 function applyWorkflowEvent(acc: WorkflowProgressAcc, ev: WorkflowEvent): void {
   if (ev.type === 'phase') {
-    acc.activities.set(`phase-${ev.index}`, { id: `phase-${ev.index}`, type: 'thought', content: `▸ ${ev.title}`, status: 'completed' })
+    acc.activities.set(`phase-${ev.index}`, {
+      id: `phase-${ev.index}`,
+      type: 'thought',
+      content: `▸ ${ev.title}`,
+      status: 'completed',
+    })
   } else if (ev.type === 'agent') {
     const r = ev.record
     const status = r.state === 'done' ? 'completed' : r.state === 'error' ? 'error' : 'running'
@@ -597,7 +677,7 @@ function applyWorkflowEvent(acc: WorkflowProgressAcc, ev: WorkflowEvent): void {
       type: 'tool_call',
       content: r.label,
       displayName: r.label,
-      ...(r.resultPreview ?? r.error ? { output: r.resultPreview ?? r.error } : {}),
+      ...((r.resultPreview ?? r.error) ? { output: r.resultPreview ?? r.error } : {}),
       status,
     })
   } else if (ev.type === 'log') {
@@ -613,21 +693,35 @@ function applyWorkflowEvent(acc: WorkflowProgressAcc, ev: WorkflowEvent): void {
 }
 
 /** Emit the workflow accumulator as an `isSubagentProgress` tool-result (rendered by SubAgentRenderer). */
-function progressPart(toolCallId: string, toolName: string, acc: WorkflowProgressAcc, state: SubagentProgressOutput['state']): RuntimeStreamPart {
-  const output: SubagentProgressOutput = { isSubagentProgress: true, agentName: acc.agentName, state, recentActivity: [...acc.activities.values()] }
+function progressPart(
+  toolCallId: string,
+  toolName: string,
+  acc: WorkflowProgressAcc,
+  state: SubagentProgressOutput['state'],
+): RuntimeStreamPart {
+  const output: SubagentProgressOutput = {
+    isSubagentProgress: true,
+    agentName: acc.agentName,
+    state,
+    recentActivity: [...acc.activities.values()],
+  }
   return { type: 'tool-result', toolCallId, toolName, input: undefined, output, dynamic: true } as RuntimeStreamPart
 }
 
 /** `providerMetadata` naming the Code Mode program a nested call belongs to, if any. */
-function callTag(programToolCallId?: string, environment?: { environment: string; remote: boolean }): Record<string, unknown> | undefined {
-  return programToolCallId || environment ? { [PROVIDER_KEY]: { ...(programToolCallId && { programToolCallId }), ...environment } } : undefined
+function callTag(
+  programToolCallId?: string,
+  environment?: { environment: string; remote: boolean },
+): Record<string, unknown> | undefined {
+  return programToolCallId || environment
+    ? { [PROVIDER_KEY]: { ...(programToolCallId && { programToolCallId }), ...environment } }
+    : undefined
 }
 
 /** Join a tool result's text content. */
 function resultText(result: { content: ReadonlyArray<{ type: string; text?: string }> }): string {
   return result.content.map((c) => (c.type === 'text' ? (c.text ?? '') : '')).join('')
 }
-
 
 // --- todo bridging ----------------------------------------------------------
 // The engine's todo tool is `TodoList` with items `{ title, status: 'done' }`. The
@@ -672,9 +766,11 @@ interface PlanReviewDisplay {
   options?: ReadonlyArray<{ label: string; description: string }>
 }
 
-export function planReviewToolCallPart(
-  request: { toolName: string; toolCallId: string; display?: unknown },
-): RuntimeStreamPart | null {
+export function planReviewToolCallPart(request: {
+  toolName: string
+  toolCallId: string
+  display?: unknown
+}): RuntimeStreamPart | null {
   if (request.toolName !== 'ExitPlanMode') return null
   const display = (request.display ?? {}) as PlanReviewDisplay
   if (display.kind !== 'plan_review') return null

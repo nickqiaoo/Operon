@@ -35,11 +35,7 @@ export function previewFilesOf(payload: {
 }
 
 /** Show `path`: add it to the strip if needed, mark it most recent, evict past the cap. */
-export function openPreviewFile(
-  files: PreviewFiles,
-  path: string,
-  max: number = MAX_PREVIEW_FILES
-): PreviewFiles {
+export function openPreviewFile(files: PreviewFiles, path: string, max: number = MAX_PREVIEW_FILES): PreviewFiles {
   let openPaths = files.openPaths.includes(path) ? files.openPaths : [...files.openPaths, path]
   let recentPaths = [...files.recentPaths.filter((p) => p !== path), path]
   while (openPaths.length > max) {
@@ -57,7 +53,7 @@ export function openPreviewFile(
 export function closePreviewFile(
   files: PreviewFiles,
   path: string,
-  selectedPath: string | null
+  selectedPath: string | null,
 ): PreviewFiles & { selectedPath: string | null } {
   const openPaths = files.openPaths.filter((p) => p !== path)
   const recentPaths = files.recentPaths.filter((p) => p !== path)

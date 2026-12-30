@@ -216,7 +216,10 @@ export interface NativeShellPlugin {
   finishChatSwipe(options: { gesture: string }): Promise<void>
   capturePage(): Promise<{ captured: boolean }>
   revealPage(options: { direction: 'push' | 'pop' }): Promise<void>
-  addListener(eventName: 'chatSwipe', listener: (event: { id: string; gesture: string; phase: 'begin' | 'cancel' | 'commit' }) => void): Promise<PluginListenerHandle>
+  addListener(
+    eventName: 'chatSwipe',
+    listener: (event: { id: string; gesture: string; phase: 'begin' | 'cancel' | 'commit' }) => void,
+  ): Promise<PluginListenerHandle>
   configure(options: { tabs: { id: string; title: string; badge?: number }[] }): Promise<{
     tabBarInset: number
     /** As last laid out; 0 before the bar has shown, and unset in older shells. */
@@ -247,11 +250,14 @@ export interface NativeShellPlugin {
     /** `header`: what the row holds. */
     header?: NativeTopBarHeader
     /** `back`: buttons on the trailing edge; a tap comes back as `action:<id>`. */
-    actions?: NativeTopBarHeader["actions"]
+    actions?: NativeTopBarHeader['actions']
   }): Promise<void>
   addListener(eventName: 'tabSelected', listener: (event: { tab: string }) => void): Promise<PluginListenerHandle>
   addListener(eventName: 'layout', listener: (event: { tabBarInset: number }) => void): Promise<PluginListenerHandle>
-  addListener(eventName: 'topBarAction', listener: (event: { action: NativeTopBarAction }) => void): Promise<PluginListenerHandle>
+  addListener(
+    eventName: 'topBarAction',
+    listener: (event: { action: NativeTopBarAction }) => void,
+  ): Promise<PluginListenerHandle>
   /** The navigation bar's height, sent when it changes while showing (iOS). */
   addListener(eventName: 'topBarLayout', listener: (event: { height: number }) => void): Promise<PluginListenerHandle>
   /**
@@ -271,7 +277,14 @@ export interface NativeShellPlugin {
   }): Promise<void>
   addListener(
     eventName: 'contextPicked',
-    listener: (event: { projectId: number; workspaceId?: number; specId?: number; chatId?: number; title?: string; nodeId?: string }) => void,
+    listener: (event: {
+      projectId: number
+      workspaceId?: number
+      specId?: number
+      chatId?: number
+      title?: string
+      nodeId?: string
+    }) => void,
   ): Promise<PluginListenerHandle>
   addListener(eventName: 'contextSheetDismissed', listener: () => void): Promise<PluginListenerHandle>
   /**
@@ -301,7 +314,11 @@ export interface NativeShellPlugin {
   dismissInboxSheet(): Promise<void>
   addListener(
     eventName: 'inboxAction',
-    listener: (event: { action: 'open' | 'archive' | 'markAllRead' | 'filter' | 'loadMore'; id?: number; filter?: string }) => void,
+    listener: (event: {
+      action: 'open' | 'archive' | 'markAllRead' | 'filter' | 'loadMore'
+      id?: number
+      filter?: string
+    }) => void,
   ): Promise<PluginListenerHandle>
   addListener(eventName: 'inboxSheetDismissed', listener: () => void): Promise<PluginListenerHandle>
   /** The optional popover anchor is relative to the WebView's visible bounds. */

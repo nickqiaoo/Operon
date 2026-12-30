@@ -45,7 +45,9 @@ export type ProviderIdOf<P extends readonly AnyProviderDefinition[]> = P[number]
 export type ProviderOf<P extends readonly AnyProviderDefinition[], Id> = Extract<P[number], { id: Id }>
 type TypesOf<D> = D extends ProviderDefinition<string, infer T> ? T : never
 type Field<D, K extends keyof ProviderTypes, Fallback> = TypesOf<D>[K] extends infer V
-  ? unknown extends V ? Fallback : NonNullable<V>
+  ? unknown extends V
+    ? Fallback
+    : NonNullable<V>
   : never
 export type ProviderNativeOf<D> = Field<D, 'native', object>
 export type SessionNativeOf<D> = Field<D, 'sessionNative', unknown>
@@ -90,9 +92,7 @@ export interface Runtime<P extends readonly AnyProviderDefinition[] = readonly A
   dispose(): Promise<void>
 }
 
-export function createRuntime<const P extends readonly AnyProviderDefinition[]>(
-  config: RuntimeConfig<P>,
-): Runtime<P> {
+export function createRuntime<const P extends readonly AnyProviderDefinition[]>(config: RuntimeConfig<P>): Runtime<P> {
   const context = createRuntimeContext(config.host)
   const definitions = new Map<string, AnyProviderDefinition>()
   for (const definition of config.providers) {
@@ -113,7 +113,7 @@ export function createRuntime<const P extends readonly AnyProviderDefinition[]>(
     if (!binary) return context
     return {
       ...context,
-      resolveBinary: key => key === id ? binary : context.resolveBinary(key),
+      resolveBinary: (key) => (key === id ? binary : context.resolveBinary(key)),
       shared: (key, create) => context.shared(JSON.stringify([id, binary, key]), create),
     }
   }

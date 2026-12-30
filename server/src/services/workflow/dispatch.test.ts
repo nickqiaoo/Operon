@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 
 /** Chats created, by id. */
-const chats = new Map<number, { tp?: string; title?: string; providerId?: string; workspaceId?: number; metadata?: unknown }>()
+const chats = new Map<
+  number,
+  { tp?: string; title?: string; providerId?: string; workspaceId?: number; metadata?: unknown }
+>()
 /** Turns still running, by chat — closed by `abortChat`. */
 const running = new Map<number, () => void>()
 const destroyed: number[] = []
@@ -10,7 +13,13 @@ const scripted: Record<string, Array<{ type: string; [key: string]: unknown }>> 
 
 vi.mock('../ai/state.js', () => ({
   getChatStorage: () => ({
-    createChat: (input: { tp?: string; title?: string; providerId?: string; workspaceId?: number; metadata?: unknown }) => {
+    createChat: (input: {
+      tp?: string
+      title?: string
+      providerId?: string
+      workspaceId?: number
+      metadata?: unknown
+    }) => {
       const chatId = chats.size + 1
       chats.set(chatId, input)
       return chatId
@@ -35,16 +44,14 @@ vi.mock('../ai.js', () => ({
   },
   // The first provider never answers until it is stopped; any other answers at once.
   runChatTurn: vi.fn(
-    async (
-      payload: { chatId: number; providerId: string },
-      options: { onPart?: (part: { type: string }) => void },
-    ) => {
+    async (payload: { chatId: number; providerId: string }, options: { onPart?: (part: { type: string }) => void }) => {
       for (const part of scripted[payload.providerId] ?? []) options.onPart?.(part)
       const ended = new Promise<{ status: string; message?: unknown }>((resolve) => {
-        const answer = () => resolve({
-          status: 'completed',
-          message: { role: 'assistant', parts: [{ type: 'text', text: `answer from ${payload.providerId}` }] },
-        })
+        const answer = () =>
+          resolve({
+            status: 'completed',
+            message: { role: 'assistant', parts: [{ type: 'text', text: `answer from ${payload.providerId}` }] },
+          })
         if (payload.providerId !== 'opencode') return answer()
         running.set(payload.chatId, () => resolve({ status: 'cancelled', message: undefined }))
       })
@@ -79,7 +86,10 @@ describe('a sub-agent runs as a chat', () => {
         providerId: 'codex',
         // The launching conversation's workspace, when none is named.
         workspaceId: 3,
-        metadata: { modeId: 'fullAccess', workflowAgent: { runId: 'run-a', index: 4, parentChatId: 7, cwd: '/tmp/wt' } },
+        metadata: {
+          modeId: 'fullAccess',
+          workflowAgent: { runId: 'run-a', index: 4, parentChatId: 7, cwd: '/tmp/wt' },
+        },
       }),
     ])
     expect(onChats).toHaveBeenCalledWith([1])
@@ -91,15 +101,33 @@ describe('a sub-agent runs as a chat', () => {
     chats.clear()
     const sshEnvironment = { id: 'build', name: 'Build', cwd: '/remote/worktree' }
     const additionalSshEnvironments = [{ id: 'local', name: 'Local', cwd: '/local/workspace' }]
-    await runProviderAgent({ providerId: 'custom', cwd: sshEnvironment.cwd, sshEnvironment, additionalSshEnvironments,
-      parentChatId: 7, prompt: 'Review the worktree', agentId: 'worker', signal: new AbortController().signal })
-    expect(chats.get(1)?.metadata).toMatchObject({ sshEnvironment, additionalSshEnvironments, workflowAgent: { cwd: sshEnvironment.cwd } })
+    await runProviderAgent({
+      providerId: 'custom',
+      cwd: sshEnvironment.cwd,
+      sshEnvironment,
+      additionalSshEnvironments,
+      parentChatId: 7,
+      prompt: 'Review the worktree',
+      agentId: 'worker',
+      signal: new AbortController().signal,
+    })
+    expect(chats.get(1)?.metadata).toMatchObject({
+      sshEnvironment,
+      additionalSshEnvironments,
+      workflowAgent: { cwd: sshEnvironment.cwd },
+    })
   })
 
   it('fails a turn that finished with an error', async () => {
     scripted.kimi = [{ type: 'finish', finishReason: 'error' }]
     await expect(
-      runProviderAgent({ providerId: 'kimi', cwd: '/tmp', prompt: 'p', agentId: 'kimi-1', signal: new AbortController().signal }),
+      runProviderAgent({
+        providerId: 'kimi',
+        cwd: '/tmp',
+        prompt: 'p',
+        agentId: 'kimi-1',
+        signal: new AbortController().signal,
+      }),
     ).rejects.toThrow('answer from kimi')
   })
 })

@@ -1,10 +1,10 @@
-import { useState, type ReactNode } from 'react';
-import { FormattedMessage } from 'react-intl';
-import { CollapsibleContent } from '@/components/ui/collapsible';
-import { TraceCollapsible, TraceCollapsibleTrigger, TraceTitle } from '@/components/ui/trace';
-import { cn } from '@/lib/utils';
-import { formatElapsed } from './turn-duration';
-import { PART_SPACING } from './part-spacing';
+import { useState, type ReactNode } from 'react'
+import { FormattedMessage } from 'react-intl'
+import { CollapsibleContent } from '@/components/ui/collapsible'
+import { TraceCollapsible, TraceCollapsibleTrigger, TraceTitle } from '@/components/ui/trace'
+import { cn } from '@/lib/utils'
+import { formatElapsed } from './turn-duration'
+import { PART_SPACING } from './part-spacing'
 
 /**
  * Concise mode: everything a finished reply did before its final text — thinking,
@@ -13,7 +13,7 @@ import { PART_SPACING } from './part-spacing';
  * color): it is the same transcript, only hidden by default.
  */
 export function TurnWorkFold({ durationMs, children }: { durationMs?: number; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(false)
   return (
     <TraceCollapsible open={open} onOpenChange={setOpen} data-testid="turn-work-fold">
       <TraceCollapsibleTrigger className="text-sm">
@@ -33,5 +33,5 @@ export function TurnWorkFold({ durationMs, children }: { durationMs?: number; ch
         <div className={cn('mt-1', PART_SPACING)}>{children}</div>
       </CollapsibleContent>
     </TraceCollapsible>
-  );
+  )
 }

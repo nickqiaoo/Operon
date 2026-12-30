@@ -39,15 +39,34 @@ function setup() {
   /** A session with a chat, optionally blocked on an approval. */
   const session = (scopeKind: 'app' | 'thread', scopeKey: string, blocked: boolean) => {
     chatSeq += 1
-    const binding = storage.ensureScopedChat({ agentId: agent.id, scopeKind, scopeKey, projectId: project.id, workspaceId: 100, status: 'idle' })
+    const binding = storage.ensureScopedChat({
+      agentId: agent.id,
+      scopeKind,
+      scopeKey,
+      projectId: project.id,
+      workspaceId: 100,
+      status: 'idle',
+    })
     storage.updateScopedChat(binding.id, { firstStartedAt: chatSeq })
     if (blocked) pendingByChat.set(binding.id, [{ approvalId: `a${chatSeq}`, toolName: 'Bash' }])
   }
   const post = (senderType: 'human' | 'agent', threadRootId: number | null = null) =>
-    storage.createMessage({ channelId: channel.id, threadRootId, senderType, senderId: senderType === 'agent' ? agent.id : null, senderName: senderType, content: 'x' })
+    storage.createMessage({
+      channelId: channel.id,
+      threadRootId,
+      senderType,
+      senderId: senderType === 'agent' ? agent.id : null,
+      senderName: senderType,
+      content: 'x',
+    })
   const thread = (status: 'open' | 'waiting' | 'done') => {
     const root = post('human')
-    storage.ensureThread({ rootMessageId: root.id, channelId: channel.id, ownerAgentId: agent.id, createdByType: 'human' })
+    storage.ensureThread({
+      rootMessageId: root.id,
+      channelId: channel.id,
+      ownerAgentId: agent.id,
+      createdByType: 'human',
+    })
     storage.updateThread(root.id, { status })
     return root
   }
@@ -86,13 +105,21 @@ describe.skipIf(!opened)('channel attention (the amber count)', () => {
     const root = thread('done')
     post('agent', root.id)
     expect(getChannelUnreadWithAttention(storage, channel.id)?.attention).toBe(0)
-    expect(listChannelUnreadWithAttention(storage).find((u) => u.channelId === channel.id)).toMatchObject({ attention: 0, threads: { [root.id]: 1 } })
+    expect(listChannelUnreadWithAttention(storage).find((u) => u.channelId === channel.id)).toMatchObject({
+      attention: 0,
+      threads: { [root.id]: 1 },
+    })
   })
 
   it('lists a channel that has attention but nothing unread', () => {
     const { channel, session, thread } = setup()
     const root = thread('open')
     session('thread', String(root.id), true)
-    expect(listChannelUnreadWithAttention(storage).find((u) => u.channelId === channel.id)).toEqual({ channelId: channel.id, unread: 0, threads: {}, attention: 1 })
+    expect(listChannelUnreadWithAttention(storage).find((u) => u.channelId === channel.id)).toEqual({
+      channelId: channel.id,
+      unread: 0,
+      threads: {},
+      attention: 1,
+    })
   })
 })

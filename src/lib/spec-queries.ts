@@ -34,7 +34,7 @@ export function useSpecView(taskId: number, stage?: SpecStage | null, enabled = 
     // A failed read shows its error at once.
     retry: false,
     // The workflow is retired: only one still running when it was can change by itself.
-    refetchInterval: (q) => q.state.data?.running ? POLL_MS : false,
+    refetchInterval: (q) => (q.state.data?.running ? POLL_MS : false),
   })
 
   const { refetch } = query

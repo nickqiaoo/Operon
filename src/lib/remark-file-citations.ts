@@ -1,5 +1,5 @@
-import type { Root, InlineCode, Text, PhrasingContent } from "mdast"
-import { CITATION_TOKEN_RE, parseCitationPath, encodeCitation } from "@/lib/file-citation"
+import type { Root, InlineCode, Text, PhrasingContent } from 'mdast'
+import { CITATION_TOKEN_RE, parseCitationPath, encodeCitation } from '@/lib/file-citation'
 
 /**
  * Remark plugin that turns Codex-style citation tokens (`【F:src/app.ts†L42】`)
@@ -23,13 +23,13 @@ function transform(node: { type?: string; children?: unknown[] }): void {
   const next: unknown[] = []
   for (const raw of node.children) {
     const child = raw as { type?: string; value?: string; children?: unknown[] }
-    if (child.type === "text" && typeof child.value === "string" && child.value.includes("【")) {
+    if (child.type === 'text' && typeof child.value === 'string' && child.value.includes('【')) {
       next.push(...splitCitations(child.value))
-    } else if (child.type === "inlineCode" && typeof child.value === "string") {
+    } else if (child.type === 'inlineCode' && typeof child.value === 'string') {
       // Tolerate a model that wrapped the whole token in backticks.
       next.push(asCitationCode(child.value) ?? child)
     } else {
-      if (child.type !== "code") transform(child)
+      if (child.type !== 'code') transform(child)
       next.push(child)
     }
   }
@@ -46,7 +46,7 @@ function asCitationCode(value: string): InlineCode | null {
   const line = Number.parseInt(match[2], 10)
   const endLine = match[3] ? Number.parseInt(match[3], 10) : undefined
   return {
-    type: "inlineCode",
+    type: 'inlineCode',
     value: encodeCitation({ path, line, ...(endLine != null ? { endLine } : {}) }),
   }
 }
@@ -62,18 +62,18 @@ function splitCitations(value: string): PhrasingContent[] {
     if (path == null) continue // not a file citation (e.g. missing F:) — leave as text
 
     if (match.index > cursor) {
-      parts.push({ type: "text", value: value.slice(cursor, match.index) } as Text)
+      parts.push({ type: 'text', value: value.slice(cursor, match.index) } as Text)
     }
     const line = Number.parseInt(match[2], 10)
     const endLine = match[3] ? Number.parseInt(match[3], 10) : undefined
     parts.push({
-      type: "inlineCode",
+      type: 'inlineCode',
       value: encodeCitation({ path, line, ...(endLine != null ? { endLine } : {}) }),
     } as InlineCode)
     cursor = match.index + match[0].length
   }
 
-  if (parts.length === 0) return [{ type: "text", value } as Text]
-  if (cursor < value.length) parts.push({ type: "text", value: value.slice(cursor) } as Text)
+  if (parts.length === 0) return [{ type: 'text', value } as Text]
+  if (cursor < value.length) parts.push({ type: 'text', value: value.slice(cursor) } as Text)
   return parts
 }

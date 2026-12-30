@@ -134,7 +134,10 @@ export function ConnectionStrip() {
               <span className="text-[11px] text-muted-foreground">{n.label}</span>
             </div>
             {i < nodes.length - 1 && (
-              <div aria-hidden="true" className="mt-4 h-px flex-1 border-t border-dashed border-border/60 dark:border-border/35" />
+              <div
+                aria-hidden="true"
+                className="mt-4 h-px flex-1 border-t border-dashed border-border/60 dark:border-border/35"
+              />
             )}
           </div>
         ))}

@@ -20,6 +20,7 @@ import { MobilePageHeader } from '@/components/mobile/MobileHeader'
 import { useIsMobileShell } from '@/hooks/useIsMobile'
 import { hasNativeComposer } from '@/lib/native-composer'
 import { NativeChatComposer } from '@/components/mobile/NativeChatComposer'
+import { useMutation } from '@tanstack/react-query'
 
 interface ThreadPanelProps {
   nativeComposerActive: boolean
@@ -91,12 +92,13 @@ export function ThreadPanel({
     ? [...new Set([...(thread.ownerAgentId != null ? [thread.ownerAgentId] : []), ...thread.participantAgentIds])]
     : []
   const members = memberIds.map((id) => agents.find((a) => a.id === id)).filter((a): a is Agent => a != null)
-  const threadInfo = thread && (members.length > 0 || running || thread.status !== 'open' || thread.waiting.length > 0) && (
-    <div className="flex min-w-0 shrink items-center gap-2 text-xs">
-      <ThreadStatusLabel status={thread.status} running={running} needsApproval={thread.waiting.length > 0} />
-      {members.length > 0 && <ThreadMembers thread={thread} members={members} />}
-    </div>
-  )
+  const threadInfo = thread &&
+    (members.length > 0 || running || thread.status !== 'open' || thread.waiting.length > 0) && (
+      <div className="flex min-w-0 shrink items-center gap-2 text-xs">
+        <ThreadStatusLabel status={thread.status} running={running} needsApproval={thread.waiting.length > 0} />
+        {members.length > 0 && <ThreadMembers thread={thread} members={members} />}
+      </div>
+    )
 
   return (
     // On a phone the thread is a full-screen page whose wrapper paints the safe
@@ -105,36 +107,48 @@ export function ThreadPanel({
       {/* Header — fixed h-10, matching the channel header on the left so both
           bottom borders land on the same line regardless of their contents. */}
       {/* Phone: a page you go back from, like every other one pushed over a list. */}
-      {!floatingHeaderOffset && isMobile && <MobilePageHeader
-        title={<FormattedMessage id="channel.thread.title" defaultMessage="Thread" />}
-        subtitle={channelName && '#' + channelName}
-        onBack={onClose}
-      >{threadInfo}</MobilePageHeader>}
-      {!floatingHeaderOffset && !isMobile && <div className="flex h-10 items-center justify-between gap-2 px-3 md:px-4 border-b border-border/40 shrink-0 bg-background">
-        <div className="flex min-w-0 flex-1 items-baseline gap-1.5">
-          <span className="text-sm font-semibold text-foreground shrink-0">
-            <FormattedMessage id="channel.thread.title" defaultMessage="Thread" />
-          </span>
-          {channelName && (
-            <span className="truncate text-xs text-muted-foreground">
-              <span aria-hidden="true">· </span>#{channelName}
-            </span>
-          )}
-        </div>
-        {threadInfo}
-        <button
-          type="button"
-          onClick={onClose}
-          title={intl.formatMessage({ id: 'common.close', defaultMessage: 'Close' })}
-          aria-label={intl.formatMessage({ id: 'common.close', defaultMessage: 'Close' })}
-          className="-mr-1.5 flex size-7 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary-hover hover:text-foreground"
+      {!floatingHeaderOffset && isMobile && (
+        <MobilePageHeader
+          title={<FormattedMessage id="channel.thread.title" defaultMessage="Thread" />}
+          subtitle={channelName && '#' + channelName}
+          onBack={onClose}
         >
-          <X className="h-4 w-4" />
-        </button>
-      </div>}
+          {threadInfo}
+        </MobilePageHeader>
+      )}
+      {!floatingHeaderOffset && !isMobile && (
+        <div className="flex h-10 items-center justify-between gap-2 px-3 md:px-4 border-b border-border/40 shrink-0 bg-background">
+          <div className="flex min-w-0 flex-1 items-baseline gap-1.5">
+            <span className="text-sm font-semibold text-foreground shrink-0">
+              <FormattedMessage id="channel.thread.title" defaultMessage="Thread" />
+            </span>
+            {channelName && (
+              <span className="truncate text-xs text-muted-foreground">
+                <span aria-hidden="true">· </span>#{channelName}
+              </span>
+            )}
+          </div>
+          {threadInfo}
+          <button
+            type="button"
+            onClick={onClose}
+            title={intl.formatMessage({ id: 'common.close', defaultMessage: 'Close' })}
+            aria-label={intl.formatMessage({ id: 'common.close', defaultMessage: 'Close' })}
+            className="-mr-1.5 flex size-7 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary-hover hover:text-foreground"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
 
-      <ScrollArea className="flex-1 min-h-0" viewportClassName={floatingHeaderOffset ? undefined : 'scroll-fade-y [--scroll-fade-gutter:0px]'}>
-        <div className="space-y-4 p-4" style={floatingHeaderOffset ? { paddingTop: `calc(${floatingHeaderOffset} + 12px)` } : undefined}>
+      <ScrollArea
+        className="flex-1 min-h-0"
+        viewportClassName={floatingHeaderOffset ? undefined : 'scroll-fade-y [--scroll-fade-gutter:0px]'}
+      >
+        <div
+          className="space-y-4 p-4"
+          style={floatingHeaderOffset ? { paddingTop: `calc(${floatingHeaderOffset} + 12px)` } : undefined}
+        >
           {floatingHeaderOffset && threadInfo}
           {/* Root message */}
           <MessageBubble message={rootMessage} agents={agents} isRoot />
@@ -165,7 +179,13 @@ export function ThreadPanel({
 
           {/* Replies */}
           {replies.map((msg) => (
-            <MessageBubble key={msg.id} message={msg} agents={agents} onRetrySend={onRetrySend} onDiscardSend={onDiscardSend} />
+            <MessageBubble
+              key={msg.id}
+              message={msg}
+              agents={agents}
+              onRetrySend={onRetrySend}
+              onDiscardSend={onDiscardSend}
+            />
           ))}
 
           {/* Typing indicators */}
@@ -178,7 +198,9 @@ export function ThreadPanel({
                   <FormattedMessage
                     id="channel.typing"
                     defaultMessage="{name} is typing"
-                    values={{ name: agent?.name ?? intl.formatMessage({ id: 'channel.agentFallback', defaultMessage: 'Bot' }) }}
+                    values={{
+                      name: agent?.name ?? intl.formatMessage({ id: 'channel.agentFallback', defaultMessage: 'Bot' }),
+                    }}
                   />
                 </span>
                 <TypingDots />
@@ -211,7 +233,10 @@ export function ThreadPanel({
             hasContext={images.items.length > 0}
             keepTextOnSend
             submitting={images.uploading}
-            placeholder={intl.formatMessage({ id: "channel.thread.replyPlaceholder", defaultMessage: "Reply in thread…" })}
+            placeholder={intl.formatMessage({
+              id: 'channel.thread.replyPlaceholder',
+              defaultMessage: 'Reply in thread…',
+            })}
             overlayLevel={floatingHeaderOffset ? 0 : 1}
           />
         ) : (
@@ -222,7 +247,10 @@ export function ThreadPanel({
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder={intl.formatMessage({ id: 'channel.thread.replyPlaceholder', defaultMessage: 'Reply in thread…' })}
+              placeholder={intl.formatMessage({
+                id: 'channel.thread.replyPlaceholder',
+                defaultMessage: 'Reply in thread…',
+              })}
               rows={1}
               className={COMPOSER_TEXTAREA_CLASS}
             />
@@ -242,26 +270,23 @@ function ThreadMembers({ thread, members }: { thread: ChannelThread; members: Ag
   const api = useChatApi()
   const intl = useIntl()
   const [open, setOpen] = useState(false)
-  const [removing, setRemoving] = useState<number | null>(null)
-  const [failed, setFailed] = useState(false)
   const visible = members.slice(0, 3)
   const extra = members.length - visible.length
 
-  const remove = async (agentId: number) => {
-    setRemoving(agentId)
-    setFailed(false)
-    try {
-      // The thread_updated event that follows refreshes the member list.
-      await api.channelThreadMemberRemove(thread.channelId, thread.rootMessageId, agentId)
-    } catch {
-      setFailed(true)
-    } finally {
-      setRemoving(null)
-    }
-  }
+  // The thread_updated event that follows refreshes the member list.
+  const remove = useMutation({
+    mutationFn: (agentId: number) => api.channelThreadMemberRemove(thread.channelId, thread.rootMessageId, agentId),
+  })
+  const removing = remove.isPending ? remove.variables : null
 
   return (
-    <Popover open={open} onOpenChange={(next) => { setOpen(next); if (!next) setFailed(false) }}>
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next)
+        if (!next && remove.isError) remove.reset()
+      }}
+    >
       <PopoverTrigger asChild>
         <button
           type="button"
@@ -280,21 +305,25 @@ function ThreadMembers({ thread, members }: { thread: ChannelThread; members: Ag
               </span>
             ))}
             {extra > 0 && (
-              <span className="pl-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">
-                +{extra}
-              </span>
+              <span className="pl-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">+{extra}</span>
             )}
           </span>
         </button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-72 p-1">
         <div className="px-2 pb-1 pt-1.5 text-xs text-muted-foreground">
-          <FormattedMessage id="channel.thread.membersHint" defaultMessage="Everyone here hears every reply. @mention a bot to bring it in." />
+          <FormattedMessage
+            id="channel.thread.membersHint"
+            defaultMessage="Everyone here hears every reply. @mention a bot to bring it in."
+          />
         </div>
         {members.map((a) => {
           const isOwner = a.id === thread.ownerAgentId
           return (
-            <div key={a.id} className="group/row flex h-8 items-center gap-2 rounded-lg px-2 text-sm hover:bg-row-hover">
+            <div
+              key={a.id}
+              className="group/row flex h-8 items-center gap-2 rounded-lg px-2 text-sm hover:bg-row-hover"
+            >
               <AgentAvatar agent={a} size="sm" className="size-4 shrink-0" />
               <span className={cn('min-w-0 flex-1 truncate', agentNameColor(a.id))}>{a.name}</span>
               {thread.activeAgentIds.includes(a.id) && (
@@ -309,20 +338,30 @@ function ThreadMembers({ thread, members }: { thread: ChannelThread; members: Ag
               )}
               <button
                 type="button"
-                onClick={() => void remove(a.id)}
+                onClick={() => remove.mutate(a.id)}
                 disabled={removing != null}
                 title={intl.formatMessage({ id: 'channel.thread.removeMember', defaultMessage: 'Remove from thread' })}
-                aria-label={intl.formatMessage({ id: 'channel.thread.removeMemberNamed', defaultMessage: 'Remove {name} from thread' }, { name: a.name })}
+                aria-label={intl.formatMessage(
+                  { id: 'channel.thread.removeMemberNamed', defaultMessage: 'Remove {name} from thread' },
+                  { name: a.name },
+                )}
                 className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-accent-hover hover:text-foreground focus-visible:opacity-100 group-hover/row:opacity-100 disabled:opacity-50 phone:opacity-100"
               >
-                {removing === a.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UserMinus className="h-3.5 w-3.5" />}
+                {removing === a.id ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <UserMinus className="h-3.5 w-3.5" />
+                )}
               </button>
             </div>
           )
         })}
-        {failed && (
+        {remove.isError && (
           <div className="flex items-center gap-2 px-2 py-1.5 text-xs text-destructive">
-            <FormattedMessage id="channel.thread.removeFailed" defaultMessage="Couldn't remove that member. Try again." />
+            <FormattedMessage
+              id="channel.thread.removeFailed"
+              defaultMessage="Couldn't remove that member. Try again."
+            />
           </div>
         )}
       </PopoverContent>
@@ -341,7 +380,13 @@ function nameNudge(name: string): string {
   return CJK.test(name) ? '-translate-y-px' : 'translate-y-[0.5px]'
 }
 
-function MessageBubble({ message, agents, isRoot = false, onRetrySend, onDiscardSend }: {
+function MessageBubble({
+  message,
+  agents,
+  isRoot = false,
+  onRetrySend,
+  onDiscardSend,
+}: {
   message: ChannelMessage
   agents: Agent[]
   isRoot?: boolean
@@ -363,7 +408,13 @@ function MessageBubble({ message, agents, isRoot = false, onRetrySend, onDiscard
     : intl.formatMessage({ id: 'channel.message.you', defaultMessage: 'You' })
 
   return (
-    <div className={cn('min-w-0 transition-opacity', isRoot && 'pb-4 border-b border-border/40', message.localState === 'sending' && 'opacity-60')}>
+    <div
+      className={cn(
+        'min-w-0 transition-opacity',
+        isRoot && 'pb-4 border-b border-border/40',
+        message.localState === 'sending' && 'opacity-60',
+      )}
+    >
       {/* Avatar + name + time on one header row, so the body below can span the
           panel's full width instead of being inset under an avatar gutter. */}
       {/* The avatar box is the icon's own size (no padding ring): a size-7 box
@@ -375,9 +426,11 @@ function MessageBubble({ message, agents, isRoot = false, onRetrySend, onDiscard
           broke the other (measured: "You" 0.66px, agent names 0.99px off),
           so it follows the name (nameNudge). */}
       <div className="mb-1.5 flex items-center gap-2">
-        {isAgent
-          ? <AgentAvatar agent={agent} size="sm" className={cn('size-4', nameNudge(name))} />
-          : <UserAvatar size="sm" className={cn('size-4', nameNudge(name))} />}
+        {isAgent ? (
+          <AgentAvatar agent={agent} size="sm" className={cn('size-4', nameNudge(name))} />
+        ) : (
+          <UserAvatar size="sm" className={cn('size-4', nameNudge(name))} />
+        )}
         <span className={cn('text-[13px] font-semibold', isAgent ? agentNameColor(agent?.id) : 'text-foreground')}>
           {name}
         </span>
@@ -394,7 +447,11 @@ function MessageBubble({ message, agents, isRoot = false, onRetrySend, onDiscard
         <ChannelImages attachments={message.attachments} className={message.content.trim() ? 'mt-2' : undefined} />
       )}
       {message.localState === 'failed' && (
-        <SendFailed className="pr-0" onRetry={() => onRetrySend?.(message.id)} onDiscard={() => onDiscardSend?.(message.id)} />
+        <SendFailed
+          className="pr-0"
+          onRetry={() => onRetrySend?.(message.id)}
+          onDiscard={() => onDiscardSend?.(message.id)}
+        />
       )}
     </div>
   )

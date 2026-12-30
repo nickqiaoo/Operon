@@ -11,7 +11,9 @@ vi.mock('../services/git-pr-summary.js', () => ({ generatePrSummary: vi.fn() }))
 
 describe('Git route errors', () => {
   let root: string
-  beforeEach(() => { root = mkdtempSync(join(tmpdir(), 'operon-git-route-')) })
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'operon-git-route-'))
+  })
   afterEach(() => rmSync(root, { recursive: true, force: true }))
 
   it('returns an unavailable response without passing it to the server error logger', async () => {
@@ -29,7 +31,8 @@ describe('Git route errors', () => {
     })
     expect(response.status).toBe(404)
     expect(await response.json()).toEqual({
-      error: 'Workspace directory is unavailable', code: 'WORKSPACE_UNAVAILABLE',
+      error: 'Workspace directory is unavailable',
+      code: 'WORKSPACE_UNAVAILABLE',
     })
     expect(unexpected).not.toHaveBeenCalled()
 

@@ -24,8 +24,10 @@ import type { Notification, UnreadCounts } from '../server/src/types/notificatio
  * 864px and downsampled with Lanczos for clean edges. Thinning further breaks
  * the ring at @1x.
  */
-const ICON_1X = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAASCAYAAABWzo5XAAABvUlEQVR4nG2UzSuEURTGfzPzYmXJQjaUz5kFo6SQZBbyZ5CpYTlZWMiGvTRJ2SjJyho1pNhSs5CkhoVYTBZTVuSjo+dOd955T93e+56P59z73HNOjHpJAN/a9wOTQB8QAHfAJfAY4dsAYjIEHAMfwK/Wj7c/AYZDMQ0gy16AW+/ACJACVoA36XNhMLdZksM+kAZGgQUFljy/FqAQBRYDkjJs67/XO+2gbBviypbJjvQpxfxLUZlNunWdI6BTuivgycvu1qtia4GGnPdO0QxcAF863QFQ9TI36ZtXbHccyOjnTMZWYFWn2QVegHHgRn4JvaKBnkqXCcSBKSsC6gAmgHngGlgDuvTvxJVDRbGGwZaUbQ2VBTOyrXsv5hPeLrthkFWGpNAT4siufQ48RyTwX9tis4FYN+Ws2sAAPqVLi/S4asae2uQW2APm5Fc0h7Iy5z0iEzpyVVc2XVz6wCM9r9hyuCCtyPB42JR+IOJqriAdJbXSz8lQEKnOVlKxLgJjwDRwKF9rKx+jAcwCrUGNE2tYq/RwM1uD14GEwWyM2KiIGiE2WmzEmE8dSK3ZPIMbVj3AlDgw3YMK9D7Clz9S33pd3mGavgAAAABJRU5ErkJggg=='
-const ICON_2X = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACQAAAAkCAYAAADhAJiYAAAEKUlEQVR4nL2Y34uWRRTHP++7q2VUhoXbyhrilReKBEJJlkaR1E0QBEUE2s2K9Gup/6CL2igoo7aCoBASxMvsIjDxKjGkhbwNzGglAkF9w1/tbpzle5Zv0/O8O68LHRieeeb8nHPmzJyZDvUwpO9sMb4auFP9S8DFSr5G6FTSdE3geuAxYCewGVgH3C5cD5gBzgAngGPAb2bYHDDPMmDI+tuBQ8BlCa1pl8SzvUXmQDCsb3jgy0LR38ANeW3O/tMDZYvxryTLZQ9szFPA7xJ6Hbgqxd4C9z1wD7BF4ZwAvlEI3bAZyRzIqCTcXxmW6wrjeIOsjcDbDWHeV2tUEoybsnl56QDwEvAcsBf4ADgn/Ky+r4v/FiVCwiYt8KC5pu/4UkblYtsthghPfL8A7m7hiZT/pFD0gMnrmsLI1qmCdnehexG6aiPAHzbjqQYjYvYripmlomg/2FZRynfaWekaKfD/svCgCY59JIWFh14FthY86YVVCl9m2Y6GmXfs/4TpOVjSZmebWd7TguwI97Jwf2mR3mXGrlT/XUvx91rWR+raKB0ZiW2OT6LDZvWkxlbIqDHgiOF/AV4oZv+84Y+ZwSWkkZNGf7j00jrNPr0w1rAOAp4FfjZB3yqDAp6x8Z9oh65N0nXmprkAe0zYUWPE+uEtdG6dAq6I/ogUvFjpIR8/ajx7HPGoHXrfNXhnTrvy4/JKxPxW4KS5PnZp1J+uMKgjXckTNixAIE6bpbssnh21OBY+M5o/gddsPcRWcNbwj5iMJsjxXcZzOpNotc6YzLBcE76pZZaFpz5X/DH8ARN8qmlfafAQ0pWZNiNbuE9FVe6gGwq3BowCb5n30isBbxbHzEMVZUYatMF27Yuypa9BTeCe21EY80ZlzdNm0PqlQpbQkRGpKEPyo4XqwwHKir4h67eomyDHdxrPWTvhO33akou6q58zlvZbGwQ45PjTxnNIrs+Zt9VOyZvy82xctCEFHDfiJyyjmiDH7zeeaevPa5sYsXYvsMYmkIdw6EK8YcMijFYeHQ7TNvPwFlZp9tSuqPVU8EdxR8vRETYsKIx4nrcj4zbgFRF2+S/k2AUbW1V5pcqwzUtH6EK6z5enfVP50bS4M4veN9dPFri2kFFTfixVoA21ZMjDttZ+1dmWHm+D4ZoCzfeVtS0lbLdgSPqTJjhq64SVqg6yZREX8GlRwq5tO2rKIj930Cnz0HBh3IMF7ce5uTXAGl0Yqor8tmvQNatvNhUeyrNsorgKndMVaa+yKq5OHxUXzpu6mwWDb2px2XvHFrvDPuFT2VJtf60xpVFP2syy9XRNntC1eYuy6rjw5VX7anHhHPgqXRo1qseGfg8JN/TgMKfQ5b/TLeuxoe055mvtuDVhyTAP9BxzMw9WY6qt88EqPHiHcMt+sKoxKOF/edL7Bwl/t6qRjfnNAAAAAElFTkSuQmCC'
+const ICON_1X =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAASCAYAAABWzo5XAAABvUlEQVR4nG2UzSuEURTGfzPzYmXJQjaUz5kFo6SQZBbyZ5CpYTlZWMiGvTRJ2SjJyho1pNhSs5CkhoVYTBZTVuSjo+dOd955T93e+56P59z73HNOjHpJAN/a9wOTQB8QAHfAJfAY4dsAYjIEHAMfwK/Wj7c/AYZDMQ0gy16AW+/ACJACVoA36XNhMLdZksM+kAZGgQUFljy/FqAQBRYDkjJs67/XO+2gbBviypbJjvQpxfxLUZlNunWdI6BTuivgycvu1qtia4GGnPdO0QxcAF863QFQ9TI36ZtXbHccyOjnTMZWYFWn2QVegHHgRn4JvaKBnkqXCcSBKSsC6gAmgHngGlgDuvTvxJVDRbGGwZaUbQ2VBTOyrXsv5hPeLrthkFWGpNAT4siufQ48RyTwX9tis4FYN+Ws2sAAPqVLi/S4asae2uQW2APm5Fc0h7Iy5z0iEzpyVVc2XVz6wCM9r9hyuCCtyPB42JR+IOJqriAdJbXSz8lQEKnOVlKxLgJjwDRwKF9rKx+jAcwCrUGNE2tYq/RwM1uD14GEwWyM2KiIGiE2WmzEmE8dSK3ZPIMbVj3AlDgw3YMK9D7Clz9S33pd3mGavgAAAABJRU5ErkJggg=='
+const ICON_2X =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACQAAAAkCAYAAADhAJiYAAAEKUlEQVR4nL2Y34uWRRTHP++7q2VUhoXbyhrilReKBEJJlkaR1E0QBEUE2s2K9Gup/6CL2igoo7aCoBASxMvsIjDxKjGkhbwNzGglAkF9w1/tbpzle5Zv0/O8O68LHRieeeb8nHPmzJyZDvUwpO9sMb4auFP9S8DFSr5G6FTSdE3geuAxYCewGVgH3C5cD5gBzgAngGPAb2bYHDDPMmDI+tuBQ8BlCa1pl8SzvUXmQDCsb3jgy0LR38ANeW3O/tMDZYvxryTLZQ9szFPA7xJ6Hbgqxd4C9z1wD7BF4ZwAvlEI3bAZyRzIqCTcXxmW6wrjeIOsjcDbDWHeV2tUEoybsnl56QDwEvAcsBf4ADgn/Ky+r4v/FiVCwiYt8KC5pu/4UkblYtsthghPfL8A7m7hiZT/pFD0gMnrmsLI1qmCdnehexG6aiPAHzbjqQYjYvYripmlomg/2FZRynfaWekaKfD/svCgCY59JIWFh14FthY86YVVCl9m2Y6GmXfs/4TpOVjSZmebWd7TguwI97Jwf2mR3mXGrlT/XUvx91rWR+raKB0ZiW2OT6LDZvWkxlbIqDHgiOF/AV4oZv+84Y+ZwSWkkZNGf7j00jrNPr0w1rAOAp4FfjZB3yqDAp6x8Z9oh65N0nXmprkAe0zYUWPE+uEtdG6dAq6I/ogUvFjpIR8/ajx7HPGoHXrfNXhnTrvy4/JKxPxW4KS5PnZp1J+uMKgjXckTNixAIE6bpbssnh21OBY+M5o/gddsPcRWcNbwj5iMJsjxXcZzOpNotc6YzLBcE76pZZaFpz5X/DH8ARN8qmlfafAQ0pWZNiNbuE9FVe6gGwq3BowCb5n30isBbxbHzEMVZUYatMF27Yuypa9BTeCe21EY80ZlzdNm0PqlQpbQkRGpKEPyo4XqwwHKir4h67eomyDHdxrPWTvhO33akou6q58zlvZbGwQ45PjTxnNIrs+Zt9VOyZvy82xctCEFHDfiJyyjmiDH7zeeaevPa5sYsXYvsMYmkIdw6EK8YcMijFYeHQ7TNvPwFlZp9tSuqPVU8EdxR8vRETYsKIx4nrcj4zbgFRF2+S/k2AUbW1V5pcqwzUtH6EK6z5enfVP50bS4M4veN9dPFri2kFFTfixVoA21ZMjDttZ+1dmWHm+D4ZoCzfeVtS0lbLdgSPqTJjhq64SVqg6yZREX8GlRwq5tO2rKIj930Cnz0HBh3IMF7ce5uTXAGl0Yqor8tmvQNatvNhUeyrNsorgKndMVaa+yKq5OHxUXzpu6mwWDb2px2XvHFrvDPuFT2VJtf60xpVFP2syy9XRNntC1eYuy6rjw5VX7anHhHPgqXRo1qseGfg8JN/TgMKfQ5b/TLeuxoe055mvtuDVhyTAP9BxzMw9WY6qt88EqPHiHcMt+sKoxKOF/edL7Bwl/t6qRjfnNAAAAAElFTkSuQmCC'
 
 function trayIcon(): Electron.NativeImage {
   if (process.platform !== 'darwin') {
@@ -148,7 +150,8 @@ export function createTray(actions: TrayActions, title: string): void {
  * needs nothing from the renderer.
  */
 export function watchTrayInbox(
-  storage: Pick<NotificationStorageAdapter, 'notificationList' | 'notificationUnreadCounts'> & Pick<ChannelStorageAdapter, 'getAgent'>,
+  storage: Pick<NotificationStorageAdapter, 'notificationList' | 'notificationUnreadCounts'> &
+    Pick<ChannelStorageAdapter, 'getAgent'>,
 ): () => void {
   let timer: NodeJS.Timeout | undefined
 
@@ -164,12 +167,14 @@ export function watchTrayInbox(
       const counts = storage.notificationUnreadCounts()
       inbox = {
         counts,
-        action: counts.action > 0
-          ? storage.notificationList({ unreadOnly: true, severity: 'action', limit: MENU_ROWS }).map(withIcon)
-          : [],
-        info: counts.total > counts.action
-          ? storage.notificationList({ unreadOnly: true, severity: 'info', limit: MENU_ROWS }).map(withIcon)
-          : [],
+        action:
+          counts.action > 0
+            ? storage.notificationList({ unreadOnly: true, severity: 'action', limit: MENU_ROWS }).map(withIcon)
+            : [],
+        info:
+          counts.total > counts.action
+            ? storage.notificationList({ unreadOnly: true, severity: 'info', limit: MENU_ROWS }).map(withIcon)
+            : [],
       }
       render()
     } catch (err) {

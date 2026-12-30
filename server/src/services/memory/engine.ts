@@ -204,9 +204,7 @@ export class MemoryEngine {
 
   getPage(type: MemoryType, slug: string): MemoryPage | null {
     const row = this.db
-      .prepare(
-        'SELECT type, slug, truth, revision, updated_at FROM memory_page WHERE type = ? AND slug = ?',
-      )
+      .prepare('SELECT type, slug, truth, revision, updated_at FROM memory_page WHERE type = ? AND slug = ?')
       .get(type, slug) as MemoryPageRow | undefined
     return row ? this.rowToPage(row) : null
   }
@@ -227,9 +225,7 @@ export class MemoryEngine {
           )
           .all(opts.type, limit) as MemoryPageRow[])
       : (this.db
-          .prepare(
-            'SELECT type, slug, truth, revision, updated_at FROM memory_page ORDER BY updated_at DESC LIMIT ?',
-          )
+          .prepare('SELECT type, slug, truth, revision, updated_at FROM memory_page ORDER BY updated_at DESC LIMIT ?')
           .all(limit) as MemoryPageRow[])
     return rows.map((r) => this.rowToPage(r))
   }
@@ -238,17 +234,15 @@ export class MemoryEngine {
     const existing = this.getPage(type, slug)
     if (!existing) return false
 
-    const timelineIds = (this.db
-      .prepare('SELECT id FROM memory_timeline WHERE page_type = ? AND page_slug = ?')
-      .all(type, slug) as { id: number }[]).map((r) => r.id)
+    const timelineIds = (
+      this.db.prepare('SELECT id FROM memory_timeline WHERE page_type = ? AND page_slug = ?').all(type, slug) as {
+        id: number
+      }[]
+    ).map((r) => r.id)
 
     const tx = this.db.transaction(() => {
-      this.db
-        .prepare('DELETE FROM memory_timeline WHERE page_type = ? AND page_slug = ?')
-        .run(type, slug)
-      this.db
-        .prepare('DELETE FROM memory_alias WHERE type = ? AND page_slug = ?')
-        .run(type, slug)
+      this.db.prepare('DELETE FROM memory_timeline WHERE page_type = ? AND page_slug = ?').run(type, slug)
+      this.db.prepare('DELETE FROM memory_alias WHERE type = ? AND page_slug = ?').run(type, slug)
       this.db.prepare('DELETE FROM memory_page WHERE type = ? AND slug = ?').run(type, slug)
     })
     tx()
@@ -276,11 +270,7 @@ export class MemoryEngine {
    * Returns [] for singleton types (one page by construction) and when no
    * embedding backend is available.
    */
-  async findDuplicateCandidates(
-    type: MemoryType,
-    truth: string,
-    k = 5,
-  ): Promise<DuplicateCandidate[]> {
+  async findDuplicateCandidates(type: MemoryType, truth: string, k = 5): Promise<DuplicateCandidate[]> {
     if (SINGLETON_TYPES.has(type)) return []
     if (!this.vectors) return []
     const vec = await generateEmbedding(truth)
@@ -358,11 +348,7 @@ export class MemoryEngine {
   }
 
   /** Timeline entries that pass `filter`, across pages, newest first. */
-  listTimeline(
-    types: MemoryType[] | undefined,
-    filter: MemoryReadFilter,
-    limit: number,
-  ): MemoryTimelineEntry[] {
+  listTimeline(types: MemoryType[] | undefined, filter: MemoryReadFilter, limit: number): MemoryTimelineEntry[] {
     const { clauses, params } = timelineFilterSql(filter)
     if (types && types.length > 0) {
       clauses.push(`t.page_type IN (${types.map(() => '?').join(',')})`)
@@ -411,16 +397,11 @@ export class MemoryEngine {
   // Upsert (§4.3 — slug resolver + persist)
   // ---------------------------------------------------------------------------
 
-  async createPage(
-    type: MemoryType,
-    slugHint: string,
-    truth: string,
-    timeline: TimelineInput,
-  ): Promise<UpsertResult> {
-	    if (!truth.trim()) throw new Error('truth is required')
-	    if (!timeline.entry.trim()) {
-	      throw new Error('timeline entry is required — every truth change must be explained')
-	    }
+  async createPage(type: MemoryType, slugHint: string, truth: string, timeline: TimelineInput): Promise<UpsertResult> {
+    if (!truth.trim()) throw new Error('truth is required')
+    if (!timeline.entry.trim()) {
+      throw new Error('timeline entry is required — every truth change must be explained')
+    }
 
     const truthVec = await this.embedTruth(type, slugHint, truth)
     const resolved = this.resolveSlug(type, slugHint)
@@ -465,9 +446,7 @@ export class MemoryEngine {
       await this.indexTimelineEntry(type, resolved.slug, timelineId, timeline.entry)
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
-      logger.warn(
-        `vector sync failed; FTS remains authoritative type=${type} slug=${resolved.slug} err=${msg}`,
-      )
+      logger.warn(`vector sync failed; FTS remains authoritative type=${type} slug=${resolved.slug} err=${msg}`)
     }
 
     return {
@@ -486,10 +465,10 @@ export class MemoryEngine {
     timeline: TimelineInput,
     opts: { baseRevision?: number; reuseLatestEntry?: boolean } = {},
   ): Promise<UpsertResult> {
-	    if (!truth.trim()) throw new Error('truth is required')
-	    if (!timeline.entry.trim()) {
-	      throw new Error('timeline entry is required — every truth change must be explained')
-	    }
+    if (!truth.trim()) throw new Error('truth is required')
+    if (!timeline.entry.trim()) {
+      throw new Error('timeline entry is required — every truth change must be explained')
+    }
 
     const truthVec = await this.embedTruth(type, slugHint, truth)
     const resolved = this.resolveSlug(type, slugHint)
@@ -546,9 +525,7 @@ export class MemoryEngine {
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
-      logger.warn(
-        `vector sync failed; FTS remains authoritative type=${type} slug=${resolved.slug} err=${msg}`,
-      )
+      logger.warn(`vector sync failed; FTS remains authoritative type=${type} slug=${resolved.slug} err=${msg}`)
     }
 
     return {
@@ -581,11 +558,7 @@ export class MemoryEngine {
    * revision versions the truth, so it stays put and an append can never make a
    * concurrent truth rewrite stale.
    */
-  async appendTimeline(
-    type: MemoryType,
-    slug: string,
-    timeline: TimelineInput,
-  ): Promise<UpsertResult> {
+  async appendTimeline(type: MemoryType, slug: string, timeline: TimelineInput): Promise<UpsertResult> {
     if (!timeline.entry.trim()) throw new Error('timeline entry is required')
 
     const now = Date.now()
@@ -595,9 +568,7 @@ export class MemoryEngine {
       const existing = this.getPage(type, slug)
       if (!existing) throw new MemoryPageNotFoundError(type, slug)
 
-      this.db
-        .prepare('UPDATE memory_page SET updated_at = ? WHERE type = ? AND slug = ?')
-        .run(now, type, slug)
+      this.db.prepare('UPDATE memory_page SET updated_at = ? WHERE type = ? AND slug = ?').run(now, type, slug)
 
       const r = this.db
         .prepare(
@@ -629,12 +600,7 @@ export class MemoryEngine {
     return { type, slug, revision, merged: false }
   }
 
-  async upsert(
-    type: MemoryType,
-    slugHint: string,
-    truth: string,
-    timeline: TimelineInput,
-  ): Promise<UpsertResult> {
+  async upsert(type: MemoryType, slugHint: string, truth: string, timeline: TimelineInput): Promise<UpsertResult> {
     const resolved = this.resolveSlug(type, slugHint)
     const existing = this.getPage(type, resolved.slug)
     if (existing) return this.replacePageTruth(type, slugHint, truth, timeline)
@@ -685,9 +651,7 @@ export class MemoryEngine {
     const wantKey = normalizeSlugKey(cleanHint)
     if (!wantKey) return null
 
-    const rows = this.db
-      .prepare('SELECT slug FROM memory_page WHERE type = ?')
-      .all(type) as { slug: string }[]
+    const rows = this.db.prepare('SELECT slug FROM memory_page WHERE type = ?').all(type) as { slug: string }[]
     const match = rows.find((r) => normalizeSlugKey(r.slug) === wantKey)
     if (match) return match.slug
 
@@ -727,9 +691,7 @@ export class MemoryEngine {
     if (ownsKey) return
 
     this.db
-      .prepare(
-        'INSERT OR IGNORE INTO memory_alias (type, alias_key, page_slug, created_at) VALUES (?, ?, ?, ?)',
-      )
+      .prepare('INSERT OR IGNORE INTO memory_alias (type, alias_key, page_slug, created_at) VALUES (?, ?, ?, ?)')
       .run(type, aliasKey, pageSlug, Date.now())
   }
 
@@ -738,11 +700,7 @@ export class MemoryEngine {
   // ---------------------------------------------------------------------------
 
   /** Embed a truth, warning if it is long enough to risk tail truncation. */
-  private async embedTruth(
-    type: MemoryType,
-    slug: string,
-    truth: string,
-  ): Promise<number[] | null> {
+  private async embedTruth(type: MemoryType, slug: string, truth: string): Promise<number[] | null> {
     if (truth.length > TRUTH_VEC_CHAR_BUDGET) {
       logger.warn(
         `truth exceeds embed budget (${truth.length} > ${TRUTH_VEC_CHAR_BUDGET} chars); ` +
@@ -753,11 +711,7 @@ export class MemoryEngine {
   }
 
   /** Store the single whole-truth vector for a page (upsert by stable id). */
-  private async storeTruthVector(
-    type: MemoryType,
-    slug: string,
-    vec: number[] | null,
-  ): Promise<void> {
+  private async storeTruthVector(type: MemoryType, slug: string, vec: number[] | null): Promise<void> {
     if (!this.vectors || !vec) return
     this.vectors.insert(VECTOR_COLLECTION, truthVecId(type, slug), vec, {
       category: 'truth',
@@ -766,12 +720,7 @@ export class MemoryEngine {
     })
   }
 
-  private async indexTimelineEntry(
-    type: MemoryType,
-    _slug: string,
-    timelineId: number,
-    entry: string,
-  ): Promise<void> {
+  private async indexTimelineEntry(type: MemoryType, _slug: string, timelineId: number, entry: string): Promise<void> {
     if (!this.vectors) return
     const embedding = await generateEmbedding(entry)
     if (!embedding) return
@@ -821,11 +770,11 @@ export class MemoryEngine {
           LIMIT ?`,
       )
       .all(MemoryEngine.BM25_TRUTH_WEIGHT, ...params) as Array<{
-        row_id: number
-        type: string
-        slug: string
-        bm25_score: number
-      }>
+      row_id: number
+      type: string
+      slug: string
+      bm25_score: number
+    }>
 
     return rows
       .filter((r) => isMemoryType(r.type))
@@ -868,11 +817,11 @@ export class MemoryEngine {
           LIMIT ?`,
       )
       .all(MemoryEngine.BM25_TIMELINE_WEIGHT, ...params) as Array<{
-        row_id: number
-        page_type: string
-        page_slug: string
-        bm25_score: number
-      }>
+      row_id: number
+      page_type: string
+      page_slug: string
+      bm25_score: number
+    }>
 
     return rows
       .filter((r) => isMemoryType(r.page_type))
@@ -943,8 +892,7 @@ export class MemoryEngine {
       const row = this.db
         .prepare('SELECT page_type, page_slug, occurred_at, created_at FROM memory_timeline WHERE id = ?')
         .get(timelineId) as
-        | { page_type: string; page_slug: string; occurred_at: number | null; created_at: number }
-        | undefined
+        { page_type: string; page_slug: string; occurred_at: number | null; created_at: number } | undefined
       if (!row || !isMemoryType(row.page_type)) return null
       if (!isInFilterPages(filter, row.page_type, row.page_slug)) return null
       if (!isInFilterTime(filter, row.occurred_at ?? row.created_at)) return null
@@ -1097,10 +1045,7 @@ export function buildFTS5Query(query: string): string | null {
 
   let result = positive.join(' OR ')
   if (negative.length > 0) {
-    result =
-      positive.length > 0
-        ? `(${result}) NOT (${negative.join(' OR ')})`
-        : `NOT (${negative.join(' OR ')})`
+    result = positive.length > 0 ? `(${result}) NOT (${negative.join(' OR ')})` : `NOT (${negative.join(' OR ')})`
   }
   return result || null
 }

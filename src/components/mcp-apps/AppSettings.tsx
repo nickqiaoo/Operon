@@ -117,6 +117,7 @@ export function AppSettings({ pluginId }: { pluginId: string }) {
   const catalog = useQuery(appCatalog(nodeId))
   const apps = catalog.data?.filter((a) => a.pluginId === pluginId && a.hasSettings) ?? []
   // One app is the plugin itself, and the page is already titled with its name.
-  const only = apps.length === 1 && intl.formatMessage({ id: 'settings.plugins.appSettings', defaultMessage: 'Settings' })
+  const only =
+    apps.length === 1 && intl.formatMessage({ id: 'settings.plugins.appSettings', defaultMessage: 'Settings' })
   return apps.map((a) => <ServerSettings key={a.id} id={a.id} title={only || (a.title ?? a.id)} />)
 }

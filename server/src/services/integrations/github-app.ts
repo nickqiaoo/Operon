@@ -74,11 +74,15 @@ export async function installationToken(repo: RepoRef): Promise<string> {
   if (cached && cached.expiresAt - TOKEN_SLACK_MS > Date.now()) return cached.token
   const installationId = await installationFor(repo)
   if (!installationId) {
-    throw new GithubAppError('not_installed', `The operon GitHub App is not installed on ${full}. Install it from Settings → GitHub.`)
+    throw new GithubAppError(
+      'not_installed',
+      `The operon GitHub App is not installed on ${full}. Install it from Settings → GitHub.`,
+    )
   }
   const minted = await mintGithubInstallationToken(installationId, full).catch((err: unknown) => {
     const e = err as { code?: string; message?: string }
-    if (e.code === 'github_no_access') throw new GithubAppError('no_access', e.message ?? 'No access to this repository.')
+    if (e.code === 'github_no_access')
+      throw new GithubAppError('no_access', e.message ?? 'No access to this repository.')
     throw err
   })
   const expiresAt = Date.parse(minted.expiresAt) || Date.now() + 55 * 60 * 1000
@@ -163,7 +167,11 @@ export async function getDefaultBranch(repo: RepoRef): Promise<string> {
 }
 
 export async function getPullRequest(repo: RepoRef, number: number): Promise<PullRequestRef | null> {
-  const { status, data } = await githubRequest<RawPull>(repo, 'GET', `/repos/${repo.owner}/${repo.name}/pulls/${number}`)
+  const { status, data } = await githubRequest<RawPull>(
+    repo,
+    'GET',
+    `/repos/${repo.owner}/${repo.name}/pulls/${number}`,
+  )
   return status === 404 ? null : toPull(data)
 }
 
@@ -184,7 +192,11 @@ export async function createPullRequest(
   return toPull(data)
 }
 
-export async function createIssueComment(repo: RepoRef, number: number, body: string): Promise<{ id: number; url: string }> {
+export async function createIssueComment(
+  repo: RepoRef,
+  number: number,
+  body: string,
+): Promise<{ id: number; url: string }> {
   const { data } = await githubRequest<{ id: number; html_url: string }>(
     repo,
     'POST',

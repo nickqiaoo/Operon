@@ -17,18 +17,20 @@ describe('opencode message mapper', () => {
   })
 
   it('flattens multi-part user content into text/file parts', () => {
-    const messages: ModelMessage[] = [{
-      role: 'user',
-      content: [
-        { type: 'text', text: 'look at this' },
-        {
-          type: 'file',
-          data: 'SGVsbG8=',
-          mediaType: 'image/png',
-          filename: 'hello.png',
-        },
-      ],
-    }]
+    const messages: ModelMessage[] = [
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: 'look at this' },
+          {
+            type: 'file',
+            data: 'SGVsbG8=',
+            mediaType: 'image/png',
+            filename: 'hello.png',
+          },
+        ],
+      },
+    ]
 
     const result = convertToOpencodeMessages(messages)
 
@@ -44,14 +46,18 @@ describe('opencode message mapper', () => {
   })
 
   it('warns and drops remote URL file inputs', () => {
-    const messages: ModelMessage[] = [{
-      role: 'user',
-      content: [{
-        type: 'file',
-        data: 'https://example.com/a.png',
-        mediaType: 'image/png',
-      }],
-    }]
+    const messages: ModelMessage[] = [
+      {
+        role: 'user',
+        content: [
+          {
+            type: 'file',
+            data: 'https://example.com/a.png',
+            mediaType: 'image/png',
+          },
+        ],
+      },
+    ]
 
     const result = convertToOpencodeMessages(messages)
 
@@ -64,12 +70,14 @@ describe('opencode message mapper', () => {
       { role: 'assistant', content: 'hello' },
       {
         role: 'tool',
-        content: [{
-          type: 'tool-result',
-          toolCallId: 'call-1',
-          toolName: 'search',
-          output: { type: 'text', value: 'ok' },
-        }],
+        content: [
+          {
+            type: 'tool-result',
+            toolCallId: 'call-1',
+            toolName: 'search',
+            output: { type: 'text', value: 'ok' },
+          },
+        ],
       },
     ]
 
@@ -96,25 +104,33 @@ describe('opencode message mapper', () => {
 
 describe('isCompactCommand', () => {
   it('returns true when the latest user message is /compact', () => {
-    expect(isCompactCommand([
-      { role: 'assistant', content: 'hi' },
-      { role: 'user', content: '/compact' },
-    ])).toBe(true)
+    expect(
+      isCompactCommand([
+        { role: 'assistant', content: 'hi' },
+        { role: 'user', content: '/compact' },
+      ]),
+    ).toBe(true)
   })
 
   it('returns true when the latest user content parts contain /compact', () => {
-    expect(isCompactCommand([{
-      role: 'user',
-      content: [{ type: 'text', text: '/compact' }],
-    }])).toBe(true)
+    expect(
+      isCompactCommand([
+        {
+          role: 'user',
+          content: [{ type: 'text', text: '/compact' }],
+        },
+      ]),
+    ).toBe(true)
   })
 
   it('returns false when the latest user message is not /compact', () => {
-    expect(isCompactCommand([
-      { role: 'user', content: '/compact' },
-      { role: 'assistant', content: 'ack' },
-      { role: 'user', content: 'hello' },
-    ])).toBe(false)
+    expect(
+      isCompactCommand([
+        { role: 'user', content: '/compact' },
+        { role: 'assistant', content: 'ack' },
+        { role: 'user', content: 'hello' },
+      ]),
+    ).toBe(false)
   })
 
   it('returns false when there is no user message', () => {

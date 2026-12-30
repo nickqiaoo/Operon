@@ -6,7 +6,11 @@ test('project webhooks default to the main chat and offer named choices only for
   await page.getByTestId('sidebar-group-projects-add').click()
   const project = page.getByTestId('new-project-dialog')
   await project.locator('#new-project-name').fill('Webhook test')
-  await project.locator('#new-project-instructions').fill('Review the current project and report any issues before the next release. Keep the original files unchanged.')
+  await project
+    .locator('#new-project-instructions')
+    .fill(
+      'Review the current project and report any issues before the next release. Keep the original files unchanged.',
+    )
   await project.getByRole('button', { name: /Add repository|添加仓库/i }).click()
   await page.getByRole('menuitem').first().click()
   await page.getByTestId('new-project-submit').click()

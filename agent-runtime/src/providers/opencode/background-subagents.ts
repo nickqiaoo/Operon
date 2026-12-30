@@ -22,7 +22,10 @@ export function childSessionOf(metadata: unknown): string | undefined {
 
 /** The report inside `<subagent …>…</subagent>`, without the wrapper. */
 function reportText(text: string): string {
-  return text.replace(/^\s*<subagent\b[^>]*>\s*/, '').replace(/\s*<\/subagent>\s*$/, '').trim()
+  return text
+    .replace(/^\s*<subagent\b[^>]*>\s*/, '')
+    .replace(/\s*<\/subagent>\s*$/, '')
+    .trim()
 }
 
 interface TrackedTask extends RuntimeBackgroundTask {
@@ -137,7 +140,12 @@ export class OpencodeBackgroundSubagents {
         task.reportDeadline ??= Date.now() + REPORT_GRACE_MS
         const state = typeof metadata.state === 'string' ? metadata.state : undefined
         if (task.status === 'running') {
-          task.status = state === 'error' || state === 'failed' ? 'failed' : state === 'cancelled' || state === 'interrupted' ? 'stopped' : 'completed'
+          task.status =
+            state === 'error' || state === 'failed'
+              ? 'failed'
+              : state === 'cancelled' || state === 'interrupted'
+                ? 'stopped'
+                : 'completed'
           task.endedAt = event.created
         }
         this.emit()
@@ -162,11 +170,16 @@ export class OpencodeBackgroundSubagents {
   private launched(callId: string, metadata: unknown, created: number): void {
     const name = this.toolNames.get(callId)
     const child = childSessionOf(metadata)
-    if (!name || !OPENCODE_SUBAGENT_TOOLS.has(name) || !child || !isRecord(metadata) || metadata.status !== 'running') return
+    if (!name || !OPENCODE_SUBAGENT_TOOLS.has(name) || !child || !isRecord(metadata) || metadata.status !== 'running')
+      return
     if (this.tasks.has(child)) return
     const input = this.toolInputs.get(callId) ?? {}
-    const description = typeof input.description === 'string' ? input.description
-      : typeof input.prompt === 'string' ? input.prompt.slice(0, 120) : 'Sub-agent'
+    const description =
+      typeof input.description === 'string'
+        ? input.description
+        : typeof input.prompt === 'string'
+          ? input.prompt.slice(0, 120)
+          : 'Sub-agent'
     this.tasks.set(child, {
       taskId: child,
       toolUseId: callId,

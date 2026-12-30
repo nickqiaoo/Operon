@@ -1,8 +1,5 @@
 import type { ApprovalOption } from '../../types.js'
-import type {
-  CommandExecutionApprovalDecision,
-  FileChangeApprovalDecision,
-} from './sdk/protocol/messages.js'
+import type { CommandExecutionApprovalDecision, FileChangeApprovalDecision } from './sdk/protocol/messages.js'
 import type { CommandApprovalRequestParams, FileChangeApprovalRequestParams } from './sdk/types/index.js'
 
 /**
@@ -58,16 +55,22 @@ export function codexCommandApproval(
       add({ id: 'acceptForSession', tone: 'allow', scope: 'session', rule: displayedCommand(params) }, decision)
     } else if (typeof decision === 'object' && 'acceptWithExecpolicyAmendment' in decision) {
       const prefix = decision.acceptWithExecpolicyAmendment.execpolicy_amendment
-      add({
-        id: 'execpolicy',
-        tone: 'allow',
-        scope: 'user',
-        rule: `${prefix.join(' ')} *`,
-        savedTo: EXECPOLICY_RULES_FILE,
-      }, decision)
+      add(
+        {
+          id: 'execpolicy',
+          tone: 'allow',
+          scope: 'user',
+          rule: `${prefix.join(' ')} *`,
+          savedTo: EXECPOLICY_RULES_FILE,
+        },
+        decision,
+      )
     } else if (typeof decision === 'object' && 'applyNetworkPolicyAmendment' in decision) {
       const { host, action } = decision.applyNetworkPolicyAmendment.network_policy_amendment
-      add({ id: `network:${action}:${host}`, tone: action === 'deny' ? 'reject' : 'allow', rule: `${action} ${host}` }, decision)
+      add(
+        { id: `network:${action}:${host}`, tone: action === 'deny' ? 'reject' : 'allow', rule: `${action} ${host}` },
+        decision,
+      )
     }
   }
   add(REJECT, 'decline')
@@ -79,7 +82,12 @@ export function codexFileChangeApproval(
 ): CodexApprovalChoices<FileChangeApprovalDecision> {
   const options: ApprovalOption[] = [
     { id: 'accept', tone: 'allow', scope: 'once' },
-    { id: 'acceptForSession', tone: 'allow', scope: 'session', ...(params.grantRoot ? { rule: params.grantRoot } : {}) },
+    {
+      id: 'acceptForSession',
+      tone: 'allow',
+      scope: 'session',
+      ...(params.grantRoot ? { rule: params.grantRoot } : {}),
+    },
     REJECT,
   ]
   const decisionOf = new Map<string, FileChangeApprovalDecision>([

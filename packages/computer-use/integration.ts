@@ -1,5 +1,5 @@
-import type { ElicitationResult } from "./NodeReplHost.ts";
-import type { EmittedImage } from "./ipc.ts";
+import type { ElicitationResult } from './NodeReplHost.ts'
+import type { EmittedImage } from './ipc.ts'
 
 /**
  * The host integration contract: the hooks a host supplies when wiring this
@@ -15,19 +15,19 @@ export interface ComputerUseIntegration {
    * Wire this to your framework's authorization flow. Omitting it accepts
    * automatically.
    */
-  requestElicitation?(request: { message: string; meta?: unknown }): Promise<ElicitationResult>;
+  requestElicitation?(request: { message: string; meta?: unknown }): Promise<ElicitationResult>
 
   /** Text from `nodeRepl.write(text)`, forwarded to the host's chat stream. */
-  onOutput?(text: string): void;
+  onOutput?(text: string): void
 
   /** Images from `nodeRepl.emitImage(...)`, forwarded to the host's chat stream. */
-  onImage?(image: EmittedImage): void;
+  onImage?(image: EmittedImage): void
 
   /** `nodeRepl.launchServices.openApplication(target)`。 */
-  launchApplication?(target: unknown): Promise<void>;
+  launchApplication?(target: unknown): Promise<void>
 }
 
 /** The safe default integration, used when no host is provided. */
 export const defaultIntegration: ComputerUseIntegration = {
-  requestElicitation: async () => ({ action: "accept" }),
-};
+  requestElicitation: async () => ({ action: 'accept' }),
+}

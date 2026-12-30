@@ -61,11 +61,14 @@ export interface ProviderMeta {
 
 /** Pi is the only source of built-in providers and endpoint defaults. */
 export const PROVIDER_META: Record<string, ProviderMeta> = Object.fromEntries(
-  apiKeyCatalogProviders().map((provider) => [provider.id, {
-    label: provider.name,
-    defaultBaseUrl: provider.baseUrl ?? '',
-    logo: provider.id,
-  }]),
+  apiKeyCatalogProviders().map((provider) => [
+    provider.id,
+    {
+      label: provider.name,
+      defaultBaseUrl: provider.baseUrl ?? '',
+      logo: provider.id,
+    },
+  ]),
 )
 
 let _storage: StorageAdapter | null = null
@@ -137,7 +140,7 @@ export function normalizeProviderConfig(providerId: string, config: ProviderConf
  */
 export async function fetchProviderModels(
   providerId: string,
-  configOverride?: ProviderConfig
+  configOverride?: ProviderConfig,
 ): Promise<ProviderModel[]> {
   const config = normalizeProviderConfig(providerId, configOverride ?? getProviderConfig(providerId))
   const apiKey = config.apiKey
@@ -153,7 +156,8 @@ export async function fetchProviderModels(
 
   // Their own list endpoints need signed requests, or list what the account has not deployed.
   if (cloudProvider(providerId)) {
-    if (!isProviderUsable(providerId, config)) throw new Error(`${getProviderMeta(providerId).label} is not fully configured`)
+    if (!isProviderUsable(providerId, config))
+      throw new Error(`${getProviderMeta(providerId).label} is not fully configured`)
     return catalogModels(providerId)
   }
 
@@ -194,7 +198,7 @@ async function fetchAnthropicModels(apiKey: string, baseUrl?: string): Promise<P
     const body = await res.text()
     throw new Error(`Anthropic API error ${res.status}: ${body}`)
   }
-  const data = await res.json() as { data: Array<{ id: string; display_name?: string }> }
+  const data = (await res.json()) as { data: Array<{ id: string; display_name?: string }> }
   return (data.data ?? []).map((m) => ({
     id: m.id,
     name: m.display_name || m.id,
@@ -210,12 +214,15 @@ async function fetchGoogleModels(apiKey: string, baseUrl: string): Promise<Provi
     const body = await res.text()
     throw new Error(`Google API error ${res.status}: ${body}`)
   }
-  const data = await res.json() as {
+  const data = (await res.json()) as {
     models: Array<{ name: string; displayName?: string; supportedGenerationMethods?: string[] }>
   }
   return (data.models ?? [])
     .filter((model) => model.supportedGenerationMethods?.includes('generateContent'))
-    .map((model) => ({ id: model.name.replace(/^models\//, ''), name: model.displayName || model.name.replace(/^models\//, '') }))
+    .map((model) => ({
+      id: model.name.replace(/^models\//, ''),
+      name: model.displayName || model.name.replace(/^models\//, ''),
+    }))
 }
 
 /** `GET /models` in the OpenAI shape, sorted by id. Omit authorization for keyless endpoints. */
@@ -225,19 +232,25 @@ async function listOpenAiCompatibleModels(
   providerLabel: string,
 ): Promise<ProviderModel[]> {
   const res = await fetch(modelsUrl, {
-    headers: apiKey ? { 'Authorization': `Bearer ${apiKey}` } : {},
+    headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
   })
   if (!res.ok) {
     const body = await res.text()
     throw new Error(`${providerLabel} API error ${res.status}: ${body}`)
   }
   // Vercel AI Gateway also lists embedding, image, video, speech… models; others send no `type`.
-  const data = await res.json() as {
+  const data = (await res.json()) as {
     data: Array<{ id: string; type?: string; capabilities?: { completion_chat?: boolean; function_calling?: boolean } }>
   }
   return (data.data ?? [])
-    .filter((m) => (m.type === undefined || m.type === 'language' || (m.type === 'base' && m.capabilities?.completion_chat === true))
-      && m.capabilities?.completion_chat !== false && m.capabilities?.function_calling !== false)
+    .filter(
+      (m) =>
+        (m.type === undefined ||
+          m.type === 'language' ||
+          (m.type === 'base' && m.capabilities?.completion_chat === true)) &&
+        m.capabilities?.completion_chat !== false &&
+        m.capabilities?.function_calling !== false,
+    )
     .sort((a, b) => a.id.localeCompare(b.id))
     .map((m) => ({ id: m.id, name: m.id }))
 }

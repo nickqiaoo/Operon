@@ -11,8 +11,14 @@ const COPY = {
     lead: 'Ask Codex to make the case for an approach and Claude Code to push back. Both read the same channel, so the second answer builds on the first.',
     alt: 'In the invoice-pdfs channel, Codex argues for caching rendered PDFs, Claude Code pushes back on where to store them, and Codex files the decision as a Board task',
     features: [
-      { title: 'Follow a thread', desc: 'Attach a screenshot, start a thread for a question, and see which agents are replying.' },
-      { title: 'Act on a decision', desc: 'Answer approval requests in the thread or ask an agent to create a task on the project board.' },
+      {
+        title: 'Follow a thread',
+        desc: 'Attach a screenshot, start a thread for a question, and see which agents are replying.',
+      },
+      {
+        title: 'Act on a decision',
+        desc: 'Answer approval requests in the thread or ask an agent to create a task on the project board.',
+      },
     ],
   },
   zh: {
@@ -22,7 +28,10 @@ const COPY = {
     alt: '在 invoice-pdfs 频道里，Codex 主张缓存生成好的 PDF，Claude Code 对存放位置提出异议，最后 Codex 把结论建成 Board 任务',
     features: [
       { title: '每个问题单开讨论串', desc: '发消息时可以附上截图。谁正在回复、哪条讨论有新消息，在频道里都能看到。' },
-      { title: '从讨论到任务', desc: 'Agent 请求权限时，可以直接在讨论串里批准。方案定下来后，让它在项目看板上建个任务。' },
+      {
+        title: '从讨论到任务',
+        desc: 'Agent 请求权限时，可以直接在讨论串里批准。方案定下来后，让它在项目看板上建个任务。',
+      },
     ],
   },
 }
@@ -35,8 +44,12 @@ export function ChannelsSection() {
         <Eyebrow>{t.label}</Eyebrow>
         <Title>{t.title}</Title>
         <Lead>{t.lead}</Lead>
-        <div className="mt-8"><ThemedShot light={light} dark={dark} alt={t.alt} aspect="1440 / 900" /></div>
-        <div className="mt-8"><FeatureList items={t.features} columns={2} /></div>
+        <div className="mt-8">
+          <ThemedShot light={light} dark={dark} alt={t.alt} aspect="1440 / 900" />
+        </div>
+        <div className="mt-8">
+          <FeatureList items={t.features} columns={2} />
+        </div>
       </Reveal>
     </Section>
   )

@@ -1011,7 +1011,13 @@ export function specNoticeText(specNumber: number, body: string): string {
 }
 
 /** A step of the build stopped on an error: the coordinator looks first. */
-export function stepFailedMessage(input: { specNumber: number; step: string; reason: string; role?: string; ticketNumber?: number }): string {
+export function stepFailedMessage(input: {
+  specNumber: number
+  step: string
+  reason: string
+  role?: string
+  ticketNumber?: number
+}): string {
   const target = input.role
     ? `role: "${input.role}"${input.ticketNumber != null ? `, ticket: ${input.ticketNumber}` : ''}`
     : 'role: ...'
@@ -1024,7 +1030,12 @@ export function stepFailedMessage(input: { specNumber: number; step: string; rea
   ].join('\n')
 }
 
-export function integrationMessage(input: { specNumber: number; branch: string; target: string; files: string[] }): string {
+export function integrationMessage(input: {
+  specNumber: number
+  branch: string
+  target: string
+  files: string[]
+}): string {
   return [
     `The user signed spec #${input.specNumber} off, but merging \`${input.target}\` into \`${input.branch}\` conflicts in ${input.files.map((f) => `\`${f}\``).join(', ') || 'some files'}.`,
     '',

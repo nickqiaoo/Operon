@@ -3,5 +3,5 @@ import { getSelectedNodeId } from './web-auth'
 
 /** On Web, the tab's primary transport can be a different host after a reload. */
 export function machineStorageKey(nodeId?: string) {
-  return nodeId ?? (__APP_TARGET__ === 'web' ? getSelectedNodeId() ?? LOCAL_NODE : LOCAL_NODE)
+  return nodeId ?? (__APP_TARGET__ === 'web' ? (getSelectedNodeId() ?? LOCAL_NODE) : LOCAL_NODE)
 }

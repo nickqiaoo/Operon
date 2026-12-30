@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo } from "react"
-import { useOtherMachines } from "@/components/project/RemoteMachineTrees"
-import { useProjectStore, type Project } from "@/stores/project-store"
-import type { DelegationMachine } from "@shared/delegations"
+import { useCallback, useEffect, useMemo } from 'react'
+import { useOtherMachines } from '@/components/project/RemoteMachineTrees'
+import { useProjectStore, type Project } from '@/stores/project-store'
+import type { DelegationMachine } from '@shared/delegations'
 
 export interface MobileMachineTree {
   machine: DelegationMachine
@@ -24,19 +24,19 @@ export function useMobileMachineTrees(): { trees: MobileMachineTree[]; refresh: 
   const dropRemoteProjects = useProjectStore((s) => s.dropRemoteProjects)
 
   const online = useMemo(() => machines.filter((machine) => machine.online), [machines])
-  const onlineKey = online.map((machine) => machine.nodeId).join("\n")
+  const onlineKey = online.map((machine) => machine.nodeId).join('\n')
 
   const refresh = useCallback(() => {
-    for (const nodeId of onlineKey.split("\n").filter(Boolean)) void loadRemoteProjects(nodeId)
+    for (const nodeId of onlineKey.split('\n').filter(Boolean)) void loadRemoteProjects(nodeId)
   }, [onlineKey, loadRemoteProjects])
 
   // Read each tree when its machine comes online (and again each time it does).
   useEffect(refresh, [refresh])
 
   // Forget the tree of a machine that left the account.
-  const listedKey = machines.map((machine) => machine.nodeId).join("\n")
+  const listedKey = machines.map((machine) => machine.nodeId).join('\n')
   useEffect(() => {
-    const listed = new Set(listedKey.split("\n").filter(Boolean))
+    const listed = new Set(listedKey.split('\n').filter(Boolean))
     for (const nodeId of Object.keys(useProjectStore.getState().remoteProjects)) {
       if (!listed.has(nodeId)) dropRemoteProjects(nodeId)
     }

@@ -13,26 +13,33 @@ const apiUrl = `http://127.0.0.1:${process.env.PW_CI_SERVER_PORT ?? 4100}/api`
 const json = async <T>(response: Promise<APIResponse>) => {
   const result = await response
   expect(result.ok(), await result.text()).toBe(true)
-  return await result.json() as T
+  return (await result.json()) as T
 }
 
 /** A repository with a commit, so a card can be given a worktree. */
 async function createRepository(page: Page) {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'operon-task-chat-'))
   writeFileSync(join(root, 'README.md'), '# Shop\n')
-  const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=e2e', '-c', 'user.email=e2e@example.com', ...args], { cwd: root })
+  const git = (...args: string[]) =>
+    execFileSync('git', ['-c', 'user.name=e2e', '-c', 'user.email=e2e@example.com', ...args], { cwd: root })
   git('init', '-b', 'main')
   git('add', '.')
   git('commit', '-m', 'init')
-  const { project } = await json<{ project: Project }>(page.request.post(`${apiUrl}/projects`, { data: { name: 'shop', rootPath: root } }))
-  await json<{ workspace: Workspace }>(page.request.post(`${apiUrl}/projects/${project.id}/workspaces`, {
-    data: { name: 'shop-main', branchName: 'main', worktreePath: root },
-  }))
+  const { project } = await json<{ project: Project }>(
+    page.request.post(`${apiUrl}/projects`, { data: { name: 'shop', rootPath: root } }),
+  )
+  await json<{ workspace: Workspace }>(
+    page.request.post(`${apiUrl}/projects/${project.id}/workspaces`, {
+      data: { name: 'shop-main', branchName: 'main', worktreePath: root },
+    }),
+  )
   return project
 }
 
-const createTask = async (page: Page, data: object) => (await json<{ task: TaskDetail }>(page.request.post(`${apiUrl}/tasks`, { data }))).task
-const readTask = async (page: Page, id: number) => (await json<{ task: TaskDetail }>(page.request.get(`${apiUrl}/tasks/${id}`))).task
+const createTask = async (page: Page, data: object) =>
+  (await json<{ task: TaskDetail }>(page.request.post(`${apiUrl}/tasks`, { data }))).task
+const readTask = async (page: Page, id: number) =>
+  (await json<{ task: TaskDetail }>(page.request.get(`${apiUrl}/tasks/${id}`))).task
 const openBoard = async (page: Page) => {
   await page.reload()
   await page.getByTestId('sidebar').getByRole('button', { name: 'Board', exact: true }).click()
@@ -47,7 +54,11 @@ test.describe('A card dispatched to a conversation', () => {
 
   test('works in an ordinary conversation that the card follows', async ({ page }, testInfo) => {
     const project = await createRepository(page)
-    const task = await createTask(page, { projectId: project.id, title: 'Round prices', description: 'Once, at the end.' })
+    const task = await createTask(page, {
+      projectId: project.id,
+      title: 'Round prices',
+      description: 'Once, at the end.',
+    })
     await setFakeScript('claude-permission')
     await openBoard(page)
     await page.getByText('Round prices', { exact: true }).click()
@@ -75,10 +86,15 @@ test.describe('A card dispatched to a conversation', () => {
     await expect.poll(status).toBe('in_review')
     await expect(page.getByTestId('sidebar').getByText(`#${task.number} Round prices`).first()).toBeVisible()
     const { activity } = await readTask(page, task.id)
-    expect(activity.filter(a => a.kind === 'comment').map(a => a.actorType)).toEqual(['agent'])
+    expect(activity.filter((a) => a.kind === 'comment').map((a) => a.actorType)).toEqual(['agent'])
     await openBoard(page)
     await page.getByTestId('sidebar').getByRole('button', { name: 'Expand shop' }).click()
-    await expect(page.getByTestId('sidebar').getByRole('button', { name: `#${task.number} Round prices` }).first()).toBeVisible()
+    await expect(
+      page
+        .getByTestId('sidebar')
+        .getByRole('button', { name: `#${task.number} Round prices` })
+        .first(),
+    ).toBeVisible()
     await page.screenshot({ path: testInfo.outputPath('5-board.png') })
     await page.getByTestId('board-column-in_review').getByText('Round prices', { exact: true }).click()
     await expect(page.getByText('Command finished', { exact: false }).last()).toBeVisible()
@@ -88,7 +104,12 @@ test.describe('A card dispatched to a conversation', () => {
     const before = (await readTask(page, task.id)).executionChatId
     await setFakeScript('echo')
     await json(page.request.post(`${apiUrl}/tasks/${task.id}/comments`, { data: { body: 'Also the refunds' } }))
-    await expect.poll(async () => (await readTask(page, task.id)).activity.filter(a => a.actorType === 'agent' && a.kind === 'comment').at(-1)?.body)
+    await expect
+      .poll(
+        async () =>
+          (await readTask(page, task.id)).activity.filter((a) => a.actorType === 'agent' && a.kind === 'comment').at(-1)
+            ?.body,
+      )
       .toContain('Also the refunds')
     expect((await readTask(page, task.id)).executionChatId).toBe(before)
   })
@@ -126,12 +147,23 @@ test.describe('A card dispatched to a conversation', () => {
     await page.getByTestId('new-project-dialog').locator('#new-project-name').fill('Store')
     await page.getByTestId('new-project-submit').click()
     await expect(page.getByTestId('project-title')).toHaveText('Store')
-    const { items: [store] } = await json<{ items: LogicalProject[] }>(page.request.get(`${apiUrl}/logical-projects`))
-    const parent = await createTask(page, { projectId: repository.id, title: 'Checkout', description: 'Prices are in cents.' })
+    const {
+      items: [store],
+    } = await json<{ items: LogicalProject[] }>(page.request.get(`${apiUrl}/logical-projects`))
+    const parent = await createTask(page, {
+      projectId: repository.id,
+      title: 'Checkout',
+      description: 'Prices are in cents.',
+    })
     const child = await createTask(page, { projectId: repository.id, title: 'Checkout API', parentTaskId: parent.id })
-    await json(page.request.post(`${apiUrl}/logical-projects/${store.logicalProjectId}/links`, {
-      data: { linkId: crypto.randomUUID(), target: { nodeId: store.coordinatorRef.nodeId, kind: 'task', id: parent.id } },
-    }))
+    await json(
+      page.request.post(`${apiUrl}/logical-projects/${store.logicalProjectId}/links`, {
+        data: {
+          linkId: crypto.randomUUID(),
+          target: { nodeId: store.coordinatorRef.nodeId, kind: 'task', id: parent.id },
+        },
+      }),
+    )
     await setFakeScript('default')
 
     const overview = page.getByTestId('project-overview')
@@ -154,7 +186,9 @@ test.describe('A card dispatched to a conversation', () => {
     await expect(page.getByTestId('project-thread').getByTestId('message-user')).toContainText('Prices are in cents.')
     await page.screenshot({ path: testInfo.outputPath('3-thread.png') })
     // The project chat hears about it like any other thread.
-    await expect(page.getByTestId('logical-project-page').getByTestId('message-assistant').first()).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByTestId('logical-project-page').getByTestId('message-assistant').first()).toBeVisible({
+      timeout: 15_000,
+    })
   })
 
   test('goes from the assignee menu to a Worker of the Project picked in the form', async ({ page }, testInfo) => {
@@ -194,7 +228,9 @@ test.describe('A card dispatched to a conversation', () => {
     const { executionChatId, project } = await readTask(page, task.id)
     expect(project?.name).toBe('Store')
     await page.getByTestId('sidebar').getByText('Store', { exact: true }).click()
-    await expect(page.getByTestId('project-overview').getByTestId(`work-row-${executionChatId}`)).toContainText('Round prices')
+    await expect(page.getByTestId('project-overview').getByTestId(`work-row-${executionChatId}`)).toContainText(
+      'Round prices',
+    )
     await page.screenshot({ path: testInfo.outputPath('3-overview.png') })
   })
 
@@ -210,7 +246,9 @@ test.describe('A card dispatched to a conversation', () => {
     await page.getByRole('option', { name: /^fake$/i }).click()
     await expect(create.getByRole('button', { name: 'Create task' })).toHaveCount(0)
     await create.getByRole('button', { name: 'Create & dispatch' }).click()
-    await expect(page.getByTestId('dispatch-task-dialog').getByRole('combobox', { name: 'Agent' })).toContainText(/fake/i)
+    await expect(page.getByTestId('dispatch-task-dialog').getByRole('combobox', { name: 'Agent' })).toContainText(
+      /fake/i,
+    )
   })
   test('runs in the permission mode picked in the form, and offers it again next time', async ({ page }, testInfo) => {
     const repository = await createRepository(page)
@@ -242,11 +280,17 @@ test.describe('A card dispatched to a conversation', () => {
       Waiting: { status: 'in_progress', specStage: 'awaiting_design' },
     }
     for (const name of Object.keys(states)) await createTask(page, { projectId: repository.id, title: `${name} card` })
-    await page.route(url => url.pathname === '/api/tasks', async route => {
-      const response = await route.fetch()
-      const body = await response.json() as { tasks: TaskDetail[] }
-      await route.fulfill({ response, json: { ...body, tasks: body.tasks.map(task => ({ ...task, ...states[task.title.split(' ')[0]] })) } })
-    })
+    await page.route(
+      (url) => url.pathname === '/api/tasks',
+      async (route) => {
+        const response = await route.fetch()
+        const body = (await response.json()) as { tasks: TaskDetail[] }
+        await route.fulfill({
+          response,
+          json: { ...body, tasks: body.tasks.map((task) => ({ ...task, ...states[task.title.split(' ')[0]] })) },
+        })
+      },
+    )
     await openBoard(page)
     const card = (name: string) => page.locator('.shadow-card').filter({ hasText: `${name} card` })
     await expect(card('Failed')).toContainText('Failed')

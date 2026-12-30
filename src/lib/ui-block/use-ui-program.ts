@@ -9,8 +9,12 @@ import UiWorker from './runtime.worker?worker'
 const inputs = new Map<string, UiState>()
 
 function hasControl(element: UiElement): boolean {
-  return element.type === 'slider' || element.type === 'checkbox' ||
-    (element.type === 'button' && element.children.length > 0) || element.children.some(hasControl)
+  return (
+    element.type === 'slider' ||
+    element.type === 'checkbox' ||
+    (element.type === 'button' && element.children.length > 0) ||
+    element.children.some(hasControl)
+  )
 }
 
 type View = { id: string; elements: UiElement[]; dispatch: (event: UiInput) => void }

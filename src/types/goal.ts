@@ -3,13 +3,7 @@
  * Field set + status predicates decoded from Codex desktop (`sp`/`cp`).
  */
 
-export type CodexGoalStatus =
-  | 'active'
-  | 'paused'
-  | 'blocked'
-  | 'usageLimited'
-  | 'budgetLimited'
-  | 'complete'
+export type CodexGoalStatus = 'active' | 'paused' | 'blocked' | 'usageLimited' | 'budgetLimited' | 'complete'
 
 export interface CodexGoal {
   objective: string

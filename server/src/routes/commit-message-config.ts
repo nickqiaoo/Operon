@@ -1,8 +1,5 @@
 import { Hono } from 'hono'
-import {
-  getCommitMessageConfig,
-  setCommitMessageConfig,
-} from '../services/commit-message-config.js'
+import { getCommitMessageConfig, setCommitMessageConfig } from '../services/commit-message-config.js'
 
 export function commitMessageConfigRoutes() {
   const router = new Hono()

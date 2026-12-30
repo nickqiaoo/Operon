@@ -4,13 +4,22 @@ import { describe, expect, it, vi } from 'vitest'
 import type { ActiveEntry } from './active-conversations'
 import { useNavigationStore } from '@/stores/navigation-store'
 import { useProjectStore } from '@/stores/project-store'
-import { focusChatTarget, notificationsByMachine, openFocusChat, readFocusNotifications, watchFocusNode } from './active-focus'
+import {
+  focusChatTarget,
+  notificationsByMachine,
+  openFocusChat,
+  readFocusNotifications,
+  watchFocusNode,
+} from './active-focus'
 
 const mocks = vi.hoisted(() => ({
-  read: vi.fn(), owner: vi.fn(), close: vi.fn(), release: vi.fn(),
+  read: vi.fn(),
+  owner: vi.fn(),
+  close: vi.fn(),
+  release: vi.fn(),
 }))
-vi.mock('./chat-api-context', async original => ({
-  ...await original<typeof import('./chat-api-context')>(),
+vi.mock('./chat-api-context', async (original) => ({
+  ...(await original<typeof import('./chat-api-context')>()),
   apiOn: (node?: string) => ({
     coordinatorOwner: (id: number) => mocks.owner(node, id),
     inboxMarkRead: (payload: object) => mocks.read(node, payload),
@@ -20,18 +29,40 @@ vi.mock('./event-stream', () => ({ subscribeEvents: () => ({ close: mocks.close 
 vi.mock('./chat-status-events', () => ({ watchChatStatus: () => mocks.release }))
 
 const entry = (nodeId?: string, taskId: number | null = null): ActiveEntry => ({
-  nodeId, group: 'needs', key: 'chat:7', title: 'Release', chatId: 7, workspaceId: 1, projectId: 1, at: 100,
+  nodeId,
+  group: 'needs',
+  key: 'chat:7',
+  title: 'Release',
+  chatId: 7,
+  workspaceId: 1,
+  projectId: 1,
+  at: 100,
   notification: {
-    id: 8, kind: 'chat_complete', severity: 'info', projectId: 1, workspaceId: 1, chatId: 7, taskId,
-    agentId: null, title: 'Release', body: null, sourceKey: 'chat:7', readAt: null, archivedAt: null,
-    createdAt: 100, updatedAt: 100,
+    id: 8,
+    kind: 'chat_complete',
+    severity: 'info',
+    projectId: 1,
+    workspaceId: 1,
+    chatId: 7,
+    taskId,
+    agentId: null,
+    title: 'Release',
+    body: null,
+    sourceKey: 'chat:7',
+    readAt: null,
+    archivedAt: null,
+    createdAt: 100,
+    updatedAt: 100,
   },
 })
 
 describe('desktop Focus', () => {
   it('groups same-number notifications by host and never marks an offline copy read', async () => {
     const groups = notificationsByMachine([entry(), entry('air'), { ...entry('other'), offline: true }])
-    expect([...groups]).toEqual([[undefined, [8]], ['air', [8]]])
+    expect([...groups]).toEqual([
+      [undefined, [8]],
+      ['air', [8]],
+    ])
     await readFocusNotifications(new QueryClient(), 'air', groups.get('air')!)
     expect(mocks.read).toHaveBeenCalledWith('air', { ids: [8] })
   })
@@ -49,7 +80,10 @@ describe('desktop Focus', () => {
 
   it('opens the owning project, bot or task without calling the local opener', async () => {
     const local = vi.fn()
-    for (const owner of [{ kind: 'bot', botId: 2 }, { kind: 'project', logicalProjectId: 'release' }]) {
+    for (const owner of [
+      { kind: 'bot', botId: 2 },
+      { kind: 'project', logicalProjectId: 'release' },
+    ]) {
       mocks.owner.mockResolvedValueOnce({ owner })
       await openFocusChat(entry('air'), local)
       expect(mocks.owner).toHaveBeenCalledWith('air', 7)
@@ -93,11 +127,21 @@ describe('desktop Focus', () => {
 })
 
 describe('a tapped notification', () => {
-  const workspace = { id: 6, projectId: 1, name: 'main', branchName: 'main', worktreePath: '/repo', createdAt: 0, updatedAt: 0 }
+  const workspace = {
+    id: 6,
+    projectId: 1,
+    name: 'main',
+    branchName: 'main',
+    worktreePath: '/repo',
+    createdAt: 0,
+    updatedAt: 0,
+  }
 
   it('opens a chat whose workspace is known without asking the machine', async () => {
     mocks.owner.mockClear()
-    useProjectStore.setState({ projects: [{ id: 1, name: 'operon', rootPath: '/repo', createdAt: 0, updatedAt: 0, workspaces: [workspace] }] })
+    useProjectStore.setState({
+      projects: [{ id: 1, name: 'operon', rootPath: '/repo', createdAt: 0, updatedAt: 0, workspaces: [workspace] }],
+    })
     expect(await focusChatTarget(7, undefined, 6)).toEqual({ owner: null, workspaceId: 6 })
     expect(mocks.owner).not.toHaveBeenCalled()
     // Workspace ids repeat across machines: the other one still has to be asked.

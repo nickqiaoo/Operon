@@ -57,7 +57,9 @@ export function toQoderMcpServers(servers?: RuntimeMcpServers): Record<string, M
   return Object.fromEntries(
     Object.entries(servers).map(([name, { alwaysLoadTools, ...server }]) => [
       name,
-      alwaysLoadTools?.length ? { ...server, tools: alwaysLoadTools.map((tool) => ({ name: tool, alwaysLoad: true })) } : server,
+      alwaysLoadTools?.length
+        ? { ...server, tools: alwaysLoadTools.map((tool) => ({ name: tool, alwaysLoad: true })) }
+        : server,
     ]),
   )
 }
@@ -82,7 +84,9 @@ export function buildQoderRuntimeSettings(params: SessionOptions, ctx: RuntimeCo
     forkFrom: params.fork,
     ...(params.writableDirs?.length ? { additionalDirectories: [...params.writableDirs] } : {}),
     pathToQoderCLIExecutable: nativeCliEntry(cliPath),
-    ...(params.coordinationOnly ? { coordinationOnly: true, ...(params.allowFileTools && { allowFileTools: true }) } : {}),
+    ...(params.coordinationOnly
+      ? { coordinationOnly: true, ...(params.allowFileTools && { allowFileTools: true }) }
+      : {}),
     allowedTools: sdkAllowedTools(params),
     mcpServers: toQoderMcpServers(params.mcpServers),
     env: ctx.env(params.env),

@@ -76,13 +76,7 @@ const AGENTS_MAP: Record<string, string> = {
 type OpencodeClient = Awaited<ReturnType<OpencodeClientManager['getClient']>>
 type OpencodeMcpApi = OpencodeClient['mcp']
 
-type SessionMcpStatus =
-  | 'pending'
-  | 'connected'
-  | 'disabled'
-  | 'failed'
-  | 'needs-auth'
-  | 'needs-client-registration'
+type SessionMcpStatus = 'pending' | 'connected' | 'disabled' | 'failed' | 'needs-auth' | 'needs-client-registration'
 function mapMcpStatus(status: McpStatus): {
   status: SessionMcpStatus
   error?: string
@@ -165,7 +159,10 @@ export class OpencodeRuntimeSession implements AgentSession<OpencodeSessionNativ
   /** The session's event stream, shared by its turns and kept open while a background sub-agent runs. */
   private hub: OpencodeEventHub | null = null
   private hubClient: OpencodeClient | null = null
-  private readonly subagents = new OpencodeBackgroundSubagents(() => this.sessionId, (tasks) => this.onSubagentsChanged(tasks))
+  private readonly subagents = new OpencodeBackgroundSubagents(
+    () => this.sessionId,
+    (tasks) => this.onSubagentsChanged(tasks),
+  )
   private backgroundListener: ((event: RuntimeBackgroundEvent) => void) | null = null
   /** A user turn is reading the parent's runs; every run that starts meanwhile is its own. */
   private turnActive = false
@@ -231,20 +228,31 @@ export class OpencodeRuntimeSession implements AgentSession<OpencodeSessionNativ
     const sessionId = await this.getOrCreateSession()
     const client = await this.clientManager.getClient()
     await this.ensureMcpServers(client)
-    this.logger.info(`Starting stream for session ${sessionId} with model ${this.currentModelId} in mode ${this.currentModeId}`)
+    this.logger.info(
+      `Starting stream for session ${sessionId} with model ${this.currentModelId} in mode ${this.currentModeId}`,
+    )
 
     const parts = converted.parts
     const skills: Array<{ id: string }> = []
-    const text = parts.filter((part) => part.type === 'text').map((part) => part.text).join('\n')
-      .replace(/\[skill:([^\]]+)\]/g, (_marker, id: string) => { skills.push({ id }); return '' }).trim()
+    const text = parts
+      .filter((part) => part.type === 'text')
+      .map((part) => part.text)
+      .join('\n')
+      .replace(/\[skill:([^\]]+)\]/g, (_marker, id: string) => {
+        skills.push({ id })
+        return ''
+      })
+      .trim()
     const slash = text.match(/^\/([^\s]+)(?:\s+([\s\S]*))?$/)
-    const command = slash && (await this.clientManager.listCommands(this.cwd)).some((entry) => entry.name === slash[1])
-      ? { name: slash[1], text: slash[2] ?? '' } : undefined
-    const boundary = this.takeBoundaryParts().flatMap((part) => part.type === 'text' ? [part.text] : [])
+    const command =
+      slash && (await this.clientManager.listCommands(this.cwd)).some((entry) => entry.name === slash[1])
+        ? { name: slash[1], text: slash[2] ?? '' }
+        : undefined
+    const boundary = this.takeBoundaryParts().flatMap((part) => (part.type === 'text' ? [part.text] : []))
     const requestBody = {
       sessionID: sessionId,
       text: [...boundary, command?.text ?? text].filter(Boolean).join('\n'),
-      files: parts.flatMap((part) => part.type === 'file' ? [{ uri: part.url, name: part.filename }] : []),
+      files: parts.flatMap((part) => (part.type === 'file' ? [{ uri: part.url, name: part.filename }] : [])),
       ...(skills.length ? { skills } : {}),
     }
     // A reply the agent started on its own owns the session until it ends. No
@@ -269,9 +277,8 @@ export class OpencodeRuntimeSession implements AgentSession<OpencodeSessionNativ
         abortController,
         initialStepRequest: { body: requestBody },
         warnings,
-        admit: () => command
-          ? client.session.command({ ...requestBody, name: command.name })
-          : client.session.prompt(requestBody),
+        admit: () =>
+          command ? client.session.command({ ...requestBody, name: command.name }) : client.session.prompt(requestBody),
       })
     } finally {
       this.turnActive = false
@@ -318,7 +325,9 @@ export class OpencodeRuntimeSession implements AgentSession<OpencodeSessionNativ
     let heldCompletion: NativeEvent | undefined
     let completionWasReleased = false
     const completionReleased = new Promise<'released'>((resolve) => {
-      this.releaseHeldCompletion = () => { if (heldCompletion) resolve('released') }
+      this.releaseHeldCompletion = () => {
+        if (heldCompletion) resolve('released')
+      }
     })
 
     try {
@@ -333,14 +342,20 @@ export class OpencodeRuntimeSession implements AgentSession<OpencodeSessionNativ
       }
       nativeLoop: while (true) {
         const next = await Promise.race([nativeEvents.next(), completionReleased])
-        if (next !== 'released' && next.done) throw new Error('OpenCode event stream disconnected before the turn completed')
+        if (next !== 'released' && next.done)
+          throw new Error('OpenCode event stream disconnected before the turn completed')
         completionWasReleased = next === 'released'
         const native = next === 'released' ? heldCompletion! : next.value
         logProviderRaw('opencode', native)
         if (this.sendingNow && !abortController.signal.aborted) {
           // `sendSteerNow` stopped this step on purpose: OpenCode goes straight on with
           // the waiting messages, so neither event ends the reply or is an error.
-          if (native.type === 'session.step.failed' && native.data.sessionID === sessionId && native.data.error.type === 'aborted') continue
+          if (
+            native.type === 'session.step.failed' &&
+            native.data.sessionID === sessionId &&
+            native.data.error.type === 'aborted'
+          )
+            continue
           if (native.type === 'session.execution.interrupted' && native.data.sessionID === sessionId) {
             this.sendingNow = false
             yield* closeOpenContent(state)
@@ -351,11 +366,21 @@ export class OpencodeRuntimeSession implements AgentSession<OpencodeSessionNativ
           yield { type: 'abort' }
           break
         }
-        if (native.type === 'session.status' && native.data.sessionID === sessionId && native.data.status.type === 'retry' && native.data.status.action) {
+        if (
+          native.type === 'session.status' &&
+          native.data.sessionID === sessionId &&
+          native.data.status.type === 'retry' &&
+          native.data.status.action
+        ) {
           // Quota/auth actions require user intervention; an endless hidden retry cannot recover.
           yield { type: 'error', error: new Error(native.data.status.action.message) }
           await client.session.interrupt({ sessionID: sessionId }).catch(() => {})
-          yield* createFinishParts(state, { unified: 'error', raw: 'provider-action-required' }, sessionId, this.currentModelId)
+          yield* createFinishParts(
+            state,
+            { unified: 'error', raw: 'provider-action-required' },
+            sessionId,
+            this.currentModelId,
+          )
           break
         }
         if (native.type === 'session.step.started' && native.data.sessionID === sessionId) {
@@ -371,7 +396,11 @@ export class OpencodeRuntimeSession implements AgentSession<OpencodeSessionNativ
           turnUsage.totalCost += cost
           measuredSteps++
         }
-        if (native.type === 'session.execution.succeeded' && native.data.sessionID === sessionId && this.pendingFollowups.size) {
+        if (
+          native.type === 'session.execution.succeeded' &&
+          native.data.sessionID === sessionId &&
+          this.pendingFollowups.size
+        ) {
           heldCompletion = native
           continue
         }
@@ -392,13 +421,21 @@ export class OpencodeRuntimeSession implements AgentSession<OpencodeSessionNativ
         }
         if (native.type === 'permission.asked') {
           this.approvalSessions.set(native.data.id, native.data.sessionID)
-          this.approvalOptions.set(native.data.id, opencodeApprovalOptions({ permission: native.data.action, always: native.data.save }))
+          this.approvalOptions.set(
+            native.data.id,
+            opencodeApprovalOptions({ permission: native.data.action, always: native.data.save }),
+          )
         }
         for (const rawEvent of adapter.convert(native)) {
           if (abortController.signal.aborted) {
             if (promptError) {
               yield { type: 'error', error: new Error(promptError) }
-              for (const part of createFinishParts(state, { unified: 'error', raw: 'prompt-error' }, sessionId, this.currentModelId)) {
+              for (const part of createFinishParts(
+                state,
+                { unified: 'error', raw: 'prompt-error' },
+                sessionId,
+                this.currentModelId,
+              )) {
                 yield part
               }
             } else {
@@ -411,7 +448,9 @@ export class OpencodeRuntimeSession implements AgentSession<OpencodeSessionNativ
           // Detailed event logging for debugging compact/context issues
           const eventSessionId = getEventSessionId(rawEvent)
           if (eventSessionId === sessionId || !eventSessionId) {
-            this.logger.debug?.(`[stream-event] type=${rawEvent.type} props=${JSON.stringify(rawEvent.properties).slice(0, 500)}`)
+            this.logger.debug?.(
+              `[stream-event] type=${rawEvent.type} props=${JSON.stringify(rawEvent.properties).slice(0, 500)}`,
+            )
           }
 
           const sessionForEvent = eventSessionId
@@ -425,7 +464,12 @@ export class OpencodeRuntimeSession implements AgentSession<OpencodeSessionNativ
                 if (buffered) {
                   bufferedChildEvents.delete(info.id)
                   for (const bufferedEvent of buffered) {
-                    for (const part of convertChildEventToStreamParts(bufferedEvent, parentCallId, state, this.logger)) {
+                    for (const part of convertChildEventToStreamParts(
+                      bufferedEvent,
+                      parentCallId,
+                      state,
+                      this.logger,
+                    )) {
                       yield part
                     }
                   }
@@ -434,9 +478,7 @@ export class OpencodeRuntimeSession implements AgentSession<OpencodeSessionNativ
             }
           }
 
-          const parentCallId = sessionForEvent
-            ? state.childSessions.get(sessionForEvent)
-            : undefined
+          const parentCallId = sessionForEvent ? state.childSessions.get(sessionForEvent) : undefined
 
           // A background sub-agent launched by an earlier run: this run's message
           // has no card for it, so its steps would hang off nothing. Its card
@@ -498,7 +540,9 @@ export class OpencodeRuntimeSession implements AgentSession<OpencodeSessionNativ
               state.messageUsage = turnUsage
               state.usage.totalCost = turnUsage.totalCost
             }
-            const finishReason = streamFailed ? { unified: 'error' as const, raw: 'error' } : mapOpencodeFinishReason(lastMessageInfo)
+            const finishReason = streamFailed
+              ? { unified: 'error' as const, raw: 'error' }
+              : mapOpencodeFinishReason(lastMessageInfo)
             this.logger.info(`Session ${sessionId} completed with finish reason ${finishReason.unified}`)
             // If session ended without producing a message, surface the prompt error if available
             if (!lastMessageInfo && promptError) {
@@ -533,8 +577,11 @@ export class OpencodeRuntimeSession implements AgentSession<OpencodeSessionNativ
       // settle who owns that run: once it is clear, the hub's observer opens a
       // reply for any run it sees start. With a read still pending
       // (`completionWasReleased`) an event may be lost to it, so no handoff.
-      const nextRun = completionWasReleased ? -1 : nativeEvents.pending().findIndex((event) =>
-        event.type === 'session.execution.started' && event.data.sessionID === sessionId)
+      const nextRun = completionWasReleased
+        ? -1
+        : nativeEvents
+            .pending()
+            .findIndex((event) => event.type === 'session.execution.started' && event.data.sessionID === sessionId)
       if (this.abortController === abortController) this.abortController = null
       this.pendingFollowups.clear()
       this.sendingNow = false
@@ -635,10 +682,13 @@ export class OpencodeRuntimeSession implements AgentSession<OpencodeSessionNativ
     this.releaseTimer = null
     const deadline = this.subagents.nextDeadline()
     if (deadline !== undefined) {
-      this.releaseTimer = setTimeout(() => {
-        this.releaseTimer = null
-        this.hub?.release()
-      }, Math.max(0, deadline - Date.now()) + 50)
+      this.releaseTimer = setTimeout(
+        () => {
+          this.releaseTimer = null
+          this.hub?.release()
+        },
+        Math.max(0, deadline - Date.now()) + 50,
+      )
       this.releaseTimer.unref?.()
     }
   }
@@ -845,9 +895,15 @@ export class OpencodeRuntimeSession implements AgentSession<OpencodeSessionNativ
     return { delivery: 'accepted' as const, mode: 'followup' as const, ...(options?.id ? { id: options.id } : {}) }
   }
 
-  async inject(content: string, options?: InjectOptions): Promise<void> { await this.steer(content, options) }
+  async inject(content: string, options?: InjectOptions): Promise<void> {
+    await this.steer(content, options)
+  }
 
-  private async deliverInput(content: AgentInput, options: InjectOptions | undefined, delivery: 'steer' | 'queue'): Promise<void> {
+  private async deliverInput(
+    content: AgentInput,
+    options: InjectOptions | undefined,
+    delivery: 'steer' | 'queue',
+  ): Promise<void> {
     if (!this.abortController || this.abortController.signal.aborted) {
       throw new RuntimeInjectionUnavailableError('No active OpenCode execution')
     }
@@ -860,9 +916,22 @@ export class OpencodeRuntimeSession implements AgentSession<OpencodeSessionNativ
     if (delivery === 'queue') this.pendingFollowups.add(messageID)
     if (options?.id) this.pendingInjections.set(messageID, { id: options.id, text: inputText(content) })
     try {
-      const converted = convertToOpencodeMessages(toUserMessages(content), { logger: this.logger, mode: { type: 'regular' } })
-      await client.session.prompt({ sessionID: sessionId, id: messageID, text: inputText(content), delivery,
-        ...(typeof content === 'string' ? {} : { files: converted.parts.flatMap((part) => part.type === 'file' ? [{ uri: part.url, name: part.filename }] : []) }),
+      const converted = convertToOpencodeMessages(toUserMessages(content), {
+        logger: this.logger,
+        mode: { type: 'regular' },
+      })
+      await client.session.prompt({
+        sessionID: sessionId,
+        id: messageID,
+        text: inputText(content),
+        delivery,
+        ...(typeof content === 'string'
+          ? {}
+          : {
+              files: converted.parts.flatMap((part) =>
+                part.type === 'file' ? [{ uri: part.url, name: part.filename }] : [],
+              ),
+            }),
       })
     } catch (error) {
       this.pendingInjections.delete(messageID)
@@ -915,18 +984,23 @@ export class OpencodeRuntimeSession implements AgentSession<OpencodeSessionNativ
     const location = { directory: this.cwd }
     const { data } = await client.mcp.list({ location })
     for (const [name, entry] of entries) {
-      const status = data.find(server => server.name === name)?.status
+      const status = data.find((server) => server.name === name)?.status
       if (!status) {
         const disabled = this.clientManager.disabledMcpServers.has(this.mcpKey(name))
-        const config = 'command' in entry
-          ? { type: 'local' as const, command: [entry.command, ...(entry.args ?? [])], environment: entry.env }
-          : { type: 'remote' as const, url: entry.url, headers: entry.headers }
-        await client.mcp.add({ server: name, location, config: {
-          ...config,
-          ...(disabled ? { disabled } : {}),
-          // By default OpenCode puts MCP tools behind its own Code Mode.
-          ...(entry.alwaysLoadTools?.length ? { codemode: false } : {}),
-        } })
+        const config =
+          'command' in entry
+            ? { type: 'local' as const, command: [entry.command, ...(entry.args ?? [])], environment: entry.env }
+            : { type: 'remote' as const, url: entry.url, headers: entry.headers }
+        await client.mcp.add({
+          server: name,
+          location,
+          config: {
+            ...config,
+            ...(disabled ? { disabled } : {}),
+            // By default OpenCode puts MCP tools behind its own Code Mode.
+            ...(entry.alwaysLoadTools?.length ? { codemode: false } : {}),
+          },
+        })
       }
       if (name === this.requiredMcpServer && status?.status !== 'connected') {
         await this.waitForMcpStatus(client.mcp, name, 'connected')
@@ -955,10 +1029,7 @@ export class OpencodeRuntimeSession implements AgentSession<OpencodeSessionNativ
     })
   }
 
-  private async runMcpMutation(
-    name: string,
-    operation: () => Promise<void>,
-  ): Promise<void> {
+  private async runMcpMutation(name: string, operation: () => Promise<void>): Promise<void> {
     if (this.abortController) {
       throw new Error('Wait for the current turn to finish before changing MCP servers')
     }
@@ -1008,18 +1079,25 @@ export class OpencodeRuntimeSession implements AgentSession<OpencodeSessionNativ
         if (target && !target.variants.some((variant) => variant.id === effort)) effort = undefined
       }
       if (!model.providerID) throw new Error('OpenCode models must include their provider ID')
-      if (client && this.sessionId) await client.session.switchModel({
-        sessionID: this.sessionId,
-        model: { id: model.modelID, providerID: model.providerID, variant: effort },
-      })
-      if (patch.model) { this.currentModelId = patch.model; applied.push('model') }
+      if (client && this.sessionId)
+        await client.session.switchModel({
+          sessionID: this.sessionId,
+          model: { id: model.modelID, providerID: model.providerID, variant: effort },
+        })
+      if (patch.model) {
+        this.currentModelId = patch.model
+        applied.push('model')
+      }
       this.currentThinkingLevel = effort
       if (patch.effort) applied.push('effort')
     }
     if (patch.mode) {
       if (client && this.sessionId) {
         await client.session.switchAgent({ sessionID: this.sessionId, agent: AGENTS_MAP[patch.mode] ?? patch.mode })
-        await client.session.update({ sessionID: this.sessionId, permissions: patch.mode === 'fullAccess' ? [{ action: '*', resource: '*', effect: 'allow' }] : [] })
+        await client.session.update({
+          sessionID: this.sessionId,
+          permissions: patch.mode === 'fullAccess' ? [{ action: '*', resource: '*', effect: 'allow' }] : [],
+        })
       }
       this.currentModeId = patch.mode
       applied.push('mode')
@@ -1033,7 +1111,12 @@ export class OpencodeRuntimeSession implements AgentSession<OpencodeSessionNativ
     if (!this.initialized) {
       await this.set({ model: this.currentModelId, mode: this.currentModeId, effort: this.currentThinkingLevel })
       const client = await this.clientManager.getClient()
-      if (this.settings.systemPrompt) await client.session.instructions.entry.put({ sessionID: sessionId, key: 'operon', value: this.settings.systemPrompt })
+      if (this.settings.systemPrompt)
+        await client.session.instructions.entry.put({
+          sessionID: sessionId,
+          key: 'operon',
+          value: this.settings.systemPrompt,
+        })
       this.initialized = true
     }
     return sessionId
@@ -1095,9 +1178,7 @@ export class OpencodeRuntimeSession implements AgentSession<OpencodeSessionNativ
     if (!this.sessionId) return
     const client = await this.clientManager.getClient()
     const updatedInput =
-      decision.type === 'allow' || decision.type === 'allow-always'
-        ? decision.updatedInput
-        : undefined
+      decision.type === 'allow' || decision.type === 'allow-always' ? decision.updatedInput : undefined
     const form = this.pendingForms.get(approvalId)
     if (form) {
       this.pendingForms.delete(approvalId)
@@ -1109,11 +1190,19 @@ export class OpencodeRuntimeSession implements AgentSession<OpencodeSessionNativ
         for (const field of form.fields) {
           if ('hidden' in field && field.hidden) continue
           const value = raw[field.title ?? field.key] ?? raw[field.key] ?? ''
-          const optionValue = (label: string): string => 'options' in field
-            ? field.options?.find((option) => option.label === label)?.value ?? label : label
-          answer[field.key] = field.type === 'multiselect' ? value.split(',').map((part) => optionValue(part.trim())).filter(Boolean)
-            : field.type === 'number' || field.type === 'integer' ? Number(value)
-              : field.type === 'boolean' ? value === 'true' || value === 'Yes' : optionValue(value)
+          const optionValue = (label: string): string =>
+            'options' in field ? (field.options?.find((option) => option.label === label)?.value ?? label) : label
+          answer[field.key] =
+            field.type === 'multiselect'
+              ? value
+                  .split(',')
+                  .map((part) => optionValue(part.trim()))
+                  .filter(Boolean)
+              : field.type === 'number' || field.type === 'integer'
+                ? Number(value)
+                : field.type === 'boolean'
+                  ? value === 'true' || value === 'Yes'
+                  : optionValue(value)
         }
         await client.session.form.reply({ sessionID: form.sessionID, formID: form.id, answer })
       }
@@ -1122,7 +1211,10 @@ export class OpencodeRuntimeSession implements AgentSession<OpencodeSessionNativ
     await client.permission.reply({
       sessionID: this.approvalSessions.get(approvalId) ?? this.sessionId,
       requestID: approvalId,
-      decision: opencodeReply(this.approvalOptions.get(approvalId) ?? opencodeApprovalOptions({ permission: '' }), decision),
+      decision: opencodeReply(
+        this.approvalOptions.get(approvalId) ?? opencodeApprovalOptions({ permission: '' }),
+        decision,
+      ),
       message: decision.type === 'deny' ? decision.reason : undefined,
     })
     this.approvalSessions.delete(approvalId)
@@ -1136,11 +1228,21 @@ export class OpencodeRuntimeSession implements AgentSession<OpencodeSessionNativ
 
   /** The form's visible fields as AskUserQuestion input; answers are keyed by these titles. */
   private formQuestionsInput(form: Extract<OpenCodeEvent, { type: 'form.created' }>['data']['form']): string {
-    const questions = form.fields.filter((field) => !('hidden' in field && field.hidden)).map((field) => ({
-      question: field.title ?? field.key, header: field.title ?? field.key,
-      options: 'options' in field ? (field.options ?? []).map((option) => ({ label: option.label ?? String(option.value), description: option.description ?? '' })) : [],
-      multiSelect: field.type === 'multiselect', custom: true,
-    }))
+    const questions = form.fields
+      .filter((field) => !('hidden' in field && field.hidden))
+      .map((field) => ({
+        question: field.title ?? field.key,
+        header: field.title ?? field.key,
+        options:
+          'options' in field
+            ? (field.options ?? []).map((option) => ({
+                label: option.label ?? String(option.value),
+                description: option.description ?? '',
+              }))
+            : [],
+        multiSelect: field.type === 'multiselect',
+        custom: true,
+      }))
     return JSON.stringify({ questions })
   }
 
@@ -1148,7 +1250,8 @@ export class OpencodeRuntimeSession implements AgentSession<OpencodeSessionNativ
     if (!this.sessionId) return null
     const client = await this.clientManager.getClient()
     const [messages, models, config] = await Promise.all([
-      client.session.context({ sessionID: this.sessionId }), client.model.list({ location: { directory: this.cwd } }),
+      client.session.context({ sessionID: this.sessionId }),
+      client.model.list({ location: { directory: this.cwd } }),
       client.config.get({ location: { directory: this.cwd } }),
     ])
     const latest = [...messages].reverse().find((message) => message.type === 'assistant' && message.tokens)
@@ -1158,12 +1261,28 @@ export class OpencodeRuntimeSession implements AgentSession<OpencodeSessionNativ
     if (!model) return null
     const used = tokens.input + tokens.cache.read + tokens.cache.write
     const max = model.limit.context
-    const autoCompact = config.reduce((enabled, entry) => entry.type === 'document' ? entry.info.compaction?.auto ?? enabled : enabled, true)
+    const autoCompact = config.reduce(
+      (enabled, entry) => (entry.type === 'document' ? (entry.info.compaction?.auto ?? enabled) : enabled),
+      true,
+    )
     return {
-      categories: [{ name: 'Context', tokens: used, color: 'messages', kind: 'used' }, { name: 'Free', tokens: Math.max(0, max - used), color: 'free', kind: 'free' }],
-      totalTokens: used, maxTokens: max, rawMaxTokens: max, percentage: max > 0 ? Math.min(100, used / max * 100) : 0,
-      model: this.currentModelId, memoryFiles: [], isAutoCompactEnabled: autoCompact,
-      apiUsage: { input_tokens: tokens.input, output_tokens: tokens.output, cache_creation_input_tokens: tokens.cache.write, cache_read_input_tokens: tokens.cache.read },
+      categories: [
+        { name: 'Context', tokens: used, color: 'messages', kind: 'used' },
+        { name: 'Free', tokens: Math.max(0, max - used), color: 'free', kind: 'free' },
+      ],
+      totalTokens: used,
+      maxTokens: max,
+      rawMaxTokens: max,
+      percentage: max > 0 ? Math.min(100, (used / max) * 100) : 0,
+      model: this.currentModelId,
+      memoryFiles: [],
+      isAutoCompactEnabled: autoCompact,
+      apiUsage: {
+        input_tokens: tokens.input,
+        output_tokens: tokens.output,
+        cache_creation_input_tokens: tokens.cache.write,
+        cache_read_input_tokens: tokens.cache.read,
+      },
     }
   }
 
@@ -1180,7 +1299,11 @@ export class OpencodeRuntimeSession implements AgentSession<OpencodeSessionNativ
   }
 }
 
-export async function listOpencodeDescriptorModels(ctx: RuntimeContext, cwd: string, currentModelId: string): Promise<{ models: Model[]; currentModelId: string }> {
+export async function listOpencodeDescriptorModels(
+  ctx: RuntimeContext,
+  cwd: string,
+  currentModelId: string,
+): Promise<{ models: Model[]; currentModelId: string }> {
   const client = await OpencodeClientManager.getInstance(ctx, { autoStartServer: true, cwd }).getClient()
   const location = { directory: cwd }
   // Model discovery initializes the native provider catalog on a cold V2 server.
@@ -1188,11 +1311,20 @@ export async function listOpencodeDescriptorModels(ctx: RuntimeContext, cwd: str
   const providers = await client.provider.list({ location }).catch(() => ({ data: [] }))
   const providerById = new Map(providers.data.map((provider) => [provider.id, provider]))
   const levels: EffortLevel[] = ['low', 'medium', 'high', 'xhigh', 'max']
-  const models: Model[] = result.data.filter((model) => model.enabled).map((model) => ({
-    id: `${model.providerID}/${model.id}`, name: model.name, contextWindow: model.limit.context,
-    providerLabel: providerById.get(model.providerID)?.name ?? model.providerID,
-    providerLogo: providerById.get(model.providerID)?.canonical ?? model.providerID,
-    supportedEffortLevels: levels.filter((level) => model.variants.some((variant) => variant.id === level)),
-  }))
-  return { models, currentModelId: models.some((model) => model.id === currentModelId) ? currentModelId : models[0]?.id ?? currentModelId }
+  const models: Model[] = result.data
+    .filter((model) => model.enabled)
+    .map((model) => ({
+      id: `${model.providerID}/${model.id}`,
+      name: model.name,
+      contextWindow: model.limit.context,
+      providerLabel: providerById.get(model.providerID)?.name ?? model.providerID,
+      providerLogo: providerById.get(model.providerID)?.canonical ?? model.providerID,
+      supportedEffortLevels: levels.filter((level) => model.variants.some((variant) => variant.id === level)),
+    }))
+  return {
+    models,
+    currentModelId: models.some((model) => model.id === currentModelId)
+      ? currentModelId
+      : (models[0]?.id ?? currentModelId),
+  }
 }

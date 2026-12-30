@@ -1,12 +1,12 @@
-import { defineMessages, type IntlShape, type MessageDescriptor } from "react-intl"
+import { defineMessages, type IntlShape, type MessageDescriptor } from 'react-intl'
 import {
   INTERRUPTED_SUMMARY,
   TURN_ERROR_PREFIX,
   WAITING_SUMMARY_PREFIX,
   WORKING_SUMMARY,
   type AssistantBlockerReason,
-} from "@shared/assistant"
-import type { ActivityStatus } from "./types"
+} from '@shared/assistant'
+import type { ActivityStatus } from './types'
 
 /**
  * The assistant's enum labels and date words as react-intl descriptors. They are used both as
@@ -14,34 +14,34 @@ import type { ActivityStatus } from "./types"
  * `intl.formatMessage(...)`; `defineMessages` keeps them extractable (English is the source).
  */
 export const ACTIVITY_STATUS_MESSAGES = defineMessages({
-  running: { id: "assistant.status.running", defaultMessage: "Running" },
-  waiting: { id: "assistant.status.waiting", defaultMessage: "Waiting for you" },
-  done: { id: "assistant.status.done", defaultMessage: "Done" },
-  partial: { id: "assistant.status.partial", defaultMessage: "Done, with gaps" },
-  failed: { id: "assistant.status.failed", defaultMessage: "Failed" },
-  stopped: { id: "assistant.status.stopped", defaultMessage: "Stopped" },
+  running: { id: 'assistant.status.running', defaultMessage: 'Running' },
+  waiting: { id: 'assistant.status.waiting', defaultMessage: 'Waiting for you' },
+  done: { id: 'assistant.status.done', defaultMessage: 'Done' },
+  partial: { id: 'assistant.status.partial', defaultMessage: 'Done, with gaps' },
+  failed: { id: 'assistant.status.failed', defaultMessage: 'Failed' },
+  stopped: { id: 'assistant.status.stopped', defaultMessage: 'Stopped' },
 }) satisfies Record<ActivityStatus, MessageDescriptor>
 
 /** The heartbeat's name: the built-in check every 30 minutes, not a task the assistant set up. */
 export const HEARTBEAT_TITLE = defineMessages({
-  title: { id: "assistant.profile.heartbeat.title", defaultMessage: "Heartbeat" },
+  title: { id: 'assistant.profile.heartbeat.title', defaultMessage: 'Heartbeat' },
 }).title
 
 /** Who did an activity: the main agent in the conversation, or a worker on a task. */
 export const AGENT_MESSAGES = defineMessages({
-  main: { id: "assistant.agent.main", defaultMessage: "Main" },
-  worker: { id: "assistant.agent.worker", defaultMessage: "Worker" },
+  main: { id: 'assistant.agent.main', defaultMessage: 'Main' },
+  worker: { id: 'assistant.agent.worker', defaultMessage: 'Worker' },
 })
 
 const DAY_MESSAGES = defineMessages({
-  today: { id: "assistant.day.today", defaultMessage: "Today" },
-  yesterday: { id: "assistant.day.yesterday", defaultMessage: "Yesterday" },
-  tomorrow: { id: "assistant.day.tomorrow", defaultMessage: "Tomorrow" },
+  today: { id: 'assistant.day.today', defaultMessage: 'Today' },
+  yesterday: { id: 'assistant.day.yesterday', defaultMessage: 'Yesterday' },
+  tomorrow: { id: 'assistant.day.tomorrow', defaultMessage: 'Tomorrow' },
 })
 
 const BUSY_MESSAGES = defineMessages({
-  idle: { id: "assistant.busy.idle", defaultMessage: "Idle" },
-  working: { id: "assistant.busy.working", defaultMessage: "Working" },
+  idle: { id: 'assistant.busy.idle', defaultMessage: 'Idle' },
+  working: { id: 'assistant.busy.working', defaultMessage: 'Working' },
 })
 
 function startOfDay(ms: number): number {
@@ -56,7 +56,7 @@ export function dayLabel(intl: IntlShape, ms: number, now: number): string {
   if (diffDays === 0) return intl.formatMessage(DAY_MESSAGES.today)
   if (diffDays === 1) return intl.formatMessage(DAY_MESSAGES.yesterday)
   if (diffDays === -1) return intl.formatMessage(DAY_MESSAGES.tomorrow)
-  return intl.formatDate(ms, { weekday: "short", month: "short", day: "numeric" })
+  return intl.formatDate(ms, { weekday: 'short', month: 'short', day: 'numeric' })
 }
 
 /** "Idle" / "Working" — the assistant's status line. No count: how many is the Activity tab's job. */
@@ -65,17 +65,17 @@ export function busyLabel(intl: IntlShape, busy: boolean): string {
 }
 
 const CADENCE_MESSAGES = defineMessages({
-  everyMinutes: { id: "assistant.cadence.everyMinutes", defaultMessage: "Every {count} minutes" },
-  everyHour: { id: "assistant.cadence.everyHour", defaultMessage: "Every hour" },
-  everyHours: { id: "assistant.cadence.everyHours", defaultMessage: "Every {count} hours" },
-  window: { id: "assistant.cadence.window", defaultMessage: "{every}, {start}–{end}" },
-  onDays: { id: "assistant.cadence.onDays", defaultMessage: "{what} on {days}" },
-  daily: { id: "assistant.cadence.daily", defaultMessage: "Daily at {time}" },
-  weekdays: { id: "assistant.cadence.weekdays", defaultMessage: "Weekdays at {time}" },
-  weekends: { id: "assistant.cadence.weekends", defaultMessage: "Weekends at {time}" },
-  daysAt: { id: "assistant.cadence.daysAt", defaultMessage: "{days} at {time}" },
-  weekdaysWord: { id: "assistant.cadence.weekdaysWord", defaultMessage: "weekdays" },
-  weekendsWord: { id: "assistant.cadence.weekendsWord", defaultMessage: "weekends" },
+  everyMinutes: { id: 'assistant.cadence.everyMinutes', defaultMessage: 'Every {count} minutes' },
+  everyHour: { id: 'assistant.cadence.everyHour', defaultMessage: 'Every hour' },
+  everyHours: { id: 'assistant.cadence.everyHours', defaultMessage: 'Every {count} hours' },
+  window: { id: 'assistant.cadence.window', defaultMessage: '{every}, {start}–{end}' },
+  onDays: { id: 'assistant.cadence.onDays', defaultMessage: '{what} on {days}' },
+  daily: { id: 'assistant.cadence.daily', defaultMessage: 'Daily at {time}' },
+  weekdays: { id: 'assistant.cadence.weekdays', defaultMessage: 'Weekdays at {time}' },
+  weekends: { id: 'assistant.cadence.weekends', defaultMessage: 'Weekends at {time}' },
+  daysAt: { id: 'assistant.cadence.daysAt', defaultMessage: '{days} at {time}' },
+  weekdaysWord: { id: 'assistant.cadence.weekdaysWord', defaultMessage: 'weekdays' },
+  weekendsWord: { id: 'assistant.cadence.weekendsWord', defaultMessage: 'weekends' },
 })
 
 function sameDays(a: readonly number[], b: readonly number[]): boolean {
@@ -84,7 +84,7 @@ function sameDays(a: readonly number[], b: readonly number[]): boolean {
 
 /** The weekday's short name in the app's language (0 = Sunday). 2024-01-07 was a Sunday. */
 function weekdayName(intl: IntlShape, day: number): string {
-  return intl.formatDate(new Date(2024, 0, 7 + day), { weekday: "short" })
+  return intl.formatDate(new Date(2024, 0, 7 + day), { weekday: 'short' })
 }
 
 /**
@@ -107,8 +107,13 @@ export function cadenceLabel(
         : n === 60
           ? intl.formatMessage(CADENCE_MESSAGES.everyHour)
           : intl.formatMessage(CADENCE_MESSAGES.everyHours, { count: n / 60 })
-    const allDay = schedule.time === "00:00" && (schedule.until ?? "23:59") === "23:59"
-    if (!allDay) what = intl.formatMessage(CADENCE_MESSAGES.window, { every: what, start: schedule.time, end: schedule.until ?? "23:59" })
+    const allDay = schedule.time === '00:00' && (schedule.until ?? '23:59') === '23:59'
+    if (!allDay)
+      what = intl.formatMessage(CADENCE_MESSAGES.window, {
+        every: what,
+        start: schedule.time,
+        end: schedule.until ?? '23:59',
+      })
     if (everyDay) return what
     const dayWords = weekdays
       ? intl.formatMessage(CADENCE_MESSAGES.weekdaysWord)
@@ -120,48 +125,58 @@ export function cadenceLabel(
   if (everyDay) return intl.formatMessage(CADENCE_MESSAGES.daily, { time: schedule.time })
   if (weekdays) return intl.formatMessage(CADENCE_MESSAGES.weekdays, { time: schedule.time })
   if (weekends) return intl.formatMessage(CADENCE_MESSAGES.weekends, { time: schedule.time })
-  return intl.formatMessage(CADENCE_MESSAGES.daysAt, { days: intl.formatList(days.map((d) => weekdayName(intl, d))), time: schedule.time })
+  return intl.formatMessage(CADENCE_MESSAGES.daysAt, {
+    days: intl.formatList(days.map((d) => weekdayName(intl, d))),
+    time: schedule.time,
+  })
 }
 
 /** A run's outcome, worded for the heartbeat or for a scheduled task. */
 export const RUN_OUTCOME_MESSAGES = {
   heartbeat: defineMessages({
-    silent: { id: "assistant.run.heartbeat.silent", defaultMessage: "Nothing new" },
-    found: { id: "assistant.run.heartbeat.found", defaultMessage: "Reported" },
-    partial: { id: "assistant.run.heartbeat.partial", defaultMessage: "Couldn't check" },
-    failed: { id: "assistant.run.heartbeat.failed", defaultMessage: "Failed" },
+    silent: { id: 'assistant.run.heartbeat.silent', defaultMessage: 'Nothing new' },
+    found: { id: 'assistant.run.heartbeat.found', defaultMessage: 'Reported' },
+    partial: { id: 'assistant.run.heartbeat.partial', defaultMessage: "Couldn't check" },
+    failed: { id: 'assistant.run.heartbeat.failed', defaultMessage: 'Failed' },
   }),
   task: defineMessages({
-    silent: { id: "assistant.run.task.silent", defaultMessage: "Nothing new" },
-    found: { id: "assistant.run.task.found", defaultMessage: "Done" },
-    partial: { id: "assistant.run.task.partial", defaultMessage: "Partly done" },
-    failed: { id: "assistant.run.task.failed", defaultMessage: "Failed" },
+    silent: { id: 'assistant.run.task.silent', defaultMessage: 'Nothing new' },
+    found: { id: 'assistant.run.task.found', defaultMessage: 'Done' },
+    partial: { id: 'assistant.run.task.partial', defaultMessage: 'Partly done' },
+    failed: { id: 'assistant.run.task.failed', defaultMessage: 'Failed' },
   }),
 }
 
 /** Why the assistant can't run, in the app's language; the server's English when the reason is unknown. */
-export function blockerText(intl: IntlShape, blocker: string, reason: AssistantBlockerReason | null | undefined): string {
+export function blockerText(
+  intl: IntlShape,
+  blocker: string,
+  reason: AssistantBlockerReason | null | undefined,
+): string {
   switch (reason?.kind) {
-    case "unknown-agent":
+    case 'unknown-agent':
       return intl.formatMessage(
         {
-          id: "assistant.blocker.unknownAgent",
-          defaultMessage: "The assistant can't run on \"{agent}\". Pick Operon, Claude Code, Codex, OpenCode or Qoder in Settings → Assistant.",
+          id: 'assistant.blocker.unknownAgent',
+          defaultMessage:
+            'The assistant can\'t run on "{agent}". Pick Operon, Claude Code, Codex, OpenCode or Qoder in Settings → Assistant.',
         },
         { agent: reason.agent },
       )
-    case "not-installed":
+    case 'not-installed':
       return intl.formatMessage(
         {
-          id: "assistant.blocker.notInstalled",
-          defaultMessage: "{agent} is not installed on this computer. Install it, or pick another agent in Settings → Assistant.",
+          id: 'assistant.blocker.notInstalled',
+          defaultMessage:
+            '{agent} is not installed on this computer. Install it, or pick another agent in Settings → Assistant.',
         },
         { agent: reason.agent },
       )
-    case "no-model":
+    case 'no-model':
       return intl.formatMessage({
-        id: "assistant.blocker.noModel",
-        defaultMessage: "No model is set up for the assistant yet. Add a provider in Settings → AI providers, then pick models in Settings → Assistant.",
+        id: 'assistant.blocker.noModel',
+        defaultMessage:
+          'No model is set up for the assistant yet. Add a provider in Settings → AI providers, then pick models in Settings → Assistant.',
       })
     default:
       return blocker
@@ -170,13 +185,17 @@ export function blockerText(intl: IntlShape, blocker: string, reason: AssistantB
 
 /** An activity's summary, with the server's own fixed wordings translated (the agent's are left alone). */
 export function activitySummary(intl: IntlShape, summary: string): string {
-  if (summary === WORKING_SUMMARY) return intl.formatMessage({ id: "assistant.activity.working", defaultMessage: "Working…" })
+  if (summary === WORKING_SUMMARY)
+    return intl.formatMessage({ id: 'assistant.activity.working', defaultMessage: 'Working…' })
   if (summary === INTERRUPTED_SUMMARY) {
-    return intl.formatMessage({ id: "assistant.activity.interrupted", defaultMessage: "Interrupted when the app restarted" })
+    return intl.formatMessage({
+      id: 'assistant.activity.interrupted',
+      defaultMessage: 'Interrupted when the app restarted',
+    })
   }
   if (summary.startsWith(WAITING_SUMMARY_PREFIX)) {
     return intl.formatMessage(
-      { id: "assistant.coding.waitingFor", defaultMessage: "Waiting for you: {what}" },
+      { id: 'assistant.coding.waitingFor', defaultMessage: 'Waiting for you: {what}' },
       { what: summary.slice(WAITING_SUMMARY_PREFIX.length) },
     )
   }
@@ -187,7 +206,7 @@ export function activitySummary(intl: IntlShape, summary: string): string {
 export function messageText(intl: IntlShape, text: string): string {
   if (!text.startsWith(TURN_ERROR_PREFIX)) return text
   return intl.formatMessage(
-    { id: "assistant.chat.turnError", defaultMessage: "Something went wrong on my side: {error}" },
+    { id: 'assistant.chat.turnError', defaultMessage: 'Something went wrong on my side: {error}' },
     { error: text.slice(TURN_ERROR_PREFIX.length) },
   )
 }

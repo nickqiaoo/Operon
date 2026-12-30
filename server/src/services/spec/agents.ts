@@ -137,7 +137,10 @@ export class SpecAgents {
     await excludeLocally(source, '.operon/worktrees/').catch(() => undefined)
     const worktree = await createWorktree(new LocalEnvironment(source), { label: agentId }).catch(() => null)
     if (!worktree) {
-      writer.emit({ kind: 'log', message: `${call.label}: no disposable worktree — running read-only in the change worktree` })
+      writer.emit({
+        kind: 'log',
+        message: `${call.label}: no disposable worktree — running read-only in the change worktree`,
+      })
     }
     try {
       const reply = await runProviderAgent({
@@ -161,7 +164,9 @@ export class SpecAgents {
         onReplaced: (from, to) => {
           // Labels name their provider ("candidate B · opencode"); keep the row honest.
           const suffix = ` · ${from.providerId}`
-          const label = call.label.endsWith(suffix) ? `${call.label.slice(0, -suffix.length)} · ${to.providerId}` : call.label
+          const label = call.label.endsWith(suffix)
+            ? `${call.label.slice(0, -suffix.length)} · ${to.providerId}`
+            : call.label
           writer.emit({ kind: 'agent', index, patch: { label, agentType: to.providerId, modelId: to.modelId } })
           this.ctx.onSeatReplaced?.(call.seat, to)
         },
@@ -192,4 +197,3 @@ export class SpecAgents {
     }
   }
 }
-

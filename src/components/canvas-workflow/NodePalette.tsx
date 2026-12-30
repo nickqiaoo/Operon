@@ -1,5 +1,5 @@
-import { useIntl } from "react-intl"
-import { CREATABLE_NODE_TYPES, NODE_TYPES, type CreatableNodeType } from "./node-registry"
+import { useIntl } from 'react-intl'
+import { CREATABLE_NODE_TYPES, NODE_TYPES, type CreatableNodeType } from './node-registry'
 
 interface NodePaletteProps {
   onAddNode: (type: CreatableNodeType) => void

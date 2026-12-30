@@ -17,7 +17,10 @@ function toolCall(address: string, id: string, name: string, args: unknown = {})
   return ev(address, { type: 'tool.call.started', toolCallId: id, toolName: name, args })
 }
 
-function toolResult(address: string, r: { toolCallId: string; toolName: string; text: string; isError?: boolean }): AgentEvent {
+function toolResult(
+  address: string,
+  r: { toolCallId: string; toolName: string; text: string; isError?: boolean },
+): AgentEvent {
   return ev(address, {
     type: 'tool.result',
     toolCallId: r.toolCallId,
@@ -53,10 +56,17 @@ function parentTag(part: unknown): string | undefined {
 describe('Operon question delivery', () => {
   it.each(['request-first', 'start-first'])('keeps the form answerable until a reply (%s)', async (order) => {
     const mapper = new OperonStreamMapper()
-    const questions = [{
-      question: 'Release now?', header: 'Release', multiSelect: false,
-      options: [{ label: 'Release', description: '' }, { label: 'Wait', description: '' }],
-    }]
+    const questions = [
+      {
+        question: 'Release now?',
+        header: 'Release',
+        multiSelect: false,
+        options: [
+          { label: 'Release', description: '' },
+          { label: 'Wait', description: '' },
+        ],
+      },
+    ]
     const request = { toolCallId: 'q1', turnId: 'turn', questions }
     const start = () => mapper.map(toolCall('main', 'q1', 'AskUserQuestion', { questions }))
     const ask = () => mapper.mapQuestion(request, 'approval-1')
@@ -65,81 +75,116 @@ describe('Operon question delivery', () => {
       ...(order === 'request-first' ? [...ask(), ...start()] : [...start(), ...ask()]),
     ]
     expect(parts.filter((part) => part.type === 'tool-call')).toHaveLength(1)
-    async function* stream() { yield* parts }
+    async function* stream() {
+      yield* parts
+    }
     let last
     for await (const message of readUIMessageStream({
-      stream: toUIMessageStream(stream(), { messageId: 'reply' }), terminateOnError: true,
-    })) last = message
+      stream: toUIMessageStream(stream(), { messageId: 'reply' }),
+      terminateOnError: true,
+    }))
+      last = message
     expect(last?.parts.at(-1)).toMatchObject({
-      toolName: 'AskUserQuestion', state: 'approval-requested', approval: { id: 'approval-1' }, input: { questions },
+      toolName: 'AskUserQuestion',
+      state: 'approval-requested',
+      approval: { id: 'approval-1' },
+      input: { questions },
     })
   })
 })
 
 describe('OperonStreamMapper retry status', () => {
-  const retry = { type: 'turn.step.retrying', attempt: 1, maxAttempts: 10, delayMs: 5000, reason: '429 Too Many Requests' };
+  const retry = {
+    type: 'turn.step.retrying',
+    attempt: 1,
+    maxAttempts: 10,
+    delayMs: 5000,
+    reason: '429 Too Many Requests',
+  }
 
   it('forwards retry details and updates them on subsequent retries', () => {
-    const m = new OperonStreamMapper();
-    m.map(ev('main', { type: 'turn.step.started' }));
-    const clock = vi.spyOn(Date, 'now').mockReturnValue(1000);
-    const parts = m.map(ev('main', retry));
-    clock.mockRestore();
-    expect(parts).toEqual([{
-      type: 'message-metadata',
-      metadata: { retry: { attempt: 1, maxAttempts: 10, retryAt: 6000, reason: retry.reason } },
-    }]);
-    expect(m.map(ev('main', { ...retry, attempt: 2 }))[0]).toMatchObject({ metadata: { retry: { attempt: 2 } } });
-  });
+    const m = new OperonStreamMapper()
+    m.map(ev('main', { type: 'turn.step.started' }))
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(1000)
+    const parts = m.map(ev('main', retry))
+    clock.mockRestore()
+    expect(parts).toEqual([
+      {
+        type: 'message-metadata',
+        metadata: { retry: { attempt: 1, maxAttempts: 10, retryAt: 6000, reason: retry.reason } },
+      },
+    ])
+    expect(m.map(ev('main', { ...retry, attempt: 2 }))[0]).toMatchObject({ metadata: { retry: { attempt: 2 } } })
+  })
 
   it.each(['assistant.delta', 'thinking.delta', 'turn.step.completed', 'turn.ended', 'agent.ended', 'error'])(
-    'clears retry status when %s arrives', (type) => {
-      const m = new OperonStreamMapper();
-      m.map(ev('main', retry));
+    'clears retry status when %s arrives',
+    (type) => {
+      const m = new OperonStreamMapper()
+      m.map(ev('main', retry))
       expect(m.map(ev('main', { type, delta: 'Recovered', message: 'Failed' }))[0]).toEqual({
-        type: 'message-metadata', metadata: { retry: null },
-      });
-      expect(m.map(ev('main', { type: 'assistant.delta', delta: 'More' })))
-        .not.toContainEqual({ type: 'message-metadata', metadata: { retry: null } });
+        type: 'message-metadata',
+        metadata: { retry: null },
+      })
+      expect(m.map(ev('main', { type: 'assistant.delta', delta: 'More' }))).not.toContainEqual({
+        type: 'message-metadata',
+        metadata: { retry: null },
+      })
     },
-  );
+  )
 
   it('does not mistake a nested agent retry for the main model retry', () => {
-    const m = new OperonStreamMapper();
-    expect(m.map(ev('main/child', retry))).toEqual([]);
-  });
-});
+    const m = new OperonStreamMapper()
+    expect(m.map(ev('main/child', retry))).toEqual([])
+  })
+})
 
 describe('OperonStreamMapper automated notices', () => {
   // The first event a mapper sees also opens the message.
   const mapped = (m: OperonStreamMapper, event: AgentEvent) => m.map(event).filter((part) => part.type !== 'start')
-  const settled = '<background-task-done taskId="bash-1" toolCallId="call_1">\n[system: automated event, NOT a message from the user.]\nbash: npm run ios:sync completed (exit code 0).\n</background-task-done>'
+  const settled =
+    '<background-task-done taskId="bash-1" toolCallId="call_1">\n[system: automated event, NOT a message from the user.]\nbash: npm run ios:sync completed (exit code 0).\n</background-task-done>'
 
   it('places a background task settling mid-turn where the agent read it', () => {
     const m = new OperonStreamMapper()
-    const parts = mapped(m, ev('main', {
-      type: 'message.appended',
-      origin: { kind: 'background_task', taskId: 'bash-1', steerId: 'steer_1' },
-      message: { role: 'user', content: [{ type: 'text', text: settled }] },
-    }))
+    const parts = mapped(
+      m,
+      ev('main', {
+        type: 'message.appended',
+        origin: { kind: 'background_task', taskId: 'bash-1', steerId: 'steer_1' },
+        message: { role: 'user', content: [{ type: 'text', text: settled }] },
+      }),
+    )
     expect(parts).toEqual([{ type: 'injected-input', id: expect.any(String), text: settled, notice: true }])
   })
 
-  it('leaves the person\'s own messages and plumbing alone', () => {
+  it("leaves the person's own messages and plumbing alone", () => {
     const m = new OperonStreamMapper()
     const user = { role: 'user', content: [{ type: 'text', text: 'hello' }] }
     expect(mapped(m, ev('main', { type: 'message.appended', origin: { kind: 'user' }, message: user }))).toEqual([])
-    expect(mapped(m, ev('main', { type: 'message.appended', origin: { kind: 'user_follow_up' }, message: user }))).toEqual([])
-    expect(mapped(m, ev('main', {
-      type: 'message.appended',
-      origin: { kind: 'injection', variant: 'todos' },
-      message: { role: 'user', content: [{ type: 'text', text: '<system-reminder>\nThe task list…' }] },
-    }))).toEqual([])
-    expect(mapped(m, ev('main', {
-      type: 'message.appended',
-      origin: { kind: 'external', source: 'peer', steerId: 'pm_1', actor: 'dba' },
-      message: { role: 'user', content: [{ type: 'text', text: 'done' }] },
-    }))).toEqual([])
+    expect(
+      mapped(m, ev('main', { type: 'message.appended', origin: { kind: 'user_follow_up' }, message: user })),
+    ).toEqual([])
+    expect(
+      mapped(
+        m,
+        ev('main', {
+          type: 'message.appended',
+          origin: { kind: 'injection', variant: 'todos' },
+          message: { role: 'user', content: [{ type: 'text', text: '<system-reminder>\nThe task list…' }] },
+        }),
+      ),
+    ).toEqual([])
+    expect(
+      mapped(
+        m,
+        ev('main', {
+          type: 'message.appended',
+          origin: { kind: 'external', source: 'peer', steerId: 'pm_1', actor: 'dba' },
+          message: { role: 'user', content: [{ type: 'text', text: 'done' }] },
+        }),
+      ),
+    ).toEqual([])
   })
 })
 
@@ -155,13 +200,15 @@ describe('OperonStreamMapper injected input boundaries', () => {
       { type: 'reasoning-end', id: 'r0' },
       { type: 'finish-step' },
     ])
-    expect(m.map(ev('main', {
-      type: 'message.appended',
-      origin: { kind: 'user', steerId: 'framework-1' },
-      message: { role: 'user', content: [], timestamp: 0 },
-    }))).toEqual([
-      { type: 'injected-input', id: 'client-1', text: 'adjust' },
-    ])
+    expect(
+      m.map(
+        ev('main', {
+          type: 'message.appended',
+          origin: { kind: 'user', steerId: 'framework-1' },
+          message: { role: 'user', content: [], timestamp: 0 },
+        }),
+      ),
+    ).toEqual([{ type: 'injected-input', id: 'client-1', text: 'adjust' }])
     expect(m.map(ev('main', { type: 'assistant.delta', delta: 'After' }))).toEqual([
       { type: 'text-start', id: 't1' },
       { type: 'text-delta', id: 't1', text: 'After' },
@@ -174,7 +221,7 @@ describe('OperonStreamMapper injected input boundaries', () => {
 })
 
 describe('OperonStreamMapper tool inputs', () => {
-  it('keeps a call\'s arguments for its approval request until the result arrives', () => {
+  it("keeps a call's arguments for its approval request until the result arrives", () => {
     const m = new OperonStreamMapper()
     m.map(toolCall('main', 'call-1', 'Bash', { command: 'git push' }))
     expect(m.toolInput('call-1')).toEqual({ command: 'git push' })
@@ -193,7 +240,9 @@ describe('OperonStreamMapper sub-agent correlation', () => {
     m.map(agentStart('main/coder-abc', 'coder', 'agent-call-1'))
     // Sub-agent runs a tool.
     const childCallParts = m.map(toolCall('main/coder-abc', 'child-read-1', 'Read', { file_path: '/x' }))
-    const childResultParts = m.map(toolResult('main/coder-abc', { toolCallId: 'child-read-1', toolName: 'Read', text: 'file body' }))
+    const childResultParts = m.map(
+      toolResult('main/coder-abc', { toolCallId: 'child-read-1', toolName: 'Read', text: 'file body' }),
+    )
 
     const childCall = childCallParts.find((p) => (p as { type?: string }).type === 'tool-call')
     expect(childCall).toBeDefined()
@@ -250,8 +299,7 @@ describe('OperonStreamMapper sub-agent correlation', () => {
     m.map(toolCall('main', 'bash-1', 'Bash', { command: 'ls' }))
     const parts = m.map(toolResult('main', { toolCallId: 'bash-1', toolName: 'Bash', text: 'a.txt\nb.txt' }))
     const result = parts.find((p) => (p as { type?: string }).type === 'tool-result') as
-      | { toolCallId?: string; toolName?: string; output?: string }
-      | undefined
+      { toolCallId?: string; toolName?: string; output?: string } | undefined
     expect(result).toBeDefined()
     expect(result!.toolCallId).toBe('bash-1')
     expect(result!.toolName).toBe('Bash')
@@ -265,7 +313,8 @@ describe('OperonStreamMapper sub-agent correlation', () => {
     m.map(toolCall('main', 'wf-1', 'Workflow', {}))
     const p1 = m.map(toolProgress('main', { toolCallId: 'wf-1', toolName: 'Workflow', text: 'Phase: Greet' }))
     const p2 = m.map(toolProgress('main', { toolCallId: 'wf-1', toolName: 'Workflow', text: 'agent sum done' }))
-    const out = (parts: unknown[]) => (parts.find((p) => (p as { type?: string }).type === 'tool-result') as { output?: string } | undefined)?.output
+    const out = (parts: unknown[]) =>
+      (parts.find((p) => (p as { type?: string }).type === 'tool-result') as { output?: string } | undefined)?.output
     expect(out(p1)).toBe('Phase: Greet')
     expect(out(p2)).toBe('Phase: Greet\nagent sum done') // accumulates across updates
     // The real result replaces the accumulated progress.
@@ -277,8 +326,18 @@ describe('OperonStreamMapper sub-agent correlation', () => {
     const m = new OperonStreamMapper()
     m.map(toolCall('main', 'wf-1', 'Workflow', {}))
     const wf = (data: unknown): AgentEvent =>
-      ev('main', { type: 'tool.progress', toolCallId: 'wf-1', toolName: 'Workflow', args: {}, update: { kind: 'custom', customKind: 'workflow', customData: data, text: 'x' } })
-    type Prog = { isSubagentProgress?: boolean; state?: string; recentActivity?: Array<{ type: string; content: string; status: string }> }
+      ev('main', {
+        type: 'tool.progress',
+        toolCallId: 'wf-1',
+        toolName: 'Workflow',
+        args: {},
+        update: { kind: 'custom', customKind: 'workflow', customData: data, text: 'x' },
+      })
+    type Prog = {
+      isSubagentProgress?: boolean
+      state?: string
+      recentActivity?: Array<{ type: string; content: string; status: string }>
+    }
     const prog = (parts: unknown[]): Prog | undefined =>
       (parts.find((p) => (p as { type?: string }).type === 'tool-result') as { output?: Prog } | undefined)?.output
 
@@ -290,7 +349,9 @@ describe('OperonStreamMapper sub-agent correlation', () => {
     expect(p1?.recentActivity?.some((a) => a.type === 'tool_call' && a.status === 'running')).toBe(true)
 
     // Same agent index updates in place (no duplicate), running → completed.
-    const p2 = prog(m.map(wf({ type: 'agent', record: { index: 0, label: 'sum', state: 'done', resultPreview: 'OK' } })))
+    const p2 = prog(
+      m.map(wf({ type: 'agent', record: { index: 0, label: 'sum', state: 'done', resultPreview: 'OK' } })),
+    )
     const agents = p2?.recentActivity?.filter((a) => a.type === 'tool_call') ?? []
     expect(agents.length).toBe(1)
     expect(agents[0]?.status).toBe('completed')
@@ -331,9 +392,13 @@ describe('OperonStreamMapper sub-agent correlation', () => {
     m.map(toolCall('main', 'agent-call-1', 'Agent'))
     m.map(agentStart('main/sub-1', 'coder', 'agent-call-1'))
 
-    const direct = m.map(toolCall('main/sub-1', 'c1', 'Read')).find((p) => (p as { type?: string }).type === 'tool-call')
+    const direct = m
+      .map(toolCall('main/sub-1', 'c1', 'Read'))
+      .find((p) => (p as { type?: string }).type === 'tool-call')
     // A grandchild (sub-agent spawned by the sub-agent) shares the root segment.
-    const deep = m.map(toolCall('main/sub-1/grandchild', 'c2', 'Bash')).find((p) => (p as { type?: string }).type === 'tool-call')
+    const deep = m
+      .map(toolCall('main/sub-1/grandchild', 'c2', 'Bash'))
+      .find((p) => (p as { type?: string }).type === 'tool-call')
 
     expect(parentTag(direct)).toBe('agent-call-1')
     expect(parentTag(deep)).toBe('agent-call-1')
@@ -358,14 +423,25 @@ describe('OperonStreamMapper sub-agent correlation', () => {
 })
 
 describe('OperonStreamMapper Code Mode nested calls', () => {
-  it('surfaces a program\'s nested call as a top-level part tagged with the program, not as a child', () => {
+  it("surfaces a program's nested call as a top-level part tagged with the program, not as a child", () => {
     const mapper = new OperonStreamMapper()
     mapper.map(toolCall('main', 'run-1', 'RunCode', { code: 'await tools.Bash({ command: "ls" })' }))
-    const parts = mapper.map(ev('main', {
-      type: 'tool.call.started', toolCallId: 'run-1:code:1', toolName: 'Bash', args: { command: 'ls' }, parentToolCallId: 'run-1',
-    }))
-    const call = parts.find((part) => part.type === 'tool-call') as { toolCallId: string; toolName: string; providerMetadata?: { operon?: Record<string, unknown> } } | undefined
-    expect(call).toMatchObject({ toolCallId: 'run-1:code:1', toolName: 'Bash', providerMetadata: { operon: { programToolCallId: 'run-1' } } })
+    const parts = mapper.map(
+      ev('main', {
+        type: 'tool.call.started',
+        toolCallId: 'run-1:code:1',
+        toolName: 'Bash',
+        args: { command: 'ls' },
+        parentToolCallId: 'run-1',
+      }),
+    )
+    const call = parts.find((part) => part.type === 'tool-call') as
+      { toolCallId: string; toolName: string; providerMetadata?: { operon?: Record<string, unknown> } } | undefined
+    expect(call).toMatchObject({
+      toolCallId: 'run-1:code:1',
+      toolName: 'Bash',
+      providerMetadata: { operon: { programToolCallId: 'run-1' } },
+    })
     // `parentToolCallId` would fold it into the program's row, where no card or approval renders.
     expect(parentTag(call)).toBeUndefined()
   })
@@ -374,19 +450,20 @@ describe('OperonStreamMapper Code Mode nested calls', () => {
 describe('OperonStreamMapper goal mapping', () => {
   it('maps goal_updated to the runtime goal message-metadata the banner consumes', () => {
     const m = new OperonStreamMapper()
-    const parts = m.map(ev('main', {
-      type: 'goal.updated',
-      snapshot: {
-        objective: 'ship the feature',
-        status: 'active',
-        tokensUsed: 1200,
-        wallClockMs: 90_000,
-        budget: { tokenBudget: 50_000 },
-      },
-    }))
+    const parts = m.map(
+      ev('main', {
+        type: 'goal.updated',
+        snapshot: {
+          objective: 'ship the feature',
+          status: 'active',
+          tokensUsed: 1200,
+          wallClockMs: 90_000,
+          budget: { tokenBudget: 50_000 },
+        },
+      }),
+    )
     const meta = parts.find((p) => (p as { type?: string }).type === 'message-metadata') as
-      | { metadata?: { goal?: Record<string, unknown> } }
-      | undefined
+      { metadata?: { goal?: Record<string, unknown> } } | undefined
     expect(meta?.metadata?.goal).toEqual({
       objective: 'ship the feature',
       status: 'active',
@@ -398,19 +475,21 @@ describe('OperonStreamMapper goal mapping', () => {
 })
 
 describe('OperonStreamMapper todo bridging', () => {
-  const findCall = (parts: unknown[]) => parts.find((p) => (p as { type?: string }).type === 'tool-call') as
-    | { toolName?: string; input?: { todos?: Array<{ content: string; status: string }> } }
-    | undefined
+  const findCall = (parts: unknown[]) =>
+    parts.find((p) => (p as { type?: string }).type === 'tool-call') as
+      { toolName?: string; input?: { todos?: Array<{ content: string; status: string }> } } | undefined
 
   it('remaps TodoList → TodoWrite with content/completed item shape the UI renderer reads', () => {
     const m = new OperonStreamMapper()
-    const parts = m.map(toolCall('main', 'todo-1', 'TodoList', {
-      todos: [
-        { title: 'wire mapper', status: 'done' },
-        { title: 'add tests', status: 'in_progress' },
-        { title: 'ship it', status: 'pending' },
-      ],
-    }))
+    const parts = m.map(
+      toolCall('main', 'todo-1', 'TodoList', {
+        todos: [
+          { title: 'wire mapper', status: 'done' },
+          { title: 'add tests', status: 'in_progress' },
+          { title: 'ship it', status: 'pending' },
+        ],
+      }),
+    )
     const call = findCall(parts)
     expect(call?.toolName).toBe('TodoWrite')
     expect(call?.input?.todos).toEqual([
@@ -470,7 +549,9 @@ describe('planReviewToolCallPart', () => {
 
   it('returns null for non-plan approvals', () => {
     expect(planReviewToolCallPart({ toolName: 'Bash', toolCallId: 'b', display: {} })).toBeNull()
-    expect(planReviewToolCallPart({ toolName: 'ExitPlanMode', toolCallId: 'e', display: { title: 'Exit plan mode' } })).toBeNull()
+    expect(
+      planReviewToolCallPart({ toolName: 'ExitPlanMode', toolCallId: 'e', display: { title: 'Exit plan mode' } }),
+    ).toBeNull()
   })
 })
 
@@ -478,10 +559,22 @@ describe('OperonStreamMapper model errors', () => {
   it("surfaces a failed model call's error from the assistant message, once", () => {
     const mapper = new OperonStreamMapper()
     const parts = [
-      ...mapper.map(ev('main', { type: 'message.appended', message: { role: 'assistant', content: [], stopReason: 'error', errorMessage: '402 {"error":{"message":"needs more credits"}}' } })),
+      ...mapper.map(
+        ev('main', {
+          type: 'message.appended',
+          message: {
+            role: 'assistant',
+            content: [],
+            stopReason: 'error',
+            errorMessage: '402 {"error":{"message":"needs more credits"}}',
+          },
+        }),
+      ),
       ...mapper.map(ev('main', { type: 'turn.ended', reason: 'failed', error: '402 again' })),
     ]
-    expect(parts.filter((p) => p.type === 'error')).toEqual([{ type: 'error', error: '402 {"error":{"message":"needs more credits"}}' }])
+    expect(parts.filter((p) => p.type === 'error')).toEqual([
+      { type: 'error', error: '402 {"error":{"message":"needs more credits"}}' },
+    ])
   })
 
   it('falls back to the failed turn when no message carried the reason', () => {
@@ -493,7 +586,12 @@ describe('OperonStreamMapper model errors', () => {
   it('says nothing for an ordinary reply', () => {
     const mapper = new OperonStreamMapper()
     const parts = [
-      ...mapper.map(ev('main', { type: 'message.appended', message: { role: 'assistant', content: [{ type: 'text', text: 'hi' }], stopReason: 'stop' } })),
+      ...mapper.map(
+        ev('main', {
+          type: 'message.appended',
+          message: { role: 'assistant', content: [{ type: 'text', text: 'hi' }], stopReason: 'stop' },
+        }),
+      ),
       ...mapper.map(ev('main', { type: 'turn.ended', reason: 'completed' })),
     ]
     expect(parts.some((p) => p.type === 'error')).toBe(false)
@@ -501,18 +599,30 @@ describe('OperonStreamMapper model errors', () => {
 })
 
 describe('OperonStreamMapper move to background', () => {
-  const offered = (id: string, toolName = 'Bash') => ev('main', { type: 'tool.detachable', toolCallId: id, toolName, executionId: `run-${id}` })
-  const result = (id: string) => ev('main', { type: 'tool.result', toolCallId: id, toolName: 'Bash', isError: false, result: { content: [] } })
+  const offered = (id: string, toolName = 'Bash') =>
+    ev('main', { type: 'tool.detachable', toolCallId: id, toolName, executionId: `run-${id}` })
+  const result = (id: string) =>
+    ev('main', { type: 'tool.result', toolCallId: id, toolName: 'Bash', isError: false, result: { content: [] } })
   const detachable = (...ids: string[]) => ({ type: 'message-metadata', metadata: { detachable: ids } })
 
   it('preserves exact stream chunks and replaces the preview with the receipt', () => {
     const m = new OperonStreamMapper()
-    const write = (text: string) => m.map(ev('main', { type: 'tool.progress', toolCallId: 'a', toolName: 'RunCode', args: {}, update: { kind: 'stdout', text } }))
+    const write = (text: string) =>
+      m.map(
+        ev('main', {
+          type: 'tool.progress',
+          toolCallId: 'a',
+          toolName: 'RunCode',
+          args: {},
+          update: { kind: 'stdout', text },
+        }),
+      )
     write('abc')
     write('def\n')
     expect(write('ghi\n')).toContainEqual(expect.objectContaining({ output: 'abcdef\nghi\n' }))
-    expect(m.map(toolResult('main', { toolCallId: 'a', toolName: 'RunCode', text: 'Moved to background task c-1.' })))
-      .toContainEqual(expect.objectContaining({ output: 'Moved to background task c-1.' }))
+    expect(
+      m.map(toolResult('main', { toolCallId: 'a', toolName: 'RunCode', text: 'Moved to background task c-1.' })),
+    ).toContainEqual(expect.objectContaining({ output: 'Moved to background task c-1.' }))
   })
 
   it('lists a call from when it can be moved until it answers', () => {
@@ -526,7 +636,15 @@ describe('OperonStreamMapper move to background', () => {
 
   it('leaves out a call a Code Mode program waits on', () => {
     const m = new OperonStreamMapper()
-    m.map(ev('main', { type: 'tool.call.started', toolCallId: 'p:code:1', toolName: 'Bash', args: {}, parentToolCallId: 'p' }))
+    m.map(
+      ev('main', {
+        type: 'tool.call.started',
+        toolCallId: 'p:code:1',
+        toolName: 'Bash',
+        args: {},
+        parentToolCallId: 'p',
+      }),
+    )
     expect(m.map(offered('p:code:1'))).toEqual([])
     expect(m.map(offered('p', 'RunCode'))).toEqual([detachable('p')])
   })
@@ -554,9 +672,11 @@ describe('OperonStreamMapper Auto review', () => {
 
   it('reaches the message as the current list, not a merge of every list sent', async () => {
     const m = new OperonStreamMapper()
-    const parts = ['a', 'b'].flatMap((id) => m.map(review('main', 'started', id)))
+    const parts = ['a', 'b']
+      .flatMap((id) => m.map(review('main', 'started', id)))
       .concat(['a', 'b'].flatMap((id) => m.map(review('main', 'ended', id))))
-    const chunks = parts.filter((part) => part.type === 'message-metadata')
+    const chunks = parts
+      .filter((part) => part.type === 'message-metadata')
       .map((part) => ({ type: 'message-metadata' as const, messageMetadata: toUiMessageMetadata(part.metadata) }))
     const seen: unknown[] = []
     for await (const message of readUIMessageStream({
@@ -568,7 +688,8 @@ describe('OperonStreamMapper Auto review', () => {
         },
       }),
       terminateOnError: true,
-    })) seen.push((message.metadata as { reviewing?: string[] } | undefined)?.reviewing)
+    }))
+      seen.push((message.metadata as { reviewing?: string[] } | undefined)?.reviewing)
     expect(seen.slice(-4)).toEqual([['a'], ['a', 'b'], ['b'], []])
   })
 

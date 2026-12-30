@@ -1,20 +1,20 @@
-import { useDroppable } from "@dnd-kit/core"
-import { SortableContext, horizontalListSortingStrategy } from "@dnd-kit/sortable"
-import { cn } from "@/lib/utils"
-import { useTabsStore } from "@/stores/tabs-store"
-import { useVisiblePanelTabs } from "./use-visible-tabs"
-import { useLayoutEffect, useRef, useState } from "react"
-import { discardSideChat, sideChatHasMessages } from "@/lib/side-chat"
-import type { ChatRef } from "@/lib/chat-ref"
-import { useAppShellStore } from "@/stores/app-shell-store"
-import { CloseSideChatDialog } from "./CloseSideChatDialog"
-import type { PanelId, Tab } from "./types"
-import { TabBarItem } from "./TabBarItem"
-import { NewTabMenu } from "./NewTabMenu"
-import { openNewTabPage } from "./tab-entries"
-import { Plus } from "lucide-react"
-import { useIntl } from "react-intl"
-import { TitlebarRow } from "../TitlebarRow"
+import { useDroppable } from '@dnd-kit/core'
+import { SortableContext, horizontalListSortingStrategy } from '@dnd-kit/sortable'
+import { cn } from '@/lib/utils'
+import { useTabsStore } from '@/stores/tabs-store'
+import { useVisiblePanelTabs } from './use-visible-tabs'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { discardSideChat, sideChatHasMessages } from '@/lib/side-chat'
+import type { ChatRef } from '@/lib/chat-ref'
+import { useAppShellStore } from '@/stores/app-shell-store'
+import { CloseSideChatDialog } from './CloseSideChatDialog'
+import type { PanelId, Tab } from './types'
+import { TabBarItem } from './TabBarItem'
+import { NewTabMenu } from './NewTabMenu'
+import { openNewTabPage } from './tab-entries'
+import { Plus } from 'lucide-react'
+import { useIntl } from 'react-intl'
+import { TitlebarRow } from '../TitlebarRow'
 
 interface TabBarProps {
   panelId: PanelId
@@ -47,11 +47,11 @@ export function TabBar({ panelId, accessory, dragRegion, titlebarInset, classNam
   const intl = useIntl()
   const { tabs, activeTabId } = useVisiblePanelTabs(panelId)
   // The page "+" would open is already in front: a second "+" beside it is noise.
-  const onNewTabPage = tabs.find((t) => t.tabId === activeTabId)?.payload.type === "new-tab"
+  const onNewTabPage = tabs.find((t) => t.tabId === activeTabId)?.payload.type === 'new-tab'
   const strip = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const bar = strip.current
-    if (panelId !== "right" || !bar) return
+    if (panelId !== 'right' || !bar) return
     const onWheel = (event: WheelEvent) => {
       // Leave horizontal gestures, Shift+wheel and zoom to the browser.
       if (event.deltaX || !event.deltaY || event.shiftKey || event.ctrlKey || event.metaKey) return
@@ -60,26 +60,24 @@ export function TabBar({ panelId, accessory, dragRegion, titlebarInset, classNam
       event.preventDefault()
       bar.scrollLeft += event.deltaY * unit
     }
-    bar.addEventListener("wheel", onWheel, { passive: false })
-    return () => bar.removeEventListener("wheel", onWheel)
+    bar.addEventListener('wheel', onWheel, { passive: false })
+    return () => bar.removeEventListener('wheel', onWheel)
   }, [panelId])
 
   useLayoutEffect(() => {
     const tab = strip.current?.querySelector<HTMLElement>('[data-active="true"]')
-    tab?.scrollIntoView?.({ inline: "nearest", block: "nearest" })
+    tab?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' })
   }, [activeTabId])
   const activateTab = useTabsStore((s) => s.activateTab)
   const closeTab = useTabsStore((s) => s.closeTab)
 
   const skipCloseConfirm = useAppShellStore((s) => s.skipSideChatCloseConfirm)
   const setSkipCloseConfirm = useAppShellStore((s) => s.setSkipSideChatCloseConfirm)
-  const [pendingClose, setPendingClose] = useState<{ tabId: string; chat: ChatRef } | null>(
-    null
-  )
+  const [pendingClose, setPendingClose] = useState<{ tabId: string; chat: ChatRef } | null>(null)
 
   const { setNodeRef, isOver } = useDroppable({
     id: `panel-droppable-${panelId}`,
-    data: { kind: "app-shell-panel" as const, panelId },
+    data: { kind: 'app-shell-panel' as const, panelId },
   })
 
   const tabIds = tabs.map((t) => t.tabId)
@@ -94,7 +92,7 @@ export function TabBar({ panelId, accessory, dragRegion, titlebarInset, classNam
   // there is something to lose — an untouched one closes straight away, and so
   // does any of them once the user has said not to ask.
   const handleClose = (tab: Tab) => {
-    if (tab.payload.type !== "side-chat") {
+    if (tab.payload.type !== 'side-chat') {
       closeTab(panelId, tab.tabId)
       return
     }
@@ -123,11 +121,11 @@ export function TabBar({ panelId, accessory, dragRegion, titlebarInset, classNam
         // Canvas-coloured like EditorTabs: the bottom border already separates
         // the strip from the content, so a tint on top of it is a second
         // divider doing the same job — it just reads as a mismatched patch.
-        "@container/tabbar flex h-10 shrink-0 items-center gap-1 border-b border-border/50 bg-background pr-2",
+        '@container/tabbar flex h-10 shrink-0 items-center gap-1 border-b border-border/50 bg-background pr-2',
         // Drop-target feedback is an interaction state, so a fill is right here.
-        isOver && "bg-muted/40",
-        dragRegion && "drag-region",
-        className
+        isOver && 'bg-muted/40',
+        dragRegion && 'drag-region',
+        className,
       )}
     >
       <SortableContext items={tabIds} strategy={horizontalListSortingStrategy}>
@@ -143,13 +141,13 @@ export function TabBar({ panelId, accessory, dragRegion, titlebarInset, classNam
           ))}
         </div>
       </SortableContext>
-      {panelId === "right" ? (
+      {panelId === 'right' ? (
         !onNewTabPage && (
           <div className="no-drag flex shrink-0 items-center">
             <button
               type="button"
-              aria-label={intl.formatMessage({ id: "tab.newTab", defaultMessage: "New tab" })}
-              title={intl.formatMessage({ id: "tab.newTab", defaultMessage: "New tab" })}
+              aria-label={intl.formatMessage({ id: 'tab.newTab', defaultMessage: 'New tab' })}
+              title={intl.formatMessage({ id: 'tab.newTab', defaultMessage: 'New tab' })}
               data-testid={`new-tab-trigger-${panelId}`}
               onClick={() => openNewTabPage(panelId)}
               className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent-hover hover:text-foreground"
@@ -163,9 +161,7 @@ export function TabBar({ panelId, accessory, dragRegion, titlebarInset, classNam
           <NewTabMenu panelId={panelId} />
         </div>
       )}
-      {accessory && (
-        <div className="no-drag ml-auto flex shrink-0 items-center">{accessory}</div>
-      )}
+      {accessory && <div className="no-drag ml-auto flex shrink-0 items-center">{accessory}</div>}
       <CloseSideChatDialog
         open={pendingClose != null}
         onCancel={() => setPendingClose(null)}

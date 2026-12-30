@@ -14,9 +14,7 @@ export const test = base.extend<{ appPage: Page }>({
     // Fetch the WebSocket debugger URL from CDP endpoint
     const res = await fetch(`http://127.0.0.1:${CDP_PORT}/json/version`)
     if (!res.ok) {
-      throw new Error(
-        `Cannot connect to CDP on port ${CDP_PORT}. Is the app running in dev mode?`
-      )
+      throw new Error(`Cannot connect to CDP on port ${CDP_PORT}. Is the app running in dev mode?`)
     }
     const { webSocketDebuggerUrl } = await res.json()
 

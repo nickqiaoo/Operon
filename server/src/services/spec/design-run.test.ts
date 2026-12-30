@@ -23,7 +23,8 @@ vi.mock('../workflow/dispatch.js', () => ({
     prompts.push(prompt)
     if (prompt.includes('You are one of several explorers')) return 'explorer findings'
     if (prompt.includes('Merge their findings')) return '## Overview\ngrounding'
-    if (prompt.includes('write the rubric')) return JSON.stringify(replies.invalidStructured ? {} : { criteria: ['a', 'b', 'c'] })
+    if (prompt.includes('write the rubric'))
+      return JSON.stringify(replies.invalidStructured ? {} : { criteria: ['a', 'b', 'c'] })
     if (prompt.includes('ONE candidate design')) {
       if (replies.failCandidates > 0) {
         replies.failCandidates--
@@ -110,8 +111,14 @@ vi.mock('../channel/agent-orchestrator.js', () => ({
 vi.mock('../notification-service.js', () => ({ notify: vi.fn() }))
 
 const { startDesignRun, isDesignRunActive, validateTickets } = await import('./design-run.js')
-const { answerSpecQuestions, approveSpecDesign, getSpecView, reapproveSpecDesign, requestSpecChanges, specDesignChanged } =
-  await import('./spec-service.js')
+const {
+  answerSpecQuestions,
+  approveSpecDesign,
+  getSpecView,
+  reapproveSpecDesign,
+  requestSpecChanges,
+  specDesignChanged,
+} = await import('./spec-service.js')
 const { readSpecFile, readSpecJson, writeSpecFiles } = await import('./files.js')
 
 // ---- A minimal in-memory storage --------------------------------------------
@@ -127,7 +134,18 @@ const config: SpecRunConfig = {
 function makeStorage(worktreePath: string) {
   const task = { id: 1, number: 7, projectId: 1, title: 'Snooze', workspaceId: 9, sourceChatId: 42 } as Task
   let run: SpecRun = {
-    taskId: 1, stage: 'grounding', config, designSha: null, workflowRunId: null, runIds: [], build: [], rulings: [], error: null, proposal: null, createdAt: 0, updatedAt: 0,
+    taskId: 1,
+    stage: 'grounding',
+    config,
+    designSha: null,
+    workflowRunId: null,
+    runIds: [],
+    build: [],
+    rulings: [],
+    error: null,
+    proposal: null,
+    createdAt: 0,
+    updatedAt: 0,
   }
   const created: Task[] = []
   const artifacts: Record<string, string> = {}
@@ -139,7 +157,7 @@ function makeStorage(worktreePath: string) {
         else artifacts[file] = content
       }
     },
-    taskGet: (id: number) => (id === 1 ? task : created.find((t) => t.id === id) ?? null),
+    taskGet: (id: number) => (id === 1 ? task : (created.find((t) => t.id === id) ?? null)),
     specRunGet: () => run,
     specRunUpdate: (_: number, patch: Partial<SpecRun>) =>
       (run = {
@@ -156,7 +174,12 @@ function makeStorage(worktreePath: string) {
     taskAppendActivity: vi.fn(),
     taskListChildren: () => created,
     taskCreate: (input: { title: string; blockedBy?: number[] }) => {
-      const child = { id: 100 + created.length, number: 8 + created.length, status: 'todo', ...input } as unknown as Task
+      const child = {
+        id: 100 + created.length,
+        number: 8 + created.length,
+        status: 'todo',
+        ...input,
+      } as unknown as Task
       created.push(child)
       return child
     },
@@ -187,7 +210,14 @@ beforeEach(async () => {
   dir = await fs.mkdtemp(path.join(os.tmpdir(), 'spec-run-'))
   await fs.mkdir(path.join(dir, '.operon/changes/task-7'), { recursive: true })
   await fs.writeFile(path.join(dir, '.operon/changes/task-7/brief.md'), '## Intent\nsnooze')
-  Object.assign(replies, { builder: 'nothing important left', triageQuestions: [], synthesisVerdict: 'synthesized', failCandidates: 0, invalidStructured: false, invalidTickets: false })
+  Object.assign(replies, {
+    builder: 'nothing important left',
+    triageQuestions: [],
+    synthesisVerdict: 'synthesized',
+    failCandidates: 0,
+    invalidStructured: false,
+    invalidTickets: false,
+  })
   prompts.length = 0
   delivered.length = 0
 })
@@ -213,7 +243,7 @@ describe('the design stage', () => {
     expect(prompts.filter((p) => p.includes('ONE candidate design')).some((p) => p.includes('## Rubric'))).toBe(false)
   })
 
-  it('stops for the user\'s answers, then folds them in and finishes', async () => {
+  it("stops for the user's answers, then folds them in and finishes", async () => {
     replies.builder = '1. How many retries?'
     replies.triageQuestions = [{ question: 'Wake early on new messages?', why: 'changes the scheduler' }]
     const { storage, task, run } = makeStorage(dir)
@@ -303,9 +333,13 @@ describe('the design stage', () => {
     await settle(1)
     await vi.waitFor(() => expect(onFailed).toHaveBeenCalledWith(expect.stringMatching(/invalid structured output/)))
     expect(prompts.filter((p) => p.includes('write the rubric'))).toHaveLength(1)
-    expect(appendEventMock).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
-      kind: 'agent', patch: expect.objectContaining({ state: 'error', error: expect.stringContaining('invalid structured output') }),
-    }))
+    expect(appendEventMock).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        kind: 'agent',
+        patch: expect.objectContaining({ state: 'error', error: expect.stringContaining('invalid structured output') }),
+      }),
+    )
   })
 
   it('hands an invalid ticket breakdown to the coordinator without regenerating it', async () => {
@@ -336,7 +370,7 @@ describe('the design stage', () => {
     await vi.waitFor(() => expect(delivered).toHaveLength(1))
   })
 
-  it('re-synthesizes with the user\'s feedback, keeping the candidates', async () => {
+  it("re-synthesizes with the user's feedback, keeping the candidates", async () => {
     const { storage, task, run } = makeStorage(dir)
     startDesignRun({ storage, task, run: run(), loc: loc(), chatId: 42 })
     await settle(1)
@@ -352,7 +386,9 @@ describe('the design stage', () => {
 
     // The redesign continued the spec's run instead of opening another.
     expect(run().runIds).toHaveLength(1)
-    expect(appendEventMock.mock.calls.filter(([, e]) => e.kind === 'started').at(-1)?.[1]).toMatchObject({ resumed: true })
+    expect(appendEventMock.mock.calls.filter(([, e]) => e.kind === 'started').at(-1)?.[1]).toMatchObject({
+      resumed: true,
+    })
     // Working time: the two overlapping candidates once (0–1000), the judge after the gap (500).
     expect((await getSpecView(storage, 1)).elapsedMs).toBe(1500)
   })
@@ -384,7 +420,12 @@ describe('the design stage', () => {
     const { storage, task, run } = makeStorage(dir)
     startDesignRun({ storage, task, run: run(), loc: loc(), chatId: 42 })
     await settle(1)
-    await approveSpecDesign(storage, 1, { type: 'human', id: null, name: 'You' }, { implementers: { T2: 'claude-code' } })
+    await approveSpecDesign(
+      storage,
+      1,
+      { type: 'human', id: null, name: 'You' },
+      { implementers: { T2: 'claude-code' } },
+    )
     expect(run().build.map((b) => [b.key, b.implementer, b.reviewer])).toEqual([
       ['T1', 'codex', 'grok'],
       ['T2', 'claude-code', 'grok'],
@@ -415,7 +456,12 @@ describe('the design stage', () => {
 
 describe('validateTickets', () => {
   const t = (key: string, blockedBy: string[] = []): SpecTicket => ({
-    key, title: key, delivers: '', acceptance: ['x'], blockedBy, interfaces: [],
+    key,
+    title: key,
+    delivers: '',
+    acceptance: ['x'],
+    blockedBy,
+    interfaces: [],
   })
   it('accepts a DAG', () => expect(validateTickets([t('T1'), t('T2', ['T1'])])).toBeNull())
   it('rejects unknown blockers', () => expect(validateTickets([t('T1', ['T9'])])).toMatch(/does not exist/))

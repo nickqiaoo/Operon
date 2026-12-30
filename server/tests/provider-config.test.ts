@@ -32,8 +32,9 @@ describe('/api/provider-configs', () => {
       configs: Record<string, { hasApiKey: boolean; enabled: boolean }>
       providers: Array<{ id: string; label: string }>
     }
-    expect(body.providers.filter((provider) => provider.label === 'Vercel AI Gateway').map((provider) => provider.id))
-      .toEqual(['vercel-ai-gateway'])
+    expect(
+      body.providers.filter((provider) => provider.label === 'Vercel AI Gateway').map((provider) => provider.id),
+    ).toEqual(['vercel-ai-gateway'])
     expect(body.configs.vercel).toBeUndefined()
     // A fresh storage has no configs, so every provider should report hasApiKey=false
     for (const key of ['anthropic', 'openai', 'google']) {
@@ -48,7 +49,7 @@ describe('/api/provider-configs', () => {
     ctx.storage.set('ai:provider_configs', saved)
     initProviderConfigService(ctx.storage)
     const res = await ctx.request('/api/provider-configs')
-    const body = await res.json() as { configs: Record<string, { hasApiKey: boolean }> }
+    const body = (await res.json()) as { configs: Record<string, { hasApiKey: boolean }> }
     expect(body.configs['vercel-ai-gateway'].hasApiKey).toBe(false)
     expect(body.configs.vercel).toBeUndefined()
     expect(body.configs.glm).toBeUndefined()
@@ -76,7 +77,10 @@ describe('/api/provider-configs', () => {
     const put = await ctx.request('/api/provider-configs/deepseek', {
       method: 'PUT',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ apiKey: 'sk-test', manualModels: ['deepseek-chat', ' deepseek-chat ', '', 'deepseek-reasoner'] }),
+      body: JSON.stringify({
+        apiKey: 'sk-test',
+        manualModels: ['deepseek-chat', ' deepseek-chat ', '', 'deepseek-reasoner'],
+      }),
     })
     expect(put.status).toBe(200)
 
@@ -109,19 +113,28 @@ describe('/api/provider-configs', () => {
   })
 
   it('saves how a cloud provider signs in, and drops the key when switching to a method without one', async () => {
-    const save = (body: object) => ctx.request('/api/provider-configs/amazon-bedrock', {
-      method: 'PUT',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-    })
+    const save = (body: object) =>
+      ctx.request('/api/provider-configs/amazon-bedrock', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      })
     const read = async () => {
-      const body = await (await ctx.request('/api/provider-configs')).json() as {
-        configs: Record<string, { usable: boolean; apiKey?: string; authMethod?: string; env?: Record<string, string>; enabled: boolean }>
+      const body = (await (await ctx.request('/api/provider-configs')).json()) as {
+        configs: Record<
+          string,
+          { usable: boolean; apiKey?: string; authMethod?: string; env?: Record<string, string>; enabled: boolean }
+        >
       }
       return body.configs['amazon-bedrock']
     }
     await save({ apiKey: 'k', authMethod: 'api-key', env: { AWS_REGION: 'us-east-1' } })
-    expect(await read()).toMatchObject({ usable: true, apiKey: 'k', authMethod: 'api-key', env: { AWS_REGION: 'us-east-1' } })
+    expect(await read()).toMatchObject({
+      usable: true,
+      apiKey: 'k',
+      authMethod: 'api-key',
+      env: { AWS_REGION: 'us-east-1' },
+    })
 
     const profile = { authMethod: 'aws-profile', env: { AWS_PROFILE: 'dev', AWS_REGION: 'us-west-2' } }
     await save(profile)

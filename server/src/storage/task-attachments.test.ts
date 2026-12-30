@@ -24,13 +24,15 @@ describe('task attachments', () => {
   })
 
   it('keeps only stored images', () => {
-    expect(sanitizeTaskAttachments([
-      image,
-      { url: 'https://example.com/x.png', mediaType: 'image/png' },
-      { url: `/api/attachments/${HASH}`, mediaType: 'application/pdf' },
-      { url: 'data:image/png;base64,AAAA', mediaType: 'image/png' },
-      null,
-    ])).toEqual([image])
+    expect(
+      sanitizeTaskAttachments([
+        image,
+        { url: 'https://example.com/x.png', mediaType: 'image/png' },
+        { url: `/api/attachments/${HASH}`, mediaType: 'application/pdf' },
+        { url: 'data:image/png;base64,AAAA', mediaType: 'image/png' },
+        null,
+      ]),
+    ).toEqual([image])
     expect(sanitizeTaskAttachments('nope')).toEqual([])
   })
 
@@ -44,12 +46,23 @@ describe('task pull request summary', () => {
     const task = storage.taskCreate({ projectId, title: 'With PR' })
     expect(storage.taskGet(task.id)?.pullRequest).toBeNull()
     storage.taskSurfaceUpsert({
-      taskId: task.id, kind: 'github_pr', externalId: 'acme/app#12', url: 'https://github.com/acme/app/pull/12',
+      taskId: task.id,
+      kind: 'github_pr',
+      externalId: 'acme/app#12',
+      url: 'https://github.com/acme/app/pull/12',
       meta: { repo: 'acme/app', number: 12, state: 'open', merged: false },
     })
-    expect(storage.taskList({ projectId }).find((t) => t.id === task.id)?.pullRequest)
-      .toEqual({ number: 12, url: 'https://github.com/acme/app/pull/12', state: 'open' })
-    storage.taskSurfaceUpsert({ taskId: task.id, kind: 'github_pr', externalId: 'acme/app#12', meta: { state: 'closed', merged: true } })
+    expect(storage.taskList({ projectId }).find((t) => t.id === task.id)?.pullRequest).toEqual({
+      number: 12,
+      url: 'https://github.com/acme/app/pull/12',
+      state: 'open',
+    })
+    storage.taskSurfaceUpsert({
+      taskId: task.id,
+      kind: 'github_pr',
+      externalId: 'acme/app#12',
+      meta: { state: 'closed', merged: true },
+    })
     expect(storage.taskGet(task.id)?.pullRequest?.state).toBe('merged')
   })
 })

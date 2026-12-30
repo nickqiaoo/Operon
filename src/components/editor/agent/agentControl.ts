@@ -116,27 +116,20 @@ async function call<T>(chat: ChatRef, method: string, params?: unknown): Promise
 }
 
 // ── MCP ──
-export const mcpList = (chat: ChatRef) =>
-  call<{ servers: McpServerDTO[] }>(chat, 'mcp.list')
-export const mcpTools = (chat: ChatRef, name: string) =>
-  call<{ tools: McpToolDTO[] }>(chat, 'mcp.tools', { name })
-export const mcpReconnect = (chat: ChatRef, name: string) =>
-  call<{ ok: true }>(chat, 'mcp.reconnect', { name })
+export const mcpList = (chat: ChatRef) => call<{ servers: McpServerDTO[] }>(chat, 'mcp.list')
+export const mcpTools = (chat: ChatRef, name: string) => call<{ tools: McpToolDTO[] }>(chat, 'mcp.tools', { name })
+export const mcpReconnect = (chat: ChatRef, name: string) => call<{ ok: true }>(chat, 'mcp.reconnect', { name })
 export const mcpToggle = (chat: ChatRef, name: string, enabled: boolean) =>
   call<{ ok: true }>(chat, 'mcp.toggle', { name, enabled })
 
 // ── Cron ──
-export const cronList = (chat: ChatRef) =>
-  call<{ tasks: OperonCronTaskDTO[] }>(chat, 'cron.list')
-export const cronCreate = (chat: ChatRef,
-  input: { cron: string; prompt: string; recurring?: boolean },
-) => call<{ task: OperonCronTaskDTO }>(chat, 'cron.create', input)
-export const cronDelete = (chat: ChatRef, id: string) =>
-  call<{ deleted: boolean }>(chat, 'cron.delete', { id })
+export const cronList = (chat: ChatRef) => call<{ tasks: OperonCronTaskDTO[] }>(chat, 'cron.list')
+export const cronCreate = (chat: ChatRef, input: { cron: string; prompt: string; recurring?: boolean }) =>
+  call<{ task: OperonCronTaskDTO }>(chat, 'cron.create', input)
+export const cronDelete = (chat: ChatRef, id: string) => call<{ deleted: boolean }>(chat, 'cron.delete', { id })
 
 // ── Background tasks ──
-export const tasksList = (chat: ChatRef) =>
-  call<{ tasks: OperonBackgroundTaskDTO[] }>(chat, 'tasks.list')
+export const tasksList = (chat: ChatRef) => call<{ tasks: OperonBackgroundTaskDTO[] }>(chat, 'tasks.list')
 /** Operon's own tasks answer with a string; Claude Code's with `null` when there is nothing to read yet. */
 export const tasksOutput = (chat: ChatRef, taskId: string) =>
   call<{ output: string | null }>(chat, 'tasks.output', { taskId })
@@ -149,16 +142,13 @@ export const tasksDetach = (chat: ChatRef, toolCallId: string) =>
 export const tasksClearFinished = (chat: ChatRef) => call<{ ok: true }>(chat, 'tasks.clearFinished')
 
 // ── Subagents ──
-export const subagentsList = (chat: ChatRef) =>
-  call<{ subagents: OperonSubagentDTO[] }>(chat, 'subagents.list')
+export const subagentsList = (chat: ChatRef) => call<{ subagents: OperonSubagentDTO[] }>(chat, 'subagents.list')
 
 // ── Skills ──
-export const skillsList = (chat: ChatRef) =>
-  call<{ skills: OperonSkillDTO[] }>(chat, 'skills.list')
+export const skillsList = (chat: ChatRef) => call<{ skills: OperonSkillDTO[] }>(chat, 'skills.list')
 
 // ── Plugins ──
-export const pluginsList = (chat: ChatRef) =>
-  call<{ plugins: OperonPluginDTO[] }>(chat, 'plugins.list')
+export const pluginsList = (chat: ChatRef) => call<{ plugins: OperonPluginDTO[] }>(chat, 'plugins.list')
 export const pluginsSetEnabled = (chat: ChatRef, id: string, enabled: boolean) =>
   call<{ ok: true }>(chat, 'plugins.setEnabled', { id, enabled })
 
@@ -167,5 +157,4 @@ export const extensionsList = (chat: ChatRef) =>
   call<{ extensions: OperonSessionExtensionDTO[] }>(chat, 'extensions.list')
 
 // ── Peers / teams ──
-export const peersList = (chat: ChatRef) =>
-  call<PeersRosterDTO>(chat, 'peers.list')
+export const peersList = (chat: ChatRef) => call<PeersRosterDTO>(chat, 'peers.list')

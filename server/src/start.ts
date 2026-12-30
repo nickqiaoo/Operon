@@ -139,10 +139,12 @@ export async function startServer(options: StartServerOptions): Promise<ServerIn
     }
   })
 
-  const remoteE2eeMode = options.remoteE2eeMode
-    ?? (process.env.OPERON_REMOTE_E2EE === 'off' ? 'off' : 'required')
+  const remoteE2eeMode = options.remoteE2eeMode ?? (process.env.OPERON_REMOTE_E2EE === 'off' ? 'off' : 'required')
   const { app, injectWebSocket, scheduledMessages, closeOpenArtifacts } = await createApp({
-    storage, remoteE2eeMode, secureApprovalChannel, onDevicePaired,
+    storage,
+    remoteE2eeMode,
+    secureApprovalChannel,
+    onDevicePaired,
     sshPasswordEncryption: options.sshPasswordEncryption,
   })
 

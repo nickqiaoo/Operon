@@ -58,7 +58,7 @@ export function coordinatorEvents(store: CoordinatorStore): Response {
       const send = (change: CoordinatorChange) => {
         controller.enqueue(encoder.encode('data: ' + JSON.stringify(change) + '\n\n'))
       }
-      const work = coalesceWork(coordinatorChatId => send({ type: 'work-changed', coordinatorChatId }))
+      const work = coalesceWork((coordinatorChatId) => send({ type: 'work-changed', coordinatorChatId }))
       function refresh(id: number | undefined) {
         if (id) work.change(id)
       }
@@ -80,10 +80,12 @@ export function coordinatorEvents(store: CoordinatorStore): Response {
       }
       dispose.push(
         // Every other kind of change passes straight through.
-        store.subscribe(change => change.type === 'work-changed' ? refresh(change.coordinatorChatId) : send(change)),
+        store.subscribe((change) =>
+          change.type === 'work-changed' ? refresh(change.coordinatorChatId) : send(change),
+        ),
         onChatTurnStatus(chatChanged),
         subscribePendingInput(chatChanged),
-        subscribeExternalAgents(event => {
+        subscribeExternalAgents((event) => {
           if (event.type !== 'sync' && !event.agent.remote) chatChanged({ chatId: event.agent.childChatId })
         }),
         onTaskEvent(null, ({ task }) => {
@@ -95,7 +97,9 @@ export function coordinatorEvents(store: CoordinatorStore): Response {
         () => work.dispose(),
       )
     },
-    cancel() { for (const unsubscribe of dispose) unsubscribe() },
+    cancel() {
+      for (const unsubscribe of dispose) unsubscribe()
+    },
   })
   return new Response(body, { headers: { 'Content-Type': 'text/event-stream' } })
 }

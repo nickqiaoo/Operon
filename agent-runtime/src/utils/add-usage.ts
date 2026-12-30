@@ -1,7 +1,6 @@
 import type { LanguageModelUsage } from 'ai'
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 
 function add(a: unknown, b: unknown): unknown {
   if (typeof a === 'number' || typeof b === 'number') {
@@ -11,7 +10,7 @@ function add(a: unknown, b: unknown): unknown {
   const sum: Record<string, unknown> = {}
   for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
     // `raw` is one provider response, not a counter.
-    sum[key] = key === 'raw' ? b[key] ?? a[key] : add(a[key], b[key])
+    sum[key] = key === 'raw' ? (b[key] ?? a[key]) : add(a[key], b[key])
   }
   return sum
 }

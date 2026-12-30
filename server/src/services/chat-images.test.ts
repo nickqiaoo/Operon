@@ -13,12 +13,26 @@ afterAll(() => fs.rmSync(dir, { recursive: true, force: true }))
 const bytes = Buffer.alloc(9_000, 7)
 const data = bytes.toString('base64')
 const LINK = /^\/api\/attachments\/[a-f0-9]{64}$/
-const message = (output: unknown) => ({ id: 'm', role: 'assistant', parts: [{ type: 'text', text: 'hi' }, { type: 'dynamic-tool', toolName: 't', output }] })
+const message = (output: unknown) => ({
+  id: 'm',
+  role: 'assistant',
+  parts: [
+    { type: 'text', text: 'hi' },
+    { type: 'dynamic-tool', toolName: 't', output },
+  ],
+})
 const outputOf = (output: unknown) => (linkMessageImages(message(output)).parts[1] as { output: unknown }).output
 
 describe('images in tool outputs', () => {
   it('are linked in every shape providers use, and the link serves the bytes', () => {
-    const mcp = outputOf({ result: { content: [{ type: 'text', text: 'ok' }, { type: 'image', data, mimeType: 'image/png' }] } }) as { result: { content: Array<Record<string, unknown>> } }
+    const mcp = outputOf({
+      result: {
+        content: [
+          { type: 'text', text: 'ok' },
+          { type: 'image', data, mimeType: 'image/png' },
+        ],
+      },
+    }) as { result: { content: Array<Record<string, unknown>> } }
     const url = mcp.result.content[1]?.url as string
     expect(mcp.result.content[1]).toEqual({ type: 'image', mimeType: 'image/png', url: expect.stringMatching(LINK) })
     expect(mcp.result.content[0]).toEqual({ type: 'text', text: 'ok' })
@@ -26,11 +40,15 @@ describe('images in tool outputs', () => {
     expect(stored?.data.equals(bytes)).toBe(true)
     expect(stored?.meta.mediaType).toBe('image/png')
 
-    expect(outputOf([{ type: 'image', source: { type: 'base64', media_type: 'image/png', data } }])).toEqual([{ type: 'image', url }])
-    expect(outputOf({ _meta: { 'codex/toolSurface': { screenshot: { url: `data:image/png;base64,${data}` } } } }))
-      .toEqual({ _meta: { 'codex/toolSurface': { screenshot: { url } } } })
-    expect(outputOf([{ type: 'input_image', image_url: { url: `data:image/png;base64,${data}` } }]))
-      .toEqual([{ type: 'input_image', image_url: { url } }])
+    expect(outputOf([{ type: 'image', source: { type: 'base64', media_type: 'image/png', data } }])).toEqual([
+      { type: 'image', url },
+    ])
+    expect(
+      outputOf({ _meta: { 'codex/toolSurface': { screenshot: { url: `data:image/png;base64,${data}` } } } }),
+    ).toEqual({ _meta: { 'codex/toolSurface': { screenshot: { url } } } })
+    expect(outputOf([{ type: 'input_image', image_url: { url: `data:image/png;base64,${data}` } }])).toEqual([
+      { type: 'input_image', image_url: { url } },
+    ])
   })
 
   it('leaves everything else, and the stored message, untouched', () => {

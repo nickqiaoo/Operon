@@ -21,7 +21,13 @@ function setup(questions: readonly Question[], props: { body?: string; answer?: 
   act(() => {
     root?.render(
       <IntlProvider locale="en">
-        <QuestionForm questions={questions} body={props.body ?? ''} answer={props.answer} disabled={props.disabled ?? false} onSubmit={onSubmit} />
+        <QuestionForm
+          questions={questions}
+          body={props.body ?? ''}
+          answer={props.answer}
+          disabled={props.disabled ?? false}
+          onSubmit={onSubmit}
+        />
       </IntlProvider>,
     )
   })
@@ -39,7 +45,7 @@ const type = (element: HTMLInputElement, value: string) =>
   })
 
 beforeAll(() => {
-  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 })
 
 afterEach(() => {

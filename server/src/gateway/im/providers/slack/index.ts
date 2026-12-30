@@ -18,14 +18,7 @@ if (!wsClass.Server) wsClass.Server = WebSocketServer
 import { type KnownBlock, WebClient } from '@slack/web-api'
 import type { IMProviderRecord, IMSourceMeta } from '../../../../types/im.js'
 import type { ProviderFactory } from '../../registry.js'
-import type {
-  ChannelRef,
-  DiffPreview,
-  IMAttachment,
-  IMProvider,
-  SendOptions,
-  StreamWriter,
-} from '../../types.js'
+import type { ChannelRef, DiffPreview, IMAttachment, IMProvider, SendOptions, StreamWriter } from '../../types.js'
 import { BaseIMProvider } from '../../base-provider.js'
 import type { ChoiceRenderer, PageView } from '../../choice-paginator.js'
 import {
@@ -102,15 +95,20 @@ export class SlackProvider extends BaseIMProvider {
     this.client = new WebClient(creds.botToken)
   }
 
-  async start(storage:SqliteStorage) {
+  async start(storage: SqliteStorage) {
     const auth = await this.client.auth.test()
     if (!auth.user_id) throw new Error('Slack authentication failed')
     this.selfUserId = auth.user_id
     this.selfBotId = auth.bot_id ?? null
-    this.disconnect = await connectSDK(storage,this.providerId,'operon',
-      {appToken:this.appToken,botToken:this.botToken,botUserId:this.selfUserId},
+    this.disconnect = await connectSDK(
+      storage,
+      this.providerId,
+      'operon',
+      { appToken: this.appToken, botToken: this.botToken, botUserId: this.selfUserId },
       (raw, mentioned) => this.receive(raw as SlackMessageEventRaw, mentioned),
-      (value,sourceChannel,threadRef) => this.paginator.dispatch(value,this.channelKey({sourceChannel,threadRef})))
+      (value, sourceChannel, threadRef) =>
+        this.paginator.dispatch(value, this.channelKey({ sourceChannel, threadRef })),
+    )
   }
 
   async stop() {
@@ -166,7 +164,9 @@ export class SlackProvider extends BaseIMProvider {
           return undefined
         }
       },
-      abort: () => { aborted = true },
+      abort: () => {
+        aborted = true
+      },
     }
   }
 
@@ -186,9 +186,7 @@ export class SlackProvider extends BaseIMProvider {
     await this.client.chat.delete({ channel: ref.sourceChannel, ts: messageId })
   }
 
-  async fetchAttachmentBytes(
-    attachment: IMAttachment,
-  ): Promise<{ data: Buffer; mimeType: string }> {
+  async fetchAttachmentBytes(attachment: IMAttachment): Promise<{ data: Buffer; mimeType: string }> {
     const ref = attachment.providerRef
     if (!ref || ref.kind !== 'slack-file') {
       throw new Error('Slack fetchAttachmentBytes: missing slack-file providerRef')
@@ -230,12 +228,14 @@ export class SlackProvider extends BaseIMProvider {
       },
       {
         type: 'actions',
-        elements: [{
-          type: 'button',
-          text: { type: 'plain_text', text: '📄 View Diff', emoji: true },
-          url: preview.viewUrl,
-          action_id: 'diff:view',
-        }],
+        elements: [
+          {
+            type: 'button',
+            text: { type: 'plain_text', text: '📄 View Diff', emoji: true },
+            url: preview.viewUrl,
+            action_id: 'diff:view',
+          },
+        ],
       },
     ]
     await this.client.chat.postMessage({
@@ -257,9 +257,7 @@ export class SlackProvider extends BaseIMProvider {
   }
 
   formatTarget(ref: ChannelRef): string {
-    return ref.threadRef
-      ? `${SOURCE}:${ref.sourceChannel}:${ref.threadRef}`
-      : `${SOURCE}:${ref.sourceChannel}`
+    return ref.threadRef ? `${SOURCE}:${ref.sourceChannel}:${ref.threadRef}` : `${SOURCE}:${ref.sourceChannel}`
   }
 
   systemPromptFragment(): string {
@@ -276,27 +274,26 @@ export class SlackProvider extends BaseIMProvider {
     const channel = ref.sourceChannel
     const threadTs = ref.threadRef
 
-    const trunc = (label: string) =>
-      label.length <= MAX_LABEL_LEN ? label : label.slice(0, MAX_LABEL_LEN - 1) + '…'
+    const trunc = (label: string) => (label.length <= MAX_LABEL_LEN ? label : label.slice(0, MAX_LABEL_LEN - 1) + '…')
 
     const buildBlocks = (view: PageView): Array<Record<string, unknown>> => {
       const { question, choices, nav } = view
       const headerText = nav ? `${question}\n\n_page ${nav.current}/${nav.total}_` : question
 
-      const blocks: Array<Record<string, unknown>> = [
-        { type: 'section', text: { type: 'mrkdwn', text: headerText } },
-      ]
+      const blocks: Array<Record<string, unknown>> = [{ type: 'section', text: { type: 'mrkdwn', text: headerText } }]
 
       for (const c of choices) {
         const label = c.description ? `${c.label} — ${c.description}` : c.label
         blocks.push({
           type: 'actions',
           block_id: `b:${c.actionId}`,
-          elements: [{
-            type: 'button',
-            text: { type: 'plain_text', text: trunc(label), emoji: true },
-            action_id: c.actionId,
-          }],
+          elements: [
+            {
+              type: 'button',
+              text: { type: 'plain_text', text: trunc(label), emoji: true },
+              action_id: c.actionId,
+            },
+          ],
         })
       }
 
@@ -338,20 +335,24 @@ export class SlackProvider extends BaseIMProvider {
         return res.ts
       },
       edit: async (messageId, view) => {
-        await this.client.chat.update({
-          channel,
-          ts: messageId,
-          text: view.question,
-          blocks: buildBlocks(view) as unknown as KnownBlock[],
-        }).catch(() => {})
+        await this.client.chat
+          .update({
+            channel,
+            ts: messageId,
+            text: view.question,
+            blocks: buildBlocks(view) as unknown as KnownBlock[],
+          })
+          .catch(() => {})
       },
       finalize: async (messageId, label) => {
-        await this.client.chat.update({
-          channel,
-          ts: messageId,
-          text: `✅ ${label}`,
-          blocks: [],
-        }).catch(() => {})
+        await this.client.chat
+          .update({
+            channel,
+            ts: messageId,
+            text: `✅ ${label}`,
+            blocks: [],
+          })
+          .catch(() => {})
       },
     }
   }
@@ -361,14 +362,23 @@ export class SlackProvider extends BaseIMProvider {
     return this.config.allowedUserIds.includes(userId)
   }
 
-  private async receive(msg:SlackMessageEventRaw, mentioned = false) {
+  private async receive(msg: SlackMessageEventRaw, mentioned = false) {
     if (!msg.channel || !msg.ts || msg.bot_id || !msg.user || !this.isUserAuthorized(msg.user)) return
     const isDM = msg.channel_type === 'im'
     if (!isDM && (!mentioned || !/^[CG]/.test(msg.channel))) return
     if (msg.subtype && msg.subtype !== 'file_share') return
-    await this.emit({kind:'message',sourceChannel:msg.channel,sourceTs:msg.ts,
-      senderId:msg.user,senderName:msg.username ?? msg.user,isDM,
-      threadRef:msg.thread_ts,text:cleanText(msg.text ?? ''),attachments:parseAttachments(msg.files),raw:msg})
+    await this.emit({
+      kind: 'message',
+      sourceChannel: msg.channel,
+      sourceTs: msg.ts,
+      senderId: msg.user,
+      senderName: msg.username ?? msg.user,
+      isDM,
+      threadRef: msg.thread_ts,
+      text: cleanText(msg.text ?? ''),
+      attachments: parseAttachments(msg.files),
+      raw: msg,
+    })
   }
 }
 
@@ -391,7 +401,11 @@ export const slackProviderFactory: ProviderFactory = {
 
 function parseCredentials(raw: string): SlackCredentials {
   let parsed: unknown
-  try { parsed = JSON.parse(raw) } catch { throw new Error('Slack credentials_json is not valid JSON') }
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    throw new Error('Slack credentials_json is not valid JSON')
+  }
   if (!parsed || typeof parsed !== 'object') {
     throw new Error('Slack credentials_json must be an object')
   }

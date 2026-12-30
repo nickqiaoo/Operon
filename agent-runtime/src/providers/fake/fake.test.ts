@@ -22,11 +22,13 @@ describe('FakeRuntimeProvider', () => {
     expect(parts.some((p) => p.type === 'finish')).toBe(true)
   })
 
-  it('tells a Bot\'s user how the turn ended through bot_message', async () => {
+  it("tells a Bot's user how the turn ended through bot_message", async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{"result":{}}'))
     const speak = async (mcpServers?: SessionOptions['mcpServers']) => {
       const session = await new FakeRuntimeProvider().createSession({ cwd: '/tmp', mcpServers })
-      for await (const _p of session.send('')) { /* drain */ }
+      for await (const _p of session.send('')) {
+        /* drain */
+      }
     }
     try {
       await speak()
@@ -34,7 +36,8 @@ describe('FakeRuntimeProvider', () => {
       await speak({ bot_message: { type: 'http', url: 'http://127.0.0.1:1/mcp' } })
       expect(fetchMock).toHaveBeenCalledOnce()
       expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).params).toEqual({
-        name: 'send_to_user', arguments: { text: 'Hello from fake runtime.' },
+        name: 'send_to_user',
+        arguments: { text: 'Hello from fake runtime.' },
       })
     } finally {
       fetchMock.mockRestore()

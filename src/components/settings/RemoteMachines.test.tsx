@@ -7,7 +7,12 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { MachinePairingCodeStatus, MachinePeer } from '@shared/delegations'
 
 const peer = (nodeId: string, extra: Partial<MachinePeer> = {}): MachinePeer => ({
-  nodeId, fingerprint: 'ABCD-EFGH', status: 'trusted', source: 'paired', changedAt: 1, ...extra,
+  nodeId,
+  fingerprint: 'ABCD-EFGH',
+  status: 'trusted',
+  source: 'paired',
+  changedAt: 1,
+  ...extra,
 })
 
 const api = vi.hoisted(() => ({
@@ -40,13 +45,19 @@ beforeEach(() => {
   vi.clearAllMocks()
   codeStatus = { status: 'waiting' }
   api.machinePeers.mockResolvedValue({
-    peers: [peer('b'.repeat(32)), peer('c'.repeat(32), { source: 'introduced', introducedBy: 'b'.repeat(32) }), peer('d'.repeat(32), { status: 'revoked' })],
+    peers: [
+      peer('b'.repeat(32)),
+      peer('c'.repeat(32), { source: 'introduced', introducedBy: 'b'.repeat(32) }),
+      peer('d'.repeat(32), { status: 'revoked' }),
+    ],
   })
-  api.delegationMachines.mockResolvedValue({ machines: [
-    { nodeId: 'a'.repeat(32), label: 'Mini', online: true, current: true },
-    { nodeId: 'f'.repeat(32), label: 'Office', online: true, current: false, paired: false },
-    { nodeId: 'b'.repeat(32), label: 'Studio', online: true, current: false, paired: true },
-  ] })
+  api.delegationMachines.mockResolvedValue({
+    machines: [
+      { nodeId: 'a'.repeat(32), label: 'Mini', online: true, current: true },
+      { nodeId: 'f'.repeat(32), label: 'Office', online: true, current: false, paired: false },
+      { nodeId: 'b'.repeat(32), label: 'Studio', online: true, current: false, paired: true },
+    ],
+  })
   api.startMachinePairing.mockResolvedValue({ code: 'ABCD-EFGH-JKMN-PQRS', expiresAt: Date.now() + 300_000 })
   api.machinePairingStatus.mockImplementation(async () => codeStatus)
   api.cancelMachinePairing.mockResolvedValue({ ok: true })
@@ -55,13 +66,15 @@ beforeEach(() => {
   container = document.createElement('div')
   document.body.append(container)
   root = createRoot(container)
-  act(() => root.render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <IntlProvider locale="en" messages={{}} onError={() => {}}>
-        <RemoteMachines />
-      </IntlProvider>
-    </QueryClientProvider>,
-  ))
+  act(() =>
+    root.render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <IntlProvider locale="en" messages={{}} onError={() => {}}>
+          <RemoteMachines />
+        </IntlProvider>
+      </QueryClientProvider>,
+    ),
+  )
 })
 
 afterEach(() => {
@@ -69,8 +82,15 @@ afterEach(() => {
   container.remove()
 })
 
-const button = (name: string) => [...container.querySelectorAll('button')].find((b) => b.textContent?.trim() === name || b.getAttribute('aria-label') === name)
-const settle = () => act(async () => { await vi.waitFor(() => undefined); await new Promise((r) => setTimeout(r, 0)) })
+const button = (name: string) =>
+  [...container.querySelectorAll('button')].find(
+    (b) => b.textContent?.trim() === name || b.getAttribute('aria-label') === name,
+  )
+const settle = () =>
+  act(async () => {
+    await vi.waitFor(() => undefined)
+    await new Promise((r) => setTimeout(r, 0))
+  })
 
 describe('RemoteMachines', () => {
   it('lists every machine once, with whether and how it is paired', async () => {
@@ -88,7 +108,9 @@ describe('RemoteMachines', () => {
 
   it('shows a code, and says so when the other machine used it', async () => {
     await act(async () => button('Show code')!.click())
-    await vi.waitFor(() => expect(container.querySelector('[aria-label="Pairing code"]')?.textContent).toBe('ABCD-EFGH-JKMN-PQRS'))
+    await vi.waitFor(() =>
+      expect(container.querySelector('[aria-label="Pairing code"]')?.textContent).toBe('ABCD-EFGH-JKMN-PQRS'),
+    )
     expect(container.textContent).toContain('expires in 5:00')
     expect(container.textContent).toContain('your other machines can open and control this one')
     codeStatus = { status: 'paired', peer: peer('b'.repeat(32)) }

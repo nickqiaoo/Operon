@@ -29,7 +29,10 @@ function sessionApproval(request: PermissionRequest): { result: SessionResult; r
     case 'shell': {
       if (!request.canOfferSessionApproval) return undefined
       const commandIdentifiers = request.commands.map((command) => command.identifier)
-      return { result: { kind: SESSION, approval: { kind: 'commands', commandIdentifiers } }, rule: commandIdentifiers.join(', ') }
+      return {
+        result: { kind: SESSION, approval: { kind: 'commands', commandIdentifiers } },
+        rule: commandIdentifiers.join(', '),
+      }
     }
     case 'write':
       if (!request.canOfferSessionApproval) return undefined
@@ -38,13 +41,19 @@ function sessionApproval(request: PermissionRequest): { result: SessionResult; r
       return { result: { kind: SESSION, approval: { kind: 'read' } }, rule: 'all file reads' }
     case 'mcp':
       return {
-        result: { kind: SESSION, approval: { kind: 'mcp', serverName: request.serverName, toolName: request.toolName } },
+        result: {
+          kind: SESSION,
+          approval: { kind: 'mcp', serverName: request.serverName, toolName: request.toolName },
+        },
         rule: `${request.serverName} · ${request.toolName}`,
       }
     case 'memory':
       return { result: { kind: SESSION, approval: { kind: 'memory' } }, rule: 'memory writes' }
     case 'custom-tool':
-      return { result: { kind: SESSION, approval: { kind: 'custom-tool', toolName: request.toolName } }, rule: request.toolName }
+      return {
+        result: { kind: SESSION, approval: { kind: 'custom-tool', toolName: request.toolName } },
+        rule: request.toolName,
+      }
     case 'url': {
       const domain = originOf(request.url)
       return domain ? { result: { kind: SESSION, domain }, rule: domain } : undefined
@@ -80,7 +89,10 @@ export function copilotApprovalChoices(request: PermissionRequest): CopilotAppro
 }
 
 /** Copilot's result for an answer; a reject carries the person's reason as feedback. */
-export function copilotPermissionResult(choices: CopilotApprovalChoices, decision: PermissionDecision): PermissionRequestResult {
+export function copilotPermissionResult(
+  choices: CopilotApprovalChoices,
+  decision: PermissionDecision,
+): PermissionRequestResult {
   const option = chooseApprovalOption(choices.options, decision)
   if (!option || option.tone === 'reject') {
     return { kind: REJECT, feedback: (decision.type === 'deny' && decision.reason) || 'User rejected this action.' }

@@ -41,9 +41,13 @@ const group = (s: string) => (s.match(/.{1,4}/g) ?? []).join('-')
 export async function createNodeEnrollmentCode(): Promise<NodeEnrollmentCode> {
   const { nodeToken } = getSaasConfig()
   if (!nodeToken) throw new DelegationHttpError(503, 'Sign this machine in first', 'not_signed_in')
-  const response = await brokerRequest('/agent/enroll', { method: 'POST', headers: { Authorization: `Bearer ${nodeToken}` } })
+  const response = await brokerRequest('/agent/enroll', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${nodeToken}` },
+  })
   const enroll = (await response.json()) as { code?: string; expiresAt?: number }
-  if (!enroll.code || enroll.code.length !== ENROLL_CHARS) throw new DelegationHttpError(502, 'Broker returned no enrollment code')
+  if (!enroll.code || enroll.code.length !== ENROLL_CHARS)
+    throw new DelegationHttpError(502, 'Broker returned no enrollment code')
   const pairing = startPairingCode({ forServer: true })
   return {
     code: group(enroll.code + pairing.code.replace(/-/g, '')),
@@ -77,7 +81,11 @@ export async function joinWithNodeEnrollmentCode(
 ): Promise<NodeJoinResult> {
   const parsed = parseJoinCode(input)
   if (!parsed) {
-    throw new DelegationHttpError(400, `That is not a join code. It has ${ENROLL_CHARS + PAIR_CHARS} letters and digits.`, 'enroll_code_invalid')
+    throw new DelegationHttpError(
+      400,
+      `That is not a join code. It has ${ENROLL_CHARS + PAIR_CHARS} letters and digits.`,
+      'enroll_code_invalid',
+    )
   }
   const previous = getSaasConfig()
   const response = await brokerRequest('/auth/nodes/enroll/redeem', {
@@ -109,7 +117,9 @@ export async function leaveAccount(): Promise<{ revoked: boolean }> {
   if (nodeToken) {
     try {
       const response = await fetch(`${BROKER_URL}/agent/self`, {
-        method: 'DELETE', headers: { Authorization: `Bearer ${nodeToken}` }, signal: AbortSignal.timeout(15_000),
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${nodeToken}` },
+        signal: AbortSignal.timeout(15_000),
       })
       revoked = response.ok
     } catch {
@@ -132,7 +142,13 @@ export interface NodeAccountStatus {
 
 export async function nodeAccountStatus(): Promise<NodeAccountStatus> {
   const config = getSaasConfig()
-  const base = { signedIn: !!config.nodeToken, running: isSaasRuntimeRunning(), userId: config.userId, nodeId: config.nodeId, label: config.label }
+  const base = {
+    signedIn: !!config.nodeToken,
+    running: isSaasRuntimeRunning(),
+    userId: config.userId,
+    nodeId: config.nodeId,
+    label: config.label,
+  }
   if (!config.nodeToken) return base
   try {
     const self = (await listDelegationNodes()).find((machine) => machine.current)
@@ -152,7 +168,11 @@ async function waitUntilOnline(nodeId: string): Promise<void> {
       // Broker not answering yet; keep trying until the deadline.
     }
     if (Date.now() > deadline) {
-      throw new DelegationHttpError(504, 'Joined the account, but this machine did not come online at Broker. Check its network, then pair with `operon node pair`.', 'node_not_online')
+      throw new DelegationHttpError(
+        504,
+        'Joined the account, but this machine did not come online at Broker. Check its network, then pair with `operon node pair`.',
+        'node_not_online',
+      )
     }
     await new Promise((resolve) => setTimeout(resolve, 1_000))
   }
@@ -168,6 +188,14 @@ async function brokerRequest(path: string, init: RequestInit): Promise<Response>
   if (response.ok) return response
   const text = await response.text().catch(() => '')
   let body: { error?: string; message?: string } | undefined
-  try { body = JSON.parse(text) } catch { /* not JSON */ }
-  throw new DelegationHttpError(response.status, body?.message ?? `Broker refused (HTTP ${response.status})`, body?.error)
+  try {
+    body = JSON.parse(text)
+  } catch {
+    /* not JSON */
+  }
+  throw new DelegationHttpError(
+    response.status,
+    body?.message ?? `Broker refused (HTTP ${response.status})`,
+    body?.error,
+  )
 }

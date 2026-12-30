@@ -97,9 +97,14 @@ function readRecords(dir: string): Array<{ file: string; record: ServerRecord | 
       try {
         const parsed = JSON.parse(readFileSync(file, 'utf8')) as Partial<ServerRecord>
         const valid =
-          Number.isInteger(parsed.serverPid) && Number(parsed.serverPid) > 0 &&
-          Number.isInteger(parsed.ownerPid) && Number(parsed.ownerPid) > 0
-        return { file, record: valid ? { serverPid: Number(parsed.serverPid), ownerPid: Number(parsed.ownerPid) } : null }
+          Number.isInteger(parsed.serverPid) &&
+          Number(parsed.serverPid) > 0 &&
+          Number.isInteger(parsed.ownerPid) &&
+          Number(parsed.ownerPid) > 0
+        return {
+          file,
+          record: valid ? { serverPid: Number(parsed.serverPid), ownerPid: Number(parsed.ownerPid) } : null,
+        }
       } catch {
         return { file, record: null }
       }

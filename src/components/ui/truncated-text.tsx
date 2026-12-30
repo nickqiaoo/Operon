@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react"
-import { createPortal } from "react-dom"
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { createPortal } from 'react-dom'
 
 /** How long the pointer has to rest on the text before the full version appears. */
 const HOVER_DELAY_MS = 500
@@ -29,7 +29,7 @@ export function TruncatedText({ children, className }: TruncatedTextProps) {
   useEffect(() => () => window.clearTimeout(timer.current), [])
 
   const showAfterDelay = (event: ReactPointerEvent<HTMLSpanElement>) => {
-    if (event.pointerType !== "mouse") return
+    if (event.pointerType !== 'mouse') return
     const element = event.currentTarget
     window.clearTimeout(timer.current)
     timer.current = window.setTimeout(() => {

@@ -1,5 +1,11 @@
 import type { AgentSession, RuntimeStreamPart } from '@operon/agent-runtime'
-import { convertToModelMessages, createUIMessageStreamResponse, readUIMessageStream, type UIMessage, type UIMessageChunk } from 'ai'
+import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  readUIMessageStream,
+  type UIMessage,
+  type UIMessageChunk,
+} from 'ai'
 import { describe, expect, it, vi } from 'vitest'
 import { UI_GUIDE_EXAMPLES } from '@shared/ui-guide'
 import { readUiPrograms } from '@shared/ui-program'
@@ -13,8 +19,13 @@ import { withoutUiPrograms } from './message-utils.js'
 const example = UI_GUIDE_EXAMPLES.interaction[0]
 const source = 'Before\n```ui\n' + example + '\n```\nAfter'
 const visible = 'Before\n```ui\n' + example.split('\n---\n')[0] + '\n```\nAfter'
-const provider = (send: AgentSession['send']): AgentSession =>
-  ({ id: undefined, send, abort() {}, async close() {}, respond: () => false })
+const provider = (send: AgentSession['send']): AgentSession => ({
+  id: undefined,
+  send,
+  abort() {},
+  async close() {},
+  respond: () => false,
+})
 
 async function receive(stream: ReadableStream<UIMessageChunk>) {
   const response = createUIMessageStreamResponse({ stream: stream.pipeThrough(linkChunkImages()) })
@@ -33,7 +44,11 @@ async function receive(stream: ReadableStream<UIMessageChunk>) {
 }
 
 const input = () => ({
-  requestId: 'r', input: 'example', signal: new AbortController().signal, assistantMessageId: 'a', originalMessages: [],
+  requestId: 'r',
+  input: 'example',
+  signal: new AbortController().signal,
+  assistantMessageId: 'a',
+  originalMessages: [],
 })
 
 describe('interactive reply through the chat pipeline', () => {
@@ -56,9 +71,13 @@ describe('interactive reply through the chat pipeline', () => {
     })
     const { message, error } = await runAgentTurn(session, {
       ...input(),
-      onCheckpoint: snapshot => { checkpoints.push(snapshot) },
-      onPart: part => { relay.push(part) },
-      onChunk: chunk => {
+      onCheckpoint: (snapshot) => {
+        checkpoints.push(snapshot)
+      },
+      onPart: (part) => {
+        relay.push(part)
+      },
+      onChunk: (chunk) => {
         wire.publish(chunk)
         if (chunk.type !== 'text-delta') return
         const program = readUiPrograms(chunk.providerMetadata?.operonUI)?.[0]
@@ -75,13 +94,14 @@ describe('interactive reply through the chat pipeline', () => {
     expect(await receive(wire.subscribe())).toEqual(message)
     expect(message.parts).toEqual(checkpoints[0].parts)
     expect(message.parts[0]).toMatchObject({
-      type: 'text', text: visible,
+      type: 'text',
+      text: visible,
       providerMetadata: {
         runtime: { phase: 'final_answer', completedText: visible },
         operonUI: { blocks: [{ ordinal: 0, revision: 2, program: updates[1] }] },
       },
     })
-    expect(relay.map(p => p.type === 'text-delta' ? p.text : '').join('')).toBe(visible)
+    expect(relay.map((p) => (p.type === 'text-delta' ? p.text : '')).join('')).toBe(visible)
     expect(JSON.stringify(relay)).not.toMatch(/operonUI|setRunners|useState|onChange/)
     const model = await convertToModelMessages(withoutUiPrograms([message]))
     expect(JSON.stringify(model)).not.toMatch(/operonUI|setRunners|useState|onChange/)
@@ -109,7 +129,7 @@ describe('interactive reply through the chat pipeline', () => {
       yield { type: 'text-delta', id: 'clean', text: 'Second attempt' }
       yield { type: 'text-end', id: 'clean' }
     })
-    const { message, error } = await runAgentTurn(session, { ...input(), onChunk: chunk => wire.publish(chunk) }).done
+    const { message, error } = await runAgentTurn(session, { ...input(), onChunk: (chunk) => wire.publish(chunk) }).done
     wire.end()
     expect(error).toBeUndefined()
     expect(message.parts).toHaveLength(1)

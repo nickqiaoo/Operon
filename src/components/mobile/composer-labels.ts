@@ -1,6 +1,7 @@
 /** Keep full provider labels in the menu. Shorten only familiar prefixes on the toolbar. */
 export function composerModelTitle(label: string) {
-  return label.trim()
+  return label
+    .trim()
     .replace(/^GPT[- ](?=\d+(?:\.\d+)*[- ]\S)/i, '')
     .replace(/^(\d+(?:\.\d+)*)-/, '$1 ')
     .replace(/^Claude (?=(?:Opus|Sonnet|Haiku)\b)/i, '')
@@ -12,23 +13,35 @@ export function composerModeSymbol(mode: string, index: number) {
     case 'manual':
     case 'interactive':
     case 'default':
-    case 'requestApproval': return 'approval'
+    case 'requestApproval':
+      return 'approval'
     case 'approveForMe':
-    case 'auto': return 'approved'
-    case 'plan': return 'plan'
-    case 'workspace': return 'workspace'
+    case 'auto':
+      return 'approved'
+    case 'plan':
+      return 'plan'
+    case 'workspace':
+      return 'workspace'
     case 'accept-edits':
-    case 'acceptEdits': return 'edit'
+    case 'acceptEdits':
+      return 'edit'
     case 'fullAccess':
     case 'bypassPermissions':
     case 'autopilot':
-    case 'yolo': return 'warning'
+    case 'yolo':
+      return 'warning'
     case 'readOnly':
-    case 'read-only': return 'read'
-    case 'dontAsk': return 'preapproved'
-    case 'ask': return 'ask'
-    case 'build': return 'model'
-    case 'agent': return 'agent'
-    default: return index < 50 ? `${index + 1}.circle` : 'mode'
+    case 'read-only':
+      return 'read'
+    case 'dontAsk':
+      return 'preapproved'
+    case 'ask':
+      return 'ask'
+    case 'build':
+      return 'model'
+    case 'agent':
+      return 'agent'
+    default:
+      return index < 50 ? `${index + 1}.circle` : 'mode'
   }
 }

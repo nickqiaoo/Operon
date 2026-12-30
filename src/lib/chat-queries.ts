@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { keepPreviousData, useQueries, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ChatStatus } from 'ai'
 import type { SubagentTranscript } from '@shared/background-tasks'
@@ -9,8 +9,8 @@ import { chatKey, type ChatRef } from './chat-ref'
 import type { AcpAccountUsage } from '@/components/editor/utils/chatMetadata'
 
 /**
- * TanStack Query layer for the per-workspace conversation lists (the desktop
- * history popover and the mobile Chats screen).
+ * TanStack Query layer for the conversation lists (the desktop sidebar and
+ * blank page, and the mobile Chats screen).
  *
  * The point of moving these off `useState` is the cache key. Both surfaces used
  * to hold their rows in component state and refetch on workspace change, which
@@ -30,8 +30,7 @@ export const chatHistoryKeys = {
    * The sidebar tree's latest conversations of one workspace. Under `list`'s
    * prefix, so invalidating a workspace's list refreshes its tree rows too.
    */
-  workspaceLatest: (workspaceId: number) =>
-    ['chat-history-list', workspaceId, 'chat', 'sidebar'] as const,
+  workspaceLatest: (workspaceId: number) => ['chat-history-list', workspaceId, 'chat', 'sidebar'] as const,
   /** Every sidebar tree list, to refresh them together when a turn starts or ends. */
   allLists: () => ['chat-history-list'] as const,
   /** The user's own conversations across every workspace, most recently active first. */
@@ -80,7 +79,8 @@ function usageQuery<T>(
 export const usageQueries = {
   claude: (nodeId?: string) => usageQuery(aiUsageKeys.claude(nodeId), () => apiOn(nodeId).aiGetClaudeUsage()),
   codex: (nodeId?: string) => usageQuery(aiUsageKeys.codex(nodeId), () => apiOn(nodeId).aiGetCodexUsage()),
-  antigravity: (nodeId?: string) => usageQuery(aiUsageKeys.antigravity(nodeId), () => apiOn(nodeId).aiGetAntigravityUsage()),
+  antigravity: (nodeId?: string) =>
+    usageQuery(aiUsageKeys.antigravity(nodeId), () => apiOn(nodeId).aiGetAntigravityUsage()),
   grok: (nodeId?: string) => usageQuery(aiUsageKeys.grok(nodeId), () => apiOn(nodeId).aiGetGrokUsage()),
 }
 
@@ -94,7 +94,7 @@ export function orderAntigravityUsage(usage: AcpAccountUsage | null): AcpAccount
   }
   const fiveHourFirst = (bucket: AcpAccountUsage['buckets'][number]) =>
     bucket.label.toLowerCase() === 'five hour limit remaining' ? 0 : 1
-  const buckets = [...groups.values()].flatMap(group => group.sort((a, b) => fiveHourFirst(a) - fiveHourFirst(b)))
+  const buckets = [...groups.values()].flatMap((group) => group.sort((a, b) => fiveHourFirst(a) - fiveHourFirst(b)))
   return { ...usage, buckets }
 }
 
@@ -136,12 +136,12 @@ interface UseChatHistoryListOptions {
   pageSize: number
   /** Request the latest text excerpt for two-line conversation rows. */
   preview?: boolean
-  /** Skip fetching while the surface is hidden (popover closed, conversation open). */
+  /** Skip fetching while the surface is hidden (dialog closed, conversation open). */
   enabled?: boolean
   /**
    * How long a fetched page counts as fresh. 0 refetches every time the surface
    * re-enables, which is what a list you keep navigating back to wants; a few
-   * seconds is enough for a popover the user toggles repeatedly.
+   * seconds is enough for a dialog the user opens repeatedly.
    */
   staleTime?: number
 }
@@ -164,17 +164,12 @@ export function useChatHistoryList({
     // A short page means the server ran out of rows. Offset counts raw rows, not
     // deduped ones, or the next page would skip whatever we dropped.
     getNextPageParam: (lastPage, allPages) =>
-      lastPage.length === pageSize
-        ? allPages.reduce((total, page) => total + page.length, 0)
-        : undefined,
+      lastPage.length === pageSize ? allPages.reduce((total, page) => total + page.length, 0) : undefined,
     enabled,
     staleTime,
   })
 
-  const items = useMemo(
-    () => dedupeById(query.data?.pages.flat() ?? []),
-    [query.data]
-  )
+  const items = useMemo(() => dedupeById(query.data?.pages.flat() ?? []), [query.data])
 
   const { fetchNextPage, hasNextPage, isFetchingNextPage, refetch } = query
   const loadMore = useCallback(() => {
@@ -211,12 +206,13 @@ export function useWorkspaceLatestChats(workspaceId: number, nodeId?: string) {
   const query = useInfiniteQuery({
     queryKey,
     initialPageParam: null as string | number | null,
-    queryFn: ({ pageParam, signal }) => apiOn(nodeId).workspaceChatHistoryPage(
-      workspaceId,
-      pageParam === null ? WORKSPACE_CHAT_PREVIEW_SIZE : WORKSPACE_CHAT_PAGE_SIZE,
-      pageParam,
-      signal,
-    ),
+    queryFn: ({ pageParam, signal }) =>
+      apiOn(nodeId).workspaceChatHistoryPage(
+        workspaceId,
+        pageParam === null ? WORKSPACE_CHAT_PREVIEW_SIZE : WORKSPACE_CHAT_PAGE_SIZE,
+        pageParam,
+        signal,
+      ),
     getNextPageParam: (lastPage) => lastPage.nextCursor,
     staleTime: 15_000,
     refetchInterval: 60_000,
@@ -227,9 +223,10 @@ export function useWorkspaceLatestChats(workspaceId: number, nodeId?: string) {
   const showLess = useCallback(() => {
     queryClient.setQueryData<WorkspaceLatestData>(
       onNode(chatHistoryKeys.workspaceLatest(workspaceId), nodeId),
-      (data) => data && data.pages.length > 1
-        ? { pages: data.pages.slice(0, 1), pageParams: data.pageParams.slice(0, 1) }
-        : data,
+      (data) =>
+        data && data.pages.length > 1
+          ? { pages: data.pages.slice(0, 1), pageParams: data.pageParams.slice(0, 1) }
+          : data,
     )
   }, [queryClient, workspaceId, nodeId])
 
@@ -295,24 +292,34 @@ export function useSubagentTranscript(
   })
   // A failed read (placeholder data isn't shown on error) keeps the last steps on screen.
   const identity = `${chatId}:${toolUseId}`
-  const last = useRef<{ identity: string; transcript: SubagentTranscript } | null>(null)
-  if (data) last.current = { identity, transcript: data }
-  return data ?? (last.current?.identity === identity ? last.current.transcript : undefined)
+  const [last, setLast] = useState<{ identity: string; transcript: SubagentTranscript } | null>(null)
+  if (data && (last?.identity !== identity || last.transcript !== data)) setLast({ identity, transcript: data })
+  return data ?? (last?.identity === identity ? last.transcript : undefined)
 }
 
 export const turnDiffKeys = {
   all: ['turn-diffs'] as const,
-  detail: (chatId: number | undefined, cwd: string | null) =>
-    ['turn-diffs', chatId ?? null, cwd] as const,
+  detail: (chatId: number | undefined, cwd: string | null) => ['turn-diffs', chatId ?? null, cwd] as const,
+  files: (chatId: number, cwd: string, messageUid: string) => ['turn-diffs', chatId, cwd, 'files', messageUid] as const,
 }
 
-export function turnDiffsEnabled(chatId: number | undefined, cwd: string | null, status: ChatStatus, nodeTurnActive: boolean | null) {
+export function turnDiffsEnabled(
+  chatId: number | undefined,
+  cwd: string | null,
+  status: ChatStatus,
+  nodeTurnActive: boolean | null,
+) {
   // Reopened chats start locally ready before resume attaches. Wait for the node's turn status:
   // null means the node has not yet answered whether a turn is still running.
   return chatId !== undefined && !!cwd && status !== 'streaming' && status !== 'submitted' && nodeTurnActive === false
 }
 
-export function useTurnDiffs(chatId: number | undefined, cwd: string | null, status: ChatStatus, nodeTurnActive: boolean | null) {
+export function useTurnDiffs(
+  chatId: number | undefined,
+  cwd: string | null,
+  status: ChatStatus,
+  nodeTurnActive: boolean | null,
+) {
   const chatApi = useChatApi()
   const nodeId = useChatNodeId()
   const { data } = useQuery({
@@ -323,7 +330,17 @@ export function useTurnDiffs(chatId: number | undefined, cwd: string | null, sta
     retry: false,
     refetchOnWindowFocus: false,
   })
-  return chatId === undefined || !cwd ? null : data ?? null
+  return chatId === undefined || !cwd ? null : (data ?? null)
+}
+
+/** The patches of one turn, for the phone's review sheet. */
+export function useTurnFileDiffs(chatId: number, cwd: string, messageUid: string) {
+  return useQuery({
+    queryKey: turnDiffKeys.files(chatId, cwd, messageUid),
+    queryFn: () => api.aiGetTurnFileDiffs(chatId, cwd, messageUid),
+    retry: 1,
+    refetchOnWindowFocus: false,
+  })
 }
 
 /** Whether a turn changed files of its own, not only ones that are likely another chat's. */
@@ -383,18 +400,30 @@ interface ChatSearchResult {
 }
 
 export function useChatSearch(q: string, machines: { nodeId?: string; label: string; online: boolean }[]) {
-  const results = useQueries({ queries: machines.map(({ nodeId, online }) => ({
-    queryKey: onNode(chatKeys.search(q), nodeId),
-    queryFn: ({ signal }: { signal: AbortSignal }) => requestVia<ChatSearchResult[]>(
-      transportFor(nodeId), `/chat-history/search?q=${encodeURIComponent(q)}`, { signal }),
-    enabled: Boolean(q) && online,
-    retry: false,
-  })) })
+  const results = useQueries({
+    queries: machines.map(({ nodeId, online }) => ({
+      queryKey: onNode(chatKeys.search(q), nodeId),
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        requestVia<ChatSearchResult[]>(transportFor(nodeId), `/chat-history/search?q=${encodeURIComponent(q)}`, {
+          signal,
+        }),
+      enabled: Boolean(q) && online,
+      retry: false,
+    })),
+  })
   return {
-    data: results.flatMap((result, index) => machines[index].online
-      ? (result.data ?? []).map(row => ({ ...row, nodeId: machines[index].nodeId, machine: machines[index].label })) : [])
+    data: results
+      .flatMap((result, index) =>
+        machines[index].online
+          ? (result.data ?? []).map((row) => ({
+              ...row,
+              nodeId: machines[index].nodeId,
+              machine: machines[index].label,
+            }))
+          : [],
+      )
       .sort((a, b) => b.updatedAt - a.updatedAt),
-    isFetching: results.some(r => r.isFetching),
-    isError: results.some(r => r.isError),
+    isFetching: results.some((r) => r.isFetching),
+    isError: results.some((r) => r.isError),
   }
 }

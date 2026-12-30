@@ -21,7 +21,14 @@ function sessionWithSlowTool(): { session: AgentSession; release: () => void } {
       yield part({ type: 'text-end', id: 't1' })
       yield part({ type: 'tool-call', toolCallId: 'c1', toolName: 'bash', input: { cmd: 'make' }, dynamic: true })
       await toolDone
-      yield part({ type: 'tool-result', toolCallId: 'c1', toolName: 'bash', input: { cmd: 'make' }, output: 'ok', dynamic: true })
+      yield part({
+        type: 'tool-result',
+        toolCallId: 'c1',
+        toolName: 'bash',
+        input: { cmd: 'make' },
+        output: 'ok',
+        dynamic: true,
+      })
       yield part({ type: 'text-start', id: 't2' })
       yield part({ type: 'text-delta', id: 't2', text: 'Built.' })
       yield part({ type: 'text-end', id: 't2' })
@@ -32,7 +39,11 @@ function sessionWithSlowTool(): { session: AgentSession; release: () => void } {
         response: { id: 'r', timestamp: new Date(0), modelId: 'm' },
         providerMetadata: undefined,
       })
-      yield part({ type: 'finish', finishReason: 'stop', totalUsage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 } })
+      yield part({
+        type: 'finish',
+        finishReason: 'stop',
+        totalUsage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+      })
     },
     abort() {},
     async close() {},
@@ -99,7 +110,11 @@ describe('runAgentTurn checkpoints', () => {
       })
       const { message } = await turn.done
       // The turn's wall-clock bounds differ between the two runs.
-      const { turnStartedAt: _start, turnEndedAt: _end, ...metadata } = (message.metadata ?? {}) as Record<string, unknown>
+      const {
+        turnStartedAt: _start,
+        turnEndedAt: _end,
+        ...metadata
+      } = (message.metadata ?? {}) as Record<string, unknown>
       return { ...message, metadata }
     }
     expect(await run(true)).toEqual(await run(false))
@@ -127,7 +142,11 @@ describe('runAgentTurn checkpoints', () => {
           response: { id: 'r', timestamp: new Date(0), modelId: 'm' },
           providerMetadata: undefined,
         })
-        yield part({ type: 'finish', finishReason: 'stop', totalUsage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 } })
+        yield part({
+          type: 'finish',
+          finishReason: 'stop',
+          totalUsage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+        })
       },
       abort() {},
       async close() {},
@@ -146,7 +165,9 @@ describe('runAgentTurn checkpoints', () => {
       },
     }).done
 
-    expect(message.parts.filter((p) => p.type === 'text').map((p) => (p as { text: string }).text)).toEqual(['Clean retry answer.'])
+    expect(message.parts.filter((p) => p.type === 'text').map((p) => (p as { text: string }).text)).toEqual([
+      'Clean retry answer.',
+    ])
     expect(message.parts.filter((p) => p.type === 'reasoning')).toEqual([])
     for (const snapshot of checkpoints) {
       expect(snapshot.parts.some((p) => p.type === 'text' && p.text === 'cut off draft')).toBe(false)
@@ -164,8 +185,12 @@ describe('runAgentTurn drives itself', () => {
     }
     const chunks: UIMessageChunk[] = []
     const { message } = await runAgentTurn(session, {
-      requestId: 'report', input: '', signal: new AbortController().signal,
-      assistantMessageId: 'persisted', originalMessages: [], onChunk: chunk => chunks.push(chunk),
+      requestId: 'report',
+      input: '',
+      signal: new AbortController().signal,
+      assistantMessageId: 'persisted',
+      originalMessages: [],
+      onChunk: (chunk) => chunks.push(chunk),
     }).done
     expect(message.id).toBe('persisted')
     expect(chunks[0]).toEqual({ type: 'start', messageId: message.id })

@@ -1,6 +1,12 @@
 import { defineProvider } from '../../runtime.js'
 import type { RuntimeContext } from '../../context.js'
-import type { AgentSession, ProviderDescriptor, ProviderInfo, RuntimeProviderFactory, SessionOptions } from '../../types.js'
+import type {
+  AgentSession,
+  ProviderDescriptor,
+  ProviderInfo,
+  RuntimeProviderFactory,
+  SessionOptions,
+} from '../../types.js'
 import { AcpRuntimeSession, buildAcpDescriptor, probeAcpModels } from '../acp/index.js'
 import { clearAcpModelProbe } from '../acp/discovery.js'
 import { createAntigravityAuth, createAntigravityAuthStatus, type AntigravityAuthStatus } from './auth.js'
@@ -25,11 +31,7 @@ export class AntigravityRuntimeProvider implements RuntimeProviderFactory {
     const ctx = await probeAcpModels(this.ctx, ANTIGRAVITY_CONFIG)
     const discovery = ANTIGRAVITY_CONFIG.extractModels(ctx, this.currentModelId)
     this.currentModelId = discovery.currentModelId
-    return buildAcpDescriptor(
-      ANTIGRAVITY_CONFIG,
-      { ...discovery, currentModeId: this.currentModeId },
-      ctx,
-    )
+    return buildAcpDescriptor(ANTIGRAVITY_CONFIG, { ...discovery, currentModeId: this.currentModeId }, ctx)
   }
 
   async createSession(params: SessionOptions): Promise<AgentSession> {

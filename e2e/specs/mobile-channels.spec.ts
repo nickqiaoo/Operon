@@ -9,14 +9,19 @@ test('phone opens Board from Focus, remembers Channels and returns one layer per
   fakeOnly()
   const { agent } = await post(page, '/agents', { name: 'Bee', provider: 'fake', model: 'fake-1', instructions: '' })
   const { channel } = await post(page, '/channels', { projectId: null, name: 'discuss' })
-  await post(page, '/channels/' + channel.id + '/messages', { senderType: 'human', senderName: 'Human', content: 'Hello' })
+  await post(page, '/channels/' + channel.id + '/messages', {
+    senderType: 'human',
+    senderName: 'Human',
+    content: 'Hello',
+  })
   await post(page, '/channels/' + channel.id + '/members', { agentId: agent.id })
   await mountPhone(page)
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   const cdp = await page.context().newCDPSession(page)
   const swipe = async () => {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 4, y: 320 }] })
-    for (const x of [40, 160]) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: 320 }] })
+    for (const x of [40, 160])
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: 320 }] })
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   }
   await button('Board').click()
@@ -71,10 +76,12 @@ async function mountPhone(page: Page) {
   // Mount the phone shell using the fake server's standard React and Query providers. The build
   // is still the desktop one, so tell the shared pages they are on a phone too.
   const js = (body: string) => ({ contentType: 'application/javascript', body })
-  await page.route('**/src/Root.tsx*', route => route.fulfill(
-    js('export { MobileApp as default } from "/src/components/mobile/MobileApp.tsx"')))
-  await page.route('**/src/hooks/useIsMobile.ts*', route => route.fulfill(
-    js('export const useIsMobile = () => true; export const useIsMobileShell = () => true')))
+  await page.route('**/src/Root.tsx*', (route) =>
+    route.fulfill(js('export { MobileApp as default } from "/src/components/mobile/MobileApp.tsx"')),
+  )
+  await page.route('**/src/hooks/useIsMobile.ts*', (route) =>
+    route.fulfill(js('export const useIsMobile = () => true; export const useIsMobileShell = () => true')),
+  )
   await page.reload()
 }
 
@@ -92,11 +99,15 @@ test('phone returns from a linked board task to the original channel', async ({ 
   const { task } = await post(page, '/tasks', { projectId, title: 'Verify board' })
   const { channel } = await post(page, '/channels', { projectId, name: 'reviews' })
   await post(page, '/channels/' + channel.id + '/messages', {
-    senderType: 'human', senderName: 'Human', content: 'Review #Task ' + task.number,
+    senderType: 'human',
+    senderName: 'Human',
+    content: 'Review #Task ' + task.number,
   })
-  await page.route('**/api/channels/unread', route => route.fulfill({
-    json: { channels: [{ channelId: channel.id, unread: 3, threads: {} }] },
-  }))
+  await page.route('**/api/channels/unread', (route) =>
+    route.fulfill({
+      json: { channels: [{ channelId: channel.id, unread: 3, threads: {} }] },
+    }),
+  )
   await mountPhone(page)
   await page.getByRole('button', { name: 'Channels', exact: true }).click()
   const reviews = page.getByRole('button', { name: 'reviews 3', exact: true })
@@ -110,11 +121,18 @@ test('phone returns from a linked board task to the original channel', async ({ 
   await expect(page.getByRole('heading', { name: '#reviews' })).toBeVisible()
 })
 
-test('phone confirms who runs a task before it is dispatched, and opens its conversation', async ({ page }, testInfo) => {
+test('phone confirms who runs a task before it is dispatched, and opens its conversation', async ({
+  page,
+}, testInfo) => {
   fakeOnly()
   const { projects } = await (await page.request.get(api + '/projects?include=workspaces')).json()
   const [project] = projects
-  const { task } = await post(page, '/tasks', { projectId: project.id, title: 'Round prices', description: 'Once, at the end.', workspaceMode: 'shared' })
+  const { task } = await post(page, '/tasks', {
+    projectId: project.id,
+    title: 'Round prices',
+    description: 'Once, at the end.',
+    workspaceMode: 'shared',
+  })
   await page.evaluate(() => localStorage.setItem('operon.chat.last-provider:v1', 'fake'))
   await mountPhone(page)
   await page.getByRole('button', { name: 'Board', exact: true }).click()
@@ -129,7 +147,9 @@ test('phone confirms who runs a task before it is dispatched, and opens its conv
   await expect(dialog.getByRole('combobox', { name: 'Works in' })).toContainText('main')
   await page.screenshot({ path: testInfo.outputPath('1-form.png'), animations: 'disabled' })
   await dialog.getByTestId('dispatch-task-submit').click()
-  await expect.poll(async () => (await (await page.request.get(api + '/tasks/' + task.id)).json()).task.status).toBe('in_review')
+  await expect
+    .poll(async () => (await (await page.request.get(api + '/tasks/' + task.id)).json()).task.status)
+    .toBe('in_review')
   await page.screenshot({ path: testInfo.outputPath('2-card.png'), animations: 'disabled' })
   await page.getByTestId('task-worker').click()
   await expect(page.getByTestId('message-user')).toContainText('Once, at the end.')
@@ -166,7 +186,11 @@ test('phone forms of a project and a bot slide up from the bottom', async ({ pag
   fakeOnly()
   const { projects } = await (await page.request.get(api + '/projects?include=workspaces')).json()
   await post(page, '/logical-projects', {
-    logicalProjectId: crypto.randomUUID(), name: 'Apollo', providerId: 'fake', model: 'fake-1', instructions: '',
+    logicalProjectId: crypto.randomUUID(),
+    name: 'Apollo',
+    providerId: 'fake',
+    model: 'fake-1',
+    instructions: '',
     repositories: [{ nodeId: 'local', kind: 'repository', id: projects[0].id }],
   })
   await post(page, '/agents', { name: 'Bee', provider: 'fake', model: 'fake-1', instructions: '' })
@@ -177,7 +201,10 @@ test('phone forms of a project and a bot slide up from the bottom', async ({ pag
 
   await button('Projects').click()
   await page.getByText('Apollo').first().click()
-  await page.getByRole('button', { name: /new thread/i }).first().click()
+  await page
+    .getByRole('button', { name: /new thread/i })
+    .first()
+    .click()
   const thread = page.getByTestId('new-thread-dialog')
   await expect(thread).toHaveAttribute('data-slot', 'mobile-sheet-content')
   // Opening it must not raise the keyboard over the form.

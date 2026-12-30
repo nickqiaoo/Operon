@@ -2,10 +2,7 @@ import { serve } from '@hono/node-server'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
-import {
-  CallToolRequestSchema,
-  ListToolsRequestSchema,
-} from '@modelcontextprotocol/sdk/types.js'
+import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
 import { Hono } from 'hono'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -20,16 +17,15 @@ describe('serveMcpStatefulOverHono', () => {
 
   it('lets a new MCP client replace the transport while preserving server state', async () => {
     let calls = 0
-    const mcpServer = new Server(
-      { name: 'stateful-reconnect-test', version: '1.0.0' },
-      { capabilities: { tools: {} } },
-    )
+    const mcpServer = new Server({ name: 'stateful-reconnect-test', version: '1.0.0' }, { capabilities: { tools: {} } })
     mcpServer.setRequestHandler(ListToolsRequestSchema, async () => ({
-      tools: [{
-        name: 'increment',
-        description: 'Increment persistent state',
-        inputSchema: { type: 'object', additionalProperties: false },
-      }],
+      tools: [
+        {
+          name: 'increment',
+          description: 'Increment persistent state',
+          inputSchema: { type: 'object', additionalProperties: false },
+        },
+      ],
     }))
     mcpServer.setRequestHandler(CallToolRequestSchema, async () => ({
       content: [{ type: 'text', text: String(++calls) }],
@@ -41,7 +37,7 @@ describe('serveMcpStatefulOverHono', () => {
     const httpServer = serve({ fetch: app.fetch, port: 0 })
     closeCallbacks.push(async () => {
       await new Promise<void>((resolve, reject) => {
-        httpServer.close((error) => error ? reject(error) : resolve())
+        httpServer.close((error) => (error ? reject(error) : resolve()))
       })
     })
     await new Promise<void>((resolve) => {

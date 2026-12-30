@@ -1,6 +1,11 @@
 import { CallToolResultSchema, type CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { record, type McpAppInfo } from '@shared/mcp-apps'
-import { antigravityMcpCall, getToolDisplayName, unwrapToolEnvelope, type ToolPartLike } from '@shared/tool-rendering/toolName'
+import {
+  antigravityMcpCall,
+  getToolDisplayName,
+  unwrapToolEnvelope,
+  type ToolPartLike,
+} from '@shared/tool-rendering/toolName'
 import { resultText } from '@/components/editor/components/TaskCreatedRenderer'
 
 export type AppCallState = 'streaming' | 'running' | 'done'
@@ -117,7 +122,8 @@ export function appToolResult(part: AppToolPart): CallToolResult {
   // Claude Code keeps only the tool's JSON: its structuredContent, or the text block MCP says
   // must mirror it. Rebuild the result so the app still receives structuredContent.
   const structured = result ? undefined : jsonObject(raw)
-  if (structured) return { content: [{ type: 'text', text: JSON.stringify(structured) }], structuredContent: structured }
+  if (structured)
+    return { content: [{ type: 'text', text: JSON.stringify(structured) }], structuredContent: structured }
   return { content: [{ type: 'text', text: resultText(part) }] }
 }
 

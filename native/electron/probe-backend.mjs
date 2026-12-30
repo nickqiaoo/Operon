@@ -12,6 +12,10 @@ export function bundleBackend(outfile) {
         export { createElectronCdpDriver, registerBrowserUseIpc } from './electron/browser-use-driver.ts'
       `,
     },
-    platform: 'node', format: 'esm', bundle: true, outfile, external: ['electron'],
+    platform: 'node',
+    format: 'esm',
+    bundle: true,
+    outfile,
+    external: ['electron'],
   })
 }

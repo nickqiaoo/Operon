@@ -25,9 +25,12 @@ describe('Operon MCP over WSL interop', () => {
     expect(result).toEqual({
       ...servers,
       operon_cua_repl: {
-        type: 'stdio', command: '/mnt/c/Program Files/Operon/Operon.exe', args: [script],
+        type: 'stdio',
+        command: '/mnt/c/Program Files/Operon/Operon.exe',
+        args: [script],
         env: {
-          ELECTRON_RUN_AS_NODE: '1', WSLENV: 'ELECTRON_RUN_AS_NODE/w:OPERON_MCP_ENDPOINT/w',
+          ELECTRON_RUN_AS_NODE: '1',
+          WSLENV: 'ELECTRON_RUN_AS_NODE/w:OPERON_MCP_ENDPOINT/w',
           OPERON_MCP_ENDPOINT: JSON.stringify({ url: 'http://127.0.0.1:3165/api/operon-cua-repl-mcp?token=secret' }),
         },
       },
@@ -39,24 +42,32 @@ describe('Operon MCP over WSL interop', () => {
     let selected = codex
     const used: (string | undefined)[] = []
     const info = { id: 'codex', label: 'Codex', logo: '' }
-    const manager = new SessionManager(createRuntime({
-      host: { resolveBinary: () => selected },
-      providers: [defineProvider({
-        id: 'codex', info,
-        create(ctx) {
-          used.push(ctx.resolveBinary('codex'))
-          return {
-            providerInfo: info,
-            async getDescriptor() { throw new Error('unused') },
-            async createSession() {
-              return { id: undefined, async *send() {}, abort() {}, async close() {}, respond: () => false }
+    const manager = new SessionManager(
+      createRuntime({
+        host: { resolveBinary: () => selected },
+        providers: [
+          defineProvider({
+            id: 'codex',
+            info,
+            create(ctx) {
+              used.push(ctx.resolveBinary('codex'))
+              return {
+                providerInfo: info,
+                async getDescriptor() {
+                  throw new Error('unused')
+                },
+                async createSession() {
+                  return { id: undefined, async *send() {}, abort() {}, async close() {}, respond: () => false }
+                },
+              }
             },
-          }
-        },
-      })],
-    }))
-    const session = vi.spyOn(paths, 'sessionCliPath').mockImplementation((id, sessionId) =>
-      id === 'codex' && sessionId === 'original' ? codex : undefined)
+          }),
+        ],
+      }),
+    )
+    const session = vi
+      .spyOn(paths, 'sessionCliPath')
+      .mockImplementation((id, sessionId) => (id === 'codex' && sessionId === 'original' ? codex : undefined))
     const params = { cwd: 'D:\\repo' }
     vi.stubGlobal('process', Object.defineProperty(Object.create(process), 'platform', { value: 'win32' }))
     try {
@@ -92,7 +103,11 @@ describe('Operon MCP over WSL interop', () => {
     const executable = process.env.OPERON_TEST_ELECTRON ?? process.execPath
     const entry = process.env.OPERON_TEST_MCP_SCRIPT ?? 'scripts/wsl-mcp-stdio.mjs'
     const child = spawn(executable, [entry], {
-      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', OPERON_MCP_ENDPOINT: JSON.stringify({ url: `http://127.0.0.1:${address.port}/api/test-mcp` }) },
+      env: {
+        ...process.env,
+        ELECTRON_RUN_AS_NODE: '1',
+        OPERON_MCP_ENDPOINT: JSON.stringify({ url: `http://127.0.0.1:${address.port}/api/test-mcp` }),
+      },
       windowsHide: true,
     })
     const lines = createInterface({ input: child.stdout })

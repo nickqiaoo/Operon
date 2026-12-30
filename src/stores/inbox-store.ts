@@ -67,10 +67,7 @@ function upsert(items: Notification[], next: Notification): Notification[] {
 
 function appendUnique(items: Notification[], older: Notification[]): Notification[] {
   const seen = new Set(items.map((notification) => notification.id))
-  return sortByCreated([
-    ...items,
-    ...older.filter((notification) => !seen.has(notification.id)),
-  ])
+  return sortByCreated([...items, ...older.filter((notification) => !seen.has(notification.id))])
 }
 
 function listQuery(filter: InboxFilter): { severity?: 'action' } {
@@ -168,9 +165,7 @@ export const useInboxStore = create<InboxStore>((set, get) => ({
     const keys = new Set(uniqueKeys)
     const now = Date.now()
     set((s) => ({
-      items: s.items.map((n) =>
-        keys.has(n.sourceKey) && n.readAt == null ? { ...n, readAt: now } : n,
-      ),
+      items: s.items.map((n) => (keys.has(n.sourceKey) && n.readAt == null ? { ...n, readAt: now } : n)),
     }))
     try {
       await api.inboxMarkRead({ sourceKeys: uniqueKeys })
@@ -183,9 +178,7 @@ export const useInboxStore = create<InboxStore>((set, get) => ({
     if (!prefix) return
     const now = Date.now()
     set((s) => ({
-      items: s.items.map((n) =>
-        n.sourceKey.startsWith(prefix) && n.readAt == null ? { ...n, readAt: now } : n,
-      ),
+      items: s.items.map((n) => (n.sourceKey.startsWith(prefix) && n.readAt == null ? { ...n, readAt: now } : n)),
     }))
     try {
       await api.inboxMarkRead({ sourcePrefix: prefix })
@@ -196,7 +189,9 @@ export const useInboxStore = create<InboxStore>((set, get) => ({
 
   markAllRead: async () => {
     const now = Date.now()
-    set((s) => ({ items: s.items.map((n) => (n.readAt == null && !isAssistantNotification(n) ? { ...n, readAt: now } : n)) }))
+    set((s) => ({
+      items: s.items.map((n) => (n.readAt == null && !isAssistantNotification(n) ? { ...n, readAt: now } : n)),
+    }))
     const unread = queryClient.getQueryData<Notification[]>(inboxKeys.unread()) ?? []
     dropFromUnread(unread.filter((n) => !isAssistantNotification(n)).map((n) => n.id))
     try {
@@ -219,12 +214,14 @@ export const useInboxStore = create<InboxStore>((set, get) => ({
   applyEvent: (event) => {
     switch (event.type) {
       case 'counts':
-        set({ counts: {
-          total: event.total,
-          action: event.action,
-          assistantTotal: event.assistantTotal ?? 0,
-          assistantAction: event.assistantAction ?? 0,
-        } })
+        set({
+          counts: {
+            total: event.total,
+            action: event.action,
+            assistantTotal: event.assistantTotal ?? 0,
+            assistantAction: event.assistantAction ?? 0,
+          },
+        })
         break
       case 'notification_upsert':
         set((s) => ({ items: upsert(s.items, event.notification) }))

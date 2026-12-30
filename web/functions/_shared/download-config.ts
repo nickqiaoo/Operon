@@ -1,12 +1,6 @@
 export type DownloadPlatform = 'mac' | 'windows' | 'linux'
 export type DownloadArch = 'arm64' | 'x64'
-export type DownloadTargetKey =
-  | 'mac-arm64'
-  | 'mac-x64'
-  | 'windows-arm64'
-  | 'windows-x64'
-  | 'linux-arm64'
-  | 'linux-x64'
+export type DownloadTargetKey = 'mac-arm64' | 'mac-x64' | 'windows-arm64' | 'windows-x64' | 'linux-arm64' | 'linux-x64'
 
 export interface DownloadAssetConfig {
   fileName?: string
@@ -53,9 +47,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> => {
 }
 
 const normalizeTargetKey = (value: string): DownloadTargetKey | null => {
-  return allTargetKeys.has(value as DownloadTargetKey)
-    ? (value as DownloadTargetKey)
-    : null
+  return allTargetKeys.has(value as DownloadTargetKey) ? (value as DownloadTargetKey) : null
 }
 
 const parseGitHubConfig = (value: unknown): GitHubReleaseConfig => {
@@ -66,8 +58,7 @@ const parseGitHubConfig = (value: unknown): GitHubReleaseConfig => {
   const owner = typeof value.owner === 'string' ? value.owner.trim() : ''
   const repo = typeof value.repo === 'string' ? value.repo.trim() : ''
   const tag = typeof value.tag === 'string' ? value.tag.trim() : undefined
-  const tagPrefix =
-    typeof value.tagPrefix === 'string' ? value.tagPrefix.trim() : undefined
+  const tagPrefix = typeof value.tagPrefix === 'string' ? value.tagPrefix.trim() : undefined
 
   if (!owner || !repo) {
     throw new Error('github.owner and github.repo are required.')
@@ -91,8 +82,7 @@ const parseAsset = (value: unknown): DownloadAssetConfig | null => {
     return null
   }
 
-  const fileName =
-    typeof value.fileName === 'string' ? value.fileName.trim() : undefined
+  const fileName = typeof value.fileName === 'string' ? value.fileName.trim() : undefined
   const url = typeof value.url === 'string' ? value.url.trim() : undefined
 
   if (!fileName && !url) {
@@ -105,9 +95,7 @@ const parseAsset = (value: unknown): DownloadAssetConfig | null => {
   }
 }
 
-const parseFiles = (
-  value: unknown,
-): Partial<Record<DownloadTargetKey, DownloadAssetConfig>> => {
+const parseFiles = (value: unknown): Partial<Record<DownloadTargetKey, DownloadAssetConfig>> => {
   if (!isRecord(value)) {
     throw new Error('files configuration is required.')
   }
@@ -131,9 +119,7 @@ const parseFiles = (
   return parsed
 }
 
-const parseFallbacks = (
-  value: unknown,
-): Partial<Record<DownloadPlatform, DownloadTargetKey>> | undefined => {
+const parseFallbacks = (value: unknown): Partial<Record<DownloadPlatform, DownloadTargetKey>> | undefined => {
   if (!isRecord(value)) {
     return undefined
   }
@@ -158,9 +144,7 @@ const parseFallbacks = (
   return Object.keys(parsed).length > 0 ? parsed : undefined
 }
 
-export const normalizePlatform = (
-  value: string | null | undefined,
-): DownloadPlatform | null => {
+export const normalizePlatform = (value: string | null | undefined): DownloadPlatform | null => {
   if (!value) return null
 
   const normalized = value.replace(/"/g, '').trim().toLowerCase()
@@ -170,9 +154,7 @@ export const normalizePlatform = (
   return null
 }
 
-export const normalizeArch = (
-  value: string | null | undefined,
-): DownloadArch | null => {
+export const normalizeArch = (value: string | null | undefined): DownloadArch | null => {
   if (!value) return null
 
   const normalized = value.replace(/"/g, '').trim().toLowerCase()
@@ -180,21 +162,14 @@ export const normalizeArch = (
     return 'arm64'
   }
 
-  if (
-    normalized === 'x64' ||
-    normalized === 'x86_64' ||
-    normalized === 'amd64' ||
-    normalized === 'x86'
-  ) {
+  if (normalized === 'x64' || normalized === 'x86_64' || normalized === 'amd64' || normalized === 'x86') {
     return 'x64'
   }
 
   return null
 }
 
-export const detectPlatformFromUserAgent = (
-  userAgent: string,
-): DownloadPlatform | null => {
+export const detectPlatformFromUserAgent = (userAgent: string): DownloadPlatform | null => {
   const ua = userAgent.toLowerCase()
 
   if (/android|ipad|iphone|ipod/.test(ua)) return null
@@ -204,10 +179,7 @@ export const detectPlatformFromUserAgent = (
   return null
 }
 
-export const detectArchFromUserAgent = (
-  userAgent: string,
-  platform: DownloadPlatform | null,
-): DownloadArch | null => {
+export const detectArchFromUserAgent = (userAgent: string, platform: DownloadPlatform | null): DownloadArch | null => {
   const ua = userAgent.toLowerCase()
 
   if (ua.includes('aarch64') || ua.includes('arm64')) return 'arm64'
@@ -234,10 +206,7 @@ const parseDownloadConfig = (raw: string): DownloadConfig => {
     throw new Error('version is required.')
   }
 
-  const defaultTarget =
-    typeof data.defaultTarget === 'string'
-      ? normalizeTargetKey(data.defaultTarget)
-      : null
+  const defaultTarget = typeof data.defaultTarget === 'string' ? normalizeTargetKey(data.defaultTarget) : null
 
   return {
     version,
@@ -248,12 +217,8 @@ const parseDownloadConfig = (raw: string): DownloadConfig => {
   }
 }
 
-export const buildGitHubReleaseUrl = (
-  config: DownloadConfig,
-  fileName: string,
-): string => {
-  const tag =
-    config.github.tag ?? `${config.github.tagPrefix ?? 'v'}${config.version}`
+export const buildGitHubReleaseUrl = (config: DownloadConfig, fileName: string): string => {
+  const tag = config.github.tag ?? `${config.github.tagPrefix ?? 'v'}${config.version}`
   const encodedFileName = fileName
     .split('/')
     .map((segment) => encodeURIComponent(segment))
@@ -317,9 +282,7 @@ export const resolveDownloadTarget = (
   return null
 }
 
-export const loadDownloadConfig = async (
-  env: DownloadBindings,
-): Promise<DownloadConfig> => {
+export const loadDownloadConfig = async (env: DownloadBindings): Promise<DownloadConfig> => {
   const kvKey = env.DOWNLOAD_CONFIG_KEY || defaultKvKey
 
   const kvValue = await env.DOWNLOAD_CONFIG_KV?.get(kvKey)
@@ -327,7 +290,5 @@ export const loadDownloadConfig = async (
     return parseDownloadConfig(kvValue)
   }
 
-  throw new Error(
-    'Missing download config. Bind DOWNLOAD_CONFIG_KV in your Cloudflare Pages project.',
-  )
+  throw new Error('Missing download config. Bind DOWNLOAD_CONFIG_KV in your Cloudflare Pages project.')
 }

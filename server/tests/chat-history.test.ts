@@ -8,10 +8,7 @@ const msg = (id: string, role: 'user' | 'assistant', text: string): UiMessage =>
   parts: [{ type: 'text', text }],
 })
 
-async function createChat(
-  ctx: TestApp,
-  body: Record<string, unknown>,
-): Promise<{ chatId: number }> {
+async function createChat(ctx: TestApp, body: Record<string, unknown>): Promise<{ chatId: number }> {
   const res = await ctx.request('/api/chat-history', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -67,9 +64,7 @@ describe('POST /api/chat-history', () => {
       workspaceId: 9999,
     })
 
-    const filtered = await ctx.request(
-      `/api/chat-history?workspaceId=${ctx.workspaceId}&tp=chat`,
-    )
+    const filtered = await ctx.request(`/api/chat-history?workspaceId=${ctx.workspaceId}&tp=chat`)
     const items = (await filtered.json()) as Array<{ id: number }>
     const ids = items.map((item) => item.id)
     expect(ids).toContain(a.chatId)
@@ -80,11 +75,17 @@ describe('POST /api/chat-history', () => {
   it('includes spec agent conversations only in their workspace history, with paging', async () => {
     const projectId = ctx.storage.getWorkspace(ctx.workspaceId)!.projectId
     const otherWorkspace = ctx.storage.createWorkspace(projectId, {
-      name: 'Other Spec', branchName: 'operon/task-other', worktreePath: `${ctx.workspaceCwd}/other`,
+      name: 'Other Spec',
+      branchName: 'operon/task-other',
+      worktreePath: `${ctx.workspaceCwd}/other`,
     })
-    const create = (title: string, tp: string, workspaceId = ctx.workspaceId) => createChat(ctx, {
-      messages: [msg('m1', 'user', title)], tp, workspaceId, providerId: 'fake',
-    })
+    const create = (title: string, tp: string, workspaceId = ctx.workspaceId) =>
+      createChat(ctx, {
+        messages: [msg('m1', 'user', title)],
+        tp,
+        workspaceId,
+        providerId: 'fake',
+      })
     const discussion = await create('Discussion', 'chat')
     const agents = await Promise.all([
       create('explorer · Data and state', 'workflow-agent'),
@@ -97,16 +98,18 @@ describe('POST /api/chat-history', () => {
     const list = async (query: string) => {
       const response = await ctx.request(`/api/chat-history${query}`)
       expect(response.status).toBe(200)
-      return await response.json() as Array<{ id: number; tp: string; title: string; providerId?: string }>
+      return (await response.json()) as Array<{ id: number; tp: string; title: string; providerId?: string }>
     }
     const scoped = `?workspaceId=${ctx.workspaceId}`
     const expectedIds = [discussion.chatId, ...agents.map((agent) => agent.chatId)].sort((a, b) => a - b)
     const history = await list(scoped)
     expect(history.map((item) => item.id).sort((a, b) => a - b)).toEqual(expectedIds)
-    expect(history.filter((item) => item.tp === 'workflow-agent')).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: agents[0].chatId, title: 'explorer · Data and state', providerId: 'fake' }),
-    ]))
-    const pages = [...await list(`${scoped}&limit=2`), ...await list(`${scoped}&limit=2&offset=2`)]
+    expect(history.filter((item) => item.tp === 'workflow-agent')).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: agents[0].chatId, title: 'explorer · Data and state', providerId: 'fake' }),
+      ]),
+    )
+    const pages = [...(await list(`${scoped}&limit=2`)), ...(await list(`${scoped}&limit=2&offset=2`))]
     expect(pages.map((item) => item.id).sort((a, b) => a - b)).toEqual(expectedIds)
     expect((await list(`${scoped}&tp=chat`)).map((item) => item.id)).toEqual([discussion.chatId])
     expect((await list('')).map((item) => item.id)).toEqual([discussion.chatId])
@@ -136,8 +139,12 @@ describe('POST /api/chat-history', () => {
 
 describe('GET /api/chat-history/:chatId', () => {
   let ctx: TestApp
-  beforeEach(async () => { ctx = await makeTestApp() })
-  afterEach(() => { ctx.cleanup() })
+  beforeEach(async () => {
+    ctx = await makeTestApp()
+  })
+  afterEach(() => {
+    ctx.cleanup()
+  })
 
   it('returns the full chat payload with messages and metadata', async () => {
     const { chatId } = await createChat(ctx, {
@@ -161,11 +168,7 @@ describe('GET /api/chat-history/:chatId', () => {
 
   it('returns paginated messages when limit is supplied', async () => {
     const { chatId } = await createChat(ctx, {
-      messages: [
-        msg('m1', 'user', 'one'),
-        msg('m2', 'assistant', 'two'),
-        msg('m3', 'user', 'three'),
-      ],
+      messages: [msg('m1', 'user', 'one'), msg('m2', 'assistant', 'two'), msg('m3', 'user', 'three')],
     })
 
     const res = await ctx.request(`/api/chat-history/${chatId}?limit=2`)
@@ -185,8 +188,12 @@ describe('GET /api/chat-history/:chatId', () => {
 
 describe('DELETE /api/chat-history/:chatId', () => {
   let ctx: TestApp
-  beforeEach(async () => { ctx = await makeTestApp() })
-  afterEach(() => { ctx.cleanup() })
+  beforeEach(async () => {
+    ctx = await makeTestApp()
+  })
+  afterEach(() => {
+    ctx.cleanup()
+  })
 
   it('removes an existing chat', async () => {
     const { chatId } = await createChat(ctx, {

@@ -95,8 +95,11 @@ import {
   setFollowUps,
 } from './peer-awareness.js'
 
-type Storage = ChannelStorageAdapter & ProjectStorageAdapter & ScopedChatStorageAdapter & TaskStorageAdapter & NotificationStorageAdapter
-
+type Storage = ChannelStorageAdapter &
+  ProjectStorageAdapter &
+  ScopedChatStorageAdapter &
+  TaskStorageAdapter &
+  NotificationStorageAdapter
 
 /** Context usage threshold (0-1) above which auto-compact is triggered for providers that don't auto-compact */
 const AUTO_COMPACT_THRESHOLD = 0.8
@@ -119,7 +122,9 @@ const taskTurnStartedAt = new Map<number, number>()
 export function isAgentOwnedChat(chatId: number): boolean {
   if (!_storage) return false
   const binding = _storage.getChatScope(chatId)
-  return binding != null && (binding.scopeKind === 'app' || binding.scopeKind === 'task' || binding.scopeKind === 'thread')
+  return (
+    binding != null && (binding.scopeKind === 'app' || binding.scopeKind === 'task' || binding.scopeKind === 'thread')
+  )
 }
 
 // ---- Public init ----
@@ -143,9 +148,11 @@ export function initOrchestrator(storage: Storage): void {
   _stopWatchingPendingInput = subscribePendingInput((change) => onSessionInputChanged(storage, change.chatId))
   initChannelAttention(storage)
   registerThreadDelivery({
-    toThreadSession: (binding) => deliverScopedChat(storage, threadAdapter, storage.getScopedChat(binding.id) ?? binding),
+    toThreadSession: (binding) =>
+      deliverScopedChat(storage, threadAdapter, storage.getScopedChat(binding.id) ?? binding),
     toChannelSessions: (channelId, message) => deliverToChannelSessions(channelId, message),
-    toChannelSession: (binding) => deliverScopedChat(storage, channelAdapter, storage.getScopedChat(binding.id) ?? binding),
+    toChannelSession: (binding) =>
+      deliverScopedChat(storage, channelAdapter, storage.getScopedChat(binding.id) ?? binding),
   })
 }
 
@@ -158,10 +165,7 @@ export function initOrchestrator(storage: Storage): void {
  * or thread sessions receive a wake for this message.
  * Fire-and-forget from the route handler.
  */
-export async function routeMessageToAgents(
-  channelId: number,
-  message: ChannelMessage,
-): Promise<void> {
+export async function routeMessageToAgents(channelId: number, message: ChannelMessage): Promise<void> {
   const storage = _storage
   if (!storage) {
     console.warn('[Orchestrator] routeMessageToAgents: storage not initialised')
@@ -216,15 +220,21 @@ async function deliverToChannelSessions(channelId: number, message: ChannelMessa
 export async function checkoutTaskWorktree(
   storage: Pick<ProjectStorageAdapter, 'listWorkspaces' | 'createWorkspace'>,
   project: { id: number; rootPath: string },
-  options: { branchName: string; worktreePath: string; baseBranch?: string; workspaceName: string; originChatId?: number },
+  options: {
+    branchName: string
+    worktreePath: string
+    baseBranch?: string
+    workspaceName: string
+    originChatId?: number
+  },
 ): Promise<Workspace> {
   const { branchName, worktreePath, baseBranch, workspaceName, originChatId } = options
   const repoPath = project.rootPath
   // git worktree add won't create missing parent dirs.
   await fs.mkdir(path.dirname(worktreePath), { recursive: true })
-  const alreadyRegistered = existsSync(worktreePath) && (await worktreeList(repoPath)).some(
-    (w) => path.resolve(w.path) === path.resolve(worktreePath),
-  )
+  const alreadyRegistered =
+    existsSync(worktreePath) &&
+    (await worktreeList(repoPath)).some((w) => path.resolve(w.path) === path.resolve(worktreePath))
   if (!alreadyRegistered) {
     try {
       await worktreeAdd(repoPath, worktreePath, branchName, true, baseBranch)
@@ -238,10 +248,15 @@ export async function checkoutTaskWorktree(
       }
     }
   }
-  return storage.listWorkspaces(project.id).find((w) => w.worktreePath === worktreePath) ??
+  return (
+    storage.listWorkspaces(project.id).find((w) => w.worktreePath === worktreePath) ??
     storage.createWorkspace(project.id, {
-      name: workspaceName, branchName, worktreePath, ...(originChatId != null ? { originChatId } : {}),
+      name: workspaceName,
+      branchName,
+      worktreePath,
+      ...(originChatId != null ? { originChatId } : {}),
     })
+  )
 }
 
 // Only dispatched tasks that need a checkout enter this path.
@@ -277,7 +292,10 @@ async function provisionTaskWorkspace(
   const worktreePath = worktreePathFor(projectId, repoPath, worktreeRel)
 
   const workspace = await checkoutTaskWorktree(storage, project, {
-    branchName, worktreePath, baseBranch: options.baseBranch, workspaceName: options.workspaceName,
+    branchName,
+    worktreePath,
+    baseBranch: options.baseBranch,
+    workspaceName: options.workspaceName,
   })
 
   const memoryDir = path.join(worktreePath, '.agent-memory')
@@ -390,14 +408,15 @@ function collectWakeMessages(
   const ownerName = owner == null ? null : storage.getAgent(owner)?.name
   const identity = agent ? `You are @${agent.name}.${ownerName ? ` Thread owner: @${ownerName}.` : ''}` : undefined
   const lines = shown.map((m) => {
-    const body = m.content.length <= WAKE_EXCERPT_MAX_CHARS
-      ? m.content
-      : `${m.content.slice(0, WAKE_EXCERPT_MAX_CHARS)}… (truncated — read_history has the full message)`
+    const body =
+      m.content.length <= WAKE_EXCERPT_MAX_CHARS
+        ? m.content
+        : `${m.content.slice(0, WAKE_EXCERPT_MAX_CHARS)}… (truncated — read_history has the full message)`
     return formatChannelMessage(m, channelName, body)
   })
   return {
     messages: { identity, lines, omitted: omitted.length },
-    batch: { ids: shown.map(m => m.id), omitted: omitted.map(m => m.id), claim: randomUUID() },
+    batch: { ids: shown.map((m) => m.id), omitted: omitted.map((m) => m.id), claim: randomUUID() },
     files: wakeImages(shown),
   }
 }
@@ -439,21 +458,24 @@ function buildThreadTurnPrompt(
   const wake = collectWakeMessages(storage, binding, channelName)
   if (binding.firstStartedAt != null) {
     const followUp = getFollowUps(storage, binding.id)
-    const prompt = followUp > 0
-      ? buildPeerFollowUpPrompt(target, wake.messages, followUp >= MAX_AGENT_FOLLOW_UPS)
-      : buildWakeUpPrompt(target, wake.messages)
+    const prompt =
+      followUp > 0
+        ? buildPeerFollowUpPrompt(target, wake.messages, followUp >= MAX_AGENT_FOLLOW_UPS)
+        : buildWakeUpPrompt(target, wake.messages)
     return { prompt, batch: wake.batch, files: wake.files }
   }
-  const excerpt = (m: ChannelMessage) => formatChannelMessage(
-    m,
-    channelName,
-    m.content.length <= WAKE_EXCERPT_MAX_CHARS ? m.content : `${m.content.slice(0, WAKE_EXCERPT_MAX_CHARS)}… (truncated — read_history has the full message)`,
-  )
+  const excerpt = (m: ChannelMessage) =>
+    formatChannelMessage(
+      m,
+      channelName,
+      m.content.length <= WAKE_EXCERPT_MAX_CHARS
+        ? m.content
+        : `${m.content.slice(0, WAKE_EXCERPT_MAX_CHARS)}… (truncated — read_history has the full message)`,
+    )
   const root = storage.getChannelMessage(stream.rootMessageId)
   const context = storage
     .listMessages(stream.channelId, { before: stream.rootMessageId, limit: THREAD_CONTEXT_MESSAGES })
-    .messages
-    .map(excerpt)
+    .messages.map(excerpt)
   // A session starting over (reset, restart) has seen part of the thread
   // already: everything that is not unread now. Not "up to the read cursor" —
   // the agent's own replies never move its cursor, so its latest answer sat
@@ -480,7 +502,7 @@ function buildThreadTurnPrompt(
 const TASK_COMMENT_PROMPT =
   'Comments a human leaves on your task arrive in this chat as `[New comment on task #N from <name>]: <comment>`. ' +
   'Act on them in this session — you already have the task; call get_project_task only if you need something ' +
-  'you have not read yet, or if yours is a sub-task: its parent\'s description may have changed while you waited. ' +
+  "you have not read yet, or if yours is a sub-task: its parent's description may have changed while you waited. " +
   'Your chat text is not shown on the task, so put any answer the human should see ' +
   'there in comment_project_task.'
 
@@ -491,7 +513,10 @@ export function scopedTurnProfile(binding: ScopedChat) {
   // The persona travels as session instructions, re-derived on EVERY start (not
   // just first startup) — providers bake instructions at session creation and
   // resume does not restore a previous value.
-  let instructions = buildAgentSystemPrompt(agent, binding.scopeKind === 'task' ? 'task' : binding.projectId == null ? 'standalone' : 'channel')
+  let instructions = buildAgentSystemPrompt(
+    agent,
+    binding.scopeKind === 'task' ? 'task' : binding.projectId == null ? 'standalone' : 'channel',
+  )
   // A task that is visible on Linear / GitHub gets told how to talk there and
   // how code leaves the worktree (design.md §12).
   if (binding.scopeKind === 'task') {
@@ -506,9 +531,12 @@ export function scopedTurnProfile(binding: ScopedChat) {
   const thread = stream?.kind === 'thread' ? storage.getThread(stream.rootMessageId) : null
   if (stream?.kind === 'thread') {
     const channelName = storage.getChannel(stream.channelId)?.name ?? String(stream.channelId)
-    const ownerName = thread?.ownerAgentId != null ? storage.getAgent(thread.ownerAgentId)?.name ?? null : null
-    if (thread?.separateDirectory) instructions += '\nThis thread has a separate working directory. Use the current directory for its files.'
-    if (binding.workspaceId != null) instructions += '\nThis thread has its own Git worktree. Work in the current directory and preserve other participants’ changes.'
+    const ownerName = thread?.ownerAgentId != null ? (storage.getAgent(thread.ownerAgentId)?.name ?? null) : null
+    if (thread?.separateDirectory)
+      instructions += '\nThis thread has a separate working directory. Use the current directory for its files.'
+    if (binding.workspaceId != null)
+      instructions +=
+        '\nThis thread has its own Git worktree. Work in the current directory and preserve other participants’ changes.'
     instructions += `\n\n${buildThreadSessionPrompt({
       target: streamTarget(channelName, stream),
       channelName,
@@ -556,9 +584,10 @@ async function startScopedChat(
   // A channel session is named after where it is and who: "#test · luna-dev".
   // Left unnamed it took its first prompt ("New messages in #test (now marked
   // read)…"), which is what its approval notifications and the sidebar showed.
-  const channelTitle = stream?.kind === 'channel'
-    ? `#${storage.getChannel(stream.channelId)?.name ?? stream.channelId} · ${agent.name}`
-    : undefined
+  const channelTitle =
+    stream?.kind === 'channel'
+      ? `#${storage.getChannel(stream.channelId)?.name ?? stream.channelId} · ${agent.name}`
+      : undefined
   const scopedTask = binding.scopeKind === 'task' ? storage.taskGet(Number(binding.scopeKey)) : null
   const sessionTitle = scopedTask ? `#${scopedTask.number} ${scopedTask.title}` : (threadTitle ?? channelTitle)
   // A title only applies when the chat is created; sessions from before this
@@ -578,71 +607,72 @@ async function startScopedChat(
     },
   ]
 
-  if (binding.projectId != null) emitProjectEvent(binding.projectId, {
-    type: 'agent_status',
-    agentId: agent.id,
-    projectId: binding.projectId,
-    status: 'active',
-  })
+  if (binding.projectId != null)
+    emitProjectEvent(binding.projectId, {
+      type: 'agent_status',
+      agentId: agent.id,
+      projectId: binding.projectId,
+      status: 'active',
+    })
   if (binding.scopeKind === 'task') taskTurnStartedAt.set(binding.id, Date.now())
 
   const watch = watchAgentChat(binding)
   let ctx
   try {
-    ctx = await runChatTurn({
-      chatId: binding.id,
-      requestId: taskDelivery?.id,
-      messages,
-      providerId: agent.provider,
-      // An agent without a model (the hidden spec builders) runs on the provider's default.
-      modelId: agent.model || undefined,
-      modeId: scopedModeId(agent, binding),
-      thinkingLevel: agent.thinkingLevel || undefined,
-      workspaceId: workspaceId ?? undefined,
-      // A task's session reads as the task in the tree, not as its long first prompt.
-      ...(sessionTitle ? { title: sessionTitle } : {}),
-      env: resolveAgentEnv(agent),
-      instructions,
-      agentContext: scopedAgentContext(binding),
-    }, {
-      // A channel or thread session blocked on an approval or a question raises
-      // an inbox row (and a phone push) like a chat you started: nobody watches
-      // its own chat, and the channel may not be on screen. Task sessions have
-      // their own task_needs_input.
-      notifyInbox: binding.scopeKind === 'app' || binding.scopeKind === 'thread',
-      onPart: watch.onPart,
-      beforeSend: batch ? () => storage.beginStream(binding.id, batch.ids, batch.claim) : taskDelivery?.beforeSend,
-      admission: taskDelivery ? 'idle-only' : undefined,
-    })
-    if (batch) storage.finishStream(binding.id,batch.claim,batch.omitted,true)
-  } catch (err) {
-    if (batch) storage.finishStream(binding.id,batch.claim,batch.omitted,false)
-    console.error(
-      `[Orchestrator] startScopedChat: agent=${agent.name} binding=${binding.id} startChat FAILED:`,
-      err,
+    ctx = await runChatTurn(
+      {
+        chatId: binding.id,
+        requestId: taskDelivery?.id,
+        messages,
+        providerId: agent.provider,
+        // An agent without a model (the hidden spec builders) runs on the provider's default.
+        modelId: agent.model || undefined,
+        modeId: scopedModeId(agent, binding),
+        thinkingLevel: agent.thinkingLevel || undefined,
+        workspaceId: workspaceId ?? undefined,
+        // A task's session reads as the task in the tree, not as its long first prompt.
+        ...(sessionTitle ? { title: sessionTitle } : {}),
+        env: resolveAgentEnv(agent),
+        instructions,
+        agentContext: scopedAgentContext(binding),
+      },
+      {
+        // A channel or thread session blocked on an approval or a question raises
+        // an inbox row (and a phone push) like a chat you started: nobody watches
+        // its own chat, and the channel may not be on screen. Task sessions have
+        // their own task_needs_input.
+        notifyInbox: binding.scopeKind === 'app' || binding.scopeKind === 'thread',
+        onPart: watch.onPart,
+        beforeSend: batch ? () => storage.beginStream(binding.id, batch.ids, batch.claim) : taskDelivery?.beforeSend,
+        admission: taskDelivery ? 'idle-only' : undefined,
+      },
     )
+    if (batch) storage.finishStream(binding.id, batch.claim, batch.omitted, true)
+  } catch (err) {
+    if (batch) storage.finishStream(binding.id, batch.claim, batch.omitted, false)
+    console.error(`[Orchestrator] startScopedChat: agent=${agent.name} binding=${binding.id} startChat FAILED:`, err)
     storage.updateScopedChat(binding.id, { status: 'idle' })
     taskTurnStartedAt.delete(binding.id)
-    if (binding.projectId != null) emitProjectEvent(binding.projectId, {
-      type: 'agent_status',
-      agentId: agent.id,
-      projectId: binding.projectId,
-      status: 'idle',
-    })
+    if (binding.projectId != null)
+      emitProjectEvent(binding.projectId, {
+        type: 'agent_status',
+        agentId: agent.id,
+        projectId: binding.projectId,
+        status: 'idle',
+      })
 
     // Surface the error in the channel or thread (task/linear bindings have
     // nowhere to post into; scopeKey is a task id / session id there).
     const errMsg = err instanceof Error ? err.message : String(err)
     // A spec ticket whose session cannot start would sit in "building" forever.
-    if (binding.scopeKind === 'task') void onTicketTurnEnded(storage, Number(binding.scopeKey), errMsg, binding.id).catch(() => {})
+    if (binding.scopeKind === 'task')
+      void onTicketTurnEnded(storage, Number(binding.scopeKey), errMsg, binding.id).catch(() => {})
     postBindingNotice(storage, binding, `${agent.name} failed to start: ${errMsg}`)
     if (stream?.kind === 'thread') emitThreadUpdated(storage, stream.rootMessageId)
     throw err
   }
 
-  console.log(
-    `[Orchestrator] startScopedChat: binding=${binding.id} chat started chatId=${ctx.chatId}`,
-  )
+  console.log(`[Orchestrator] startScopedChat: binding=${binding.id} chat started chatId=${ctx.chatId}`)
   if (stream?.kind === 'thread') emitThreadUpdated(storage, stream.rootMessageId)
   if (binding.scopeKind === 'task') recordTicketChat(storage, Number(binding.scopeKey), ctx.chatId)
   watch.follow(ctx)
@@ -689,67 +719,82 @@ function watchAgentChat(binding?: ScopedChat): {
   const follow = (ctx: ChatTurn): void => {
     chatId = ctx.chatId
     if (surfaceTaskId != null) for (const part of early.splice(0)) mirror(ctx.chatId, part)
-    void ctx.ended.then(async (completion) => {
-      const contextUsage = (completion.message?.metadata as { contextUsage?: { percentUsed?: number } } | undefined)?.contextUsage
-      const lastPercentUsed = contextUsage?.percentUsed ?? 0
-      if (errors.length > 0) {
-        console.error(`[Orchestrator] agent turn: chatId=${ctx.chatId} stream errors: ${errors.join('; ')}`)
-      }
-      console.log(
-        `[Orchestrator] agent turn ended for chatId=${ctx.chatId}, contextUsage=${(lastPercentUsed * 100).toFixed(1)}%`,
-      )
+    void ctx.ended
+      .then(async (completion) => {
+        const contextUsage = (completion.message?.metadata as { contextUsage?: { percentUsed?: number } } | undefined)
+          ?.contextUsage
+        const lastPercentUsed = contextUsage?.percentUsed ?? 0
+        if (errors.length > 0) {
+          console.error(`[Orchestrator] agent turn: chatId=${ctx.chatId} stream errors: ${errors.join('; ')}`)
+        }
+        console.log(
+          `[Orchestrator] agent turn ended for chatId=${ctx.chatId}, contextUsage=${(lastPercentUsed * 100).toFixed(1)}%`,
+        )
 
-      const storage = _storage
-      if (!storage) return
-      const binding = storage.getScopedChat(ctx.chatId)
-      if (!binding) {
-        console.warn(`[Orchestrator] agent turn: no binding for chatId=${ctx.chatId}`)
-        return
-      }
+        const storage = _storage
+        if (!storage) return
+        const binding = storage.getScopedChat(ctx.chatId)
+        if (!binding) {
+          console.warn(`[Orchestrator] agent turn: no binding for chatId=${ctx.chatId}`)
+          return
+        }
 
-      // Surface provider errors as system messages in the channel / thread.
-      // (Not for task bindings: their scopeKey is a task id, not a channel.)
-      if (errors.length > 0) {
-        const agent = storage.getAgent(binding.agentId)
-        postBindingNotice(storage, binding, `⚠ ${agent?.name ?? `Agent ${binding.agentId}`} provider error: ${errors.join('; ')}`)
-      }
-
-      // Auto-compact if context usage exceeds threshold
-      if (lastPercentUsed > AUTO_COMPACT_THRESHOLD) {
-        const agent = storage.getAgent(binding.agentId)
-        const providerId = agent?.provider ?? ''
-        if (!SELF_COMPACTING_PROVIDERS.has(providerId)) {
-          console.log(
-            `[Orchestrator] agent turn: context at ${(lastPercentUsed * 100).toFixed(1)}% ` +
-              `for binding ${binding.id} (${providerId}), triggering auto-compact`,
-          )
-          await triggerAutoCompact(binding).catch((err) => {
-            console.error(`[Orchestrator] auto-compact failed for binding ${binding.id}:`, err)
-          })
-        } else {
-          console.log(
-            `[Orchestrator] agent turn: context at ${(lastPercentUsed * 100).toFixed(1)}% ` +
-              `for binding ${binding.id} (${providerId}), skipping compact (provider self-compacts)`,
+        // Surface provider errors as system messages in the channel / thread.
+        // (Not for task bindings: their scopeKey is a task id, not a channel.)
+        if (errors.length > 0) {
+          const agent = storage.getAgent(binding.agentId)
+          postBindingNotice(
+            storage,
+            binding,
+            `⚠ ${agent?.name ?? `Agent ${binding.agentId}`} provider error: ${errors.join('; ')}`,
           )
         }
-      }
 
-      // A spec ticket's turn that ended without handing the ticket in gets a reminder (or blocks it).
-      if (surfaceTaskId != null) {
-        void onTicketTurnEnded(storage, surfaceTaskId, errors.length > 0 ? errors.join('; ') : undefined, binding.id).catch((err) =>
-          console.error('[Orchestrator] spec ticket turn-end hook failed:', err),
-        )
-      }
-      console.log(`[Orchestrator] agent turn: chatId=${ctx.chatId} finished, triggering handleScopedChatFinish`)
-      handleScopedChatFinish(binding.id).catch((err) => {
-        console.error('[Orchestrator] handleScopedChatFinish error:', err)
+        // Auto-compact if context usage exceeds threshold
+        if (lastPercentUsed > AUTO_COMPACT_THRESHOLD) {
+          const agent = storage.getAgent(binding.agentId)
+          const providerId = agent?.provider ?? ''
+          if (!SELF_COMPACTING_PROVIDERS.has(providerId)) {
+            console.log(
+              `[Orchestrator] agent turn: context at ${(lastPercentUsed * 100).toFixed(1)}% ` +
+                `for binding ${binding.id} (${providerId}), triggering auto-compact`,
+            )
+            await triggerAutoCompact(binding).catch((err) => {
+              console.error(`[Orchestrator] auto-compact failed for binding ${binding.id}:`, err)
+            })
+          } else {
+            console.log(
+              `[Orchestrator] agent turn: context at ${(lastPercentUsed * 100).toFixed(1)}% ` +
+                `for binding ${binding.id} (${providerId}), skipping compact (provider self-compacts)`,
+            )
+          }
+        }
+
+        // A spec ticket's turn that ended without handing the ticket in gets a reminder (or blocks it).
+        if (surfaceTaskId != null) {
+          void onTicketTurnEnded(
+            storage,
+            surfaceTaskId,
+            errors.length > 0 ? errors.join('; ') : undefined,
+            binding.id,
+          ).catch((err) => console.error('[Orchestrator] spec ticket turn-end hook failed:', err))
+        }
+        console.log(`[Orchestrator] agent turn: chatId=${ctx.chatId} finished, triggering handleScopedChatFinish`)
+        handleScopedChatFinish(binding.id).catch((err) => {
+          console.error('[Orchestrator] handleScopedChatFinish error:', err)
+        })
       })
-    }).catch((err) => {
-      console.error('[Orchestrator] agent turn follow-up error:', err)
-      if (surfaceTaskId != null && _storage) {
-        void onTicketTurnEnded(_storage, surfaceTaskId, err instanceof Error ? err.message : String(err), binding?.id).catch(() => {})
-      }
-    })
+      .catch((err) => {
+        console.error('[Orchestrator] agent turn follow-up error:', err)
+        if (surfaceTaskId != null && _storage) {
+          void onTicketTurnEnded(
+            _storage,
+            surfaceTaskId,
+            err instanceof Error ? err.message : String(err),
+            binding?.id,
+          ).catch(() => {})
+        }
+      })
   }
 
   return { onPart, follow }
@@ -775,7 +820,14 @@ export async function wakeUpChatForRecovery(executionChatId: number): Promise<vo
     return
   }
   const wake = collectWakeMessages(storage, binding, channel.name)
-  await startScopedChat(binding, buildRecoveryPrompt(streamTarget(channel.name, stream), wake.messages), binding.workspaceId, true, wake.files, wake.batch)
+  await startScopedChat(
+    binding,
+    buildRecoveryPrompt(streamTarget(channel.name, stream), wake.messages),
+    binding.workspaceId,
+    true,
+    wake.files,
+    wake.batch,
+  )
   storage.updateScopedChat(binding.id, { firstStartedAt: Date.now() })
 }
 
@@ -822,7 +874,11 @@ async function triggerAutoCompact(binding: ScopedChat): Promise<void> {
 
     console.log(`[Orchestrator] auto-compact completed for binding ${binding.id}`)
 
-    postBindingNotice(storage, binding, `${agent.name} conversation history compacted automatically (context was running low).`)
+    postBindingNotice(
+      storage,
+      binding,
+      `${agent.name} conversation history compacted automatically (context was running low).`,
+    )
   } catch (err) {
     console.error(`[Orchestrator] triggerAutoCompact failed for binding ${binding.id}:`, err)
   }
@@ -880,7 +936,11 @@ export function attachSpecCoordinator(specId: number, agentId: number): ScopedCh
   const binding = ensureTaskChat(storage, spec.id, spec.number, spec.projectId, agentId, spec.workspaceId)
   if (binding.workspaceId !== spec.workspaceId) storage.updateScopedChat(binding.id, { workspaceId: spec.workspaceId })
   if (spec.executionChatId !== binding.id || spec.assignedAgentId !== agentId) {
-    storage.taskUpdate(spec.id, { executionChatId: binding.id, assignedAgentId: agentId }, { type: 'system', name: 'OperonSpec' })
+    storage.taskUpdate(
+      spec.id,
+      { executionChatId: binding.id, assignedAgentId: agentId },
+      { type: 'system', name: 'OperonSpec' },
+    )
     broadcastTask(storage, spec.id)
   }
   return storage.getScopedChat(binding.id) ?? binding
@@ -903,7 +963,9 @@ export class TaskBlockedError extends Error {
 /** Dispatch refused because the spec's design changed after it was approved. */
 export class SpecDesignChangedError extends Error {
   constructor(readonly specNumber: number) {
-    super(`The design of spec #${specNumber} changed after it was approved — re-approve it before starting more tickets`)
+    super(
+      `The design of spec #${specNumber} changed after it was approved — re-approve it before starting more tickets`,
+    )
   }
 }
 
@@ -919,7 +981,11 @@ export interface DispatchWorkspaceOptions {
  * The workspace a shared-mode task runs in: the one asked for, else its parent's
  * (sub-tasks of a shared task stay with it), else the project's main workspace.
  */
-export function resolveSharedWorkspace(storage: Pick<Storage, 'getProject' | 'getWorkspace' | 'listWorkspaces' | 'taskGet'>, task: Task, workspaceId: number | undefined): Workspace {
+export function resolveSharedWorkspace(
+  storage: Pick<Storage, 'getProject' | 'getWorkspace' | 'listWorkspaces' | 'taskGet'>,
+  task: Task,
+  workspaceId: number | undefined,
+): Workspace {
   const project = storage.getProject(task.projectId)
   if (!project) throw new Error(`Project ${task.projectId} not found`)
   const pick = (id: number | null | undefined) => {
@@ -937,8 +1003,13 @@ export function resolveSharedWorkspace(storage: Pick<Storage, 'getProject' | 'ge
   if (fromParent) return fromParent
   const fromTask = task.workspaceMode === 'shared' ? pick(task.workspaceId) : null
   if (fromTask) return fromTask
-  const main = storage.listWorkspaces(task.projectId).find((w) => path.resolve(w.worktreePath) === path.resolve(project.rootPath))
-  if (!main) throw new Error(`Project ${project.name} has no main workspace to share — open the project once, or dispatch to a new worktree`)
+  const main = storage
+    .listWorkspaces(task.projectId)
+    .find((w) => path.resolve(w.worktreePath) === path.resolve(project.rootPath))
+  if (!main)
+    throw new Error(
+      `Project ${project.name} has no main workspace to share — open the project once, or dispatch to a new worktree`,
+    )
   return main
 }
 
@@ -953,7 +1024,9 @@ export function assertTaskReady(storage: Pick<TaskStorageAdapter, 'taskGet'>, ta
 /** A Bot was given a card that belongs to a Project, where agents do the work. */
 export class ProjectTaskError extends Error {
   constructor(taskNumber: number, projectName: string) {
-    super(`Task #${taskNumber} belongs to the project "${projectName}", so a bot can't take it. Dispatch it to an agent instead.`)
+    super(
+      `Task #${taskNumber} belongs to the project "${projectName}", so a bot can't take it. Dispatch it to an agent instead.`,
+    )
   }
 }
 
@@ -1004,16 +1077,16 @@ export async function dispatchProjectTask(
   const workspace = shared
     ? resolveSharedWorkspace(storage, task, options.workspaceId)
     : specParent
-    ? await provisionTaskWorkspace(assignedAgentId, task.projectId, {
-        workspaceName: `${agent.name} · task #${task.number}`,
-        branchName: changeBranchName(task.number),
-        baseBranch: specParent.branchName ?? undefined,
-        worktreeName: `task-${task.number}`,
-      })
-    : await provisionTaskWorkspace(assignedAgentId, task.projectId, {
-        suffix: `task-${task.number}`,
-        workspaceName: `${agent.name} · task #${task.number}`,
-      })
+      ? await provisionTaskWorkspace(assignedAgentId, task.projectId, {
+          workspaceName: `${agent.name} · task #${task.number}`,
+          branchName: changeBranchName(task.number),
+          baseBranch: specParent.branchName ?? undefined,
+          worktreeName: `task-${task.number}`,
+        })
+      : await provisionTaskWorkspace(assignedAgentId, task.projectId, {
+          suffix: `task-${task.number}`,
+          workspaceName: `${agent.name} · task #${task.number}`,
+        })
 
   // A sub-task's own worktree belongs under the conversation of the parent task's
   // agent, like the worktree of an external agent a chat dispatched: out of the
@@ -1048,7 +1121,10 @@ export async function dispatchProjectTask(
     : ''
   const coordinators = getChatStorage()?.coordinators
   const rulesPrompt = (coordinators ? taskProjectRules(coordinators, task) : [])
-    .map((rules) => `\nRules for everyone working on the project "${rules.project}". Follow them; if one conflicts with your task, stop and ask.\n${rules.text}\n`)
+    .map(
+      (rules) =>
+        `\nRules for everyone working on the project "${rules.project}". Follow them; if one conflicts with your task, stop and ask.\n${rules.text}\n`,
+    )
     .join('')
   // The prompt names the task and leaves its content to get_project_task: a
   // description or discussion can run long, and the tool pages through it
@@ -1084,11 +1160,16 @@ export async function dispatchProjectTask(
 
   // Images on the description and on comments left before dispatch: the agent
   // reads those comments as text (get_project_task) but can only see images sent as files.
-  const descriptionFiles = taskAttachmentFiles([
-    ...task.attachments,
-    ...(sharedParent?.attachments ?? []),
-    ...storage.taskListActivity(taskId).filter((a) => a.kind === 'comment').flatMap(activityAttachments),
-  ].slice(0, 20))
+  const descriptionFiles = taskAttachmentFiles(
+    [
+      ...task.attachments,
+      ...(sharedParent?.attachments ?? []),
+      ...storage
+        .taskListActivity(taskId)
+        .filter((a) => a.kind === 'comment')
+        .flatMap(activityAttachments),
+    ].slice(0, 20),
+  )
   const store = getChatStorage()?.coordinators
   if (!store) throw new Error('Task inbox unavailable')
   const { binding, key } = store.write(() => {
@@ -1096,14 +1177,7 @@ export async function dispatchProjectTask(
     if (!latest || latest.assignedAgentId !== task.assignedAgentId || latest.executionChatId !== task.executionChatId) {
       throw new Error('Task assignment changed while preparing workspace')
     }
-    const binding = ensureTaskChat(
-      storage,
-      taskId,
-      task.number,
-      task.projectId,
-      assignedAgentId,
-      workspace.id,
-    )
+    const binding = ensureTaskChat(storage, taskId, task.number, task.projectId, assignedAgentId, workspace.id)
 
     storage.taskUpdate(
       taskId,
@@ -1122,9 +1196,16 @@ export async function dispatchProjectTask(
       kind: 'dispatch',
       actorType: 'system',
       actorName: 'system',
-      body: shared ? `Dispatched to ${agent.name} in shared workspace ${workspace.name}` : `Dispatched to ${agent.name}`,
+      body: shared
+        ? `Dispatched to ${agent.name} in shared workspace ${workspace.name}`
+        : `Dispatched to ${agent.name}`,
       meta: shared
-        ? { agentId: assignedAgentId, workspaceMode: 'shared', workspaceId: workspace.id, workspaceName: workspace.name }
+        ? {
+            agentId: assignedAgentId,
+            workspaceMode: 'shared',
+            workspaceId: workspace.id,
+            workspaceName: workspace.name,
+          }
         : { agentId: assignedAgentId, branch: workspace.branchName },
     })
     const key = 'task/dispatch/' + dispatch.id
@@ -1138,7 +1219,7 @@ export async function dispatchProjectTask(
     broadcastTask(storage, specParent.id)
   }
 
-  if (!await scheduleTask(store, binding.id, key)) {
+  if (!(await scheduleTask(store, binding.id, key))) {
     throw new Error('Task dispatch was not confirmed')
   }
 }
@@ -1187,11 +1268,7 @@ export async function maybeAutoDispatchTask(taskId: number): Promise<void> {
  *
  * Best-effort: errors are logged/recorded, never thrown — callers fire-and-forget.
  */
-export async function maybeAutoIntegrate(
-  taskId: number,
-  toStatus: TaskStatus,
-  _actor: ChangeActor,
-): Promise<void> {
+export async function maybeAutoIntegrate(taskId: number, toStatus: TaskStatus, _actor: ChangeActor): Promise<void> {
   const storage = _storage
   if (!storage) return
   const task = storage.taskGet(taskId)
@@ -1256,11 +1333,7 @@ async function mergeTaskBranchToDefault(taskId: number, actor: ChangeActor): Pro
   }
 
   try {
-    await mergeBranch(
-      project.rootPath,
-      task.branchName,
-      `Merge task #${task.number}: ${task.title}`,
-    )
+    await mergeBranch(project.rootPath, task.branchName, `Merge task #${task.number}: ${task.title}`)
     storage.taskAppendActivity(task.id, {
       kind: 'system',
       actorType: actor.type,
@@ -1330,7 +1403,8 @@ export async function landSpecTicket(
   const task = storage.taskGet(taskId)
   const parent = task?.parentTaskId != null ? storage.taskGet(task.parentTaskId) : null
   if (!task || !parent || parent.specStage == null) return { ok: false, reason: `Task ${taskId} is not a spec ticket` }
-  if (task.status !== 'in_review') return { ok: false, reason: 'subtask must be In Review before it can be marked Done' }
+  if (task.status !== 'in_review')
+    return { ok: false, reason: 'subtask must be In Review before it can be marked Done' }
   try {
     await mergeChildIntoParent(storage, taskId, actor)
   } catch (err) {
@@ -1354,16 +1428,20 @@ export async function landSpecTicket(
  * merge succeeds: spec tickets merge into their spec's change branch; ordinary
  * tasks and spec parents merge their branch into the default branch.
  */
-export async function completeTaskAfterHumanReview(
-  taskId: number,
-  actor: ChangeActor,
-): Promise<CompletionResult> {
+export async function completeTaskAfterHumanReview(taskId: number, actor: ChangeActor): Promise<CompletionResult> {
   const storage = _storage
   if (!storage) return { ok: false, reason: 'orchestrator not initialised' }
   const task = storage.taskGet(taskId)
   if (!task) return { ok: false, reason: `Task ${taskId} not found` }
-  if (task.executionChatId != null && !storage.getChatScope(task.executionChatId) && isChatTurnBusy(task.executionChatId)) {
-    return { ok: false, reason: `The conversation working on task #${task.number} is still running. Wait for it or stop it, then mark the task done.` }
+  if (
+    task.executionChatId != null &&
+    !storage.getChatScope(task.executionChatId) &&
+    isChatTurnBusy(task.executionChatId)
+  ) {
+    return {
+      ok: false,
+      reason: `The conversation working on task #${task.number} is still running. Wait for it or stop it, then mark the task done.`,
+    }
   }
 
   // A shared-mode task changed a workspace it does not own: nothing of its own to
@@ -1381,7 +1459,8 @@ export async function completeTaskAfterHumanReview(
     const landed = await landSpecTicket(taskId, actor)
     return landed.ok ? landed : { ok: false, reason: landed.reason }
   }
-  const specWorkspace = task.specStage != null && task.workspaceId != null ? storage.getWorkspace(task.workspaceId) : null
+  const specWorkspace =
+    task.specStage != null && task.workspaceId != null ? storage.getWorkspace(task.workspaceId) : null
   if (task.specStage != null) {
     const open = storage.taskListChildren(task.id).filter((c) => c.status !== 'done' && c.status !== 'cancelled')
     if (open.length > 0) {
@@ -1389,19 +1468,35 @@ export async function completeTaskAfterHumanReview(
     }
     const run = storage.specRunGet(task.id)
     if (run?.stage === 'integrating') {
-      return { ok: false, reason: 'The coordinator is still resolving the conflict from the last sign-off; sign off once it has been reviewed.', pending: true }
+      return {
+        ok: false,
+        reason:
+          'The coordinator is still resolving the conflict from the last sign-off; sign off once it has been reviewed.',
+        pending: true,
+      }
     }
     if (!specWorkspace) return { ok: false, reason: `Spec #${task.number} has lost its change worktree` }
     try {
-      await restoreSpecFiles(storage, { taskId: task.id, taskNumber: task.number, worktreePath: specWorkspace.worktreePath })
+      await restoreSpecFiles(storage, {
+        taskId: task.id,
+        taskNumber: task.number,
+        worktreePath: specWorkspace.worktreePath,
+      })
     } catch (error) {
-      return { ok: false, reason: `Could not restore the spec's files: ${error instanceof Error ? error.message : String(error)}` }
+      return {
+        ok: false,
+        reason: `Could not restore the spec's files: ${error instanceof Error ? error.message : String(error)}`,
+      }
     }
     // What lands is what was reviewed: a commit since then would ride in unseen.
     if (run?.stage === 'awaiting_signoff') {
       const unreviewed = await unreviewedFiles(storage, task)
       if (unreviewed.length > 0) {
-        const files = unreviewed.slice(0, 5).map((f) => `\`${f}\``).join(', ') + (unreviewed.length > 5 ? ` and ${unreviewed.length - 5} more` : '')
+        const files =
+          unreviewed
+            .slice(0, 5)
+            .map((f) => `\`${f}\``)
+            .join(', ') + (unreviewed.length > 5 ? ` and ${unreviewed.length - 5} more` : '')
         return {
           ok: false,
           reason:
@@ -1416,7 +1511,12 @@ export async function completeTaskAfterHumanReview(
         const project = storage.getProject(task.projectId)
         if (project) {
           const target = (await getDefaultLocalBranch(project.rootPath)) ?? (await getCurrentBranch(project.rootPath))
-          if (target) await mergeBranch(specWorkspace.worktreePath, target, `Merge ${target} into ${task.branchName} before sign-off`)
+          if (target)
+            await mergeBranch(
+              specWorkspace.worktreePath,
+              target,
+              `Merge ${target} into ${task.branchName} before sign-off`,
+            )
         }
       } catch (err) {
         if (err instanceof MergeConflictError) {
@@ -1439,7 +1539,10 @@ export async function completeTaskAfterHumanReview(
               `like any ticket — then sign off again.`,
           }
         }
-        return { ok: false, reason: `Could not prepare the spec for sign-off: ${err instanceof Error ? err.message : String(err)}` }
+        return {
+          ok: false,
+          reason: `Could not prepare the spec for sign-off: ${err instanceof Error ? err.message : String(err)}`,
+        }
       }
     }
   }
@@ -1450,7 +1553,10 @@ export async function completeTaskAfterHumanReview(
     try {
       merged = await withSpecFilesArchived(storage, loc, () => mergeTaskBranchToDefault(taskId, actor))
     } catch (error) {
-      return { ok: false, reason: `Could not archive the spec's files: ${error instanceof Error ? error.message : String(error)}` }
+      return {
+        ok: false,
+        reason: `Could not archive the spec's files: ${error instanceof Error ? error.message : String(error)}`,
+      }
     }
   } else {
     merged = await mergeTaskBranchToDefault(taskId, actor)
@@ -1459,11 +1565,7 @@ export async function completeTaskAfterHumanReview(
   // Gate 2 signed: the spec's change is in the default branch.
   if (task.specStage != null) storage.specRunUpdate(taskId, { stage: 'done', error: null })
 
-  storage.taskUpdate(
-    taskId,
-    { status: 'done' },
-    { type: actor.type, id: actor.id ?? undefined, name: actor.name },
-  )
+  storage.taskUpdate(taskId, { status: 'done' }, { type: actor.type, id: actor.id ?? undefined, name: actor.name })
   broadcastTask(storage, taskId)
   await cleanupTaskWorktree(taskId)
   return { ok: true }
@@ -1496,16 +1598,24 @@ export async function cleanupTaskWorktree(taskId: number): Promise<void> {
     }
   }
   // Its conversations outlive the worktree: they carry on in the repository's main workspace.
-  const main = project && storage.listWorkspaces(project.id).find((w) => path.resolve(w.worktreePath) === path.resolve(project.rootPath))
+  const main =
+    project &&
+    storage.listWorkspaces(project.id).find((w) => path.resolve(w.worktreePath) === path.resolve(project.rootPath))
   const history = getChatStorage()
   if (main && main.id !== staleWsId && history) {
-    for (const chatId of taskConversationsIn(history, storage, taskId, staleWsId)) history.updateChatConfig(chatId, { workspaceId: main.id })
+    for (const chatId of taskConversationsIn(history, storage, taskId, staleWsId))
+      history.updateChatConfig(chatId, { workspaceId: main.id })
   }
   forgetWorkspace(storage, task.projectId, staleWsId)
 }
 
 /** The conversations this card was dispatched to, now and before, that live in the workspace about to go. */
-function taskConversationsIn(history: ChatStorageAdapter, storage: Storage, taskId: number, workspaceId: number): number[] {
+function taskConversationsIn(
+  history: ChatStorageAdapter,
+  storage: Storage,
+  taskId: number,
+  workspaceId: number,
+): number[] {
   return storage.taskListActivity(taskId).flatMap((a) => {
     const chatId = a.kind === 'dispatch' && typeof a.meta?.chatId === 'number' ? a.meta.chatId : null
     return chatId != null && history.getChatMeta(chatId)?.workspaceId === workspaceId ? [chatId] : []
@@ -1543,12 +1653,17 @@ function isParked(task: Task): boolean {
 function onTaskChanged(before: Task, after: Task): void {
   if (_storage && before.executionChatId != null && before.executionChatId !== after.executionChatId) {
     const old = _storage.getChatScope(before.executionChatId)
-    if (old) void resetScopedChat(_storage,old,false).catch(err => console.warn('[task] Cannot stop old execution',err))
+    if (old)
+      void resetScopedChat(_storage, old, false).catch((err) => console.warn('[task] Cannot stop old execution', err))
   }
   if (!isParked(before) && isParked(after)) {
-    void reclaimParkedTaskWorktree(after.id).catch((err) => console.warn(`[Cleanup] reclaim failed for task ${after.id}:`, err))
+    void reclaimParkedTaskWorktree(after.id).catch((err) =>
+      console.warn(`[Cleanup] reclaim failed for task ${after.id}:`, err),
+    )
   } else if (isParked(before) && !isParked(after)) {
-    void restoreSpecWorktree(after.id).catch((err) => console.warn(`[Cleanup] spec worktree restore failed for task ${after.id}:`, err))
+    void restoreSpecWorktree(after.id).catch((err) =>
+      console.warn(`[Cleanup] spec worktree restore failed for task ${after.id}:`, err),
+    )
   }
 }
 
@@ -1584,7 +1699,9 @@ export async function restoreSpecWorktree(taskId: number): Promise<boolean> {
   if (!project) return false
   if (!(await localBranchExists(project.rootPath, task.branchName))) return false
   const worktreePath = worktreePathFor(project.id, project.rootPath, `task-${task.number}`)
-  const registered = (await worktreeList(project.rootPath)).some((w) => path.resolve(w.path) === path.resolve(worktreePath))
+  const registered = (await worktreeList(project.rootPath)).some(
+    (w) => path.resolve(w.path) === path.resolve(worktreePath),
+  )
   if (!registered) {
     if (existsSync(worktreePath)) {
       console.warn(`[Cleanup] can't restore spec #${task.number}: ${worktreePath} exists but isn't a worktree`)
@@ -1666,18 +1783,34 @@ async function deliverTask(store: CoordinatorStore, chatId: number, key: string)
     const message: UIMessage = { id, role: 'user', parts: [{ type: 'text', text: notification }, ...files] }
     const check = conversation ? stillAssigned : current
     // A project thread gets its instructions from the project, in the default start.
-    const start = conversation ? storage.getChatMeta(chatId)?.metadata?.externalAgent ? undefined
-      : (await import('../task-conversation.js')).startTaskConversationTurn : undefined
-    const result = await deliverChatMessage(chatId, message, id, 'auto', check, mode => {
-      check()
-      if (!inbox.mark('task', chatId, id, mode)) throw new Error('Task message revoked')
-      sending = mode !== 'rejected'
-    }, conversation ? start && (beforeSend => start(storage, chatId, message, beforeSend)) : async beforeSend => {
-      const binding = current()
-      storage.updateScopedChat(chatId, { status: 'active' })
-      await startScopedChat(binding, notification, binding.workspaceId ?? null, false, files, undefined, { id, beforeSend })
-      storage.updateScopedChat(chatId, { firstStartedAt: binding.firstStartedAt ?? Date.now() })
-    })
+    const start = conversation
+      ? storage.getChatMeta(chatId)?.metadata?.externalAgent
+        ? undefined
+        : (await import('../task-conversation.js')).startTaskConversationTurn
+      : undefined
+    const result = await deliverChatMessage(
+      chatId,
+      message,
+      id,
+      'auto',
+      check,
+      (mode) => {
+        check()
+        if (!inbox.mark('task', chatId, id, mode)) throw new Error('Task message revoked')
+        sending = mode !== 'rejected'
+      },
+      conversation
+        ? start && ((beforeSend) => start(storage, chatId, message, beforeSend))
+        : async (beforeSend) => {
+            const binding = current()
+            storage.updateScopedChat(chatId, { status: 'active' })
+            await startScopedChat(binding, notification, binding.workspaceId ?? null, false, files, undefined, {
+              id,
+              beforeSend,
+            })
+            storage.updateScopedChat(chatId, { firstStartedAt: binding.firstStartedAt ?? Date.now() })
+          },
+    )
     const state = result.delivery === 'unknown' ? 'uncertain' : result.delivery === 'cancelled' ? 'cancelled' : 'done'
     inbox.settle('task', chatId, id, state)
     return state === 'done'
@@ -1700,24 +1833,37 @@ export function scheduleTask(store: CoordinatorStore, chatId: number, key: strin
 
 export function recoverTaskInbox(store: CoordinatorStore) {
   const chats = new AgentInbox(store.db).recover('task')
-  const pending = store.db.prepare(`SELECT event_key FROM agent_inbox WHERE policy='task' AND recipient_node=''
-    AND recipient_chat_id=? AND state='pending' ORDER BY id`).pluck()
+  const pending = store.db
+    .prepare(
+      `SELECT event_key FROM agent_inbox WHERE policy='task' AND recipient_node=''
+    AND recipient_chat_id=? AND state='pending' ORDER BY id`,
+    )
+    .pluck()
   for (const chatId of chats) {
     for (const key of pending.all(chatId) as string[]) {
-      void scheduleTask(store, chatId, key).catch(err => console.warn('[TaskInbox] Recovery failed', err))
+      void scheduleTask(store, chatId, key).catch((err) => console.warn('[TaskInbox] Recovery failed', err))
     }
   }
 }
 
-export function wakeTaskChat(executionChatId: number, notification: string, files: FileUIPart[] = [],
-  source: string = randomUUID()): Promise<boolean> {
+export function wakeTaskChat(
+  executionChatId: number,
+  notification: string,
+  files: FileUIPart[] = [],
+  source: string = randomUUID(),
+): Promise<boolean> {
   const store = getChatStorage()?.coordinators
   if (!store || !_storage) return Promise.resolve(false)
   const key = 'task/' + source
   const queued = new AgentInbox(store.db).enqueue('task', executionChatId, key, { notification, files })
   if (!queued) {
-    const state = store.db.prepare(`SELECT state FROM agent_inbox WHERE policy='task' AND event_key=?
-      AND recipient_chat_id=?`).pluck().get(key,executionChatId)
+    const state = store.db
+      .prepare(
+        `SELECT state FROM agent_inbox WHERE policy='task' AND event_key=?
+      AND recipient_chat_id=?`,
+      )
+      .pluck()
+      .get(key, executionChatId)
     return Promise.resolve(state === 'done' || state === 'claimed' || state === 'pending')
   }
   return scheduleTask(store, executionChatId, key)
@@ -1802,7 +1948,12 @@ export function planChannelRewake(binding: ScopedChat): boolean {
   }
   if (plan.reason === 'nothing-new' && unread.length > 0) {
     // Only system notices are left — mark them read so they don't resurface.
-    markReadIn(storage, agentId, stream, unread.filter(m => m.senderType === 'system'))
+    markReadIn(
+      storage,
+      agentId,
+      stream,
+      unread.filter((m) => m.senderType === 'system'),
+    )
   }
   // follow-up-limit: leave the agent messages unread; the next human message
   // wakes the agent and check_messages shows them then.
@@ -1818,7 +1969,7 @@ export function planChannelRewake(binding: ScopedChat): boolean {
 const channelAdapter: ChatPlatformAdapter = {
   scopeKinds: new Set(['app']),
   logTag: 'Orchestrator',
-  buildInjectNotification: binding => buildStreamNotification(binding),
+  buildInjectNotification: (binding) => buildStreamNotification(binding),
   startChat: async (binding) => {
     const storage = _storage
     if (!storage) throw new Error('Orchestrator not initialised')
@@ -1828,16 +1979,19 @@ const channelAdapter: ChatPlatformAdapter = {
     const wake = collectWakeMessages(storage, binding, name)
     if (binding.firstStartedAt == null && wake.batch.ids.length < WAKE_MAX_MESSAGES) {
       const before = wake.batch.ids[0]
-      wake.messages.earlier = storage.listMessages(Number(binding.scopeKey), {
-        before, limit: WAKE_MAX_MESSAGES - wake.batch.ids.length,
-      }).messages
-        .filter(m => !wake.batch.omitted.includes(m.id))
-        .map(m => formatChannelMessage(m, name, m.content.slice(0, WAKE_EXCERPT_MAX_CHARS)))
+      wake.messages.earlier = storage
+        .listMessages(Number(binding.scopeKey), {
+          before,
+          limit: WAKE_MAX_MESSAGES - wake.batch.ids.length,
+        })
+        .messages.filter((m) => !wake.batch.omitted.includes(m.id))
+        .map((m) => formatChannelMessage(m, name, m.content.slice(0, WAKE_EXCERPT_MAX_CHARS)))
     }
     const followUp = getFollowUps(storage, binding.id)
-    const prompt = followUp > 0
-      ? buildPeerFollowUpPrompt(`#${name}`, wake.messages, followUp >= MAX_AGENT_FOLLOW_UPS)
-      : buildWakeUpPrompt(`#${name}`, wake.messages)
+    const prompt =
+      followUp > 0
+        ? buildPeerFollowUpPrompt(`#${name}`, wake.messages, followUp >= MAX_AGENT_FOLLOW_UPS)
+        : buildWakeUpPrompt(`#${name}`, wake.messages)
     return startScopedChat(binding, prompt, null, false, wake.files, wake.batch)
   },
   getUnreadCount: (binding) => streamUnreadCount(binding),
@@ -1896,7 +2050,7 @@ function postBreakerNotice(binding: ScopedChat, unreadCount: number): void {
 const threadAdapter: ChatPlatformAdapter = {
   scopeKinds: new Set(['thread']),
   logTag: 'Thread',
-  buildInjectNotification: binding => buildStreamNotification(binding),
+  buildInjectNotification: (binding) => buildStreamNotification(binding),
   startChat: async (binding) => {
     const storage = _storage
     if (!storage) throw new Error('Orchestrator not initialised')

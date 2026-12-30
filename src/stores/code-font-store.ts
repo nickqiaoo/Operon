@@ -1,7 +1,7 @@
-import { useEffect } from "react"
-import { create } from "zustand"
-import { persist } from "zustand/middleware"
-import { DEFAULT_CODE_FONT, SYSTEM_MONO, codeFontStack } from "@/lib/code-fonts"
+import { useEffect } from 'react'
+import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
+import { DEFAULT_CODE_FONT, SYSTEM_MONO, codeFontStack } from '@/lib/code-fonts'
 
 interface CodeFontState {
   /** Font family picked in Settings › Appearance (`ui-monospace` = SF Mono). */
@@ -10,7 +10,7 @@ interface CodeFontState {
 }
 
 /** v0 stored a preset id (or "custom" plus a typed name). */
-const V0_PRESETS: Record<string, string> = { monaco: "Monaco", "sf-mono": SYSTEM_MONO, menlo: "Menlo" }
+const V0_PRESETS: Record<string, string> = { monaco: 'Monaco', 'sf-mono': SYSTEM_MONO, menlo: 'Menlo' }
 
 export const useCodeFontStore = create<CodeFontState>()(
   persist(
@@ -19,11 +19,11 @@ export const useCodeFontStore = create<CodeFontState>()(
       setCodeFont: (codeFont) => set({ codeFont }),
     }),
     {
-      name: "operon-code-font",
+      name: 'operon-code-font',
       version: 1,
       migrate: (persisted) => {
         const old = (persisted ?? {}) as { codeFont?: unknown }
-        const id = typeof old.codeFont === "string" ? old.codeFont : ""
+        const id = typeof old.codeFont === 'string' ? old.codeFont : ''
         return { codeFont: V0_PRESETS[id] ?? DEFAULT_CODE_FONT } as CodeFontState
       },
     },
@@ -40,7 +40,7 @@ export function useApplyCodeFont() {
   useEffect(() => {
     const root = document.documentElement
     const stack = codeFontStack(codeFont)
-    root.style.setProperty("--font-code", stack)
-    root.style.setProperty("--font-mono", stack)
+    root.style.setProperty('--font-code', stack)
+    root.style.setProperty('--font-mono', stack)
   }, [codeFont])
 }

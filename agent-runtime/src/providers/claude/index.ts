@@ -122,7 +122,7 @@ export class ClaudeRuntimeProvider implements RuntimeProviderFactory<SessionOpti
         ? this.currentModelId
         : knownIds.has(DEFAULT_MODEL_ID)
           ? DEFAULT_MODEL_ID
-          : models[0]?.id ?? this.currentModelId
+          : (models[0]?.id ?? this.currentModelId)
 
     const slashCommands: ProviderDescriptor['slashCommands'] = (() => {
       if (!initInfo?.commands?.length) return CLAUDE_SLASH_COMMANDS
@@ -210,12 +210,15 @@ export type ClaudeCodeEffort = ClaudeThinkingLevel
 
 /** Claude Code, driven through `@anthropic-ai/claude-agent-sdk`. */
 export const claudeCode = () =>
-  defineProvider<'claude-code', {
-    mode: PermissionMode
-    effort: ClaudeCodeEffort
-    sessionNative: ClaudeSessionNative
-    native: ClaudeCodeNative
-  }>({
+  defineProvider<
+    'claude-code',
+    {
+      mode: PermissionMode
+      effort: ClaudeCodeEffort
+      sessionNative: ClaudeSessionNative
+      native: ClaudeCodeNative
+    }
+  >({
     id: 'claude-code',
     info: ClaudeRuntimeProvider.providerInfo,
     create: (ctx) => new ClaudeRuntimeProvider(ctx),

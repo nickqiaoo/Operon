@@ -6,7 +6,8 @@ import { chat } from '../helpers'
 const apiUrl = `http://127.0.0.1:${process.env.PW_CI_SERVER_PORT ?? 4100}/api`
 const expandButton = (page: Page) => page.getByRole('button', { name: /^(Expand sidebar|展开侧栏)$/ })
 // Collapsed it is 0 wide and invisible, which `boundingBox()` reports as null.
-const sidebarWidth = (page: Page) => page.getByTestId('left-sidebar').evaluate(element => element.getBoundingClientRect().width)
+const sidebarWidth = (page: Page) =>
+  page.getByTestId('left-sidebar').evaluate((element) => element.getBoundingClientRect().width)
 
 async function collapseSidebar(page: Page) {
   await page.getByRole('button', { name: 'Collapse sidebar', exact: true }).click()
@@ -15,7 +16,7 @@ async function collapseSidebar(page: Page) {
 
 async function seededProject(page: Page): Promise<Project> {
   const response = await page.request.get(`${apiUrl}/projects?include=workspaces`)
-  const { projects } = await response.json() as { projects: Project[] }
+  const { projects } = (await response.json()) as { projects: Project[] }
   return projects[0]
 }
 
@@ -26,15 +27,15 @@ test('the sidebar toggle stays mounted and stationary throughout the animation',
   const original = await toggle.elementHandle()
   for (const expanded of ['false', 'true']) {
     await toggle.hover()
-    const measurement = toggle.evaluate(async element => {
+    const measurement = toggle.evaluate(async (element) => {
       const before = element.getBoundingClientRect()
       let maxMovement = 0
       let replaced = false
       let hidden = false
-      await new Promise<void>(resolve => element.addEventListener('click', () => resolve(), { once: true }))
+      await new Promise<void>((resolve) => element.addEventListener('click', () => resolve(), { once: true }))
       const start = performance.now()
       while (performance.now() - start < 400) {
-        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
         const rect = element.getBoundingClientRect()
         maxMovement = Math.max(maxMovement, Math.abs(rect.x - before.x), Math.abs(rect.y - before.y))
         replaced ||= document.querySelector('[data-testid="toggle-sidebar"]') !== element
@@ -50,10 +51,14 @@ test('the sidebar toggle stays mounted and stationary throughout the animation',
   const before = await toggle.boundingBox()
   for (const name of ['Board', 'Channels']) {
     await page.getByTestId('sidebar').getByRole('button', { name, exact: true }).click()
-    expect(await original!.evaluate(element => element.isConnected)).toBe(true)
+    expect(await original!.evaluate((element) => element.isConnected)).toBe(true)
     expect(await toggle.boundingBox()).toEqual(before)
     await expect(page.getByTestId('toggle-sidebar')).toHaveCount(1)
-    const title = await page.locator('.drag-region > h1:visible').filter({ hasText: new RegExp(`^${name}$`) }).first().boundingBox()
+    const title = await page
+      .locator('.drag-region > h1:visible')
+      .filter({ hasText: new RegExp(`^${name}$`) })
+      .first()
+      .boundingBox()
     const button = await toggle.boundingBox()
     expect(title).not.toBeNull()
     expect(button).not.toBeNull()
@@ -63,7 +68,9 @@ test('the sidebar toggle stays mounted and stationary throughout the animation',
 
 const DESTINATIONS = ['New chat', 'Board', 'Schedule', 'Code Review', 'Plugins']
 
-test('the sidebar is one column: named destinations on top, the projects below, Settings at the foot', async ({ page }) => {
+test('the sidebar is one column: named destinations on top, the projects below, Settings at the foot', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1280, height: 900 })
   const sidebar = page.getByTestId('sidebar')
   await expect(sidebar.getByRole('button', { name: 'Assistant', exact: true })).toHaveCount(0)
@@ -75,7 +82,7 @@ test('the sidebar is one column: named destinations on top, the projects below, 
     await expect(button).toHaveText(name)
     boxes.push((await button.boundingBox())!)
   }
-  expect(new Set(boxes.map(box => box.x)).size).toBe(1)
+  expect(new Set(boxes.map((box) => box.x)).size).toBe(1)
   expect(new Set(boxes.slice(1).map((box, i) => box.y - boxes[i].y)).size).toBe(1)
   for (let index = 1; index < boxes.length; index++) expect(boxes[index].y).toBeGreaterThan(boxes[index - 1].y)
   const tree = (await page.getByTestId('project-tree').boundingBox())!
@@ -165,20 +172,33 @@ test('the All / Focus switch and chat search head the sidebar', async ({ page })
   await expect(page.getByRole('dialog')).toBeVisible()
 })
 
-test('sidebar panes resize independently, remember the split and return unused space to repositories', async ({ page }) => {
+test('sidebar panes resize independently, remember the split and return unused space to repositories', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1200, height: 680 })
   const project = await seededProject(page)
   const projects = Array.from({ length: 16 }, (_, i) => ({
-    ...project, id: i + 1, name: 'Repo ' + i, workspaces: i ? [] : project.workspaces,
+    ...project,
+    id: i + 1,
+    name: 'Repo ' + i,
+    workspaces: i ? [] : project.workspaces,
   }))
   const channels = Array.from({ length: 14 }, (_, i) => ({
-    id: i + 1, projectId: null, name: 'room-' + i, description: '', createdAt: i,
+    id: i + 1,
+    projectId: null,
+    name: 'room-' + i,
+    description: '',
+    createdAt: i,
   }))
-  await page.route('**/api/projects?include=workspaces', route => route.fulfill({ json: { projects } }))
-  await page.route('**/api/channels', route => route.fulfill({ json: { channels } }))
-  await page.route('**/api/channels/unread', route => route.fulfill({ json: {
-    channels: channels.map(c => ({ channelId: c.id, unread: 1, threads: {} })),
-  } }))
+  await page.route('**/api/projects?include=workspaces', (route) => route.fulfill({ json: { projects } }))
+  await page.route('**/api/channels', (route) => route.fulfill({ json: { channels } }))
+  await page.route('**/api/channels/unread', (route) =>
+    route.fulfill({
+      json: {
+        channels: channels.map((c) => ({ channelId: c.id, unread: 1, threads: {} })),
+      },
+    }),
+  )
   await page.reload()
 
   const sidebar = page.getByTestId('sidebar')
@@ -186,20 +206,26 @@ test('sidebar panes resize independently, remember the split and return unused s
   const panes = sidebar.locator('[data-slot="scroll-area-viewport"]')
   const upper = panes.first()
   const lower = panes.last()
-  const position = () => separator.evaluate(el => el.getBoundingClientRect().top)
+  const position = () => separator.evaluate((el) => el.getBoundingClientRect().top)
   await expect(upper).toContainText('room-0')
   const hint = sidebar.getByRole('button', { name: 'New activity', exact: true })
   await expect(hint).toBeVisible()
-  await upper.evaluate(el => { el.scrollTop = el.scrollHeight })
+  await upper.evaluate((el) => {
+    el.scrollTop = el.scrollHeight
+  })
   await expect(hint).toHaveCount(0)
   await expect(lower).toContainText('Repo 15')
   const initial = await position()
-  const height = (pane: typeof upper) => pane.evaluate(el => el.clientHeight)
-  expect(await height(lower)).toBeGreaterThanOrEqual(await height(upper) * 0.68)
-  await upper.evaluate(el => { el.scrollTop = 80 })
-  await lower.evaluate(el => { el.scrollTop = 40 })
-  expect(await upper.evaluate(el => el.scrollTop)).toBe(80)
-  expect(await lower.evaluate(el => el.scrollTop)).toBe(40)
+  const height = (pane: typeof upper) => pane.evaluate((el) => el.clientHeight)
+  expect(await height(lower)).toBeGreaterThanOrEqual((await height(upper)) * 0.68)
+  await upper.evaluate((el) => {
+    el.scrollTop = 80
+  })
+  await lower.evaluate((el) => {
+    el.scrollTop = 40
+  })
+  expect(await upper.evaluate((el) => el.scrollTop)).toBe(80)
+  expect(await lower.evaluate((el) => el.scrollTop)).toBe(40)
   const rect = (await separator.boundingBox())!
   await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2)
   await page.mouse.down()
@@ -221,9 +247,11 @@ test('sidebar panes resize independently, remember the split and return unused s
 
 test('activity below the split scrolls only the upper pane without opening or reading the bot', async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 680 })
-  const { agent } = await (await page.request.post(apiUrl + '/agents', {
-    data: { name: 'Scout', provider: 'fake', model: 'fake-1', instructions: '' },
-  })).json()
+  const { agent } = await (
+    await page.request.post(apiUrl + '/agents', {
+      data: { name: 'Scout', provider: 'fake', model: 'fake-1', instructions: '' },
+    })
+  ).json()
   await page.reload()
   const sidebar = page.getByTestId('sidebar')
   const separator = sidebar.getByRole('separator', { name: 'Resize sidebar sections' })
@@ -234,12 +262,29 @@ test('activity below the split scrolls only the upper pane without opening or re
   await separator.press('Home')
   await expect(bot).not.toBeInViewport({ ratio: 0.5 })
   await expect(hint).toHaveCount(0)
-  const notify = (unread: boolean) => page.evaluate(async ({ agentId, unread }) => {
-    const { queryClient } = await import('/src/lib/query-client.ts' as string)
-    queryClient.setQueryData(['inbox', 'unread'], unread ? [{
-      id: 98, agentId, kind: 'bot_message', title: 'Scout', body: 'Ready', severity: 'info', createdAt: Date.now(),
-    }] : [])
-  }, { agentId: agent.id, unread })
+  const notify = (unread: boolean) =>
+    page.evaluate(
+      async ({ agentId, unread }) => {
+        const { queryClient } = await import('/src/lib/query-client.ts' as string)
+        queryClient.setQueryData(
+          ['inbox', 'unread'],
+          unread
+            ? [
+                {
+                  id: 98,
+                  agentId,
+                  kind: 'bot_message',
+                  title: 'Scout',
+                  body: 'Ready',
+                  severity: 'info',
+                  createdAt: Date.now(),
+                },
+              ]
+            : [],
+        )
+      },
+      { agentId: agent.id, unread },
+    )
   await notify(true)
   await expect(hint).toBeVisible()
   await notify(false)
@@ -250,8 +295,10 @@ test('activity below the split scrolls only the upper pane without opening or re
   await expect(hint).toHaveCount(0)
   await expect(bot).not.toHaveAttribute('aria-current', 'page')
   await expect(bot.getByRole('img', { name: 'Unread' })).toBeVisible()
-  expect(await panes.last().evaluate(el => el.scrollTop)).toBe(0)
-  await panes.first().evaluate(el => { el.scrollTop = 0 })
+  expect(await panes.last().evaluate((el) => el.scrollTop)).toBe(0)
+  await panes.first().evaluate((el) => {
+    el.scrollTop = 0
+  })
   await expect(hint).toBeVisible()
   await separator.press('End')
   await expect(hint).toHaveCount(0)
@@ -298,10 +345,31 @@ test('Channels opens a conversation directly and keeps its searchable directory 
 })
 
 test('Schedule lists its tasks in the page, and a task leads back to the list', async ({ page }) => {
-  await page.route('**/api/cronjobs', route => route.fulfill({ json: { cronjobs: [
-    { id: 101, name: 'Example schedule', enabled: true, taskType: 'chat', prompt: 'Sample', nextRunAt: Date.now() + 3_600_000, schedule: { type: 'daily', time: '09:00', days: [1] } },
-    { id: 102, name: 'Paused schedule', enabled: false, taskType: 'chat', prompt: 'Sample', schedule: { type: 'daily', time: '10:00', days: [2] } },
-  ] } }))
+  await page.route('**/api/cronjobs', (route) =>
+    route.fulfill({
+      json: {
+        cronjobs: [
+          {
+            id: 101,
+            name: 'Example schedule',
+            enabled: true,
+            taskType: 'chat',
+            prompt: 'Sample',
+            nextRunAt: Date.now() + 3_600_000,
+            schedule: { type: 'daily', time: '09:00', days: [1] },
+          },
+          {
+            id: 102,
+            name: 'Paused schedule',
+            enabled: false,
+            taskType: 'chat',
+            prompt: 'Sample',
+            schedule: { type: 'daily', time: '10:00', days: [2] },
+          },
+        ],
+      },
+    }),
+  )
   await page.getByTestId('sidebar').getByRole('button', { name: 'Schedule', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Schedule', exact: true, level: 1 })).toBeVisible()
   const rows = page.locator('[data-testid^="schedule-row-"]')
@@ -341,23 +409,31 @@ test('Plugins switches between the marketplace, what is installed and skills fro
 })
 
 test('an app opens in the browser and leads back to the Apps page from its titlebar', async ({ page }) => {
-  await page.route('**/api/mcp-apps', route => route.fulfill({ json: [{
-    id: 'example-app',
-    title: 'Example app',
-    mount: '/mcp-apps/example-app',
-    tools: [],
-    resources: ['ui://example/app'],
-    entrypoints: [{ type: 'global', tool: 'open', uri: 'ui://example/app' }],
-    displayModes: {},
-    declaresApp: true,
-    hasSettings: false,
-    hasMentions: false,
-    capabilities: {},
-  }] }))
-  await page.route('**/api/mcp-apps/example-app/resources/read', route => route.fulfill({
-    json: { html: '<!doctype html><html><body>Example app</body></html>', grant: 'test-grant' },
-  }))
-  await page.route('**/api/mcp-apps/example-app/tools/call', route => route.fulfill({ json: { content: [] } }))
+  await page.route('**/api/mcp-apps', (route) =>
+    route.fulfill({
+      json: [
+        {
+          id: 'example-app',
+          title: 'Example app',
+          mount: '/mcp-apps/example-app',
+          tools: [],
+          resources: ['ui://example/app'],
+          entrypoints: [{ type: 'global', tool: 'open', uri: 'ui://example/app' }],
+          displayModes: {},
+          declaresApp: true,
+          hasSettings: false,
+          hasMentions: false,
+          capabilities: {},
+        },
+      ],
+    }),
+  )
+  await page.route('**/api/mcp-apps/example-app/resources/read', (route) =>
+    route.fulfill({
+      json: { html: '<!doctype html><html><body>Example app</body></html>', grant: 'test-grant' },
+    }),
+  )
+  await page.route('**/api/mcp-apps/example-app/tools/call', (route) => route.fulfill({ json: { content: [] } }))
   await page.getByTestId('sidebar').getByRole('button', { name: 'Apps', exact: true }).click()
   await page.getByRole('button', { name: /^Example app$/ }).click()
   const view = page.locator('[data-mcp-app-host] iframe')
@@ -393,19 +469,60 @@ test('a workspace lists its latest chats in the tree, and Recent lists them acro
   await expect(row).toHaveAttribute('aria-current', 'page')
 })
 
+test('a chat becomes a project from its row menu, not from the header', async ({ page }, testInfo) => {
+  const project = await seededProject(page)
+  const main = project.workspaces[0]
+  await chat.openNewChat(page)
+  await chat.sendMessage(page, 'Plan the spring launch')
+  await waitForStreamIdle(page)
+  await expect(page.getByTestId('header-project-menu')).toHaveCount(0)
+  const tree = page.getByTestId('project-tree')
+  await tree.getByRole('button', { name: 'Expand Test Project', exact: true }).click()
+  await tree.getByRole('button', { name: 'main', exact: true }).click()
+  await tree.getByTestId(`workspace-chats-${main.id}`).getByRole('button').first().click({ button: 'right' })
+  await page.getByTestId('chat-create-project').click()
+
+  // The menu is gone by now; the dialog stays, with the cursor in the name.
+  const name = page.getByTestId('new-project-dialog').locator('#new-project-name')
+  await expect(name).toBeFocused()
+  await expect(name).not.toHaveValue('')
+  await name.fill('Spring launch')
+  await page.getByTestId('new-project-submit').click()
+  await expect(page.getByTestId('project-title')).toHaveText('Spring launch')
+  await expect(page.getByTestId('new-project-dialog')).toHaveCount(0)
+  await expect(page.getByTestId('logical-project-page').getByTestId('message-user').first()).toContainText(
+    'Plan the spring launch',
+  )
+  // It is the project's chat now: its workspace no longer lists it.
+  await expect(tree.getByRole('button', { name: /Plan the spring launch/ })).toHaveCount(0)
+  await page.screenshot({ path: testInfo.outputPath('project-from-chat.png') })
+})
+
 test('each machine is an icon over the tree, and picking one slides its tree in', async ({ page }, testInfo) => {
   const project = await seededProject(page)
   const remoteProject: Project = {
-    ...project, id: 901, name: 'Air Project', rootPath: '/air', pinnedAt: null,
-    workspaces: [{ ...project.workspaces[0], id: 902, name: 'air-main', branch: 'air-main', worktreePath: '/air' } as Workspace],
+    ...project,
+    id: 901,
+    name: 'Air Project',
+    rootPath: '/air',
+    pinnedAt: null,
+    workspaces: [
+      { ...project.workspaces[0], id: 902, name: 'air-main', branch: 'air-main', worktreePath: '/air' } as Workspace,
+    ],
   }
   let airOnline = true
-  await page.route('**/api/delegations/local/machines', route => route.fulfill({ json: { machines: [
-    { nodeId: 'mini', label: 'nickdeMac-mini.local', online: true, current: true },
-    { nodeId: 'air', label: 'Nicks-MacBook-Air.local', online: airOnline, current: false, paired: true },
-    { nodeId: 'gone', label: 'gone.local', online: false, current: false, paired: true },
-  ] } }))
-  await page.route('**/api/remote/air/**', route => {
+  await page.route('**/api/delegations/local/machines', (route) =>
+    route.fulfill({
+      json: {
+        machines: [
+          { nodeId: 'mini', label: 'nickdeMac-mini.local', online: true, current: true },
+          { nodeId: 'air', label: 'Nicks-MacBook-Air.local', online: airOnline, current: false, paired: true },
+          { nodeId: 'gone', label: 'gone.local', online: false, current: false, paired: true },
+        ],
+      },
+    }),
+  )
+  await page.route('**/api/remote/air/**', (route) => {
     const url = new URL(route.request().url())
     if (url.pathname.endsWith('/projects')) return route.fulfill({ json: { projects: [remoteProject] } })
     return route.fulfill({ status: 404, json: { error: 'not mocked' } })
@@ -469,9 +586,9 @@ test('each machine is an icon over the tree, and picking one slides its tree in'
 
 test('schedule suggestions open a fresh prefilled form', async ({ page }) => {
   const sidebar = page.getByTestId('sidebar')
-  const trigger = sidebar.getByRole('button', {name:'Schedule',exact:true})
+  const trigger = sidebar.getByRole('button', { name: 'Schedule', exact: true })
   await trigger.click()
-  await page.getByRole('button', {name:/Morning repository summary/}).click()
+  await page.getByRole('button', { name: /Morning repository summary/ }).click()
   const dialog = page.getByRole('dialog')
   const name = dialog.getByRole('textbox', { name: 'Name', exact: true })
   await expect(name).toBeFocused()
@@ -484,8 +601,10 @@ test('schedule suggestions open a fresh prefilled form', async ({ page }) => {
   await expect(name).toHaveValue('My draft')
   await repeat.click()
   let release!: () => void
-  const pending = new Promise<void>(resolve => { release = resolve })
-  await page.route('**/api/cronjobs', async route => {
+  const pending = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route('**/api/cronjobs', async (route) => {
     if (route.request().method() !== 'POST') return route.fallback()
     await pending
     await route.fulfill({ status: 500, json: { error: 'test save failure' } })
@@ -501,8 +620,8 @@ test('schedule suggestions open a fresh prefilled form', async ({ page }) => {
 })
 
 test('the Add dialog clears its install error when reopened', async ({ page }) => {
-  await page.route('**/api/plugins/marketplace', route => route.fulfill({ json: { entries: [], errors: [] } }))
-  await page.route('**/api/plugins/install', route => route.fulfill({ json: { error: 'Test source unavailable' } }))
+  await page.route('**/api/plugins/marketplace', (route) => route.fulfill({ json: { entries: [], errors: [] } }))
+  await page.route('**/api/plugins/install', (route) => route.fulfill({ json: { error: 'Test source unavailable' } }))
   await page.getByTestId('sidebar').getByRole('button', { name: 'Plugins', exact: true }).click()
   const add = page.getByRole('button', { name: 'Add', exact: true })
   await add.click()
@@ -517,17 +636,41 @@ test('the Add dialog clears its install error when reopened', async ({ page }) =
   await expect(dialog.getByText('Test source unavailable')).toHaveCount(0)
 })
 
-test('a row\'s unread dot sits under the + of its group', async ({ page }, testInfo) => {
+test("a row's unread dot sits under the + of its group", async ({ page }, testInfo) => {
   const created = await page.request.post(`${apiUrl}/agents`, {
     data: { name: 'Release helper', provider: 'fake', model: 'fake-1', instructions: 'Ship releases.' },
   })
-  const { agent } = await created.json() as { agent: { id: number } }
-  await page.route('**/api/inbox?unreadOnly=1*', route => route.fulfill({ json: { notifications: [{
-    id: 1, kind: 'bot_message', severity: 'info', projectId: null, workspaceId: null, chatId: null, taskId: null, agentId: agent.id,
-    title: 'Release helper', body: null, sourceKey: 'bot:1', readAt: null, archivedAt: null, createdAt: Date.now(), updatedAt: Date.now(),
-  }] } }))
+  const { agent } = (await created.json()) as { agent: { id: number } }
+  await page.route('**/api/inbox?unreadOnly=1*', (route) =>
+    route.fulfill({
+      json: {
+        notifications: [
+          {
+            id: 1,
+            kind: 'bot_message',
+            severity: 'info',
+            projectId: null,
+            workspaceId: null,
+            chatId: null,
+            taskId: null,
+            agentId: agent.id,
+            title: 'Release helper',
+            body: null,
+            sourceKey: 'bot:1',
+            readAt: null,
+            archivedAt: null,
+            createdAt: Date.now(),
+            updatedAt: Date.now(),
+          },
+        ],
+      },
+    }),
+  )
   await page.reload()
-  const dot = page.getByTestId(`sidebar-bot-${agent.id}`).getByRole('img', { name: 'Unread', exact: true }).locator('span')
+  const dot = page
+    .getByTestId(`sidebar-bot-${agent.id}`)
+    .getByRole('img', { name: 'Unread', exact: true })
+    .locator('span')
   await expect(dot).toBeVisible()
   const centerX = (box: { x: number; width: number } | null) => box!.x + box!.width / 2
   const plus = page.getByTestId('sidebar-group-bots-add').locator('svg')

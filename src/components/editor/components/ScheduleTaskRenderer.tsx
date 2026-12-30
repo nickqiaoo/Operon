@@ -53,7 +53,13 @@ export function ScheduleTaskRenderer({ toolPart }: { toolPart: ToolPartLike }) {
   if (!task) return null
 
   return (
-    <Suspense fallback={<p className="py-3 text-xs text-muted-foreground"><FormattedMessage id="editor.scheduleTask.loading" defaultMessage="Loading scheduled task…" /></p>}>
+    <Suspense
+      fallback={
+        <p className="py-3 text-xs text-muted-foreground">
+          <FormattedMessage id="editor.scheduleTask.loading" defaultMessage="Loading scheduled task…" />
+        </p>
+      }
+    >
       <ScheduleTaskApp key={task.id} taskId={task.id} />
     </Suspense>
   )

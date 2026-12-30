@@ -1,41 +1,44 @@
 import { useChatApi, useChatNodeId } from '@/lib/chat-api-context'
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { FormattedMessage, useIntl } from "react-intl"
-import {
-  AlertTriangle,
-  Check,
-  KeyRound,
-  Loader2,
-  RefreshCw,
-  Plus,
-} from "lucide-react"
-import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent } from "@/components/ui/dialog"
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query'
+import { FormattedMessage, useIntl } from 'react-intl'
+import { AlertTriangle, Check, KeyRound, Loader2, RefreshCw, Plus } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent } from '@/components/ui/dialog'
 import {
   appExtensionKeys,
   appExtensionMarket,
   changeAppExtension,
   installedExtensions,
   type AppExtension,
-} from "@/lib/app-extension-queries"
-import { useLocalAppCatalog } from "@/lib/mcp-app-queries"
-import { useNavigationStore } from "@/stores/navigation-store"
+} from '@/lib/app-extension-queries'
+import { useLocalAppCatalog } from '@/lib/mcp-app-queries'
+import { useNavigationStore } from '@/stores/navigation-store'
 import {
   invalidateAfterPluginChange,
   refreshMarketplace,
   useInstalledPlugins,
   useMarketplace,
   useMarketplaceDetails,
-} from "@/lib/plugin-queries"
-import { cn } from "@/lib/utils"
-import type { OperonPluginDTO } from "@/types/plugin"
-import { SearchInput } from "@/components/ui/search-input"
-import { EmptyState } from "@/components/ui/empty-state"
-import { APP_EXTENSION_SOURCE_PREFIX, ConnectorSupportBadge, type MarketEntryView, type Shelf, errorMessage, filterViews, groupIntoShelves, toView } from './plugin-market'
+} from '@/lib/plugin-queries'
+import { cn } from '@/lib/utils'
+import type { OperonPluginDTO } from '@/types/plugin'
+import { SearchInput } from '@/components/ui/search-input'
+import { EmptyState } from '@/components/ui/empty-state'
+import {
+  APP_EXTENSION_SOURCE_PREFIX,
+  ConnectorSupportBadge,
+  type MarketEntryView,
+  type Shelf,
+  errorMessage,
+  filterViews,
+  groupIntoShelves,
+  toView,
+} from './plugin-market'
 import { PluginDetail } from './PluginDetail'
 import { InstallFromSource } from './InstallFromSource'
 import { PluginLogo } from './PluginLogo'
+import { unwrap } from '@/lib/unwrap'
 
 /**
  * Session-independent plugin management, styled as an app marketplace (à la the ChatGPT apps
@@ -75,16 +78,16 @@ export function PluginsSettings({
   const installed = installedQuery.data ?? NO_PLUGINS
   const browseErrors = marketplaceQuery.data?.errors ?? NO_BROWSE_ERRORS
   const browsing = marketplaceQuery.isFetching || appExtMarketQuery.isFetching
-  const browseError = [
+  const failures = [
     errorMessage(marketplaceQuery.error),
     appExtMarketQuery.error ? `App marketplace: ${errorMessage(appExtMarketQuery.error)}` : null,
     installedExtQuery.error ? `Installed apps: ${errorMessage(installedExtQuery.error)}` : null,
-  ].filter(Boolean).join(" · ") || null
+  ].filter(Boolean)
+  const browseError = failures.join(' · ') || null
   const [adding, setAdding] = useState(false)
-  const [query, setQuery] = useState("")
+  const [query, setQuery] = useState('')
 
   // Install / navigation state.
-  const [installing, setInstalling] = useState<string | null>(null)
   const [installError, setInstallError] = useState<string | null>(null)
   const sourceSession = useRef(0)
   function changeAdding(open: boolean) {
@@ -109,30 +112,29 @@ export function PluginsSettings({
     ])
   }, [queryClient])
 
-  const install = useCallback(
-    async (src: string, key: string, onDone?: () => void) => {
-      if (!src) return
-      const session = sourceSession.current
-      const current = () => key !== "__source__" || session === sourceSession.current
-      setInstalling(key)
-      setInstallError(null)
-      try {
-        if (src.startsWith(APP_EXTENSION_SOURCE_PREFIX)) {
-          await changeAppExtension(src.slice(APP_EXTENSION_SOURCE_PREFIX.length), "install", nodeId)
-        } else {
-          const res = await api.pluginsInstall(src)
-          if (res.error) throw new Error(res.error)
-        }
-        if (current()) onDone?.()
-        await reloadInstalled()
-      } catch (e) {
-        if (current()) setInstallError(e instanceof Error ? e.message : String(e))
-      } finally {
-        setInstalling(null)
-      }
+  const installation = useMutation({
+    mutationFn: async ({ source }: { source: string; key: string; onDone?: () => void }) => {
+      if (source.startsWith(APP_EXTENSION_SOURCE_PREFIX)) {
+        await changeAppExtension(source.slice(APP_EXTENSION_SOURCE_PREFIX.length), 'install', nodeId)
+      } else unwrap(await api.pluginsInstall(source))
     },
-    [reloadInstalled, api, nodeId],
-  )
+    onMutate: () => {
+      setInstallError(null)
+      return { session: sourceSession.current }
+    },
+    // The dialog may have been closed, or opened again, while its install ran.
+    onSuccess: (_result, { key, onDone }, { session }) => {
+      if (key !== '__source__' || session === sourceSession.current) onDone?.()
+      return reloadInstalled()
+    },
+    onError: (error, { key }, started) => {
+      if (key !== '__source__' || started?.session === sourceSession.current) setInstallError(error.message)
+    },
+  })
+  const installing = installation.isPending ? installation.variables.key : null
+  const install = (source: string, key: string, onDone?: () => void) => {
+    if (source) installation.mutate({ source, key, onDone })
+  }
 
   // A marketplace entry is installed when an installed plugin shares its id (install rewrites the
   // source path into the local store, so ids — not sources — are the reliable join key).
@@ -163,14 +165,14 @@ export function PluginsSettings({
           id: ext.id,
           displayName: ext.name,
           source: `${APP_EXTENSION_SOURCE_PREFIX}${ext.id}`,
-          tier: "featured",
+          tier: 'featured',
           version: ext.version,
           description: ext.description,
         },
         name: ext.name,
         description: ext.description,
         logoUrl: ext.icon,
-        category: "Apps",
+        category: 'Apps',
         requiresAuth: false,
         installed: isInstalled,
         appExtension: ext,
@@ -188,25 +190,23 @@ export function PluginsSettings({
     for (const p of installed) {
       if (p.logo) m.set(p.id, { logoUrl: p.logo })
     }
-    for (const v of views) m.set(v.entry.id, { logoUrl: v.logoUrl ?? m.get(v.entry.id)?.logoUrl, brandColor: v.brandColor })
+    for (const v of views)
+      m.set(v.entry.id, { logoUrl: v.logoUrl ?? m.get(v.entry.id)?.logoUrl, brandColor: v.brandColor })
     return m
   }, [installed, views])
 
-  const selectedView = useMemo(
-    () => views.find((v) => v.entry.id === selectedId) ?? null,
-    [views, selectedId],
-  )
+  const selectedView = useMemo(() => views.find((v) => v.entry.id === selectedId) ?? null, [views, selectedId])
 
   const selectedApp = useMemo(
-    () => (selectedId ? catalog?.find((a) => a.pluginId === selectedId) ?? null : null),
+    () => (selectedId ? (catalog?.find((a) => a.pluginId === selectedId) ?? null) : null),
     [catalog, selectedId],
   )
-  const selectedGlobalEntry = selectedApp?.entrypoints.find((e) => e.type === "global")
+  const selectedGlobalEntry = selectedApp?.entrypoints.find((e) => e.type === 'global')
   const handleOpenSelectedApp = useMemo(() => {
     if (!selectedApp || !selectedGlobalEntry) return undefined
     return () =>
       useNavigationStore.getState().showMain({
-        kind: "apps",
+        kind: 'apps',
         selection: {
           id: selectedApp.id,
           tool: selectedGlobalEntry.tool,
@@ -258,7 +258,7 @@ export function PluginsSettings({
           <InstallFromSource
             installing={installing}
             installError={installError}
-            onInstall={(source) => install(source, "__source__", () => changeAdding(false))}
+            onInstall={(source) => install(source, '__source__', () => changeAdding(false))}
           />
         </DialogContent>
       </Dialog>
@@ -295,7 +295,12 @@ function MarketplaceGallery({
   const searching = query.trim().length > 0
   // A search shows one flat list of matches — Featured/category shelves would scatter them.
   const shelves = useMemo<Shelf[]>(
-    () => (searching ? (views.length > 0 ? [{ title: "Results", kind: "results", items: views }] : []) : groupIntoShelves(views)),
+    () =>
+      searching
+        ? views.length > 0
+          ? [{ title: 'Results', kind: 'results', items: views }]
+          : []
+        : groupIntoShelves(views),
     [searching, views],
   )
 
@@ -321,8 +326,8 @@ function MarketplaceGallery({
             value={query}
             onChange={(e) => onQueryChange(e.target.value)}
             placeholder={intl.formatMessage({
-              id: "settings.plugins.search.placeholder",
-              defaultMessage: "Search plugins…",
+              id: 'settings.plugins.search.placeholder',
+              defaultMessage: 'Search plugins…',
             })}
           />
 
@@ -333,7 +338,7 @@ function MarketplaceGallery({
             className="size-8"
             onClick={onRefresh}
             disabled={browsing}
-            aria-label={intl.formatMessage({ id: "common.refresh", defaultMessage: "Refresh" })}
+            aria-label={intl.formatMessage({ id: 'common.refresh', defaultMessage: 'Refresh' })}
           >
             {browsing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
           </Button>
@@ -357,30 +362,34 @@ function MarketplaceGallery({
       {browsing && views.length === 0 && <GallerySkeleton />}
 
       {!browsing && views.length === 0 && !browseError && (
-        <EmptyState title={searching ? (
-            <FormattedMessage
-              id="settings.plugins.search.empty"
-              defaultMessage="No plugins match “{query}”."
-              values={{ query: query.trim() }}
-            />
-          ) : (
-            <FormattedMessage
-              id="settings.plugins.emptyMarketplace"
-              defaultMessage="No plugins found in the marketplaces."
-            />
-          )} />
+        <EmptyState
+          title={
+            searching ? (
+              <FormattedMessage
+                id="settings.plugins.search.empty"
+                defaultMessage="No plugins match “{query}”."
+                values={{ query: query.trim() }}
+              />
+            ) : (
+              <FormattedMessage
+                id="settings.plugins.emptyMarketplace"
+                defaultMessage="No plugins found in the marketplaces."
+              />
+            )
+          }
+        />
       )}
 
       {shelves.map((shelf) => (
         <div key={shelf.title} className="space-y-2">
           <h3 className="border-b border-border/40 pb-1.5 text-xs font-semibold text-muted-foreground">
-            {shelf.kind === "featured" ? (
+            {shelf.kind === 'featured' ? (
               <FormattedMessage id="settings.plugins.shelf.featured" defaultMessage="Featured" />
-            ) : shelf.kind === "all" ? (
+            ) : shelf.kind === 'all' ? (
               <FormattedMessage id="settings.plugins.shelf.all" defaultMessage="All plugins" />
-            ) : shelf.kind === "more" ? (
+            ) : shelf.kind === 'more' ? (
               <FormattedMessage id="settings.plugins.shelf.more" defaultMessage="More" />
-            ) : shelf.kind === "results" ? (
+            ) : shelf.kind === 'results' ? (
               <FormattedMessage
                 id="settings.plugins.shelf.results"
                 defaultMessage="{count, plural, one {# result} other {# results}}"
@@ -422,21 +431,21 @@ function PluginCard({
   onOpen: () => void
   onInstall: () => void
 }) {
-  const connectorBlocked = view.entry.connectorSupport !== undefined && view.entry.connectorSupport !== "supported"
+  const connectorBlocked = view.entry.connectorSupport !== undefined && view.entry.connectorSupport !== 'supported'
   return (
     <div
       role="button"
       tabIndex={0}
       onClick={onOpen}
       onKeyDown={(e) => {
-        if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+        if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
           e.preventDefault()
           onOpen()
         }
       }}
       className={cn(
-        "group flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-left",
-        "transition-colors hover:bg-row-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
+        'group flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-left',
+        'transition-colors hover:bg-row-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30',
       )}
     >
       <PluginLogo url={view.logoUrl} name={view.name} color={view.brandColor} size="lg" />
@@ -444,16 +453,16 @@ function PluginCard({
         <div className="flex items-center gap-1.5">
           <span className="truncate text-sm font-medium">{view.name}</span>
           {view.requiresAuth && <KeyRound className="h-3 w-3 shrink-0 text-muted-foreground" />}
-          {view.entry.connectorSupport && (
-            <ConnectorSupportBadge support={view.entry.connectorSupport} />
-          )}
+          {view.entry.connectorSupport && <ConnectorSupportBadge support={view.entry.connectorSupport} />}
         </div>
         {view.description && <div className="truncate text-xs text-muted-foreground">{view.description}</div>}
       </div>
       {view.installed && !view.outdated ? (
         <span className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-status-ok">
-          <Check className="h-3.5 w-3.5" />{" "}
-          <span className="sr-only"><FormattedMessage id="settings.plugins.installedBadge" defaultMessage="Installed" /></span>
+          <Check className="h-3.5 w-3.5" />{' '}
+          <span className="sr-only">
+            <FormattedMessage id="settings.plugins.installedBadge" defaultMessage="Installed" />
+          </span>
         </span>
       ) : (
         <Button

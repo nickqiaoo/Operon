@@ -48,8 +48,24 @@ describe('compileConditionGroup', () => {
       { variable: 'tests', operator: 'contains' as const, value: 'FAIL' },
     ]
     expect(evaluateCondition(compileConditionGroup({ conditions: rows, combinator: 'and' }), scope)).toBe(true)
-    expect(evaluateCondition(compileConditionGroup({ conditions: [rows[0], { variable: 'empty', operator: 'not_empty' }], combinator: 'and' }), scope)).toBe(false)
-    expect(evaluateCondition(compileConditionGroup({ conditions: [rows[0], { variable: 'empty', operator: 'not_empty' }], combinator: 'or' }), scope)).toBe(true)
+    expect(
+      evaluateCondition(
+        compileConditionGroup({
+          conditions: [rows[0], { variable: 'empty', operator: 'not_empty' }],
+          combinator: 'and',
+        }),
+        scope,
+      ),
+    ).toBe(false)
+    expect(
+      evaluateCondition(
+        compileConditionGroup({
+          conditions: [rows[0], { variable: 'empty', operator: 'not_empty' }],
+          combinator: 'or',
+        }),
+        scope,
+      ),
+    ).toBe(true)
     expect(compileConditionGroup({ conditions: rows, expression: 'count == "3"' })).toBe('count == "3"')
     expect(compileConditionGroup({})).toBe('false')
   })
@@ -58,17 +74,41 @@ describe('compileConditionGroup', () => {
 describe('validateTemplates', () => {
   const pos = { x: 0, y: 0 }
   it('accepts good templates and names the field of a broken one', () => {
-    const good: CanvasNode = { id: 't', type: 'template', name: 'fmt', position: pos, data: { template: '{{ review.score | round }} {% if x %}y{% endif %}' } }
+    const good: CanvasNode = {
+      id: 't',
+      type: 'template',
+      name: 'fmt',
+      position: pos,
+      data: { template: '{{ review.score | round }} {% if x %}y{% endif %}' },
+    }
     expect(validateTemplates([good])).toBeNull()
 
-    const bad: CanvasNode = { id: 'h', type: 'http', name: 'call', position: pos, data: { method: 'GET', url: 'https://x/{{ id', headers: [], bodyType: 'none', body: '', auth: { type: 'none' } } }
+    const bad: CanvasNode = {
+      id: 'h',
+      type: 'http',
+      name: 'call',
+      position: pos,
+      data: { method: 'GET', url: 'https://x/{{ id', headers: [], bodyType: 'none', body: '', auth: { type: 'none' } },
+    }
     const error = validateTemplates([bad])
     expect(error).toContain('Node "call" url')
 
-    const badIf: CanvasNode = { id: 'i', type: 'if', name: 'gate', position: pos, data: { cases: [{ id: 'c1', expression: 'review.passed and (' }] } }
+    const badIf: CanvasNode = {
+      id: 'i',
+      type: 'if',
+      name: 'gate',
+      position: pos,
+      data: { cases: [{ id: 'c1', expression: 'review.passed and (' }] },
+    }
     expect(validateTemplates([badIf])).toContain('case c1')
 
-    const badRow: CanvasNode = { id: 'i2', type: 'if', name: 'gate2', position: pos, data: { cases: [{ id: 'c1', conditions: [{ variable: 'not a path', operator: 'is_true' }] }] } }
+    const badRow: CanvasNode = {
+      id: 'i2',
+      type: 'if',
+      name: 'gate2',
+      position: pos,
+      data: { cases: [{ id: 'c1', conditions: [{ variable: 'not a path', operator: 'is_true' }] }] },
+    }
     expect(validateTemplates([badRow])).toContain('invalid variable')
   })
 

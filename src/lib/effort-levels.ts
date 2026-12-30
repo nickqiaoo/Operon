@@ -9,8 +9,13 @@ const ORDER = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultr
 const rank = (value: string) => (ORDER.includes(value) ? ORDER.indexOf(value) : ORDER.length)
 
 /** Which of a provider's effort levels a model offers, weakest first. None when the provider doesn't say: names are not guessed from. */
-export function effortOptionsForModel(all: ProviderEffortOption[], supported: string[] | undefined): ProviderEffortOption[] {
-  return supported ? all.filter((option) => supported.includes(option.value)).sort((a, b) => rank(a.value) - rank(b.value)) : []
+export function effortOptionsForModel(
+  all: ProviderEffortOption[],
+  supported: string[] | undefined,
+): ProviderEffortOption[] {
+  return supported
+    ? all.filter((option) => supported.includes(option.value)).sort((a, b) => rank(a.value) - rank(b.value))
+    : []
 }
 
 /**

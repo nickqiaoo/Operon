@@ -175,20 +175,14 @@ async function main() {
 
   // Old tables gone
   for (const t of ['agent_sessions', 'im_channel_bindings', 'agent_read_cursors', 'agent_im_cursors']) {
-    const exists = row(
-      db.prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name = ?`),
-      t,
-    )
+    const exists = row(db.prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name = ?`), t)
     if (exists) fail(`legacy table ${t} should be dropped`)
     else pass(`legacy table ${t} dropped`)
   }
 
   // New tables exist
   for (const t of ['agent_bindings', 'agent_message_cursors', 'agent_inbox_messages']) {
-    const exists = row(
-      db.prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name = ?`),
-      t,
-    )
+    const exists = row(db.prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name = ?`), t)
     if (!exists) fail(`new table ${t} missing`)
     else pass(`new table ${t} created`)
   }
@@ -208,10 +202,7 @@ async function main() {
     ),
   )
   if (appBindings.length !== 6) {
-    fail(
-      `app bindings count = ${appBindings.length}, expected 6`,
-      `rows: ${asJson(appBindings)}`,
-    )
+    fail(`app bindings count = ${appBindings.length}, expected 6`, `rows: ${asJson(appBindings)}`)
   } else {
     pass(`app bindings count = 6 (matches agent_sessions × channel_members)`)
   }
@@ -243,9 +234,7 @@ async function main() {
 
   // Display name: '#' + channel.name
   if (aliceFrontend?.scope_display_name !== '#frontend') {
-    fail(
-      `alice@#frontend scope_display_name = ${aliceFrontend?.scope_display_name}, expected '#frontend'`,
-    )
+    fail(`alice@#frontend scope_display_name = ${aliceFrontend?.scope_display_name}, expected '#frontend'`)
   } else {
     pass(`scope_display_name = '#<channel name>'`)
   }
@@ -254,10 +243,7 @@ async function main() {
   const aliceProjA = appBindings.filter((r) => r.agent_id === 1 && r.project_id === 1)
   const aliceWorkspaces = new Set(aliceProjA.map((r) => r.workspace_id))
   if (aliceWorkspaces.size !== 1 || !aliceWorkspaces.has(101)) {
-    fail(
-      `alice's bindings in proj-a should share workspace 101`,
-      `got ${asJson([...aliceWorkspaces])}`,
-    )
+    fail(`alice's bindings in proj-a should share workspace 101`, `got ${asJson([...aliceWorkspaces])}`)
   } else {
     pass(`workspace shared across (agent, project) — alice@proj-a uses ws 101`)
   }
@@ -317,18 +303,14 @@ async function main() {
   // metadata is NULL (after the check #1 fix removing source_channel_name from JSON)
   const mateWithMeta = mateBindings.filter((r) => r.metadata !== null)
   if (mateWithMeta.length > 0) {
-    fail(
-      `mate bindings should have metadata=NULL, got ${asJson(mateWithMeta.map((r) => r.metadata))}`,
-    )
+    fail(`mate bindings should have metadata=NULL, got ${asJson(mateWithMeta.map((r) => r.metadata))}`)
   } else {
     pass(`mate metadata = NULL (no redundant fields)`)
   }
 
   // Cursors: app + mate counts
   const appCursorRows = rows(
-    db.prepare(
-      `SELECT agent_id, stream_key, last_read_id FROM agent_message_cursors WHERE stream_kind = 'app'`,
-    ),
+    db.prepare(`SELECT agent_id, stream_key, last_read_id FROM agent_message_cursors WHERE stream_kind = 'app'`),
   )
   if (appCursorRows.length !== beforeChannelCursors) {
     fail(
@@ -340,9 +322,7 @@ async function main() {
   }
 
   const mateCursorRows = rows(
-    db.prepare(
-      `SELECT agent_id, stream_key, last_read_id FROM agent_message_cursors WHERE stream_kind = 'mate'`,
-    ),
+    db.prepare(`SELECT agent_id, stream_key, last_read_id FROM agent_message_cursors WHERE stream_kind = 'mate'`),
   )
   if (mateCursorRows.length !== beforeMateCursors) {
     fail(
@@ -368,9 +348,7 @@ async function main() {
   }
 
   // Inbox cursor stream_kind allowed but no rows
-  const inboxCursors = row(
-    db.prepare(`SELECT COUNT(*) AS n FROM agent_message_cursors WHERE stream_kind = 'inbox'`),
-  ).n
+  const inboxCursors = row(db.prepare(`SELECT COUNT(*) AS n FROM agent_message_cursors WHERE stream_kind = 'inbox'`)).n
   if (inboxCursors !== 0) {
     fail(`inbox cursors should start at 0, got ${inboxCursors}`)
   } else {

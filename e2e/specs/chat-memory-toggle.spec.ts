@@ -1,4 +1,12 @@
-import { test, fakeOnly, expect, waitForStreamIdle, setFakeScript, resetServerState, approvePermission } from '../ci-fixtures'
+import {
+  test,
+  fakeOnly,
+  expect,
+  waitForStreamIdle,
+  setFakeScript,
+  resetServerState,
+  approvePermission,
+} from '../ci-fixtures'
 import { chat } from '../helpers'
 
 /**

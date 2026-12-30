@@ -1,7 +1,7 @@
-import type { ComposerScope } from "@/stores/composer-scope"
-import { create } from "zustand"
-import type { Anchor, DesignSubmission } from "@/types/browser-runtime"
-import { sameNode } from "@/lib/chat-ref"
+import type { ComposerScope } from '@/stores/composer-scope'
+import { create } from 'zustand'
+import type { Anchor, DesignSubmission } from '@/types/browser-runtime'
+import { sameNode } from '@/lib/chat-ref'
 
 /**
  * The single source of truth for browser annotations (codex-style "comment on a
@@ -43,7 +43,7 @@ export interface Annotation {
 interface AnnotationsState {
   items: Annotation[]
   /** Only the locations are needed to show the next revision's changes. */
-  sent: Pick<Annotation, "instanceId" | "anchor">[]
+  sent: Pick<Annotation, 'instanceId' | 'anchor'>[]
   consume: (submitted: Annotation[]) => void
   setMissing: (instanceId: string, ids: string[]) => void
   add: (annotation: Annotation) => void
@@ -64,15 +64,16 @@ export const useAnnotationsStore = create<AnnotationsState>((set) => ({
       sent: submitted.filter((a) => a.preview).map(({ instanceId, anchor }) => ({ instanceId, anchor })),
     }))
   },
-  setMissing: (instanceId, ids) => set((s) => {
-    let changed = false
-    const items = s.items.map((a) => {
-      if (!a.preview || a.instanceId !== instanceId || !!a.preview.missing === ids.includes(a.id)) return a
-      changed = true
-      return { ...a, preview: { ...a.preview, missing: ids.includes(a.id) } }
-    })
-    return changed ? { items } : s
-  }),
+  setMissing: (instanceId, ids) =>
+    set((s) => {
+      let changed = false
+      const items = s.items.map((a) => {
+        if (!a.preview || a.instanceId !== instanceId || !!a.preview.missing === ids.includes(a.id)) return a
+        changed = true
+        return { ...a, preview: { ...a.preview, missing: ids.includes(a.id) } }
+      })
+      return changed ? { items } : s
+    }),
   add: (annotation) => set((s) => ({ items: [...s.items, annotation] })),
   upsert: (annotation) =>
     set((s) => {
@@ -83,15 +84,12 @@ export const useAnnotationsStore = create<AnnotationsState>((set) => ({
       return { items }
     }),
   remove: (id) => set((s) => ({ items: s.items.filter((i) => i.id !== id) })),
-  clearInstance: (instanceId) =>
-    set((s) => ({ items: s.items.filter((i) => i.instanceId !== instanceId) })),
+  clearInstance: (instanceId) => set((s) => ({ items: s.items.filter((i) => i.instanceId !== instanceId) })),
 }))
 
 /** Annotations for one browser tab, oldest first (pin order). */
-export const annotationsForInstance = (
-  items: Annotation[],
-  instanceId: string
-): Annotation[] => items.filter((i) => i.instanceId === instanceId)
+export const annotationsForInstance = (items: Annotation[], instanceId: string): Annotation[] =>
+  items.filter((i) => i.instanceId === instanceId)
 
 /** Annotations for one workspace's chat list, oldest first. */
 export const annotationsForWorkspace = (
@@ -100,5 +98,6 @@ export const annotationsForWorkspace = (
   nodeId?: string | null,
   chatId?: number,
 ): Annotation[] =>
-  items.filter((i) => i.workspaceId === workspaceId && sameNode(i.nodeId, nodeId)
-    && (!i.preview || i.preview.chatId === chatId))
+  items.filter(
+    (i) => i.workspaceId === workspaceId && sameNode(i.nodeId, nodeId) && (!i.preview || i.preview.chatId === chatId),
+  )

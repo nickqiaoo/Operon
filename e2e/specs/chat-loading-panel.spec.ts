@@ -20,14 +20,16 @@ test('conversation loading stays centered beside the session panel', async ({ pa
   await toggle.click()
 
   let release!: () => void
-  const ready = new Promise<void>(resolve => { release = resolve })
-  await page.route(/\/api\/chat-history\/\d+\?limit=/, async route => {
+  const ready = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route(/\/api\/chat-history\/\d+\?limit=/, async (route) => {
     await ready
     await route.continue()
   })
   try {
     // The remote sidebar already knows the provider when opening the tab.
-    await page.evaluate(async id => {
+    await page.evaluate(async (id) => {
       const { useEditorStore } = await import('/src/stores/editor-store.ts' as string)
       const editor = useEditorStore.getState()
       const tab = editor.openChatTab(`chat:${id}`, 'Second session', undefined, 'codex')

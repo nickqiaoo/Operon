@@ -31,10 +31,14 @@ export function taskChangesProjectTree(task: TaskListItem, projects: readonly Pr
   const previous = workspace?.task ?? project?.specs?.find((entry) => entry.id === task.id)
   if (task.specStage == null && task.workspaceId == null && !previous) return false
   if (!previous) return true
-  return previous.title !== task.title || previous.status !== task.status ||
-    previous.specStage !== task.specStage || previous.parentTaskId !== task.parentTaskId ||
+  return (
+    previous.title !== task.title ||
+    previous.status !== task.status ||
+    previous.specStage !== task.specStage ||
+    previous.parentTaskId !== task.parentTaskId ||
     (previous.archivedAt ?? null) !== (task.archivedAt ?? null) ||
     (workspace?.id ?? null) !== task.workspaceId
+  )
 }
 
 /**
@@ -60,14 +64,12 @@ export function useTaskStream() {
         pending.clear()
         if (!tasks.some((task) => taskChangesProjectTree(task, useProjectStore.getState().projects))) return
         refreshing = true
-        try {
-          await useProjectStore.getState().loadProjects()
-        } catch (error) {
-          console.error('Failed to refresh project navigation:', error)
-        } finally {
-          refreshing = false
-          if (pending.size > 0 && !closed) scheduleRefresh()
-        }
+        await useProjectStore
+          .getState()
+          .loadProjects()
+          .catch((error: unknown) => console.error('Failed to refresh project navigation:', error))
+        refreshing = false
+        if (pending.size > 0 && !closed) scheduleRefresh()
       }, 100)
     }
     const subscription = subscribeEvents<TaskStreamEvent>('tasks', {

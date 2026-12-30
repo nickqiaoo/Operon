@@ -1,5 +1,5 @@
-import { useMemo, useState, type ReactNode } from "react"
-import { useIntl, FormattedMessage } from "react-intl"
+import { useMemo, useState, type ReactNode } from 'react'
+import { useIntl, FormattedMessage } from 'react-intl'
 import {
   ArrowUpFromLine,
   ChevronDown,
@@ -14,9 +14,9 @@ import {
   TextCursorInput,
   WrapText,
   Square,
-} from "lucide-react"
-import { openPull } from "@/lib/open-pull"
-import { cn } from "@/lib/utils"
+} from 'lucide-react'
+import { openPull } from '@/lib/open-pull'
+import { cn } from '@/lib/utils'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -24,20 +24,20 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+} from '@/components/ui/dropdown-menu'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
   TOOLBAR_ICON_BUTTON,
   TOOLBAR_ICON_BUTTON_ON,
   TOOLBAR_PILL,
   TOOLBAR_PILL_BUTTON,
-} from "@/components/ui/toolbar-styles"
-import type { ExistingPr, PrPhase } from "../use-pr-creation"
-import type { BranchInfo, DiffScope, FileChange } from "./types"
-import { SCOPE_MESSAGES } from "./constants"
-import { DiffStats } from "./DiffStats"
-import { BranchPicker, CommitPicker } from "./ReviewPickers"
+} from '@/components/ui/toolbar-styles'
+import type { ExistingPr, PrPhase } from '../use-pr-creation'
+import type { BranchInfo, DiffScope, FileChange } from './types'
+import { SCOPE_MESSAGES } from './constants'
+import { DiffStats } from './DiffStats'
+import { BranchPicker, CommitPicker } from './ReviewPickers'
 
 /** Keep hover/focus hints consistent, including when a button is disabled. */
 function ToolbarTooltip({ label, children }: { label: string; children: ReactNode }) {
@@ -46,7 +46,9 @@ function ToolbarTooltip({ label, children }: { label: string; children: ReactNod
       <TooltipTrigger asChild>
         <span className="inline-flex h-full shrink-0">{children}</span>
       </TooltipTrigger>
-      <TooltipContent side="bottom" sideOffset={6}>{label}</TooltipContent>
+      <TooltipContent side="bottom" sideOffset={6}>
+        {label}
+      </TooltipContent>
     </Tooltip>
   )
 }
@@ -69,7 +71,7 @@ export interface ReviewToolbarProps extends DiffToolbarControlsProps {
   prBlockedReason: string | null
   /** Null when there is something to commit or push; the string says why not. */
   commitBlockedReason: string | null
-  primaryAction: "commit" | "pr"
+  primaryAction: 'commit' | 'pr'
   existingPr: ExistingPr | null
   prPhase: PrPhase | null
   onStopPr: () => void
@@ -112,60 +114,58 @@ export function ReviewToolbar({
   return (
     <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5 px-2 py-1.5 text-xs @[530px]:grid-cols-[minmax(0,1fr)_auto_auto]">
       <div className="flex min-w-0 items-center gap-1.5">
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <button
-            type="button"
-            className={cn(
-              TOOLBAR_PILL,
-              "gap-1 pl-3 pr-2.5 font-medium text-foreground transition-colors hover:bg-accent-hover data-[state=open]:bg-accent-active"
-            )}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className={cn(
+                TOOLBAR_PILL,
+                'gap-1 pl-3 pr-2.5 font-medium text-foreground transition-colors hover:bg-accent-hover data-[state=open]:bg-accent-active',
+              )}
+            >
+              <span>{intl.formatMessage(SCOPE_MESSAGES[scope])}</span>
+              <ChevronDown className="h-3 w-3 text-muted-foreground" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            onCloseAutoFocus={(e) => e.preventDefault()}
+            align="start"
+            className="w-44 border-border/40"
           >
-            <span>{intl.formatMessage(SCOPE_MESSAGES[scope])}</span>
-            <ChevronDown className="h-3 w-3 text-muted-foreground" />
-          </button>
-        </DropdownMenuTrigger>
-          <DropdownMenuContent onCloseAutoFocus={(e) => e.preventDefault()} align="start" className="w-44 border-border/40">
-          <DropdownMenuRadioGroup
-            value={scope}
-            onValueChange={(v) => onScopeChange(v as DiffScope)}
-          >
-            {(showLastTurn || scope === "lastTurn") && (
+            <DropdownMenuRadioGroup value={scope} onValueChange={(v) => onScopeChange(v as DiffScope)}>
+              {(showLastTurn || scope === 'lastTurn') && (
                 <DropdownMenuRadioItem value="lastTurn">
                   {intl.formatMessage(SCOPE_MESSAGES.lastTurn)}
                 </DropdownMenuRadioItem>
-            )}
+              )}
               <DropdownMenuRadioItem value="unstaged">
                 {intl.formatMessage(SCOPE_MESSAGES.unstaged)}
               </DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="staged">
-                {intl.formatMessage(SCOPE_MESSAGES.staged)}
-              </DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="commit">
-                {intl.formatMessage(SCOPE_MESSAGES.commit)}
-              </DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="branch">
-                {intl.formatMessage(SCOPE_MESSAGES.branch)}
-              </DropdownMenuRadioItem>
-          </DropdownMenuRadioGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <span className="px-1">
-        <DiffStats additions={totals.additions} deletions={totals.deletions} />
-      </span>
-      {scope === "branch" && (
-        <BranchPicker
-          rootPath={rootPath}
-          head={branch?.current ?? null}
-          base={baseBranch}
-          onBaseChange={onBaseBranchChange}
-        />
-      )}
-      {scope === "commit" && (
+              <DropdownMenuRadioItem value="staged">{intl.formatMessage(SCOPE_MESSAGES.staged)}</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="commit">{intl.formatMessage(SCOPE_MESSAGES.commit)}</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="branch">{intl.formatMessage(SCOPE_MESSAGES.branch)}</DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <span className="px-1">
+          <DiffStats additions={totals.additions} deletions={totals.deletions} />
+        </span>
+        {scope === 'branch' && (
+          <BranchPicker
+            rootPath={rootPath}
+            head={branch?.current ?? null}
+            base={baseBranch}
+            onBaseChange={onBaseBranchChange}
+          />
+        )}
+        {scope === 'commit' && (
           <CommitPicker rootPath={rootPath} selectedSha={commitSha} onSelect={onCommitShaChange} />
-      )}
+        )}
       </div>
-      <DiffToolbarControls {...controls} className="col-span-2 row-start-2 justify-between @[530px]:col-span-1 @[530px]:row-auto" />
+      <DiffToolbarControls
+        {...controls}
+        className="col-span-2 row-start-2 justify-between @[530px]:col-span-1 @[530px]:row-auto"
+      />
       <CommitSplitButton
         onCommit={onCommit}
         onCreatePr={onCreatePr}
@@ -207,7 +207,7 @@ export function CommitSplitButton({
   onCreatePr: () => void
   prBlockedReason: string | null
   commitBlockedReason: string | null
-  primaryAction: "commit" | "pr"
+  primaryAction: 'commit' | 'pr'
   /** The open PR for this branch, when there already is one. */
   existingPr: ExistingPr | null
   /** Non-null while a PR run is in flight; only "summary" can be stopped. */
@@ -217,43 +217,47 @@ export function CommitSplitButton({
 }) {
   const intl = useIntl()
   const commitLabel = intl.formatMessage({
-    id: "review.commitOrPush",
-    defaultMessage: "Commit or push",
+    id: 'review.commitOrPush',
+    defaultMessage: 'Commit or push',
   })
-  const prLabel = intl.formatMessage({ id: "review.createPr", defaultMessage: "Create pull request" })
+  const prLabel = intl.formatMessage({ id: 'review.createPr', defaultMessage: 'Create pull request' })
   // An existing PR is its own reason, and it outranks the rest: the branch is
   // already published, so none of the earlier checks are what stops you.
   const createPrDisabledReason =
     existingPr != null
       ? intl.formatMessage({
-          id: "review.pr.exists",
-          defaultMessage: "A pull request already exists for this branch",
+          id: 'review.pr.exists',
+          defaultMessage: 'A pull request already exists for this branch',
         })
       : prBlockedReason
 
   const moreActionsLabel = intl.formatMessage({
-    id: "review.moreGitActions",
-    defaultMessage: "More git actions",
+    id: 'review.moreGitActions',
+    defaultMessage: 'More git actions',
   })
 
   const shellCn = cn(TOOLBAR_PILL, className)
 
   if (prPhase != null) {
-    const canStop = prPhase === "summary"
+    const canStop = prPhase === 'summary'
     return (
       <div className={shellCn}>
-        <ToolbarTooltip label={canStop
-          ? intl.formatMessage({ id: "review.pr.stop", defaultMessage: "Stop" })
-          : intl.formatMessage({ id: "review.pr.publishing", defaultMessage: "Creating PR…" })}>
+        <ToolbarTooltip
+          label={
+            canStop
+              ? intl.formatMessage({ id: 'review.pr.stop', defaultMessage: 'Stop' })
+              : intl.formatMessage({ id: 'review.pr.publishing', defaultMessage: 'Creating PR…' })
+          }
+        >
           <button
             type="button"
             onClick={canStop ? onStopPr : undefined}
             disabled={!canStop}
-            className={cn(TOOLBAR_PILL_BUTTON, "gap-1.5 px-3 font-medium")}
+            className={cn(TOOLBAR_PILL_BUTTON, 'gap-1.5 px-3 font-medium')}
           >
             <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
             <span>
-              {prPhase === "summary" ? (
+              {prPhase === 'summary' ? (
                 <FormattedMessage id="review.pr.generating" defaultMessage="Writing summary…" />
               ) : (
                 <FormattedMessage id="review.pr.publishing" defaultMessage="Creating PR…" />
@@ -268,19 +272,19 @@ export function CommitSplitButton({
 
   // An existing PR outranks "create": creating a second one for the same branch
   // is not a thing GitHub allows.
-  const primaryIsPr = primaryAction === "pr" || existingPr != null
+  const primaryIsPr = primaryAction === 'pr' || existingPr != null
   const showsExisting = existingPr != null
 
   return (
     <div className={shellCn}>
-      <ToolbarTooltip label={showsExisting ? existingPr.title : primaryIsPr ? prLabel : (commitBlockedReason ?? commitLabel)}>
+      <ToolbarTooltip
+        label={showsExisting ? existingPr.title : primaryIsPr ? prLabel : (commitBlockedReason ?? commitLabel)}
+      >
         <button
           type="button"
-          onClick={
-            showsExisting ? () => openPull(existingPr.url) : primaryIsPr ? onCreatePr : onCommit
-          }
+          onClick={showsExisting ? () => openPull(existingPr.url) : primaryIsPr ? onCreatePr : onCommit}
           disabled={!primaryIsPr && commitBlockedReason != null}
-          className={cn(TOOLBAR_PILL_BUTTON, "gap-1.5 pl-3 pr-2 font-medium text-foreground")}
+          className={cn(TOOLBAR_PILL_BUTTON, 'gap-1.5 pl-3 pr-2 font-medium text-foreground')}
         >
           {primaryIsPr ? (
             <GitPullRequest className="h-3.5 w-3.5 text-muted-foreground" />
@@ -310,7 +314,7 @@ export function CommitSplitButton({
               aria-label={moreActionsLabel}
               className={cn(
                 TOOLBAR_PILL_BUTTON,
-                "w-7 pr-0.5 data-[state=open]:bg-accent-active data-[state=open]:text-foreground"
+                'w-7 pr-0.5 data-[state=open]:bg-accent-active data-[state=open]:text-foreground',
               )}
             >
               <ChevronDown className="h-3 w-3" />
@@ -318,11 +322,7 @@ export function CommitSplitButton({
           </DropdownMenuTrigger>
         </ToolbarTooltip>
         <DropdownMenuContent onCloseAutoFocus={(e) => e.preventDefault()} align="end" className="min-w-52">
-          <DropdownMenuItem
-            onSelect={onCommit}
-            disabled={commitBlockedReason != null}
-            className="gap-2"
-          >
+          <DropdownMenuItem onSelect={onCommit} disabled={commitBlockedReason != null} className="gap-2">
             <ArrowUpFromLine className="h-4 w-4 text-muted-foreground" />
             <span className="flex flex-col">
               {commitLabel}
@@ -332,10 +332,7 @@ export function CommitSplitButton({
             </span>
           </DropdownMenuItem>
           {existingPr != null && (
-            <DropdownMenuItem
-              onSelect={() => openPull(existingPr.url)}
-              className="gap-2"
-            >
+            <DropdownMenuItem onSelect={() => openPull(existingPr.url)} className="gap-2">
               <GitPullRequest className="h-4 w-4 text-muted-foreground" />
               <FormattedMessage
                 id="review.pr.view"
@@ -373,8 +370,8 @@ export interface DiffToolbarControlsProps {
   onToggleWordDiff: () => void
   isRefreshing: boolean
   onRefresh: () => void
-  viewMode: "unified" | "split"
-  onViewModeChange: (mode: "unified" | "split") => void
+  viewMode: 'unified' | 'split'
+  onViewModeChange: (mode: 'unified' | 'split') => void
   isTreeVisible: boolean
   onToggleTree: () => void
   areAllDiffsCollapsed: boolean
@@ -401,13 +398,13 @@ export function DiffToolbarControls({
   className,
 }: DiffToolbarControlsProps) {
   const intl = useIntl()
-  const refreshLabel = intl.formatMessage({ id: "review.refreshDiff", defaultMessage: "Refresh diff" })
-  const wrapLabel = intl.formatMessage({ id: "review.wordWrap", defaultMessage: "Word wrap" })
-  const wordDiffLabel = intl.formatMessage({ id: "review.wordDiff", defaultMessage: "Word-level diff" })
+  const refreshLabel = intl.formatMessage({ id: 'review.refreshDiff', defaultMessage: 'Refresh diff' })
+  const wrapLabel = intl.formatMessage({ id: 'review.wordWrap', defaultMessage: 'Word wrap' })
+  const wordDiffLabel = intl.formatMessage({ id: 'review.wordDiff', defaultMessage: 'Word-level diff' })
   return (
     // Same order as the file browser's toolbar: icon buttons, then the split
     // capsule at the far right where "Open ▾" sits on the Files tab.
-    <div className={cn("flex shrink-0 items-center gap-0.5", className)}>
+    <div className={cn('flex shrink-0 items-center gap-0.5', className)}>
       <FileJumpButton files={files} activePath={activePath} onSelectPath={onSelectPath} />
       <ToolbarTooltip label={refreshLabel}>
         <button
@@ -417,7 +414,7 @@ export function DiffToolbarControls({
           onClick={onRefresh}
           className={TOOLBAR_ICON_BUTTON}
         >
-          <RefreshCw className={cn("h-3.5 w-3.5", isRefreshing && "animate-spin motion-reduce:animate-none")} />
+          <RefreshCw className={cn('h-3.5 w-3.5', isRefreshing && 'animate-spin motion-reduce:animate-none')} />
         </button>
       </ToolbarTooltip>
       <ToolbarTooltip label={wrapLabel}>
@@ -466,12 +463,12 @@ export function CollapseAllDiffsButton({
   const intl = useIntl()
   const actionLabel = areAllDiffsCollapsed
     ? intl.formatMessage({
-        id: "review.expandAllDiffs",
-        defaultMessage: "Expand all diffs",
+        id: 'review.expandAllDiffs',
+        defaultMessage: 'Expand all diffs',
       })
     : intl.formatMessage({
-        id: "review.collapseAllDiffs",
-        defaultMessage: "Collapse all diffs",
+        id: 'review.collapseAllDiffs',
+        defaultMessage: 'Collapse all diffs',
       })
   const ActionIcon = areAllDiffsCollapsed ? ListRestart : ListCollapse
 
@@ -501,11 +498,11 @@ export function FileJumpButton({
 }) {
   const intl = useIntl()
   const [open, setOpen] = useState(false)
-  const [query, setQuery] = useState("")
+  const [query, setQuery] = useState('')
   const normalizedQuery = query.trim().toLowerCase()
   const jumpToFile = intl.formatMessage({
-    id: "review.jumpToFile",
-    defaultMessage: "Jump to file",
+    id: 'review.jumpToFile',
+    defaultMessage: 'Jump to file',
   })
 
   const visibleFiles = useMemo(() => {
@@ -516,19 +513,14 @@ export function FileJumpButton({
   const selectPath = (path: string) => {
     onSelectPath(path)
     setOpen(false)
-    setQuery("")
+    setQuery('')
   }
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <ToolbarTooltip label={jumpToFile}>
         <PopoverTrigger asChild>
-          <button
-            type="button"
-            disabled={files.length === 0}
-            aria-label={jumpToFile}
-            className={TOOLBAR_ICON_BUTTON}
-          >
+          <button type="button" disabled={files.length === 0} aria-label={jumpToFile} className={TOOLBAR_ICON_BUTTON}>
             <FileSearch className="h-3.5 w-3.5" />
           </button>
         </PopoverTrigger>
@@ -550,9 +542,9 @@ export function FileJumpButton({
             </div>
           ) : (
             visibleFiles.map((file) => {
-              const segments = file.path.split("/")
+              const segments = file.path.split('/')
               const name = segments.at(-1) ?? file.path
-              const directory = segments.slice(0, -1).join("/")
+              const directory = segments.slice(0, -1).join('/')
               const active = file.path === activePath
 
               return (
@@ -561,14 +553,12 @@ export function FileJumpButton({
                   type="button"
                   onClick={() => selectPath(file.path)}
                   className={cn(
-                    "flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-row-hover",
-                    active && "bg-muted/70",
+                    'flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-row-hover',
+                    active && 'bg-muted/70',
                   )}
                 >
                   <span className="min-w-0 flex-1 truncate text-foreground">{name}</span>
-                  {directory.length > 0 && (
-                    <span className="max-w-32 truncate text-muted-foreground">{directory}</span>
-                  )}
+                  {directory.length > 0 && <span className="max-w-32 truncate text-muted-foreground">{directory}</span>}
                 </button>
               )
             })
@@ -583,20 +573,20 @@ export function ViewModeToggle({
   viewMode,
   onViewModeChange,
 }: {
-  viewMode: "unified" | "split"
-  onViewModeChange: (mode: "unified" | "split") => void
+  viewMode: 'unified' | 'split'
+  onViewModeChange: (mode: 'unified' | 'split') => void
 }) {
   const intl = useIntl()
-  const nextViewMode = viewMode === "unified" ? "split" : "unified"
+  const nextViewMode = viewMode === 'unified' ? 'split' : 'unified'
   const label =
-    nextViewMode === "split"
+    nextViewMode === 'split'
       ? intl.formatMessage({
-          id: "review.switchToSplit",
-          defaultMessage: "Switch to split diff view",
+          id: 'review.switchToSplit',
+          defaultMessage: 'Switch to split diff view',
         })
       : intl.formatMessage({
-          id: "review.switchToUnified",
-          defaultMessage: "Switch to unified diff view",
+          id: 'review.switchToUnified',
+          defaultMessage: 'Switch to unified diff view',
         })
 
   return (
@@ -605,8 +595,8 @@ export function ViewModeToggle({
         type="button"
         onClick={() => onViewModeChange(nextViewMode)}
         aria-label={label}
-        aria-pressed={viewMode === "split"}
-        className={cn(TOOLBAR_ICON_BUTTON, viewMode === "split" && TOOLBAR_ICON_BUTTON_ON)}
+        aria-pressed={viewMode === 'split'}
+        className={cn(TOOLBAR_ICON_BUTTON, viewMode === 'split' && TOOLBAR_ICON_BUTTON_ON)}
       >
         <DiffLayoutIcon targetMode={nextViewMode} />
       </button>
@@ -614,8 +604,8 @@ export function ViewModeToggle({
   )
 }
 
-export function DiffLayoutIcon({ targetMode }: { targetMode: "unified" | "split" }) {
-  if (targetMode === "unified") {
+export function DiffLayoutIcon({ targetMode }: { targetMode: 'unified' | 'split' }) {
+  if (targetMode === 'unified') {
     return (
       <span
         aria-hidden="true"
@@ -646,22 +636,16 @@ export function DiffLayoutIcon({ targetMode }: { targetMode: "unified" | "split"
   )
 }
 
-export function TreeToggle({
-  isTreeVisible,
-  onToggleTree,
-}: {
-  isTreeVisible: boolean
-  onToggleTree: () => void
-}) {
+export function TreeToggle({ isTreeVisible, onToggleTree }: { isTreeVisible: boolean; onToggleTree: () => void }) {
   const intl = useIntl()
   const treeLabel = isTreeVisible
     ? intl.formatMessage({
-        id: "review.hideFileTree",
-        defaultMessage: "Hide file tree",
+        id: 'review.hideFileTree',
+        defaultMessage: 'Hide file tree',
       })
     : intl.formatMessage({
-        id: "review.showFileTree",
-        defaultMessage: "Show file tree",
+        id: 'review.showFileTree',
+        defaultMessage: 'Show file tree',
       })
   return (
     <ToolbarTooltip label={treeLabel}>
@@ -679,4 +663,3 @@ export function TreeToggle({
     </ToolbarTooltip>
   )
 }
-

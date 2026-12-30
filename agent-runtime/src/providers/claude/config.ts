@@ -87,7 +87,10 @@ function resolveThinkingLevel(level?: string): ClaudeThinkingLevel {
   }
 }
 
-export function buildClaudeEnv(ctx: RuntimeContext, sessionEnv?: Record<string, string | undefined>): Record<string, string> {
+export function buildClaudeEnv(
+  ctx: RuntimeContext,
+  sessionEnv?: Record<string, string | undefined>,
+): Record<string, string> {
   // Identify our own client and override inherited sdk-* labels. Community
   // measurements report higher subscription usage for those labels:
   // https://github.com/anthropics/claude-code/issues/97074#issuecomment-6426128541
@@ -105,7 +108,7 @@ export function buildClaudeRuntimeSettings(params: SessionOptions, ctx: RuntimeC
   const thinkingLevel = resolveThinkingLevel(params.effort)
   const env = buildClaudeEnv(ctx, params.env)
   const wsl = parseWslPath(cliPath)
-  const agentPath = (value: string) => wsl ? toWslPath(value, wsl.distro) : value
+  const agentPath = (value: string) => (wsl ? toWslPath(value, wsl.distro) : value)
 
   return {
     modelId: normalizeModelId(params.model),
@@ -125,7 +128,9 @@ export function buildClaudeRuntimeSettings(params: SessionOptions, ctx: RuntimeC
     // bypass *reachable* (the active mode still comes from `permissionMode`).
     // Without it a live session can't be switched into bypass mid-conversation.
     allowDangerouslySkipPermissions: true,
-    ...(params.coordinationOnly ? { coordinationOnly: true, ...(params.allowFileTools && { allowFileTools: true }) } : {}),
+    ...(params.coordinationOnly
+      ? { coordinationOnly: true, ...(params.allowFileTools && { allowFileTools: true }) }
+      : {}),
     allowedTools: sdkAllowedTools(params),
     disallowedTools: permissionMode === 'bypassPermissions' ? ['EnterPlanMode'] : [],
     mcpServers: toClaudeMcpServers(params.mcpServers),

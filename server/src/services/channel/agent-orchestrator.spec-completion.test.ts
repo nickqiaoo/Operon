@@ -23,23 +23,39 @@ import { startIntegration } from '../spec/review-run.js'
 
 vi.mock('../ai.js', () => ({ abortChat: vi.fn(), runChatTurn: vi.fn() }))
 vi.mock('./scoped-chat-reset.js', () => ({ resetScopedChat: vi.fn() }))
-vi.mock('../channel-bus.js', () => ({ emitChannelEvent: vi.fn(), emitProjectEvent: vi.fn(), emitProjectTreeEvent: vi.fn(), publishChannelUnread: vi.fn(), registerChannelAttention: vi.fn() }))
+vi.mock('../channel-bus.js', () => ({
+  emitChannelEvent: vi.fn(),
+  emitProjectEvent: vi.fn(),
+  emitProjectTreeEvent: vi.fn(),
+  publishChannelUnread: vi.fn(),
+  registerChannelAttention: vi.fn(),
+}))
 vi.mock('../task-events.js', () => ({ broadcastTask: vi.fn() }))
 vi.mock('../message-router.js', () => ({ deliverToChat: vi.fn() }))
 vi.mock('../scoped-chat-driver.js', () => ({
-  deliverScopedChat: vi.fn(), handleScopedChatFinish: vi.fn(), registerChatAdapter: vi.fn(),
-  initChatFinishDispatch: vi.fn(), MAX_IDLE_RETRIES: 3,
+  deliverScopedChat: vi.fn(),
+  handleScopedChatFinish: vi.fn(),
+  registerChatAdapter: vi.fn(),
+  initChatFinishDispatch: vi.fn(),
+  MAX_IDLE_RETRIES: 3,
 }))
 vi.mock('../../gateway/surfaces/task-surface-bridge.js', () => ({
-  SURFACE_PROMPT: '', observeTaskChatPart: vi.fn(), taskHasSurfaces: vi.fn(),
+  SURFACE_PROMPT: '',
+  observeTaskChatPart: vi.fn(),
+  taskHasSurfaces: vi.fn(),
 }))
 vi.mock('../spec/spec-service.js', () => ({ specDesignChanged: vi.fn(async () => false) }))
 vi.mock('../spec/review-run.js', () => ({
-  startIntegration: vi.fn(async () => true), unreviewedFiles: vi.fn(async () => []),
+  startIntegration: vi.fn(async () => true),
+  unreviewedFiles: vi.fn(async () => []),
 }))
 vi.mock('../spec/build-run.js', () => ({
-  isReviewedTicket: vi.fn(), onTicketInReview: vi.fn(), onTicketLanded: vi.fn(),
-  onTicketSentBack: vi.fn(), onTicketTurnEnded: vi.fn(), recordTicketChat: vi.fn(),
+  isReviewedTicket: vi.fn(),
+  onTicketInReview: vi.fn(),
+  onTicketLanded: vi.fn(),
+  onTicketSentBack: vi.fn(),
+  onTicketTurnEnded: vi.fn(),
+  recordTicketChat: vi.fn(),
 }))
 
 let root: string
@@ -77,12 +93,20 @@ beforeEach(async () => {
   storage.taskUpdate(taskId, { workspaceId: workspace.id, branchName, status: 'in_review' })
   const seat = { providerId: 'codex' }
   storage.specRunCreate({
-    taskId, stage: 'awaiting_signoff',
+    taskId,
+    stage: 'awaiting_signoff',
     config: { lead: seat, explorer: seat, candidates: [seat], judge: seat, builder: seat },
   })
-  await writeSpecFiles(storage, { taskId, taskNumber: number, worktreePath: worktree }, {
-    'brief.md': 'brief', 'design.md': 'design', 'review.md': 'review',
-  }, 'review ready')
+  await writeSpecFiles(
+    storage,
+    { taskId, taskNumber: number, worktreePath: worktree },
+    {
+      'brief.md': 'brief',
+      'design.md': 'design',
+      'review.md': 'review',
+    },
+    'review ready',
+  )
   await fs.writeFile(path.join(worktree, 'app.ts'), 'implemented\n')
   git(worktree, 'add', 'app.ts')
   git(worktree, 'commit', '-qm', 'implementation')
@@ -100,7 +124,11 @@ it('lands the code, archives direct edits, and removes execution files before ma
   expect(await fs.readFile(path.join(repo, 'app.ts'), 'utf8')).toBe('implemented\n')
   await expect(fs.access(path.join(repo, specDir(number)))).rejects.toThrow()
   await expect(fs.access(worktree)).rejects.toThrow()
-  expect(storage.specArtifactsRead(taskId)).toEqual({ 'brief.md': 'brief', 'design.md': 'latest design', 'review.md': 'review' })
+  expect(storage.specArtifactsRead(taskId)).toEqual({
+    'brief.md': 'brief',
+    'design.md': 'latest design',
+    'review.md': 'review',
+  })
   expect(storage.specRunGet(taskId)?.stage).toBe('done')
   expect(storage.taskGet(taskId)).toMatchObject({ status: 'done', workspaceId: null })
   expect(git(repo, 'status', '--porcelain')).toBe('')

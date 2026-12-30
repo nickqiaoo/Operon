@@ -67,10 +67,7 @@ export const displayToolName = (name: string): string => {
   return withoutPrefix.replace(/`/g, '').trim() || 'Tool'
 }
 
-export const readString = (
-  obj: Record<string, unknown>,
-  keys: readonly string[],
-): string | undefined => {
+export const readString = (obj: Record<string, unknown>, keys: readonly string[]): string | undefined => {
   for (const key of keys) {
     const value = obj[key]
     if (typeof value === 'string' && value.trim()) return value
@@ -78,10 +75,7 @@ export const readString = (
   return undefined
 }
 
-export const readNumber = (
-  obj: Record<string, unknown>,
-  keys: readonly string[],
-): number | undefined => {
+export const readNumber = (obj: Record<string, unknown>, keys: readonly string[]): number | undefined => {
   for (const key of keys) {
     const value = obj[key]
     if (typeof value === 'number' && Number.isFinite(value)) return value
@@ -105,8 +99,7 @@ const summarizeScalarArgs = (args: Record<string, unknown>): string | undefined 
     if (value === null || value === undefined || typeof value === 'object') continue
     const raw = String(value).replace(/\s+/g, ' ').trim()
     if (!raw) continue
-    const clipped =
-      raw.length > SUMMARY_MAX_VALUE_LENGTH ? `${raw.slice(0, SUMMARY_MAX_VALUE_LENGTH)}…` : raw
+    const clipped = raw.length > SUMMARY_MAX_VALUE_LENGTH ? `${raw.slice(0, SUMMARY_MAX_VALUE_LENGTH)}…` : raw
     parts.push(`${key}=${clipped}`)
   }
   return parts.length > 0 ? parts.join(' · ') : undefined
@@ -134,10 +127,7 @@ const describePeerTool = (args: Record<string, unknown>): string | undefined => 
   }
 }
 
-export const getToolDescription = (
-  toolName: string,
-  args: Record<string, unknown>,
-): string | undefined => {
+export const getToolDescription = (toolName: string, args: Record<string, unknown>): string | undefined => {
   const normalized = normalizeToolName(toolName)
   if (normalized === 'team' || normalized === 'hub') return describePeerTool(args) ?? summarizeScalarArgs(args)
   const fields = TOOL_DESCRIPTION_FIELDS[normalized] ?? FALLBACK_FIELDS
@@ -157,7 +147,11 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const parseObject = (text: string): unknown => {
-  try { return JSON.parse(text) } catch { return undefined }
+  try {
+    return JSON.parse(text)
+  } catch {
+    return undefined
+  }
 }
 
 export const unwrapToolEnvelope = (
@@ -172,11 +166,15 @@ export const unwrapToolEnvelope = (
   // can arrive without the key at all, which used to read `server=… · tool=…`.
   // Without the key, only trust it when the name itself is that same server and tool
   // (a plain tool may just take `server` / `tool` args).
-  const envelopeOnly = displayToolName(toolName) === `mcp__${String(input.server)}__${String(input.tool)}`
-    && Object.keys(input).every(key => key === 'server' || key === 'tool' || key === 'status')
+  const envelopeOnly =
+    displayToolName(toolName) === `mcp__${String(input.server)}__${String(input.tool)}` &&
+    Object.keys(input).every((key) => key === 'server' || key === 'tool' || key === 'status')
   if (typeof input.server === 'string' && typeof input.tool === 'string' && ('arguments' in input || envelopeOnly)) {
     const args = typeof input.arguments === 'string' ? parseObject(input.arguments) : input.arguments
-    const name = displayToolName(toolName) === `mcp__${input.server}__${input.tool}` ? toolName : `mcp__${input.server}__${input.tool}`
+    const name =
+      displayToolName(toolName) === `mcp__${input.server}__${input.tool}`
+        ? toolName
+        : `mcp__${input.server}__${input.tool}`
     return { toolName: name, input: isPlainObject(args) ? args : {} }
   }
   const innerName = input.tool_name ?? input.toolName
@@ -201,7 +199,8 @@ export const antigravityMcpCall = (
   input: Record<string, unknown>,
 ): { toolName: string; input: Record<string, unknown> } | undefined => {
   const { ServerName: server, ToolName: tool, Arguments: raw, ...rest } = input
-  if (typeof server !== 'string' || !server || typeof tool !== 'string' || !tool || Object.keys(rest).length) return undefined
+  if (typeof server !== 'string' || !server || typeof tool !== 'string' || !tool || Object.keys(rest).length)
+    return undefined
   const args = typeof raw === 'string' ? parseObject(raw) : raw
   return { toolName: `mcp__${server}__${tool}`, input: isPlainObject(args) ? args : {} }
 }

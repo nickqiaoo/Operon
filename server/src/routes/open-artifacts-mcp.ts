@@ -165,7 +165,9 @@ export function openArtifactsMcpRoutes(deps: OpenArtifactsMcpDeps) {
   return router
 }
 
-export function openArtifactsHostRoutes(deps?: { harness: Pick<OpenArtifactsHarness, 'windowConnected' | 'setLocale'> }) {
+export function openArtifactsHostRoutes(deps?: {
+  harness: Pick<OpenArtifactsHarness, 'windowConnected' | 'setLocale'>
+}) {
   const router = new Hono()
   router.get('/actions/stream', (c) =>
     streamSSE(c, async (stream) => {

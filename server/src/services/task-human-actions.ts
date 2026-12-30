@@ -21,7 +21,9 @@ import { taskAttachmentFiles } from './task-attachments.js'
  * first, in_progress starts the assignee, a comment wakes the task's agent.
  */
 
-export type HumanTaskStorage = TaskStorageAdapter & NotificationStorageAdapter & Pick<ChatStorageAdapter, 'coordinators'>
+export type HumanTaskStorage = TaskStorageAdapter &
+  NotificationStorageAdapter &
+  Pick<ChatStorageAdapter, 'coordinators'>
 
 export type HumanTaskResult = { ok: true } | { ok: false; status: 400 | 409; body: unknown }
 
@@ -32,12 +34,24 @@ export async function updateTaskAsHuman(
   actorName: string,
 ): Promise<HumanTaskResult> {
   const id = existing.id
-  if (existing.specStage != null && updates.assignedAgentId !== undefined && updates.assignedAgentId !== existing.assignedAgentId) {
+  if (
+    existing.specStage != null &&
+    updates.assignedAgentId !== undefined &&
+    updates.assignedAgentId !== existing.assignedAgentId
+  ) {
     return { ok: false, status: 409, body: { error: 'Use Switch agent in the Spec to change its coordinator' } }
   }
-  if (updates.assignedAgentId != null && updates.assignedAgentId !== existing.assignedAgentId && existing.specStage == null) {
-    const project = projectOfTask({ id, parentTaskId: updates.parentTaskId !== undefined ? updates.parentTaskId : existing.parentTaskId })
-    if (project) return { ok: false, status: 409, body: { error: new ProjectTaskError(existing.number, project).message } }
+  if (
+    updates.assignedAgentId != null &&
+    updates.assignedAgentId !== existing.assignedAgentId &&
+    existing.specStage == null
+  ) {
+    const project = projectOfTask({
+      id,
+      parentTaskId: updates.parentTaskId !== undefined ? updates.parentTaskId : existing.parentTaskId,
+    })
+    if (project)
+      return { ok: false, status: 409, body: { error: new ProjectTaskError(existing.number, project).message } }
   }
   if (updates.status !== undefined && !isValidTaskTransition(existing.status, updates.status)) {
     return { ok: false, status: 400, body: { error: `Invalid transition: ${existing.status} → ${updates.status}` } }
@@ -110,7 +124,7 @@ export function commentOnTaskAsHuman(
   }
   const { activity, key, chatId } = store ? store.write(append) : append()
   if (store && key && chatId != null) {
-    void scheduleTask(store, chatId, key).catch(err => console.warn('[Task] Comment delivery failed', task.id, err))
+    void scheduleTask(store, chatId, key).catch((err) => console.warn('[Task] Comment delivery failed', task.id, err))
   }
   broadcastTask(storage, task.id)
   // The same note shows up on the Linear issue, if the task has one.

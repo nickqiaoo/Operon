@@ -19,8 +19,7 @@ export const UNMEASURED_STEP_PERFORMANCE: StepResultPerformance = {
   timeToFirstOutputMs: undefined,
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 
 const toFiniteNumber = (value: unknown): number | undefined =>
   typeof value === 'number' && Number.isFinite(value) ? value : undefined
@@ -51,9 +50,7 @@ const parseStringOrNull = (value: unknown): string | null | undefined => {
 const parseBooleanOrUndefined = (value: unknown): boolean | undefined =>
   typeof value === 'boolean' ? value : undefined
 
-const parseAccount = (
-  value: unknown
-): Record<string, unknown> | null | undefined => {
+const parseAccount = (value: unknown): Record<string, unknown> | null | undefined => {
   if (value === null) return null
   if (!isRecord(value) || typeof value.type !== 'string') return undefined
   if (value.type === 'apiKey') {
@@ -69,17 +66,14 @@ const parseAccount = (
   return undefined
 }
 
-const parseRateLimitWindow = (
-  value: unknown
-): Record<string, number | null> | null | undefined => {
+const parseRateLimitWindow = (value: unknown): Record<string, number | null> | null | undefined => {
   if (value === null) return null
   if (!isRecord(value)) return undefined
 
   const usedPercent = toFiniteNumber(value.usedPercent)
   if (usedPercent === undefined) return undefined
 
-  const windowDurationMins =
-    value.windowDurationMins === null ? null : toFiniteNumber(value.windowDurationMins)
+  const windowDurationMins = value.windowDurationMins === null ? null : toFiniteNumber(value.windowDurationMins)
   const resetsAt = value.resetsAt === null ? null : toFiniteNumber(value.resetsAt)
 
   if (value.windowDurationMins !== null && windowDurationMins === undefined) return undefined
@@ -92,9 +86,7 @@ const parseRateLimitWindow = (
   }
 }
 
-const parseCreditsSnapshot = (
-  value: unknown
-): Record<string, unknown> | null | undefined => {
+const parseCreditsSnapshot = (value: unknown): Record<string, unknown> | null | undefined => {
   if (value === null) return null
   if (!isRecord(value)) return undefined
 
@@ -107,9 +99,7 @@ const parseCreditsSnapshot = (
   return { hasCredits, unlimited, balance }
 }
 
-const parseRateLimitSnapshot = (
-  value: unknown
-): Record<string, unknown> | null | undefined => {
+const parseRateLimitSnapshot = (value: unknown): Record<string, unknown> | null | undefined => {
   if (value === null) return null
   if (!isRecord(value)) return undefined
 
@@ -141,9 +131,7 @@ const parseRateLimitSnapshot = (
   }
 }
 
-const parseRateLimitsByLimitId = (
-  value: unknown
-): Record<string, Record<string, unknown>> | null | undefined => {
+const parseRateLimitsByLimitId = (value: unknown): Record<string, Record<string, unknown>> | null | undefined => {
   if (value === null) return null
   if (!isRecord(value)) return undefined
 
@@ -208,9 +196,7 @@ export const getSessionIdFromProviderMetadata = (metadata: unknown): string | un
   return undefined
 }
 
-export const getCompactedFromProviderMetadata = (
-  metadata: unknown
-): Record<string, unknown> | undefined => {
+export const getCompactedFromProviderMetadata = (metadata: unknown): Record<string, unknown> | undefined => {
   if (!isRecord(metadata)) return undefined
 
   for (const value of Object.values(metadata)) {
@@ -222,9 +208,7 @@ export const getCompactedFromProviderMetadata = (
   return undefined
 }
 
-export const getContextUsageFromProviderMetadata = (
-  metadata: unknown
-): Record<string, number> | undefined => {
+export const getContextUsageFromProviderMetadata = (metadata: unknown): Record<string, number> | undefined => {
   if (!isRecord(metadata)) return undefined
 
   const direct = parseContextUsage(metadata.contextUsage)
@@ -239,9 +223,7 @@ export const getContextUsageFromProviderMetadata = (
   return undefined
 }
 
-export const getCodexAccountFromProviderMetadata = (
-  metadata: unknown
-): Record<string, unknown> | undefined => {
+export const getCodexAccountFromProviderMetadata = (metadata: unknown): Record<string, unknown> | undefined => {
   const nested = findNestedMetadata(metadata)
   if (!nested) return undefined
 
@@ -250,12 +232,7 @@ export const getCodexAccountFromProviderMetadata = (
   const authMode = parseStringOrNull(nested.authMode)
   const planType = parseStringOrNull(nested.planType)
 
-  if (
-    account === undefined &&
-    requiresOpenaiAuth === undefined &&
-    authMode === undefined &&
-    planType === undefined
-  ) {
+  if (account === undefined && requiresOpenaiAuth === undefined && authMode === undefined && planType === undefined) {
     return undefined
   }
 
@@ -267,9 +244,7 @@ export const getCodexAccountFromProviderMetadata = (
   return result
 }
 
-export const getCodexRateLimitsFromProviderMetadata = (
-  metadata: unknown
-): Record<string, unknown> | undefined => {
+export const getCodexRateLimitsFromProviderMetadata = (metadata: unknown): Record<string, unknown> | undefined => {
   const nested = findNestedMetadata(metadata)
   if (!nested) return undefined
 
@@ -297,7 +272,12 @@ export const serializeFullStreamPart = (part: Record<string, unknown>): Record<s
     case 'tool-call':
       return { type: 'tool-call', toolName: part.toolName, toolCallId: part.toolCallId, input: part.input ?? part.args }
     case 'tool-result':
-      return { type: 'tool-result', toolCallId: part.toolCallId, output: safeStringify(part.output), isError: part.isError }
+      return {
+        type: 'tool-result',
+        toolCallId: part.toolCallId,
+        output: safeStringify(part.output),
+        isError: part.isError,
+      }
     case 'tool-approval-request':
       return {
         type: 'tool-approval-request',

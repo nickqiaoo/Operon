@@ -141,11 +141,7 @@ export interface OperonPluginDTO {
  * unknown method or bad params; the caller (session-ops) turns that into an
  * error reply.
  */
-export async function operonAgentControl(
-  harness: HarnessSession,
-  method: string,
-  params: unknown,
-): Promise<unknown> {
+export async function operonAgentControl(harness: HarnessSession, method: string, params: unknown): Promise<unknown> {
   switch (method) {
     // ── MCP ──
     case 'mcp.list':
@@ -272,7 +268,10 @@ function requireBackground(harness: HarnessSession): BackgroundManager {
 /** Extensions operon registers by value. File extensions such as Teams come from the marketplace. */
 const BUILTIN_EXTENSION_IDS = new Set(['cron'])
 
-function toSessionExtensionDTO(e: { readonly id: string; readonly uses: readonly string[] }): OperonSessionExtensionDTO {
+function toSessionExtensionDTO(e: {
+  readonly id: string
+  readonly uses: readonly string[]
+}): OperonSessionExtensionDTO {
   return { id: e.id, uses: [...e.uses], builtin: BUILTIN_EXTENSION_IDS.has(e.id) }
 }
 

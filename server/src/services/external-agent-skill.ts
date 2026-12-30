@@ -47,15 +47,12 @@ export const EXTERNAL_AGENT_SKILL: ManagedSkill = {
   },
 }
 
-export const installExternalAgentSkill = (
-  options: ManagedSkillOptions = {},
-): Promise<ManagedSkillInstallResult> => installManagedSkill(EXTERNAL_AGENT_SKILL, options)
+export const installExternalAgentSkill = (options: ManagedSkillOptions = {}): Promise<ManagedSkillInstallResult> =>
+  installManagedSkill(EXTERNAL_AGENT_SKILL, options)
 
 export const uninstallExternalAgentSkill = (
   options: Pick<ManagedSkillOptions, 'homeDir'> = {},
 ): Promise<ManagedSkillUninstallResult> => uninstallManagedSkill(EXTERNAL_AGENT_SKILL, options)
 
-export const syncExternalAgentSkill = (
-  enabled: boolean,
-  options: ManagedSkillOptions = {},
-): Promise<void> => syncManagedSkill(EXTERNAL_AGENT_SKILL, enabled, options)
+export const syncExternalAgentSkill = (enabled: boolean, options: ManagedSkillOptions = {}): Promise<void> =>
+  syncManagedSkill(EXTERNAL_AGENT_SKILL, enabled, options)

@@ -16,13 +16,14 @@ const templateEnv = new nunjucks.Environment(null, {
   throwOnUndefined: false,
 })
 
-templateEnv.addFilter('tojson', (value: unknown, indent?: number) =>
-  JSON.stringify(value, null, indent)
-)
+templateEnv.addFilter('tojson', (value: unknown, indent?: number) => JSON.stringify(value, null, indent))
 
 templateEnv.addFilter('lines', (value: unknown) => {
   const text = typeof value === 'string' ? value : String(value ?? '')
-  return text.split(/\r?\n/).map((line) => line.trim()).filter((line) => line.length > 0)
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
 })
 
 templateEnv.addFilter('regex_test', (value: unknown, pattern: string, flags?: string) => {
@@ -45,7 +46,11 @@ export function checkTemplateSyntax(source: string, kind: 'template' | 'conditio
     return null
   } catch (error) {
     const message = (error as Error).message ?? String(error)
-    return message.replace(/^\(unknown path\)\s*/m, '').replace(/^Template render error:\s*/m, '').trim().split('\n')[0]
+    return message
+      .replace(/^\(unknown path\)\s*/m, '')
+      .replace(/^Template render error:\s*/m, '')
+      .trim()
+      .split('\n')[0]
   }
 }
 
@@ -74,7 +79,10 @@ export function getNodeName(node: CanvasNode | undefined, fallbackId: string): s
 }
 
 function sanitizeTemplateKey(rawName: string): string {
-  const normalized = rawName.trim().replace(/[^A-Za-z0-9_]+/g, '_').replace(/^_+|_+$/g, '')
+  const normalized = rawName
+    .trim()
+    .replace(/[^A-Za-z0-9_]+/g, '_')
+    .replace(/^_+|_+$/g, '')
   if (normalized.length === 0) return 'node'
   return /^[0-9]/.test(normalized) ? `node_${normalized}` : normalized
 }
@@ -114,7 +122,9 @@ function setUniqueAlias(scope: Scope, baseKey: string, value: unknown): void {
 function attachJsonToString(value: unknown): void {
   if (value === null || typeof value !== 'object') return
   Object.defineProperty(value, 'toString', {
-    value: function toString(this: unknown) { return JSON.stringify(this) },
+    value: function toString(this: unknown) {
+      return JSON.stringify(this)
+    },
     enumerable: false,
     configurable: true,
     writable: true,
@@ -148,17 +158,13 @@ export function parseOutputValue(output: string): unknown {
  * name, then `env`. Later entries win, so a node can shadow an outer variable
  * of the same name — the same rule as lexical scoping.
  */
-export function buildScope(
-  outer: Scope | undefined,
-  outputs: Map<string, string>,
-  nodes: CanvasNode[]
-): Scope {
+export function buildScope(outer: Scope | undefined, outputs: Map<string, string>, nodes: CanvasNode[]): Scope {
   const inner: Scope = {}
   for (const [nodeId, output] of outputs) {
     const node = nodes.find((n) => n.id === nodeId)
     setUniqueAlias(inner, templateKeyForNode(node, nodeId), parseOutputValue(output))
   }
   const scope: Scope = { ...(outer ?? {}), ...inner }
-  scope.env = { ...(outer?.env as Record<string, string> | undefined ?? {}), ...getEnvVars() }
+  scope.env = { ...((outer?.env as Record<string, string> | undefined) ?? {}), ...getEnvVars() }
   return scope
 }

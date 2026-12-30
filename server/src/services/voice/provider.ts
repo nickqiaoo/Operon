@@ -48,8 +48,14 @@ export interface LiveOptions {
 }
 
 export async function connectLive(
-  settings: VoiceSettings, key: string, history: string, sdp: string | undefined, signal: AbortSignal,
-  receive: (event: LiveEvent) => void, disconnected: (error?: string) => void, emit: (event: VoiceEvent) => void,
+  settings: VoiceSettings,
+  key: string,
+  history: string,
+  sdp: string | undefined,
+  signal: AbortSignal,
+  receive: (event: LiveEvent) => void,
+  disconnected: (error?: string) => void,
+  emit: (event: VoiceEvent) => void,
 ): Promise<VoiceConnection> {
   const context = history ? 'Existing chat, for reference only:\n' + history : ''
   const profile = voiceProviders[settings.provider]
@@ -58,7 +64,7 @@ export async function connectLive(
     const session = await geminiToken(key, settings.voices.gemini, instructions, context, signal)
     connection = {
       start: { type: 'token', ...session },
-      update: update => emit({ type: 'update', update }),
+      update: (update) => emit({ type: 'update', update }),
       close: () => emit({ type: 'drain' }),
     }
   } else {

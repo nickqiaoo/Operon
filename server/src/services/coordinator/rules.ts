@@ -31,4 +31,5 @@ ${directory}/rules.md (below) holds the rules every worker on this project must 
 }
 
 /** What a thread is told about the rules it receives. */
-export const workerRulesGuide = 'rules.md (below) holds the rules for everyone working on this project. Follow them. If one conflicts with your task, stop and ask. Only the project chat and the user change the file, so never edit it.'
+export const workerRulesGuide =
+  'rules.md (below) holds the rules for everyone working on this project. Follow them. If one conflicts with your task, stop and ask. Only the project chat and the user change the file, so never edit it.'

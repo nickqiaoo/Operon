@@ -1,10 +1,6 @@
 import { randomUUID } from 'crypto'
 import type { UIMessage } from 'ai'
-import type {
-  CanvasAINodeData,
-  CanvasAISessionNodeData,
-  CanvasNode,
-} from '../../../types/canvas-workflow.js'
+import type { CanvasAINodeData, CanvasAISessionNodeData, CanvasNode } from '../../../types/canvas-workflow.js'
 import { validateValue } from 'operon-agents/advanced'
 import { getSessionManager, runChatTurn, type ChatTurn } from '../../ai.js'
 import type { NodeExecutionContext, NodeExecutorDefinition } from '../types.js'
@@ -68,16 +64,12 @@ export function collectSessionParentIds(nodes: CanvasNode[]): Set<string> {
   return rootIds
 }
 
-async function runTurn(
-  chatCtx: ChatTurn,
-  userPrompt: string
-): Promise<string> {
+async function runTurn(chatCtx: ChatTurn, userPrompt: string): Promise<string> {
   const { status, message: assistantMessage, error } = await chatCtx.ended
   if (status === 'failed' && !assistantMessage) throw new Error(`ai failed: ${error ?? 'the turn failed'}`)
 
-  const cleanedAssistant = assistantMessage?.role === 'assistant'
-    ? stripEchoedPrompt(assistantMessage, userPrompt)
-    : undefined
+  const cleanedAssistant =
+    assistantMessage?.role === 'assistant' ? stripEchoedPrompt(assistantMessage, userPrompt) : undefined
   return extractTextFromMessage(cleanedAssistant)
 }
 
@@ -164,8 +156,7 @@ async function executeAINode(ctx: NodeExecutionContext): Promise<string> {
     let verdict = checkStructured(reply, schema)
     for (let attempt = 0; !verdict.ok && attempt < maxRetries; attempt++) {
       const correction =
-        `Your previous reply was invalid: ${verdict.error}. ` +
-        `Return ONLY the corrected JSON matching the schema.`
+        `Your previous reply was invalid: ${verdict.error}. ` + `Return ONLY the corrected JSON matching the schema.`
       chatCtx = await runChatTurn({ ...session, chatId, messages: [createCanvasTextMessage('user', correction)] })
       reply = await runTurn(chatCtx, correction)
       verdict = checkStructured(reply, schema)
@@ -176,7 +167,9 @@ async function executeAINode(ctx: NodeExecutionContext): Promise<string> {
     return verdict.json
   } finally {
     if (chatId !== undefined && !isShared) {
-      await getSessionManager().destroy(chatId).catch(() => {})
+      await getSessionManager()
+        .destroy(chatId)
+        .catch(() => {})
     }
   }
 }

@@ -48,6 +48,22 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=5120
         run: npx tsc
 
+      # React Compiler skips what it cannot handle without a word; a newly skipped
+      # component fails here. A step, not a job, so the required App check covers it.
+      - name: React Compiler check
+        if: matrix.suite == 'App'
+        run: npm run check:compiler
+
+      # React's own lint rules for hooks. No exceptions.
+      - name: React hooks check
+        if: matrix.suite == 'App'
+        run: npm run check:hooks
+
+      # Layout only (quotes, line breaks). Fix with `npm run format`.
+      - name: Format check
+        if: matrix.suite == 'App'
+        run: npm run check:format
+
       - name: Prepare the built-in Open Artifacts runtime
         if: matrix.suite == 'App'
         run: npm run prepare:open-artifacts

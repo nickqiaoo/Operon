@@ -1,9 +1,9 @@
-import type { FileUIPart } from 'ai';
-import { annotationsForWorkspace, useAnnotationsStore } from '@/stores/annotations-store';
-import { lineCommentsForWorkspace, lineCommentToFile, useLineCommentsStore } from '@/stores/line-comments-store';
-import { selectedTextForChat, selectedTextToFile, useSelectedTextStore } from '@/stores/selected-text-store';
-import { annotationToFiles } from '../AnnotationTray';
-import type { ChatIdentity } from './useChatIdentity';
+import type { FileUIPart } from 'ai'
+import { annotationsForWorkspace, useAnnotationsStore } from '@/stores/annotations-store'
+import { lineCommentsForWorkspace, lineCommentToFile, useLineCommentsStore } from '@/stores/line-comments-store'
+import { selectedTextForChat, selectedTextToFile, useSelectedTextStore } from '@/stores/selected-text-store'
+import { annotationToFiles } from '../AnnotationTray'
+import type { ChatIdentity } from './useChatIdentity'
 
 /**
  * What is waiting to go out with this chat's next message: browser annotations
@@ -14,23 +14,34 @@ import type { ChatIdentity } from './useChatIdentity';
  */
 export function collectPendingContext(
   { composerScope, nodeId, dbChatId }: ChatIdentity,
-  { runsElsewhere, skipPreviewComments = false }: {
+  {
+    runsElsewhere,
+    skipPreviewComments = false,
+  }: {
     /** The agent works on another host's files: nothing picked here means anything there. */
-    runsElsewhere: boolean;
+    runsElsewhere: boolean
     /** Leave out notes made on this chat's previews: only an explicit composer send takes those. */
-    skipPreviewComments?: boolean;
+    skipPreviewComments?: boolean
   },
 ) {
-  const annotations = runsElsewhere ? []
-    : annotationsForWorkspace(useAnnotationsStore.getState().items, composerScope, nodeId, skipPreviewComments ? undefined : dbChatId);
-  const lineComments = runsElsewhere ? []
-    : lineCommentsForWorkspace(useLineCommentsStore.getState().items, composerScope, nodeId);
-  const quotes = runsElsewhere ? []
-    : selectedTextForChat(useSelectedTextStore.getState().items, composerScope, dbChatId, nodeId);
+  const annotations = runsElsewhere
+    ? []
+    : annotationsForWorkspace(
+        useAnnotationsStore.getState().items,
+        composerScope,
+        nodeId,
+        skipPreviewComments ? undefined : dbChatId,
+      )
+  const lineComments = runsElsewhere
+    ? []
+    : lineCommentsForWorkspace(useLineCommentsStore.getState().items, composerScope, nodeId)
+  const quotes = runsElsewhere
+    ? []
+    : selectedTextForChat(useSelectedTextStore.getState().items, composerScope, dbChatId, nodeId)
   const files: FileUIPart[] = [
     ...annotations.flatMap(annotationToFiles),
     ...lineComments.map(lineCommentToFile),
     ...quotes.map(selectedTextToFile),
-  ];
-  return { annotations, lineComments, quotes, files };
+  ]
+  return { annotations, lineComments, quotes, files }
 }

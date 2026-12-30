@@ -37,7 +37,9 @@ describe('POST / (create a task)', () => {
     const { post, taskCreate } = routes()
     const res = await post({ projectId: 1, title: '  ', description: '## Fix the **login** page\n\nIt goes blank.' })
     expect(res.status).toBe(200)
-    expect(taskCreate).toHaveBeenCalledWith(expect.objectContaining({ title: 'Fix the login page', titleSource: 'auto' }))
+    expect(taskCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Fix the login page', titleSource: 'auto' }),
+    )
     expect(startTaskTitleGeneration).toHaveBeenCalledWith(expect.anything(), 9)
   })
 

@@ -119,9 +119,7 @@ export class SqliteVecStore {
     // loadExtension goes through the OS loader, not Node's module resolution,
     // so an asar-internal path cannot be dlopen'd. electron-builder unpacks
     // `node_modules/sqlite-vec-*/**` and this rewrites the path to that copy.
-    const loadable = sqliteVec()
-      .getLoadablePath()
-      .replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`)
+    const loadable = sqliteVec().getLoadablePath().replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`)
     db.loadExtension(loadable)
     db.pragma('journal_mode = WAL')
     return db
@@ -141,17 +139,12 @@ export class SqliteVecStore {
       );
       CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);
     `)
-    db.prepare('INSERT OR REPLACE INTO meta(k, v) VALUES (?, ?)').run(
-      'dimension',
-      String(dimension),
-    )
+    db.prepare('INSERT OR REPLACE INTO meta(k, v) VALUES (?, ?)').run('dimension', String(dimension))
   }
 
   private storedDimension(db: Database.Database): number | null {
     try {
-      const row = db.prepare('SELECT v FROM meta WHERE k = ?').get('dimension') as
-        | { v: string }
-        | undefined
+      const row = db.prepare('SELECT v FROM meta WHERE k = ?').get('dimension') as { v: string } | undefined
       const parsed = row ? Number(row.v) : NaN
       return Number.isFinite(parsed) && parsed > 0 ? parsed : null
     } catch {
@@ -187,9 +180,7 @@ export class SqliteVecStore {
 
     const entry: Collection = {
       db,
-      insert: db.prepare(
-        `INSERT INTO ${TABLE}(id, embedding, category, scope, source_id) VALUES (?, ?, ?, ?, ?)`,
-      ),
+      insert: db.prepare(`INSERT INTO ${TABLE}(id, embedding, category, scope, source_id) VALUES (?, ?, ?, ?, ?)`),
       remove: db.prepare(`DELETE FROM ${TABLE} WHERE id = ?`),
       fetchOne: db.prepare(`SELECT id, category, scope, source_id FROM ${TABLE} WHERE id = ?`),
     }
@@ -222,12 +213,7 @@ export class SqliteVecStore {
     return { sql: clauses.length ? ` AND ${clauses.join(' AND ')}` : '', params }
   }
 
-  insert(
-    collection: string,
-    id: string,
-    embedding: number[],
-    fields: Record<string, string>,
-  ): void {
+  insert(collection: string, id: string, embedding: number[], fields: Record<string, string>): void {
     try {
       const col = this.getOrCreateCollection(collection)
       const vector = Buffer.from(new Float32Array(embedding).buffer)
@@ -235,25 +221,14 @@ export class SqliteVecStore {
       // primary key, so upsert is delete-then-insert inside one transaction.
       col.db.transaction(() => {
         col.remove.run(id)
-        col.insert.run(
-          id,
-          vector,
-          fields.category ?? '',
-          fields.scope ?? '',
-          fields.source_id ?? '',
-        )
+        col.insert.run(id, vector, fields.category ?? '', fields.scope ?? '', fields.source_id ?? '')
       })()
     } catch (err) {
       console.warn('[SqliteVecStore] Insert error:', err)
     }
   }
 
-  search(
-    collection: string,
-    queryVector: number[],
-    topK: number = 10,
-    filter?: VectorFilter,
-  ): SearchResult[] {
+  search(collection: string, queryVector: number[], topK: number = 10, filter?: VectorFilter): SearchResult[] {
     try {
       const col = this.getOrCreateCollection(collection)
       const { sql, params } = this.buildFilter(filter)
@@ -294,8 +269,7 @@ export class SqliteVecStore {
   fetch(collection: string, id: string): SearchResult | null {
     try {
       const row = this.getOrCreateCollection(collection).fetchOne.get(id) as
-        | { id: string; category: string; scope: string; source_id: string }
-        | undefined
+        { id: string; category: string; scope: string; source_id: string } | undefined
       if (!row) return null
       return {
         id: row.id,

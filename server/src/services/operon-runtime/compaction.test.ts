@@ -6,12 +6,17 @@ import type { Context } from '@earendil-works/pi-ai'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 
 vi.mock('./approved-extensions.js', () => ({ loadApprovedExtensions: vi.fn(), syncApprovedExtensions: vi.fn() }))
-vi.mock('./plugin-skill-sync.js', async (load) => ({ ...await load<typeof import('./plugin-skill-sync.js')>(), syncPluginSkills: vi.fn() }))
+vi.mock('./plugin-skill-sync.js', async (load) => ({
+  ...(await load<typeof import('./plugin-skill-sync.js')>()),
+  syncPluginSkills: vi.fn(),
+}))
 
-const fixture = fauxProvider({ models: [
-  { id: 'large', contextWindow: 1_000_000, maxTokens: 64_000 },
-  { id: 'small', contextWindow: 200_000, maxTokens: 64_000 },
-] })
+const fixture = fauxProvider({
+  models: [
+    { id: 'large', contextWindow: 1_000_000, maxTokens: 64_000 },
+    { id: 'small', contextWindow: 200_000, maxTokens: 64_000 },
+  ],
+})
 let home: string
 let runtime: typeof import('./index.js')
 
@@ -30,22 +35,36 @@ afterAll(async () => {
   await rm(home, { recursive: true, force: true })
 })
 
-const systemOf = (context: Context) => JSON.stringify(context.messages.filter((message) => message.role === 'system').map((message) => message.content))
+const systemOf = (context: Context) =>
+  JSON.stringify(context.messages.filter((message) => message.role === 'system').map((message) => message.content))
 
 /** Send turns of `tokens` each and report the requests made, and whether a compaction ran after each. */
 async function converse(model: string, turns: number[], then: string[] = [], resume?: string) {
-  const chat = await new runtime.OperonRuntimeProvider().createSession({ cwd: home, resume, model: `${fixture.provider.id}/${model}`, mode: 'yolo', instructions: 'Persona.', mcpServers: {} })
+  const chat = await new runtime.OperonRuntimeProvider().createSession({
+    cwd: home,
+    resume,
+    model: `${fixture.provider.id}/${model}`,
+    mode: 'yolo',
+    instructions: 'Persona.',
+    mcpServers: {},
+  })
   const session = runtime.loadedOperonSession(chat.id!)!
   const systems: string[] = []
   let completed = 0
-  session.onEvent((event) => { if (event.type === 'compaction.completed') completed += 1 })
-  fixture.setResponses(Array.from({ length: 20 }, () => (context: Context) => {
-    systems.push(systemOf(context))
-    return fauxAssistantMessage('A summary of the work.', { stopReason: 'stop' })
-  }))
+  session.onEvent((event) => {
+    if (event.type === 'compaction.completed') completed += 1
+  })
+  fixture.setResponses(
+    Array.from({ length: 20 }, () => (context: Context) => {
+      systems.push(systemOf(context))
+      return fauxAssistantMessage('A summary of the work.', { stopReason: 'stop' })
+    }),
+  )
   const compacted: number[] = []
   for (const prompt of [...turns.map((tokens) => 'word'.repeat(tokens)), ...then]) {
-    for await (const _part of chat.send(prompt)) { /* drain */ }
+    for await (const _part of chat.send(prompt)) {
+      /* drain */
+    }
     compacted.push(completed)
   }
   await chat.close()

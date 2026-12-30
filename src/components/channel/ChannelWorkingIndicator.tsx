@@ -33,15 +33,16 @@ export function ChannelWorkingIndicator({ agents }: { agents: Agent[] }) {
 
   const faces = agents.slice(0, MAX_FACES)
   const extraFaces = agents.length - faces.length
-  const names = agents.length > MAX_NAMES
-    ? [
-        ...agents.slice(0, MAX_NAMES - 1).map((a) => a.name),
-        intl.formatMessage(
-          { id: 'channel.working.others', defaultMessage: '{count, plural, one {# other} other {# others}}' },
-          { count: agents.length - (MAX_NAMES - 1) },
-        ),
-      ]
-    : agents.map((a) => a.name)
+  const names =
+    agents.length > MAX_NAMES
+      ? [
+          ...agents.slice(0, MAX_NAMES - 1).map((a) => a.name),
+          intl.formatMessage(
+            { id: 'channel.working.others', defaultMessage: '{count, plural, one {# other} other {# others}}' },
+            { count: agents.length - (MAX_NAMES - 1) },
+          ),
+        ]
+      : agents.map((a) => a.name)
 
   return (
     <div
@@ -51,15 +52,12 @@ export function ChannelWorkingIndicator({ agents }: { agents: Agent[] }) {
     >
       <div className="flex flex-none items-center -space-x-1.5">
         {faces.map((a) => (
-          <AgentAvatar
-            key={a.id}
-            agent={a}
-            size="sm"
-            className={`${STACK_DISC} [&>svg]:size-4`}
-          />
+          <AgentAvatar key={a.id} agent={a} size="sm" className={`${STACK_DISC} [&>svg]:size-4`} />
         ))}
         {extraFaces > 0 && (
-          <span className={`${STACK_DISC} flex flex-none items-center justify-center rounded-full text-[10px] font-semibold tabular-nums text-muted-foreground`}>
+          <span
+            className={`${STACK_DISC} flex flex-none items-center justify-center rounded-full text-[10px] font-semibold tabular-nums text-muted-foreground`}
+          >
             +{extraFaces}
           </span>
         )}
@@ -101,24 +99,20 @@ export function useWorkingAfterReply(workingIds: number[], messages: ChannelMess
   }, [messages])
 
   // Its turn ended: nothing left to hold back.
-  useEffect(() => {
-    setHeld((prev) => {
-      const ended = [...prev.keys()].filter((id) => !workingIds.includes(id))
-      if (ended.length === 0) return prev
-      const next = new Map(prev)
-      for (const id of ended) next.delete(id)
-      return next
-    })
-  }, [workingIds])
+  const stillWorking = [...held].filter(([id]) => workingIds.includes(id))
+  if (stillWorking.length < held.size) setHeld(new Map(stillWorking))
 
   // Release each hold when its grace runs out.
   useEffect(() => {
     if (held.size === 0) return
     const soonest = Math.min(...held.values())
-    const timer = setTimeout(() => {
-      const now = Date.now()
-      setHeld((prev) => new Map([...prev].filter(([, until]) => until > now)))
-    }, Math.max(0, soonest - Date.now()))
+    const timer = setTimeout(
+      () => {
+        const now = Date.now()
+        setHeld((prev) => new Map([...prev].filter(([, until]) => until > now)))
+      },
+      Math.max(0, soonest - Date.now()),
+    )
     return () => clearTimeout(timer)
   }, [held])
 

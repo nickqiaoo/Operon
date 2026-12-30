@@ -114,7 +114,7 @@
 
 **K5 ⚙ 删除类操作统一用应用内确认弹窗。** 写法是 `if (!(await confirmDialog({ title, description, confirmLabel, destructive: true }))) return`（`lib/confirm-dialog.ts`）。不用 `window.confirm` / `alert`，也不用"再点一次删除"。标题写对象，按钮写动词（Delete bot）。能撤销的操作直接执行，再给带 Undo 的提示。
 
-**K6 三种切换各司其职。** 切面板用 `Tabs`；2–4 个选项的单选用 `SegmentedControl`；打开的东西（对话、文件、面板里的页）用 tab 条，外观只有 `app-shell/tabs/tab-styles.ts` 一份：选中 `bg-row-selected`，宽度随标题变化，上限 200px，关闭按钮常驻，当前 tab 自动滚进视野。
+**K6 三种切换各司其职。** 切面板用 `Tabs`；2–4 个选项的单选用 `SegmentedControl`；打开的东西（对话、文件、面板里的页）用 tab 条，外观只有 `app-shell/tabs/tab-styles.ts` 一份：选中 `bg-row-selected`，宽度随标题变化，上限 176px，关闭按钮常驻，当前 tab 自动滚进视野。
 
 **K7 输入区同一套。** 对话、频道、Bot、评论的附件图标、发送图标、占位符颜色要一致。
 

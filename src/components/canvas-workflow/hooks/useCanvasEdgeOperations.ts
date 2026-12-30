@@ -1,10 +1,6 @@
-import { useCallback, type MutableRefObject } from "react"
-import {
-  addEdge,
-  type Connection,
-  type EdgeChange,
-} from "@xyflow/react"
-import type { CanvasEdge } from "@/components/canvas-workflow/utils/canvasConversions"
+import { useCallback, type MutableRefObject } from 'react'
+import { addEdge, type Connection, type EdgeChange } from '@xyflow/react'
+import type { CanvasEdge } from '@/components/canvas-workflow/utils/canvasConversions'
 
 interface UseCanvasEdgeOperationsParams {
   edgesRef: MutableRefObject<CanvasEdge[]>
@@ -20,33 +16,36 @@ export function useCanvasEdgeOperations({
   setDirty,
 }: UseCanvasEdgeOperationsParams) {
   // Wrap onEdgesChange to prevent deletion of session edges
-  const onEdgesChange = useCallback((changes: EdgeChange<CanvasEdge>[]) => {
-    // Filter out any attempts to remove session edges (marked with data.isSessionEdge)
-    const filteredChanges = changes.filter((change) => {
-      if (change.type === "remove") {
-        const edge = edgesRef.current.find((e) => e.id === change.id)
-        if (edge?.data?.isSessionEdge) {
-          return false // Prevent deletion of session edges
+  const onEdgesChange = useCallback(
+    (changes: EdgeChange<CanvasEdge>[]) => {
+      // Filter out any attempts to remove session edges (marked with data.isSessionEdge)
+      const filteredChanges = changes.filter((change) => {
+        if (change.type === 'remove') {
+          const edge = edgesRef.current.find((e) => e.id === change.id)
+          if (edge?.data?.isSessionEdge) {
+            return false // Prevent deletion of session edges
+          }
         }
+        return true
+      })
+      if (filteredChanges.length > 0) {
+        const hasStructuralChange = filteredChanges.some((c) => c.type === 'add' || c.type === 'remove')
+        if (hasStructuralChange) setDirty(true)
       }
-      return true
-    })
-    if (filteredChanges.length > 0) {
-      const hasStructuralChange = filteredChanges.some(
-        (c) => c.type === "add" || c.type === "remove"
-      )
-      if (hasStructuralChange) setDirty(true)
-    }
-    rawOnEdgesChange(filteredChanges)
-  }, [rawOnEdgesChange, edgesRef, setDirty])
+      rawOnEdgesChange(filteredChanges)
+    },
+    [rawOnEdgesChange, edgesRef, setDirty],
+  )
 
   const onConnect = useCallback(
     (connection: Connection) => {
-      const handleSuffix = connection.sourceHandle ? `-${connection.sourceHandle}` : ""
-      setEdges((eds) => addEdge({ ...connection, id: `e-${connection.source}${handleSuffix}-${connection.target}` }, eds))
+      const handleSuffix = connection.sourceHandle ? `-${connection.sourceHandle}` : ''
+      setEdges((eds) =>
+        addEdge({ ...connection, id: `e-${connection.source}${handleSuffix}-${connection.target}` }, eds),
+      )
       setDirty(true)
     },
-    [setEdges, setDirty]
+    [setEdges, setDirty],
   )
 
   return {

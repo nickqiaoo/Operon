@@ -1,13 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useChatApi } from '@/lib/chat-api-context'
-import { useMutation } from "@tanstack/react-query"
-import { FormattedMessage } from "react-intl"
-import { Loader2 } from "lucide-react"
+import { useMutation } from '@tanstack/react-query'
+import { FormattedMessage } from 'react-intl'
+import { Loader2 } from 'lucide-react'
 
-import type { CodexToggles } from "@shared/codex-toggles"
-import { Switch } from "@/components/ui/switch"
-import { settingsKeys, useCodexToggles } from "@/lib/settings-queries"
-import { SettingsRow, SettingsSection } from "./SettingsSection"
+import type { CodexToggles } from '@shared/codex-toggles'
+import { Switch } from '@/components/ui/switch'
+import { settingsKeys, useCodexToggles } from '@/lib/settings-queries'
+import { SettingsRow, SettingsSection } from './SettingsSection'
 
 /** Operon's Codex switches. Off means Operon sends Codex nothing extra. */
 export function CodexTogglesSettings() {
@@ -40,7 +40,8 @@ export function CodexTogglesSettings() {
     >
       {isLoading ? (
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 className="h-4 w-4 animate-spin" /> <FormattedMessage id="common.loading" defaultMessage="Loading…" />
+          <Loader2 className="h-4 w-4 animate-spin" />{' '}
+          <FormattedMessage id="common.loading" defaultMessage="Loading…" />
         </div>
       ) : error || !data ? (
         <div className="flex items-center gap-2 text-xs text-destructive">
@@ -49,7 +50,12 @@ export function CodexTogglesSettings() {
       ) : (
         <div>
           <SettingsRow
-            title={<FormattedMessage id="settings.codexToggles.promptSuggestions.title" defaultMessage="Prompt suggestions" />}
+            title={
+              <FormattedMessage
+                id="settings.codexToggles.promptSuggestions.title"
+                defaultMessage="Prompt suggestions"
+              />
+            }
             description={
               <FormattedMessage
                 id="settings.codexToggles.promptSuggestions.desc"

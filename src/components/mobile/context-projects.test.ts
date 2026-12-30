@@ -3,14 +3,26 @@ import type { Project, Workspace, WorkspaceTask } from '@/stores/project-store'
 import { contextProjectGroups } from './context-projects'
 
 const spec: WorkspaceTask = {
-  id: 10, number: 1, title: 'Navigation', status: 'in_progress',
-  parentTaskId: null, specStage: 'building',
+  id: 10,
+  number: 1,
+  title: 'Navigation',
+  status: 'in_progress',
+  parentTaskId: null,
+  specStage: 'building',
 }
 const workspace = (id: number, task?: WorkspaceTask): Workspace => ({
-  id, name: `workspace ${id}`, branchName: 'main', worktreePath: `/repo/${id}`, task,
+  id,
+  name: `workspace ${id}`,
+  branchName: 'main',
+  worktreePath: `/repo/${id}`,
+  task,
 })
 const project: Project = {
-  id: 1, name: 'App', rootPath: '/repo', createdAt: 0, updatedAt: 0,
+  id: 1,
+  name: 'App',
+  rootPath: '/repo',
+  createdAt: 0,
+  updatedAt: 0,
   workspaces: [
     workspace(2, spec),
     workspace(3, { ...spec, id: 11, number: 2, parentTaskId: 10, specStage: null }),

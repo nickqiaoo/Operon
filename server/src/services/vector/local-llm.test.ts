@@ -31,9 +31,12 @@ vi.mock('node-llama-cpp', () => ({
 
 function searchEngine() {
   return {
-    searchPageFTS: () => ['first', 'second'].map((slug) => ({
-      page_slug: slug, page_type: 'cases', score: 1,
-    })),
+    searchPageFTS: () =>
+      ['first', 'second'].map((slug) => ({
+        page_slug: slug,
+        page_type: 'cases',
+        score: 1,
+      })),
     searchTimelineFTS: () => [],
     searchVector: vi.fn(async () => []),
     getPage: (type: string, slug: string) => ({ type, slug, truth: slug }),
@@ -53,13 +56,18 @@ async function disable() {
 describe('local memory model lifetime', () => {
   beforeEach(() => {
     vi.useFakeTimers()
-    vi.spyOn(getLocalLLM() as unknown as { ensureModelCacheDir(): void }, 'ensureModelCacheDir')
-      .mockImplementation(() => {})
+    vi.spyOn(getLocalLLM() as unknown as { ensureModelCacheDir(): void }, 'ensureModelCacheDir').mockImplementation(
+      () => {},
+    )
     let config: unknown = { enabled: true }
     initEmbeddingConfig({
       get: <T>() => config as T,
-      set: (_key: string, value: unknown) => { config = value },
-      delete: () => { config = undefined },
+      set: (_key: string, value: unknown) => {
+        config = value
+      },
+      delete: () => {
+        config = undefined
+      },
       keys: () => [],
       getAll: () => undefined,
       setAll: () => {},
@@ -113,7 +121,9 @@ describe('local memory model lifetime', () => {
 
   it('waits for native inference to finish before unloading on disable', async () => {
     let finish!: () => void
-    const blocked = new Promise<void>((resolve) => { finish = resolve })
+    const blocked = new Promise<void>((resolve) => {
+      finish = resolve
+    })
     native.embed.mockImplementationOnce(async () => {
       await blocked
       return { vector: [3] }

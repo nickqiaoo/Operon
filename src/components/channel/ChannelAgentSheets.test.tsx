@@ -11,7 +11,18 @@ import { MemberManageDialog } from './MemberManageDialog'
 import type { ReactNode } from 'react'
 
 vi.mock('@/hooks/useIsMobile', () => ({ useIsMobileShell: () => true }))
-const agent = { id: 1, name: 'Scout', provider: 'codex', model: 'test', permissionMode: '', instructions: '', thinkingLevel: '', env: [], canDelegate: false, createdAt: 0 }
+const agent = {
+  id: 1,
+  name: 'Scout',
+  provider: 'codex',
+  model: 'test',
+  permissionMode: '',
+  instructions: '',
+  thinkingLevel: '',
+  env: [],
+  canDelegate: false,
+  createdAt: 0,
+}
 const channel = { id: 4, name: 'design', description: '', projectId: 1, createdAt: 0 }
 const currentMember = { id: 5, channelId: 4, agentId: 1, joinedAt: 0 }
 
@@ -21,7 +32,13 @@ async function renderSheet(content: ReactNode) {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
   vi.stubGlobal('matchMedia', () => ({ matches: false, addListener() {}, removeListener() {} }))
   root = createRoot(document.createElement('div'))
-  await act(async () => root.render(<QueryClientProvider client={client}><IntlProvider locale="en">{content}</IntlProvider></QueryClientProvider>))
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={client}>
+        <IntlProvider locale="en">{content}</IntlProvider>
+      </QueryClientProvider>,
+    ),
+  )
 }
 
 afterEach(async () => {
@@ -46,7 +63,10 @@ it('opens the agent editor from the mobile management sheet and saves the select
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(name, 'Editor')
     name.dispatchEvent(new Event('input', { bubbles: true }))
   })
-  for (const [label, model] of [['Worker model', 'research'], ['Background model', 'light']]) {
+  for (const [label, model] of [
+    ['Worker model', 'research'],
+    ['Background model', 'light'],
+  ]) {
     const field = document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, model)
@@ -56,21 +76,29 @@ it('opens the agent editor from the mobile management sheet and saves the select
   const save = [...document.querySelectorAll('button')].find((button) => button.textContent === 'Save changes')
   expect(save).toBeTruthy()
   await act(async () => save!.click())
-  expect(updateAgent).toHaveBeenCalledWith(agent.id, expect.objectContaining({ name: 'Editor', model: agent.model, workerModel: 'research', backgroundModel: 'light' }))
+  expect(updateAgent).toHaveBeenCalledWith(
+    agent.id,
+    expect.objectContaining({ name: 'Editor', model: agent.model, workerModel: 'research', backgroundModel: 'light' }),
+  )
 })
 
 it('keeps the invited agent selected across a membership refresh and adds only that agent', async () => {
   const addMember = vi.fn().mockResolvedValue(undefined)
   const removeMember = vi.fn()
   useChannelStore.setState({
-    agents: [agent, { ...agent, id: 2, name: 'Writer' }], members: { 4: [currentMember] },
-    loadMembers: vi.fn().mockResolvedValue(undefined), addMember, removeMember,
+    agents: [agent, { ...agent, id: 2, name: 'Writer' }],
+    members: { 4: [currentMember] },
+    loadMembers: vi.fn().mockResolvedValue(undefined),
+    addMember,
+    removeMember,
   })
   await renderSheet(<MemberManageDialog channel={channel} onClose={vi.fn()} />)
   const choices = document.querySelectorAll<HTMLButtonElement>('[data-slot=mobile-sheet-body] button[aria-pressed]')
   expect(choices[0].getAttribute('aria-pressed')).toBe('true')
   await act(async () => choices[1].click())
-  await act(async () => { useChannelStore.setState({ members: { 4: [{ ...currentMember }] } }) })
+  await act(async () => {
+    useChannelStore.setState({ members: { 4: [{ ...currentMember }] } })
+  })
   const done = [...document.querySelectorAll('button')].find((button) => button.textContent === 'Done')
   await act(async () => done!.click())
   expect(addMember).toHaveBeenCalledWith(channel.id, 2)

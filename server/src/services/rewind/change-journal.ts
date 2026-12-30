@@ -124,7 +124,8 @@ async function record(ws: Workspace, changes: FileChange[], ended: number): Prom
     }
     if (owners.size === 0) continue
     for (const [chatId, turn] of ws.turns) {
-      if (!owners.has(chatId) || [...owners.values()].some((doubt) => doubt && doubt !== 'background')) turn.overlapped = true
+      if (!owners.has(chatId) || [...owners.values()].some((doubt) => doubt && doubt !== 'background'))
+        turn.overlapped = true
     }
   }
   for (const [chatId, rows] of byChat) await save(ws.cwd, chatId, ws.turns.get(chatId)!.messageUid, rows)
@@ -140,13 +141,19 @@ type Owners = Map<number, TurnFileChangeRecord['doubt']>
 
 const chatsOf = (tools: RunningTool[]): number[] => [...new Set(tools.map((tool) => tool.chatId))]
 
-const ownedBy = (chats: number[], doubt?: TurnFileChangeRecord['doubt']): Owners => new Map(chats.map((chatId) => [chatId, doubt]))
+const ownedBy = (chats: number[], doubt?: TurnFileChangeRecord['doubt']): Owners =>
+  new Map(chats.map((chatId) => [chatId, doubt]))
 
 async function ownersOf(ws: Workspace, change: FileChange, ended: number): Promise<Owners> {
-  const tools = [...ws.tools.values()].filter((tool) => tool.waitingSince === undefined && tool.start - tool.slack <= ended)
+  const tools = [...ws.tools.values()].filter(
+    (tool) => tool.waitingSince === undefined && tool.start - tool.slack <= ended,
+  )
   const running = tools.filter((tool) => tool.end === undefined || tool.end + tool.slack >= ws.since)
   const written = change.after
-    ? await fs.lstat(path.join(ws.cwd, change.path)).then((stat) => stat.ctimeMs, () => undefined)
+    ? await fs.lstat(path.join(ws.cwd, change.path)).then(
+        (stat) => stat.ctimeMs,
+        () => undefined,
+      )
     : undefined
   // Written again after the snapshot: the time says nothing about this change.
   const at = written !== undefined && written <= ended + 1 ? written : undefined
@@ -173,7 +180,8 @@ function amongCommands(ws: Workspace, change: FileChange, candidates: RunningToo
   if (chatsOf(candidates).length === 1) return ownedBy(chatsOf(candidates))
   const textOf = (tool: RunningTool): string => (tool.text ??= argumentText(tool.input))
   let naming = candidates.filter((tool) => namesFile(textOf(tool), change.path, ws.cwd))
-  if (naming.length === 0 && !change.after) naming = candidates.filter((tool) => namesFolderOf(textOf(tool), change.path))
+  if (naming.length === 0 && !change.after)
+    naming = candidates.filter((tool) => namesFolderOf(textOf(tool), change.path))
 
   // An MCP tool rarely writes: a command that names the file outweighs it.
   const shells = candidates.filter((tool) => tool.kind === 'shell')
@@ -193,7 +201,15 @@ export async function beginTurn(cwd: string, chatId: number, messageUid: string)
   leave(chatId)
   let ws = workspaces.get(cwd)
   if (!ws) {
-    ws = { cwd, tree: null, since: Date.now(), turns: new Map(), tools: new Map(), announced: new Map(), tail: Promise.resolve() }
+    ws = {
+      cwd,
+      tree: null,
+      since: Date.now(),
+      turns: new Map(),
+      tools: new Map(),
+      announced: new Map(),
+      tail: Promise.resolve(),
+    }
     workspaces.set(cwd, ws)
   }
   // Join before the snapshot, so another turn ending meanwhile keeps the workspace.
@@ -235,7 +251,12 @@ export async function holdTool(chatId: number, call: { id: string; name: string;
   const tool = ws.tools.get(toolKey(chatId, call.id))!
   tool.waitingSince = tool.start
   let timer: ReturnType<typeof setTimeout> | undefined
-  await Promise.race([settle(ws), new Promise((resolve) => { timer = setTimeout(resolve, MAX_HOLD_MS) })])
+  await Promise.race([
+    settle(ws),
+    new Promise((resolve) => {
+      timer = setTimeout(resolve, MAX_HOLD_MS)
+    }),
+  ])
   clearTimeout(timer)
   // It runs from now, unless it has to ask the user first.
   if (tool.end !== undefined || tool.approvalId) return
@@ -243,7 +264,12 @@ export async function holdTool(chatId: number, call: { id: string; name: string;
   tool.start = Date.now()
 }
 
-function startTool(ws: Workspace, chatId: number, call: { id: string; name: string; input: unknown }, slack: number): boolean {
+function startTool(
+  ws: Workspace,
+  chatId: number,
+  call: { id: string; name: string; input: unknown },
+  slack: number,
+): boolean {
   const kind = classifyTool(call.name, call.input, ws.cwd)
   if (kind.kind === 'read') return false
   ws.tools.set(toolKey(chatId, call.id), {
@@ -283,7 +309,8 @@ export function observePart(chatId: number, part: RuntimeStreamPart): void {
   } else if (part.type === 'tool-call') {
     // A hook got here first, or the call is already over.
     if (ws.tools.has(toolKey(chatId, part.toolCallId))) return
-    if (startTool(ws, chatId, { id: part.toolCallId, name: part.toolName, input: part.input }, REPORTED_SLACK_MS)) void settle(ws)
+    if (startTool(ws, chatId, { id: part.toolCallId, name: part.toolName, input: part.input }, REPORTED_SLACK_MS))
+      void settle(ws)
   } else if (part.type === 'tool-approval-request') {
     const { toolCallId, toolName, input } = part.toolCall
     const key = toolKey(chatId, toolCallId)
@@ -330,7 +357,12 @@ export async function writeOutsideTools(
   const saveWritten = async (): Promise<void> => {
     const changed = await write()
     if (target && changed.length > 0) {
-      await save(cwd, target.chatId, target.messageUid, changed.map((change) => ({ ...change, source: 'rewind' })))
+      await save(
+        cwd,
+        target.chatId,
+        target.messageUid,
+        changed.map((change) => ({ ...change, source: 'rewind' })),
+      )
     }
   }
   const ws = workspaces.get(cwd)

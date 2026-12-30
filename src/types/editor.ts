@@ -1,12 +1,12 @@
-import type { FileUIPart } from "ai"
-import type { SshEnvironmentRef } from "@shared/ssh-environment"
+import type { FileUIPart } from 'ai'
+import type { SshEnvironmentRef } from '@shared/ssh-environment'
 
-export type EditorTabType = "chat" | "terminal"
+export type EditorTabType = 'chat' | 'terminal'
 
 export type InputAttachment = FileUIPart & {
-  id: string  // Unique identifier to ensure effect triggers on each new attachment
-  content?: string  // Optional text content for text files
-  asText?: boolean  // When true, content is merged into the message text instead of sent as file
+  id: string // Unique identifier to ensure effect triggers on each new attachment
+  content?: string // Optional text content for text files
+  asText?: boolean // When true, content is merged into the message text instead of sent as file
 }
 
 export type EditorTab = {
@@ -44,7 +44,7 @@ export type EditorTab = {
   mountRev?: number
   // Terminal tabs (type === "terminal")
   terminalId?: string
-  launch?: string  // logical launcher, e.g. "claude"
+  launch?: string // logical launcher, e.g. "claude"
   cwd?: string
   options?: {
     autoRun?: boolean

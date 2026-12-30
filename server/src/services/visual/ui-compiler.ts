@@ -19,8 +19,13 @@ function loadCompiler(): Promise<Esbuild> {
 export async function compileUi(jsx: string): Promise<string> {
   const { transform } = await (compiler ??= loadCompiler())
   const { code } = await transform(jsx, {
-    loader: 'jsx', jsxFactory: 'h', target: 'es2020', legalComments: 'none',
-    logLevel: 'silent', minifyWhitespace: true, treeShaking: false,
+    loader: 'jsx',
+    jsxFactory: 'h',
+    target: 'es2020',
+    legalComments: 'none',
+    logLevel: 'silent',
+    minifyWhitespace: true,
+    treeShaking: false,
   })
   if (code.length > UI_MAX_PROGRAM_LENGTH) throw new Error('UI program too large')
   return code
@@ -40,10 +45,15 @@ function closePrefix(jsx: string, final: boolean): string | undefined {
     const token = jsx[i]
     if (token !== '<' && token !== '{') {
       i++
-      if (!/\s/.test(token)) { trailing.length = 0; end = i }
+      if (!/\s/.test(token)) {
+        trailing.length = 0
+        end = i
+      }
       continue
     }
-    let quote = '', depth = 0, complete = false
+    let quote = '',
+      depth = 0,
+      complete = false
     for (; i < jsx.length; i++) {
       const c = jsx[i]
       if (quote) {
@@ -52,8 +62,16 @@ function closePrefix(jsx: string, final: boolean): string | undefined {
       } else if (c === '"' || c === "'" || c === '`') quote = c
       else if (c === '{') depth++
       else if (c === '}') {
-        if (--depth === 0 && token === '{') { complete = true; i++; break }
-      } else if (c === '>' && depth === 0 && token === '<') { complete = true; i++; break }
+        if (--depth === 0 && token === '{') {
+          complete = true
+          i++
+          break
+        }
+      } else if (c === '>' && depth === 0 && token === '<') {
+        complete = true
+        i++
+        break
+      }
     }
     if (!complete) {
       if (final) return
@@ -76,7 +94,13 @@ function closePrefix(jsx: string, final: boolean): string | undefined {
   if (!end || (final && open.length)) return
   // A prefix already compiled with synthetic closing tags is also the final
   // version when the model merely finishes those tags, even with indentation.
-  return jsx.slice(0, end) + trailing.concat(open.reverse()).map(name => '\n</' + name + '>').join('')
+  return (
+    jsx.slice(0, end) +
+    trailing
+      .concat(open.reverse())
+      .map((name) => '\n</' + name + '>')
+      .join('')
+  )
 }
 
 export function prepareUiSource(source: string, final: boolean): string | undefined {
@@ -132,7 +156,10 @@ export class UiCompiler {
     if (this.closed || this.pending === undefined || this.running || this.timer) return
     const delay = this.final !== undefined || !this.lastStart ? 0 : this.lastStart + UPDATE_MS - Date.now()
     if (delay > 0) {
-      this.timer = setTimeout(() => { this.timer = undefined; this.schedule() }, delay)
+      this.timer = setTimeout(() => {
+        this.timer = undefined
+        this.schedule()
+      }, delay)
       return
     }
     // Throttle scanning as well as transforming large, highly chunked JSX.
@@ -142,19 +169,28 @@ export class UiCompiler {
     this.attempted = source
     this.lastStart = Date.now()
     this.running = true
-    void this.transform(source).then(program => {
-      if (this.closed || (this.final !== undefined && this.final !== source)) return
-      this.compiled = source
-      if (this.snapshot?.program === program) return
-      this.snapshot = { id: this.id, ordinal: this.ordinal, fallback: this.fallback, revision: ++this.revision, program }
-      this.publish()
-    }).catch(() => {
-      // A broken prefix can still grow into a valid program.
-      if (this.final === source) this.snapshot = undefined
-    }).finally(() => {
-      this.running = false
-      this.schedule()
-    })
+    void this.transform(source)
+      .then((program) => {
+        if (this.closed || (this.final !== undefined && this.final !== source)) return
+        this.compiled = source
+        if (this.snapshot?.program === program) return
+        this.snapshot = {
+          id: this.id,
+          ordinal: this.ordinal,
+          fallback: this.fallback,
+          revision: ++this.revision,
+          program,
+        }
+        this.publish()
+      })
+      .catch(() => {
+        // A broken prefix can still grow into a valid program.
+        if (this.final === source) this.snapshot = undefined
+      })
+      .finally(() => {
+        this.running = false
+        this.schedule()
+      })
   }
 
   close() {

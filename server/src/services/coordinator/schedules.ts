@@ -10,15 +10,26 @@ import { startBotWorker, workerModel } from './workers.js'
 
 const id = z.number().int().positive().safe()
 const revision = z.number().int().nonnegative().safe()
-const input = z.object({
-  id: id.optional(), revision, name: z.string().trim().min(1).max(120),
-  prompt: z.string().trim().min(1).max(16000), enabled: z.boolean(),
-  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
-  intervalMinutes: z.number().int().min(15).safe().optional(),
-  endTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
-  days: z.array(z.number().int().min(0).max(6)).min(1).max(7),
-}).strict().refine(s => s.intervalMinutes ? (s.endTime ?? '23:59') > s.time : !s.endTime,
-  'Repeat windows must end after the start time.')
+const input = z
+  .object({
+    id: id.optional(),
+    revision,
+    name: z.string().trim().min(1).max(120),
+    prompt: z.string().trim().min(1).max(16000),
+    enabled: z.boolean(),
+    time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+    intervalMinutes: z.number().int().min(15).safe().optional(),
+    endTime: z
+      .string()
+      .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+      .optional(),
+    days: z.array(z.number().int().min(0).max(6)).min(1).max(7),
+  })
+  .strict()
+  .refine(
+    (s) => (s.intervalMinutes ? (s.endTime ?? '23:59') > s.time : !s.endTime),
+    'Repeat windows must end after the start time.',
+  )
 const change = z.union([
   z.object({ action: z.literal('save'), input }).strict(),
   z.object({ action: z.literal('delete'), id, revision }).strict(),
@@ -41,12 +52,26 @@ function notify(store: CoordinatorStore, parent: number) {
 
 export function listBotSchedules(store: CoordinatorStore, parent: number): BotSchedule[] {
   botFor(store, parent)
-  return store.storage.listCronjobs().filter(job => owned(job, parent)).map(job => ({
-    id: job.id, revision: job.updatedAt, name: job.name, enabled: job.enabled, prompt: job.prompt,
-    time: job.schedule.time, intervalMinutes: job.schedule.intervalMinutes, endTime: job.schedule.endTime, days: job.schedule.days, nextRunAt: job.nextRunAt, lastRunAt: job.lastRunAt,
-    error: job.lastResult?.error, running: coordinatorLifecycle(store).runningSchedules.has(job.id),
-    lastChatId: coordinatorLifecycle(store).runningSchedules.get(job.id) || store.storage.listCronjobRuns(job.id)[0]?.chatId,
-  }))
+  return store.storage
+    .listCronjobs()
+    .filter((job) => owned(job, parent))
+    .map((job) => ({
+      id: job.id,
+      revision: job.updatedAt,
+      name: job.name,
+      enabled: job.enabled,
+      prompt: job.prompt,
+      time: job.schedule.time,
+      intervalMinutes: job.schedule.intervalMinutes,
+      endTime: job.schedule.endTime,
+      days: job.schedule.days,
+      nextRunAt: job.nextRunAt,
+      lastRunAt: job.lastRunAt,
+      error: job.lastResult?.error,
+      running: coordinatorLifecycle(store).runningSchedules.has(job.id),
+      lastChatId:
+        coordinatorLifecycle(store).runningSchedules.get(job.id) || store.storage.listCronjobRuns(job.id)[0]?.chatId,
+    }))
 }
 
 export async function changeBotSchedule(store: CoordinatorStore, parent: number, payload: unknown) {
@@ -66,11 +91,23 @@ export async function changeBotSchedule(store: CoordinatorStore, parent: number,
     const { name, prompt, time, days, enabled, intervalMinutes, endTime } = action.input
     const now = Date.now()
     const next: CronjobTask = {
-      ...current, id: current?.id ?? 0, createdAt: current?.createdAt ?? now,
-      updatedAt: Math.max(now, target.revision + 1), coordinatorChatId: parent, taskType: 'chat',
-      name, prompt, enabled, providerId: bot.provider, modelId: workerModel(bot, true),
-      schedule: { type: 'daily', days: [...new Set(days)].sort(), time,
-        ...(intervalMinutes && { intervalMinutes, endTime: endTime ?? '23:59' }) },
+      ...current,
+      id: current?.id ?? 0,
+      createdAt: current?.createdAt ?? now,
+      updatedAt: Math.max(now, target.revision + 1),
+      coordinatorChatId: parent,
+      taskType: 'chat',
+      name,
+      prompt,
+      enabled,
+      providerId: bot.provider,
+      modelId: workerModel(bot, true),
+      schedule: {
+        type: 'daily',
+        days: [...new Set(days)].sort(),
+        time,
+        ...(intervalMinutes && { intervalMinutes, endTime: endTime ?? '23:59' }),
+      },
     }
     next.nextRunAt = computeNextRunAtForJob(next, now + 1)
     store.storage.upsertCronjob(next)
@@ -78,7 +115,7 @@ export async function changeBotSchedule(store: CoordinatorStore, parent: number,
   })
   if (job && action.action === 'run') {
     if (coordinatorLifecycle(store).runningSchedules.has(job.id)) throw new CoordinatorError('chat_busy')
-    void runBotSchedule(store, job, Date.now(), true).catch(err => console.error('[BotSchedule]', err))
+    void runBotSchedule(store, job, Date.now(), true).catch((err) => console.error('[BotSchedule]', err))
   }
   notify(store, parent)
   return job?.id
@@ -108,7 +145,7 @@ export async function runBotSchedule(store: CoordinatorStore, pending: CronjobTa
   try {
     const { time, days, intervalMinutes, endTime } = job.schedule
     const cadence = intervalMinutes ? `every ${intervalMinutes} minutes from ${time} to ${endTime}` : `at ${time}`
-    const weekdays = days.map(d => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]).join(', ')
+    const weekdays = days.map((d) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]).join(', ')
     const prompt = `Scheduled task ${JSON.stringify(job.name)} ${cadence} local time (${weekdays}). Running on ${new Date(now).toString()}.\n\n${job.prompt}`
     const { turn } = await startBotWorker(store, parent, job.name, prompt, 'scheduled', { scheduleId: job.id })
     chatId = turn.chatId
@@ -127,9 +164,16 @@ export async function runBotSchedule(store: CoordinatorStore, pending: CronjobTa
     if (!owned(current, parent)) return
     const finishedAt = Date.now()
     const status = error ? 'error' : 'success'
-    store.storage.upsertCronjob({ ...current, lastRunAt: now, lastResult: {
-      status, error, finishedAt, durationMs: Math.max(0, finishedAt - now),
-    } })
+    store.storage.upsertCronjob({
+      ...current,
+      lastRunAt: now,
+      lastResult: {
+        status,
+        error,
+        finishedAt,
+        durationMs: Math.max(0, finishedAt - now),
+      },
+    })
     store.storage.addCronjobRun({ jobId: job.id, chatId, timestamp: now, title: job.name, status })
   })
   notify(store, parent)

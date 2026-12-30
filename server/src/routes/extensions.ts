@@ -1,7 +1,10 @@
 import { Hono, type Context } from 'hono'
 import { ExtensionSettingsInvalidError } from 'operon-agents'
 import * as extensions from '../services/operon-runtime/extensions.js'
-import { installMarketplaceExtension, listMarketplaceExtensions } from '../services/operon-runtime/extension-marketplace.js'
+import {
+  installMarketplaceExtension,
+  listMarketplaceExtensions,
+} from '../services/operon-runtime/extension-marketplace.js'
 
 /**
  * File-extension management API — session-independent. Drives the operon harness's
@@ -76,7 +79,8 @@ export function extensionRoutes() {
       if (body.value === undefined) return c.json({ error: 'value is required' }, 400)
       return c.json(await extensions.setExtensionSettings(c.req.param('id'), body.value))
     } catch (error) {
-      if (error instanceof ExtensionSettingsInvalidError) return c.json({ error: error.message, issues: error.issues }, 400)
+      if (error instanceof ExtensionSettingsInvalidError)
+        return c.json({ error: error.message, issues: error.issues }, 400)
       return fail(c, error)
     }
   })

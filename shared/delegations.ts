@@ -211,7 +211,11 @@ export const DEFAULT_DIRECT_PORT = 47_420
 export function isDirectAddress(value: unknown): value is string {
   if (typeof value !== 'string' || value.length > 300) return false
   let url: URL
-  try { url = new URL(value) } catch { return false }
+  try {
+    url = new URL(value)
+  } catch {
+    return false
+  }
   if ((url.protocol !== 'http:' && url.protocol !== 'https:') || !url.port || url.username || url.password) return false
   if (url.pathname !== '/' || url.search || url.hash || value.endsWith('/')) return false
   const host = url.hostname.toLowerCase()
@@ -396,6 +400,13 @@ const NODE_DENIED = /^\/api\/(e2ee|saas|remote|delegations\/local|integrations\/
 export function nodeDelegationRoute(method: string, path: string): boolean {
   if (!NODE_METHODS.has(method) || !path.startsWith('/api/')) return false
   const lower = path.toLowerCase()
-  if (lower.includes('/../') || lower.endsWith('/..') || lower.includes('/./') || lower.includes('//') || lower.includes('\\')) return false
+  if (
+    lower.includes('/../') ||
+    lower.endsWith('/..') ||
+    lower.includes('/./') ||
+    lower.includes('//') ||
+    lower.includes('\\')
+  )
+    return false
   return !NODE_DENIED.test(lower)
 }

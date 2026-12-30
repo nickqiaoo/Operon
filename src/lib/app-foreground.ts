@@ -41,7 +41,7 @@ function listen() {
   return () => {
     nativeActive = true
     document.removeEventListener('visibilitychange', visibility)
-    void native?.then(handle => handle?.remove())
+    void native?.then((handle) => handle?.remove())
   }
 }
 

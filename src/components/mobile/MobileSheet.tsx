@@ -1,12 +1,23 @@
-import { useBackHandler } from "@/hooks/useAndroidBackButton"
-import { useContext, useEffect, useRef, useState, type ReactNode, type Ref, type RefObject } from "react"
-import * as DialogPrimitive from "@radix-ui/react-dialog"
-import { ChevronLeft, X } from "lucide-react"
-import { useIntl, FormattedMessage } from "react-intl"
-import { AnimatePresence, animate, motion, useMotionTemplate, useMotionValue, type MotionValue } from "motion/react"
-import { cn } from "@/lib/utils"
-import { useNativeShellOverlay } from "@/hooks/useNativeShellOverlay"
-import { NativeFeaturesContext } from "./useMobileTabs"
+import { useBackHandler } from '@/hooks/useAndroidBackButton'
+import {
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  useEffectEvent,
+  useImperativeHandle,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+} from 'react'
+import * as DialogPrimitive from '@radix-ui/react-dialog'
+import { ChevronLeft, X } from 'lucide-react'
+import { useIntl, FormattedMessage } from 'react-intl'
+import { AnimatePresence, animate, motion, useMotionValue, type MotionValue, useTransform } from 'motion/react'
+import { cn } from '@/lib/utils'
+import { useNativeShellOverlay } from '@/hooks/useNativeShellOverlay'
+import { NativeFeaturesContext } from './useMobileTabs'
+import { useLatest } from '@/hooks/useLatest'
 
 interface MobileSheetProps {
   open: boolean
@@ -33,7 +44,7 @@ interface MobileSheetProps {
  * starts from the finger's release velocity, which is most of why it feels
  * attached to the finger rather than played back.
  */
-const SPRING = { type: "spring", stiffness: 380, damping: 30, mass: 1 } as const
+const SPRING = { type: 'spring', stiffness: 380, damping: 30, mass: 1 } as const
 /** How far past its rest the sheet stretches, at most, when pulled up. */
 const STRETCH = 72
 /** The expandable sheet's two heights, as shares of the screen. */
@@ -51,7 +62,7 @@ function scrollerOf(target: Element | null, root: HTMLElement): HTMLElement | nu
     if (!(el instanceof HTMLElement)) continue
     if (el.scrollHeight > el.clientHeight + 1) {
       const overflow = getComputedStyle(el).overflowY
-      if (overflow === "auto" || overflow === "scroll") return el
+      if (overflow === 'auto' || overflow === 'scroll') return el
     }
     if (el === root) break
   }
@@ -71,13 +82,14 @@ export function closeMobileSheets(): void {
 /** Radix owns modal focus, dismissal and scroll locking; this owns the gesture and the motion. */
 export function MobileSheet(props: MobileSheetProps) {
   const { open, onClose } = props
-  const latestClose = useRef(onClose)
-  latestClose.current = onClose
+  const closeFromOutside = useEffectEvent(onClose)
   useEffect(() => {
     if (!open) return
-    const close = () => latestClose.current()
+    const close = () => closeFromOutside()
     openSheets.add(close)
-    return () => { openSheets.delete(close) }
+    return () => {
+      openSheets.delete(close)
+    }
   }, [open])
   const { insetSheets } = useContext(NativeFeaturesContext)
   useBackHandler(open, props.onBack ?? onClose)
@@ -85,32 +97,37 @@ export function MobileSheet(props: MobileSheetProps) {
   const [exitVelocity, setExitVelocity] = useState(0)
 
   return (
-    <DialogPrimitive.Root open={open} onOpenChange={(next) => { if (!next) onClose() }}>
-    <DialogPrimitive.Portal forceMount>
-    <AnimatePresence custom={exitVelocity} onExitComplete={() => setExitVelocity(0)}>
-      {open && (
-        <div className="fixed inset-0 z-50 flex flex-col justify-end overflow-hidden">
-          <DialogPrimitive.Overlay forceMount asChild>
-          <motion.div
-            // design-ok C1: a floating sheet dims the page less, as on iOS
-            className={cn("absolute inset-0", insetSheets ? "bg-black/20" : "bg-scrim backdrop-blur-[1px]")}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-          />
-          </DialogPrimitive.Overlay>
-          <SheetPanel
-            {...props}
-            onFling={(velocity) => {
-              setExitVelocity(velocity)
-              onClose()
-            }}
-          />
-        </div>
-      )}
-    </AnimatePresence>
-    </DialogPrimitive.Portal>
+    <DialogPrimitive.Root
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose()
+      }}
+    >
+      <DialogPrimitive.Portal forceMount>
+        <AnimatePresence custom={exitVelocity} onExitComplete={() => setExitVelocity(0)}>
+          {open && (
+            <div className="fixed inset-0 z-50 flex flex-col justify-end overflow-hidden">
+              <DialogPrimitive.Overlay forceMount asChild>
+                <motion.div
+                  // design-ok C1: a floating sheet dims the page less, as on iOS
+                  className={cn('absolute inset-0', insetSheets ? 'bg-black/20' : 'bg-scrim backdrop-blur-[1px]')}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.2 }}
+                />
+              </DialogPrimitive.Overlay>
+              <SheetPanel
+                {...props}
+                onFling={(velocity) => {
+                  setExitVelocity(velocity)
+                  onClose()
+                }}
+              />
+            </div>
+          )}
+        </AnimatePresence>
+      </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
   )
 }
@@ -129,21 +146,22 @@ function SheetPanel({
   contentRef,
   showClose = true,
   testId,
-}: Omit<MobileSheetProps, "open" | "onClose"> & { onFling: (velocity: number) => void }) {
+}: Omit<MobileSheetProps, 'open' | 'onClose'> & { onFling: (velocity: number) => void }) {
   const intl = useIntl()
   // Diff, preview and other live web content share the installed shell's
   // presentation. Keep native controls out of the way until the sheet exits.
   const { insetSheets: floating } = useContext(NativeFeaturesContext)
-  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   useNativeShellOverlay(true)
   const openerRef = useRef<HTMLElement | null>(null)
-  const sheetRef = useRef<HTMLDivElement | null>(null)
+  const sheetRef = useRef<HTMLDivElement>(null)
+  useImperativeHandle<HTMLDivElement | null, HTMLDivElement | null>(contentRef, () => sheetRef.current, [])
 
   const [viewport, setViewport] = useState(() => window.innerHeight)
   useEffect(() => {
     const onResize = () => setViewport(window.innerHeight)
-    window.addEventListener("resize", onResize)
-    return () => window.removeEventListener("resize", onResize)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
   }, [])
   const collapsed = viewport * COLLAPSED_SHARE
   const extended = viewport * EXPANDED_SHARE
@@ -154,7 +172,7 @@ function SheetPanel({
   const height = useMotionValue(collapsed)
   // A short inspector should hug its contents. At the large detent keep
   // clear of the native navigation buttons, which sit above the web view.
-  const floatingLimit = useMotionTemplate`min(${height}px, 100dvh - env(safe-area-inset-top) - 4.5rem)`
+  const floatingLimit = useTransform(height, (px) => `min(${px}px, 100dvh - env(safe-area-inset-top) - 4.5rem)`)
   useEffect(() => {
     if (reduceMotion) return y.jump(0)
     if (floating && sheetRef.current) {
@@ -168,11 +186,10 @@ function SheetPanel({
   }, [y, floating, reduceMotion])
   // Follow the screen (rotation, the browser's bars). Not on `expanded`: a
   // release animates that change itself.
-  const expandedRef = useRef(expanded)
-  expandedRef.current = expanded
+  const follow = useEffectEvent(() => height.set(expanded ? extended : collapsed))
   useEffect(() => {
-    height.set(expandedRef.current ? extended : collapsed)
-  }, [collapsed, extended, height])
+    follow()
+  }, [collapsed, extended])
 
   useSheetGesture(sheetRef, {
     y,
@@ -181,21 +198,31 @@ function SheetPanel({
     extended,
     expanded,
     onSettle: (next, velocity) => {
-      if (next === "close") {
+      if (next === 'close') {
         onFling(velocity)
         return
       }
       if (expandable) {
-        setExpanded(next === "expanded")
-        void animate(height, next === "expanded" ? extended : collapsed, { ...SPRING, velocity: -velocity })
+        setExpanded(next === 'expanded')
+        void animate(height, next === 'expanded' ? extended : collapsed, { ...SPRING, velocity: -velocity })
       }
       void animate(y, 0, { ...SPRING, velocity })
     },
   })
 
   return (
-    <DialogPrimitive.Content forceMount asChild aria-describedby={undefined}
-      onEscapeKeyDown={onBack ? event => { event.preventDefault(); onBack() } : undefined}
+    <DialogPrimitive.Content
+      forceMount
+      asChild
+      aria-describedby={undefined}
+      onEscapeKeyDown={
+        onBack
+          ? (event) => {
+              event.preventDefault()
+              onBack()
+            }
+          : undefined
+      }
       onOpenAutoFocus={(event) => {
         const active = document.activeElement
         if (active instanceof HTMLElement && !sheetRef.current?.contains(active)) openerRef.current = active
@@ -208,83 +235,114 @@ function SheetPanel({
       onCloseAutoFocus={(event) => {
         event.preventDefault()
         if (openerRef.current?.isConnected) openerRef.current.focus({ preventScroll: true })
-      }}>
-    <motion.div
-      ref={(node) => {
-        sheetRef.current = node
-        if (typeof contentRef === 'function') return contentRef(node)
-        if (contentRef) contentRef.current = node
       }}
-      data-slot="mobile-sheet-content"
-      data-testid={testId}
-      onClick={(event) => event.stopPropagation()}
-      className={cn(
-        "relative box-border max-h-[80vh] w-full min-w-0 max-w-[100vw] self-center overflow-hidden rounded-t-xl border-t border-border/50 bg-background outline-none",
-        expandable && "flex max-h-none flex-col",
-        // design-ok C4: concentric with the screen's own corners, like DetentSheet
-        floating && "mb-2 flex w-[calc(100%-1rem)] max-w-[540px] flex-col rounded-t-[36px] rounded-b-[46px] border-0 [--sheet-bottom:max(1rem,env(safe-area-inset-bottom)-8px)]",
-        sheetClassName
-      )}
-      style={{
-        y,
-        height: expandable && !floating ? height : undefined,
-        maxHeight: expandable && floating ? floatingLimit : undefined,
-        // Only the keyboard occludes a floating sheet. The home indicator's
-        // clearance belongs at the end of the list, inside its scroll range.
-        paddingBottom: floating
-          ? "var(--keyboard-height, 0px)"
-          : "max(env(safe-area-inset-bottom), var(--keyboard-height))",
-        // The bottom-sheet shadow, plus a solid block of the sheet's own colour
-        // under it (spread past the sides, offset below the top corners): pulled
-        // up past rest, or overshooting on a spring, the sheet leaves the
-        // screen's bottom edge, and this is what shows there instead of the page.
-        boxShadow: floating ? "0 8px 32px rgba(0,0,0,0.14)" : "0 -8px 30px -12px rgba(0,0,0,0.4), 0 92px 0 76px var(--color-background)",
-      }}
-      variants={{ exit: (velocity: number) => ({
-        y: floating && sheetRef.current ? Math.max(y.get(), sheetRef.current.offsetHeight + 8) : viewport,
-        transition: reduceMotion ? { duration: 0 }
-          : floating && !velocity ? { duration: 0.23, ease: [0.4, 0, 0.6, 1] }
-          : { ...SPRING, velocity },
-      }) }}
-      exit="exit"
     >
-      {showClose && <DialogPrimitive.Close aria-label={intl.formatMessage({ id: "mobile.sheet.close", defaultMessage: "Close" })}
-        className={cn("absolute right-1 top-1 z-10 flex size-11 items-center justify-center rounded-full text-muted-foreground active:bg-row-hover focus-visible:ring-2 focus-visible:ring-ring",
-          (floating || titleAction) && "right-2.5 top-3.5 text-foreground/70")}>
-        <X className={floating ? "size-[18px]" : "size-4"} />
-      </DialogPrimitive.Close>}
-      <div className={cn("flex shrink-0 touch-none flex-col items-center pt-2.5", floating && "pt-1.5")}>
-        <div className={cn("h-1 w-9 rounded-full bg-muted-foreground/25", floating && "w-14 bg-foreground/20")} />
-        {title && (
-          <div className={cn("w-full px-5 pb-2 pt-3", showClose && "pr-14", (floating || titleAction || onBack) && "flex h-[52px] shrink-0 items-center py-0 pr-14")}>
-            {onBack && (
-              <button type="button" onClick={onBack} aria-label={intl.formatMessage({ id: "common.back", defaultMessage: "Back" })}
-                className="-ml-3 grid size-11 shrink-0 place-items-center rounded-full active:bg-row-hover">
-                <ChevronLeft className="size-5" />
-              </button>
-            )}
-            <DialogPrimitive.Title className={cn("min-w-0 flex-1 truncate text-base font-semibold text-foreground/90", floating && "text-xl text-foreground")}>{title}</DialogPrimitive.Title>
-            {titleAction}
-          </div>
-        )}
-      </div>
-      {!title && !titleInBody && <DialogPrimitive.Title className="sr-only"><FormattedMessage id="common.options" defaultMessage="Options" /></DialogPrimitive.Title>}
-      <div
-        data-slot="mobile-sheet-body"
+      <motion.div
+        ref={sheetRef}
+        data-slot="mobile-sheet-content"
+        data-testid={testId}
+        onClick={(event) => event.stopPropagation()}
         className={cn(
-          "max-h-[70vh] min-w-0 touch-pan-y overflow-x-hidden overflow-y-auto overscroll-contain px-3 pb-3 [-webkit-overflow-scrolling:touch]",
-          floating && "min-h-0 px-4 pb-[var(--sheet-bottom)]",
-          bodyClassName
+          'relative box-border max-h-[80vh] w-full min-w-0 max-w-[100vw] self-center overflow-hidden rounded-t-xl border-t border-border/50 bg-background outline-none',
+          expandable && 'flex max-h-none flex-col',
+          floating &&
+            // design-ok C4: concentric with the screen's own corners, like DetentSheet
+            'mb-2 flex w-[calc(100%-1rem)] max-w-[540px] flex-col rounded-t-[36px] rounded-b-[46px] border-0 [--sheet-bottom:max(1rem,env(safe-area-inset-bottom)-8px)]',
+          sheetClassName,
         )}
+        style={{
+          y,
+          height: expandable && !floating ? height : undefined,
+          maxHeight: expandable && floating ? floatingLimit : undefined,
+          // Only the keyboard occludes a floating sheet. The home indicator's
+          // clearance belongs at the end of the list, inside its scroll range.
+          paddingBottom: floating
+            ? 'var(--keyboard-height, 0px)'
+            : 'max(env(safe-area-inset-bottom), var(--keyboard-height))',
+          // The bottom-sheet shadow, plus a solid block of the sheet's own colour
+          // under it (spread past the sides, offset below the top corners): pulled
+          // up past rest, or overshooting on a spring, the sheet leaves the
+          // screen's bottom edge, and this is what shows there instead of the page.
+          boxShadow: floating
+            ? '0 8px 32px rgba(0,0,0,0.14)'
+            : '0 -8px 30px -12px rgba(0,0,0,0.4), 0 92px 0 76px var(--color-background)',
+        }}
+        variants={{
+          exit: (velocity: number) => ({
+            y: floating && sheetRef.current ? Math.max(y.get(), sheetRef.current.offsetHeight + 8) : viewport,
+            transition: reduceMotion
+              ? { duration: 0 }
+              : floating && !velocity
+                ? { duration: 0.23, ease: [0.4, 0, 0.6, 1] }
+                : { ...SPRING, velocity },
+          }),
+        }}
+        exit="exit"
       >
-        {children}
-      </div>
-    </motion.div>
+        {showClose && (
+          <DialogPrimitive.Close
+            aria-label={intl.formatMessage({ id: 'mobile.sheet.close', defaultMessage: 'Close' })}
+            className={cn(
+              'absolute right-1 top-1 z-10 flex size-11 items-center justify-center rounded-full text-muted-foreground active:bg-row-hover focus-visible:ring-2 focus-visible:ring-ring',
+              (floating || titleAction) && 'right-2.5 top-3.5 text-foreground/70',
+            )}
+          >
+            <X className={floating ? 'size-[18px]' : 'size-4'} />
+          </DialogPrimitive.Close>
+        )}
+        <div className={cn('flex shrink-0 touch-none flex-col items-center pt-2.5', floating && 'pt-1.5')}>
+          <div className={cn('h-1 w-9 rounded-full bg-muted-foreground/25', floating && 'w-14 bg-foreground/20')} />
+          {title && (
+            <div
+              className={cn(
+                'w-full px-5 pb-2 pt-3',
+                showClose && 'pr-14',
+                (floating || titleAction || onBack) && 'flex h-[52px] shrink-0 items-center py-0 pr-14',
+              )}
+            >
+              {onBack && (
+                <button
+                  type="button"
+                  onClick={onBack}
+                  aria-label={intl.formatMessage({ id: 'common.back', defaultMessage: 'Back' })}
+                  className="-ml-3 grid size-11 shrink-0 place-items-center rounded-full active:bg-row-hover"
+                >
+                  <ChevronLeft className="size-5" />
+                </button>
+              )}
+              <DialogPrimitive.Title
+                className={cn(
+                  'min-w-0 flex-1 truncate text-base font-semibold text-foreground/90',
+                  floating && 'text-xl text-foreground',
+                )}
+              >
+                {title}
+              </DialogPrimitive.Title>
+              {titleAction}
+            </div>
+          )}
+        </div>
+        {!title && !titleInBody && (
+          <DialogPrimitive.Title className="sr-only">
+            <FormattedMessage id="common.options" defaultMessage="Options" />
+          </DialogPrimitive.Title>
+        )}
+        <div
+          data-slot="mobile-sheet-body"
+          className={cn(
+            'max-h-[70vh] min-w-0 touch-pan-y overflow-x-hidden overflow-y-auto overscroll-contain px-3 pb-3 [-webkit-overflow-scrolling:touch]',
+            floating && 'min-h-0 px-4 pb-[var(--sheet-bottom)]',
+            bodyClassName,
+          )}
+        >
+          {children}
+        </div>
+      </motion.div>
     </DialogPrimitive.Content>
   )
 }
 
-type Settle = "close" | "collapsed" | "expanded"
+type Settle = 'close' | 'collapsed' | 'expanded'
 
 interface SheetGestureOptions {
   y: MotionValue<number>
@@ -305,8 +363,7 @@ interface SheetGestureOptions {
  * has taken the gesture.
  */
 function useSheetGesture(ref: RefObject<HTMLDivElement | null>, options: SheetGestureOptions) {
-  const latest = useRef(options)
-  latest.current = options
+  const latestRef = useLatest(options)
 
   useEffect(() => {
     const root = ref.current
@@ -315,7 +372,7 @@ function useSheetGesture(ref: RefObject<HTMLDivElement | null>, options: SheetGe
     let gesture: {
       startX: number
       startY: number
-      mode: "pending" | "sheet" | "native"
+      mode: 'pending' | 'sheet' | 'native'
       scroller: HTMLElement | null
       height: MotionValue<number> | null
       baseY: number
@@ -330,11 +387,11 @@ function useSheetGesture(ref: RefObject<HTMLDivElement | null>, options: SheetGe
         gesture = null
         return
       }
-      const { height, collapsed } = latest.current
+      const { height, collapsed } = latestRef.current
       gesture = {
         startX: touch.clientX,
         startY: touch.clientY,
-        mode: "pending",
+        mode: 'pending',
         scroller: scrollerOf(target, root),
         // When all rows fit below the first detent, an upward pull should
         // stretch and return. There is no taller state to collapse on the
@@ -349,7 +406,7 @@ function useSheetGesture(ref: RefObject<HTMLDivElement | null>, options: SheetGe
     // Where the finger has taken the sheet, `dy` from where the sheet took over.
     const follow = (dy: number) => {
       if (!gesture) return
-      const { y, collapsed, extended } = latest.current
+      const { y, collapsed, extended } = latestRef.current
       const { height } = gesture
       if (!height) {
         const next = gesture.baseY + dy
@@ -373,28 +430,24 @@ function useSheetGesture(ref: RefObject<HTMLDivElement | null>, options: SheetGe
 
     const onMove = (event: TouchEvent) => {
       const touch = event.touches[0]
-      if (!gesture || gesture.mode === "native" || !touch) return
+      if (!gesture || gesture.mode === 'native' || !touch) return
       const dx = touch.clientX - gesture.startX
       const dy = touch.clientY - gesture.startY
-      if (gesture.mode === "pending") {
+      if (gesture.mode === 'pending') {
         if (Math.abs(dx) < 4 && Math.abs(dy) < 4) return
-        const { expanded } = latest.current
+        const { expanded } = latestRef.current
         const { scroller, height } = gesture
         const takesSheet =
           Math.abs(dy) > Math.abs(dx) &&
-          (
-            // Collapsed, a pull up opens the sheet before anything scrolls.
-            (height != null && !expanded && dy < 0) ||
-            !scroller ||
-            (dy > 0 && scroller.scrollTop <= 0)
-          )
+          // Collapsed, a pull up opens the sheet before anything scrolls.
+          ((height != null && !expanded && dy < 0) || !scroller || (dy > 0 && scroller.scrollTop <= 0))
         if (!takesSheet) {
-          gesture.mode = "native"
+          gesture.mode = 'native'
           return
         }
-        gesture.mode = "sheet"
+        gesture.mode = 'sheet'
         // Grab it where it is, mid-animation included.
-        const { y } = latest.current
+        const { y } = latestRef.current
         y.stop()
         height?.stop()
         gesture.startY = touch.clientY
@@ -410,7 +463,7 @@ function useSheetGesture(ref: RefObject<HTMLDivElement | null>, options: SheetGe
     }
 
     const onEnd = (event: TouchEvent) => {
-      if (!gesture || gesture.mode !== "sheet") {
+      if (!gesture || gesture.mode !== 'sheet') {
         gesture = null
         return
       }
@@ -424,33 +477,33 @@ function useSheetGesture(ref: RefObject<HTMLDivElement | null>, options: SheetGe
       const offset = (last?.y ?? gesture.startY) - gesture.startY
       gesture = null
 
-      const { y, expanded, onSettle } = latest.current
+      const { y, expanded, onSettle } = latestRef.current
       const travelled = y.get()
-      if (height && (offset < -50 || velocity < -500)) return onSettle("expanded", velocity)
+      if (height && (offset < -50 || velocity < -500)) return onSettle('expanded', velocity)
       // Pulled past its resting height and let go far down or still moving: gone.
-      if (travelled > 120 || (travelled > 0 && velocity > 600)) return onSettle("close", velocity)
+      if (travelled > 120 || (travelled > 0 && velocity > 600)) return onSettle('close', velocity)
       // From full height, a pull down (even a flick) stops at rest first.
-      if (height && expanded && offset > 60) return onSettle("collapsed", velocity)
-      onSettle(height && expanded ? "expanded" : "collapsed", velocity)
+      if (height && expanded && offset > 60) return onSettle('collapsed', velocity)
+      onSettle(height && expanded ? 'expanded' : 'collapsed', velocity)
     }
 
     const onCancel = () => {
-      if (gesture?.mode === "sheet") {
-        const { expanded, onSettle } = latest.current
-        onSettle(expanded ? "expanded" : "collapsed", 0)
+      if (gesture?.mode === 'sheet') {
+        const { expanded, onSettle } = latestRef.current
+        onSettle(expanded ? 'expanded' : 'collapsed', 0)
       }
       gesture = null
     }
 
-    root.addEventListener("touchstart", onStart, { passive: true })
-    root.addEventListener("touchmove", onMove, { passive: false })
-    root.addEventListener("touchend", onEnd)
-    root.addEventListener("touchcancel", onCancel)
+    root.addEventListener('touchstart', onStart, { passive: true })
+    root.addEventListener('touchmove', onMove, { passive: false })
+    root.addEventListener('touchend', onEnd)
+    root.addEventListener('touchcancel', onCancel)
     return () => {
-      root.removeEventListener("touchstart", onStart)
-      root.removeEventListener("touchmove", onMove)
-      root.removeEventListener("touchend", onEnd)
-      root.removeEventListener("touchcancel", onCancel)
+      root.removeEventListener('touchstart', onStart)
+      root.removeEventListener('touchmove', onMove)
+      root.removeEventListener('touchend', onEnd)
+      root.removeEventListener('touchcancel', onCancel)
     }
-  }, [ref])
+  }, [latestRef, ref])
 }

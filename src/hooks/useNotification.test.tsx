@@ -13,7 +13,9 @@ const api = {
 const bot = { id: 7, name: 'Mira', avatarId: 'fox:hearts' } as const
 const agent = { providerId: 'codex', modelLabel: 'Test model', providerGroup: 'Codex' }
 const answer: UIMessage = {
-  id: 'reply', role: 'assistant', parts: [
+  id: 'reply',
+  role: 'assistant',
+  parts: [
     { type: 'text', text: 'Internal progress' },
     { type: 'dynamic-tool', toolCallId: 'a', toolName: 'read', state: 'output-available', input: {}, output: 'secret' },
     { type: 'text', text: '## **Review** ready\n\nSee the [draft](https://example.com)' },
@@ -58,7 +60,9 @@ it('uses the tab title on an older Bot server, and preserves ordinary agent copy
   expect(api.showNotification).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Mira' }))
   await complete(agent)
   expect(api.showNotification).toHaveBeenLastCalledWith({
-    title: 'Response Complete', body: 'Test model (Codex) has finished its response.', icon: 'ic_provider_openai',
+    title: 'Response Complete',
+    body: 'Test model (Codex) has finished its response.',
+    icon: 'ic_provider_openai',
   })
 })
 
@@ -66,7 +70,10 @@ it('keeps workers, unfinished replies, focused windows and opted-out completions
   await complete({ bot, botWorker: true })
   await complete({ bot }, { ...answer, parts: answer.parts.slice(0, 2) })
   await complete({ bot }, { ...answer, parts: [{ type: 'text', text: 'draft', state: 'streaming' }] })
-  await complete({ bot }, { ...answer, parts: [{ type: 'text', text: 'old', providerMetadata: { runtime: { superseded: true } } }] })
+  await complete(
+    { bot },
+    { ...answer, parts: [{ type: 'text', text: 'old', providerMetadata: { runtime: { superseded: true } } }] },
+  )
   api.isWindowFocused.mockResolvedValue(true)
   await complete({ bot })
   api.isWindowFocused.mockResolvedValue(false)

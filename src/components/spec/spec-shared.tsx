@@ -13,6 +13,7 @@ import type { SpecChatRef, SpecStage, SpecTicketBuild, SpecTicketState, SpecView
 import type { TaskListItem } from '@/types/task'
 import { isTaskRunning, RunningBars } from '@/components/task/TaskExecutionIndicator'
 import { STATUS_TONE, StatusBadge, type StatusTone } from '@/components/ui/status-badge'
+import { useMutation } from '@tanstack/react-query'
 
 /** Every mounted view of a spec shares one query; an action on one (chat card, task page) refreshes the others. */
 export function notifySpecChanged(taskId: number): void {
@@ -64,7 +65,11 @@ const STAGE_TONE: Record<SpecStage, StatusTone> = {
 
 export function SpecStageBadge({ stage, running }: { stage: SpecStage; running?: boolean }) {
   const intl = useIntl()
-  return <StatusBadge tone={STAGE_TONE[stage]} busy={running}>{stageLabel(intl, stage)}</StatusBadge>
+  return (
+    <StatusBadge tone={STAGE_TONE[stage]} busy={running}>
+      {stageLabel(intl, stage)}
+    </StatusBadge>
+  )
 }
 
 /** Who plays which part, in one line: "claude-code, codex · judge grok". */
@@ -76,7 +81,13 @@ export function SpecSeatsLine({ spec }: { spec: SpecView }) {
         id="spec.seats"
         defaultMessage="Candidates {candidates} · judge {judge} · lead {lead}"
         values={{
-          candidates: <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 align-middle">{config.candidates.map((c, i) => <ProviderLabel key={i} id={c.providerId} />)}</span>,
+          candidates: (
+            <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 align-middle">
+              {config.candidates.map((c, i) => (
+                <ProviderLabel key={i} id={c.providerId} />
+              ))}
+            </span>
+          ),
           judge: <ProviderLabel id={config.judge.providerId} />,
           lead: <ProviderLabel id={config.lead.providerId} />,
         }}
@@ -102,7 +113,9 @@ export function SpecAgentList({ spec, onOpenChat }: { spec: SpecView; onOpenChat
         aria-expanded={open}
         className="inline-flex max-w-full items-center gap-2 rounded-md py-1 text-left text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
       >
-        <ChevronRight className={cn('h-3.5 w-3.5 shrink-0 text-muted-foreground/70 transition-transform', open && 'rotate-90')} />
+        <ChevronRight
+          className={cn('h-3.5 w-3.5 shrink-0 text-muted-foreground/70 transition-transform', open && 'rotate-90')}
+        />
         <span className="shrink-0 font-medium tabular-nums">
           <FormattedMessage
             id="spec.agents.calls"
@@ -127,7 +140,7 @@ export function SpecAgentList({ spec, onOpenChat }: { spec: SpecView; onOpenChat
           {spec.agents.map((agent, i) => (
             <div key={`${agent.runId}:${agent.index}`} className="space-y-1.5">
               {agent.phase && agent.phase !== spec.agents[i - 1]?.phase && (
-                <div className={cn("heading-section px-1 pb-0.5", i > 0 && "pt-3")}>{agent.phase}</div>
+                <div className={cn('heading-section px-1 pb-0.5', i > 0 && 'pt-3')}>{agent.phase}</div>
               )}
               <AgentRow
                 runId={agent.runId}
@@ -156,21 +169,15 @@ export function SpecAgentList({ spec, onOpenChat }: { spec: SpecView; onOpenChat
  */
 export function SpecStopButton({ spec, className }: { spec: SpecView; className?: string }) {
   const intl = useIntl()
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const label = intl.formatMessage({ id: 'spec.action.stop', defaultMessage: 'Stop' })
-  const stop = async () => {
-    setBusy(true)
-    setError(null)
-    try {
-      await api.specStop(spec.taskId)
-      notifySpecChanged(spec.taskId)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setBusy(false)
-    }
-  }
+  const {
+    mutate: stop,
+    isPending: busy,
+    error,
+  } = useMutation({
+    mutationFn: () => api.specStop(spec.taskId),
+    onSuccess: () => notifySpecChanged(spec.taskId),
+  })
   return (
     <Button
       size="sm"
@@ -181,10 +188,10 @@ export function SpecStopButton({ spec, className }: { spec: SpecView; className?
         className,
       )}
       disabled={busy}
-      onClick={() => void stop()}
+      onClick={() => stop()}
       aria-label={label}
       // The failure has nowhere else to go on a button this small.
-      title={error ?? label}
+      title={error?.message ?? label}
     >
       {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Square className="h-3.5 w-3.5" />}
     </Button>
@@ -230,20 +237,16 @@ function ticketStateLabel(intl: IntlShape, state: SpecTicketState): string {
  * Where one ticket stands in the build: state, who builds and reviews it, rework
  * so far, and why it was stuck.
  */
-export function TicketBuildLine({
-  build,
-  onOpenSession,
-}: {
-  build: SpecTicketBuild
-  onOpenSession?: () => void
-}) {
+export function TicketBuildLine({ build, onOpenSession }: { build: SpecTicketBuild; onOpenSession?: () => void }) {
   const intl = useIntl()
   return (
     <div className="mt-1.5 space-y-1">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
         <span className={cn('font-medium', TICKET_TONE[build.state])}>{ticketStateLabel(intl, build.state)}</span>
         <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5 text-muted-foreground">
-          <ProviderLabel id={build.implementer}>{build.implementerModelId ? `${build.implementer} · ${build.implementerModelId}` : build.implementer}</ProviderLabel>
+          <ProviderLabel id={build.implementer}>
+            {build.implementerModelId ? `${build.implementer} · ${build.implementerModelId}` : build.implementer}
+          </ProviderLabel>
           <span>→</span>
           <ProviderLabel id={build.reviewer} />
         </span>
@@ -286,7 +289,13 @@ export function SpecCoordinatorLine({ spec }: { spec: SpecView }) {
         <FormattedMessage
           id="spec.coordinator.line"
           defaultMessage="Coordinated by {provider}"
-          values={{ provider: <ProviderLabel id={coordinator.providerId}>{coordinator.modelId ? `${coordinator.providerId} · ${coordinator.modelId}` : coordinator.providerId}</ProviderLabel> }}
+          values={{
+            provider: (
+              <ProviderLabel id={coordinator.providerId}>
+                {coordinator.modelId ? `${coordinator.providerId} · ${coordinator.modelId}` : coordinator.providerId}
+              </ProviderLabel>
+            ),
+          }}
         />
       </span>
       {active && (
@@ -295,7 +304,6 @@ export function SpecCoordinatorLine({ spec }: { spec: SpecView }) {
           <FormattedMessage id="spec.coordinator.working" defaultMessage="working" />
         </span>
       )}
-
     </div>
   )
 }
@@ -332,7 +340,10 @@ export function SpecBuildSummary({ spec }: { spec: SpecView }) {
  * building), or "Blocked" when something waits on a person. A ticket shows only
  * "Blocked" — its column already says the rest.
  */
-type SpecCardTask = Pick<TaskListItem, 'specStage' | 'specProgress' | 'ticketState' | 'status' | 'archivedAt' | 'executionStatus'>
+type SpecCardTask = Pick<
+  TaskListItem,
+  'specStage' | 'specProgress' | 'ticketState' | 'status' | 'archivedAt' | 'executionStatus'
+>
 
 function specCardBlocked(task: SpecCardTask): boolean {
   return task.ticketState === 'blocked' || (task.specProgress?.blocked ?? 0) > 0
@@ -351,7 +362,11 @@ export function specCardBadgeShown(task: SpecCardTask): boolean {
   return !(task.specStage === 'building' && !task.specProgress)
 }
 
-export function SpecCardBadge({ task, className, bare = false }: {
+export function SpecCardBadge({
+  task,
+  className,
+  bare = false,
+}: {
   task: SpecCardTask
   className?: string
   /**
@@ -378,8 +393,16 @@ export function SpecCardBadge({ task, className, bare = false }: {
   return (
     <span className={cn(STATUS_TONE[STAGE_TONE[task.specStage]], shape, 'tabular-nums', className)}>
       {isTaskRunning(task) && <RunningBars small />}
-      {bare && !isTaskRunning(task) && task.specStage === 'failed' && <AlertCircle className="h-3 w-3 shrink-0" aria-hidden />}
-      <span className={bare ? 'truncate' : undefined} title={bare ? stageLabel(intl, task.specStage) + progress : undefined}>{stageLabel(intl, task.specStage)}{progress}</span>
+      {bare && !isTaskRunning(task) && task.specStage === 'failed' && (
+        <AlertCircle className="h-3 w-3 shrink-0" aria-hidden />
+      )}
+      <span
+        className={bare ? 'truncate' : undefined}
+        title={bare ? stageLabel(intl, task.specStage) + progress : undefined}
+      >
+        {stageLabel(intl, task.specStage)}
+        {progress}
+      </span>
     </span>
   )
 }

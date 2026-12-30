@@ -1,6 +1,6 @@
-import { useContext, useState } from 'react';
-import { FormattedMessage } from 'react-intl';
-import { QueryClientContext, useQuery } from '@tanstack/react-query';
+import { useContext, useState } from 'react'
+import { FormattedMessage } from 'react-intl'
+import { QueryClientContext, useQuery } from '@tanstack/react-query'
 import {
   ChevronDownIcon,
   ClipboardIcon,
@@ -9,25 +9,25 @@ import {
   MousePointerClickIcon,
   Package,
   TextQuoteIcon,
-} from 'lucide-react';
-import type { McpAppInfo } from '@shared/mcp-apps';
-import { SkillIcon } from '@/components/icons/SkillIcon';
-import { UserMessageText } from './UserMessageText';
-import { AppIcon } from '@/components/mcp-apps/AppIcon';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { MarkdownRenderer } from '@/components/ui/markdown-renderer';
-import { useChatNodeId } from '@/lib/chat-api-context';
+} from 'lucide-react'
+import type { McpAppInfo } from '@shared/mcp-apps'
+import { SkillIcon } from '@/components/icons/SkillIcon'
+import { UserMessageText } from './UserMessageText'
+import { AppIcon } from '@/components/mcp-apps/AppIcon'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { MarkdownRenderer } from '@/components/ui/markdown-renderer'
+import { useChatNodeId } from '@/lib/chat-api-context'
 import {
   parseContextBlocks,
   partitionContextBlocks,
   type CardBlockKind,
   type CardBlockView,
   type MentionBlockView,
-} from '@/lib/context-blocks';
-import { appCatalog } from '@/lib/mcp-app-queries';
-import { installedPluginsOn } from '@/lib/plugin-queries';
-import { cn } from '@/lib/utils';
-import type { OperonPluginDTO } from '@/types/plugin';
+} from '@/lib/context-blocks'
+import { appCatalog } from '@/lib/mcp-app-queries'
+import { installedPluginsOn } from '@/lib/plugin-queries'
+import { cn } from '@/lib/utils'
+import type { OperonPluginDTO } from '@/types/plugin'
 
 /**
  * The context a user sent along with a prompt — selected text, a line comment,
@@ -44,20 +44,20 @@ const ICONS: Record<CardBlockKind, typeof TextQuoteIcon> = {
   annotation: MousePointerClickIcon,
   'pasted-text': ClipboardIcon,
   file: FileTextIcon,
-};
+}
 
 function BlockLabel({ kind }: { kind: CardBlockKind }) {
   switch (kind) {
     case 'selected-text':
-      return <FormattedMessage id="editor.context.selectedText" defaultMessage="Selected text" />;
+      return <FormattedMessage id="editor.context.selectedText" defaultMessage="Selected text" />
     case 'line-comment':
-      return <FormattedMessage id="editor.context.lineComment" defaultMessage="Line comment" />;
+      return <FormattedMessage id="editor.context.lineComment" defaultMessage="Line comment" />
     case 'annotation':
-      return <FormattedMessage id="editor.context.annotation" defaultMessage="Annotation" />;
+      return <FormattedMessage id="editor.context.annotation" defaultMessage="Annotation" />
     case 'pasted-text':
-      return <FormattedMessage id="editor.context.pastedText" defaultMessage="Pasted text" />;
+      return <FormattedMessage id="editor.context.pastedText" defaultMessage="Pasted text" />
     case 'file':
-      return <FormattedMessage id="editor.context.file" defaultMessage="File" />;
+      return <FormattedMessage id="editor.context.file" defaultMessage="File" />
   }
 }
 
@@ -66,8 +66,8 @@ function firstLine(content: string): string {
   const line = content
     .split('\n')
     .map((l) => l.replace(/^>\s?/, '').trim())
-    .find((l) => l.length > 0);
-  return line ?? '';
+    .find((l) => l.length > 0)
+  return line ?? ''
 }
 
 function findMentionIcon(
@@ -75,14 +75,14 @@ function findMentionIcon(
   plugins: readonly OperonPluginDTO[] | undefined,
   apps: readonly McpAppInfo[] | undefined,
 ): string | undefined {
-  const { pluginId, app, name } = view.mention;
-  const appLower = app.toLowerCase();
+  const { pluginId, app, name } = view.mention
+  const appLower = app.toLowerCase()
   const matchedPlugin = plugins?.find(
     (p) => (pluginId && p.id === pluginId) || p.displayName.toLowerCase() === appLower,
-  );
-  if (matchedPlugin?.logo) return matchedPlugin.logo;
+  )
+  if (matchedPlugin?.logo) return matchedPlugin.logo
 
-  const targetPluginId = matchedPlugin?.id ?? pluginId;
+  const targetPluginId = matchedPlugin?.id ?? pluginId
   const matchedApp = apps?.find(
     (a) =>
       Boolean(a.icon) &&
@@ -90,22 +90,22 @@ function findMentionIcon(
         a.title?.toLowerCase() === appLower ||
         a.id.toLowerCase() === appLower ||
         (view.kind === 'plugin-mention' && a.title?.toLowerCase() === name.toLowerCase())),
-  );
-  return matchedApp?.icon;
+  )
+  return matchedApp?.icon
 }
 
 function MentionTagItems({
   views,
   resolveIcon,
 }: {
-  views: readonly MentionBlockView[];
-  resolveIcon?: (view: MentionBlockView) => string | undefined;
+  views: readonly MentionBlockView[]
+  resolveIcon?: (view: MentionBlockView) => string | undefined
 }) {
   return (
     <>
       {views.map((view, index) => {
-        const icon = resolveIcon?.(view);
-        const isPlugin = view.kind === 'plugin-mention';
+        const icon = resolveIcon?.(view)
+        const isPlugin = view.kind === 'plugin-mention'
         return (
           <span
             key={`${view.kind}-${view.mention.app}-${view.mention.name}-${index}`}
@@ -122,22 +122,19 @@ function MentionTagItems({
             )}
             <span className="min-w-0 max-w-[240px] truncate">{view.mention.name}</span>
           </span>
-        );
+        )
       })}
     </>
-  );
+  )
 }
 
 function MentionTagsWithIcons({ views }: { views: readonly MentionBlockView[] }) {
-  const nodeId = useChatNodeId();
-  const pluginsQuery = useQuery(installedPluginsOn(nodeId));
-  const appsQuery = useQuery(appCatalog(nodeId));
+  const nodeId = useChatNodeId()
+  const pluginsQuery = useQuery(installedPluginsOn(nodeId))
+  const appsQuery = useQuery(appCatalog(nodeId))
   return (
-    <MentionTagItems
-      views={views}
-      resolveIcon={(view) => findMentionIcon(view, pluginsQuery.data, appsQuery.data)}
-    />
-  );
+    <MentionTagItems views={views} resolveIcon={(view) => findMentionIcon(view, pluginsQuery.data, appsQuery.data)} />
+  )
 }
 
 /**
@@ -145,10 +142,10 @@ function MentionTagsWithIcons({ views }: { views: readonly MentionBlockView[] })
  * baseline-aligned text row (no box or border).
  */
 function UserMentionTags({ views }: { views: readonly MentionBlockView[] }) {
-  const queryClient = useContext(QueryClientContext);
-  if (views.length === 0) return null;
-  if (!queryClient) return <MentionTagItems views={views} />;
-  return <MentionTagsWithIcons views={views} />;
+  const queryClient = useContext(QueryClientContext)
+  if (views.length === 0) return null
+  if (!queryClient) return <MentionTagItems views={views} />
+  return <MentionTagsWithIcons views={views} />
 }
 
 function TranscriptQuote({ content }: { content: string }) {
@@ -163,14 +160,14 @@ function TranscriptQuote({ content }: { content: string }) {
         {content.replace(/^> /gm, '')}
       </CollapsibleContent>
     </Collapsible>
-  );
+  )
 }
 
 function ContextBlockCard({ view }: { view: CardBlockView }) {
-  const [open, setOpen] = useState(false);
-  const Icon = ICONS[view.kind];
-  const detail = view.location ?? firstLine(view.content);
-  const hasBody = view.content.trim().length > 0;
+  const [open, setOpen] = useState(false)
+  const Icon = ICONS[view.kind]
+  const detail = view.location ?? firstLine(view.content)
+  const hasBody = view.content.trim().length > 0
 
   return (
     <Collapsible
@@ -215,32 +212,36 @@ function ContextBlockCard({ view }: { view: CardBlockView }) {
         </CollapsibleContent>
       )}
     </Collapsible>
-  );
+  )
 }
 
 function UserContextBlocks({ cards }: { cards: readonly CardBlockView[] }) {
-  if (cards.length === 0) return null;
+  if (cards.length === 0) return null
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-1.5">
-      {cards.map((view, index) => (
-        view.kind === 'selected-text' && !view.location
-          ? <TranscriptQuote key={index} content={view.content} />
-          : <ContextBlockCard key={`${view.kind}-${view.location ?? index}-${index}`} view={view} />
-      ))}
+      {cards.map((view, index) =>
+        view.kind === 'selected-text' && !view.location ? (
+          <TranscriptQuote key={index} content={view.content} />
+        ) : (
+          <ContextBlockCard key={`${view.kind}-${view.location ?? index}-${index}`} view={view} />
+        ),
+      )}
     </div>
-  );
+  )
 }
 
-const skillTagPattern = /\[skill:([\w-]+)\]/g;
+const skillTagPattern = /\[skill:([\w-]+)\]/g
 
 function parseSkillTags(text: string): { skills: string[]; cleanText: string } {
-  const skills: string[] = [];
-  const cleanText = text.replace(skillTagPattern, (_, name: string) => {
-    skills.push(name);
-    return '';
-  }).trim();
-  return { skills, cleanText };
+  const skills: string[] = []
+  const cleanText = text
+    .replace(skillTagPattern, (_, name: string) => {
+      skills.push(name)
+      return ''
+    })
+    .trim()
+  return { skills, cleanText }
 }
 
 function SkillTag({ name }: { name: string }) {
@@ -252,16 +253,20 @@ function SkillTag({ name }: { name: string }) {
       <SkillIcon className="size-4 shrink-0 self-center" />
       <span className="min-w-0 max-w-[240px] truncate">{name}</span>
     </span>
-  );
+  )
 }
 
-export function UserMessageWithContext({ text, steer, botBubble }: {
-  text: string;
-  steer?: boolean;
-  botBubble?: boolean;
+export function UserMessageWithContext({
+  text,
+  steer,
+  botBubble,
+}: {
+  text: string
+  steer?: boolean
+  botBubble?: boolean
 }) {
-  const { blocks, body, comments } = parseContextBlocks(text, { steer });
-  const { cards, mentions } = partitionContextBlocks(blocks);
+  const { blocks, body, comments } = parseContextBlocks(text, { steer })
+  const { cards, mentions } = partitionContextBlocks(blocks)
   if (comments) {
     return (
       <>
@@ -278,23 +283,23 @@ export function UserMessageWithContext({ text, steer, botBubble }: {
           </div>
         ))}
       </>
-    );
+    )
   }
-  const { skills, cleanText } = parseSkillTags(body);
+  const { skills, cleanText } = parseSkillTags(body)
   return (
     <>
       <UserContextBlocks cards={cards} />
       {mentions.length > 0 || skills.length > 0 ? (
         <div className="flex items-baseline flex-wrap gap-x-1.5 gap-y-1">
           <UserMentionTags views={mentions} />
-          {skills.map((name) => <SkillTag key={name} name={name} />)}
+          {skills.map((name) => (
+            <SkillTag key={name} name={name} />
+          ))}
           {cleanText && <UserMessageText text={cleanText} />}
         </div>
       ) : (
-        body && (botBubble
-          ? <span className="whitespace-pre-wrap">{body}</span>
-          : <UserMessageText text={body} />)
+        body && (botBubble ? <span className="whitespace-pre-wrap">{body}</span> : <UserMessageText text={body} />)
       )}
     </>
-  );
+  )
 }

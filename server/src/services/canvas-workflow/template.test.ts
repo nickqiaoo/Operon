@@ -3,7 +3,11 @@ import { buildScope, evaluateCondition, parseOutputValue, renderTemplate } from 
 import type { CanvasNode } from '../../types/canvas-workflow.js'
 
 const node = (id: string, name: string): CanvasNode => ({
-  id, name, type: 'input', position: { x: 0, y: 0 }, data: { prompt: '' },
+  id,
+  name,
+  type: 'input',
+  position: { x: 0, y: 0 },
+  data: { prompt: '' },
 })
 
 describe('parseOutputValue', () => {
@@ -27,7 +31,10 @@ describe('parseOutputValue', () => {
 
 describe('buildScope', () => {
   it('publishes every completed node by name, sanitizing odd names', () => {
-    const outputs = new Map([['n1', 'alpha'], ['n2', '{"ok": true}']])
+    const outputs = new Map([
+      ['n1', 'alpha'],
+      ['n2', '{"ok": true}'],
+    ])
     const scope = buildScope(undefined, outputs, [node('n1', 'first step'), node('n2', 'review')])
     expect(scope.first_step).toBe('alpha')
     expect(scope.review).toEqual({ ok: true })

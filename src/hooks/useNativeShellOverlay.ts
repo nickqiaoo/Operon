@@ -1,5 +1,5 @@
-import { useEffect, useSyncExternalStore } from "react"
-import { hasNativeTabBar } from "@/lib/native"
+import { useEffect, useSyncExternalStore } from 'react'
+import { hasNativeTabBar } from '@/lib/native'
 
 // Full-screen web overlays (bottom sheets, the phone thread panel) can't cover
 // the native tab bar — it is a real view above the web view — so while one is
@@ -43,10 +43,18 @@ export function useNativeShellOverlay(active: boolean, options?: { fullscreen?: 
 
 /** How many overlays currently hold a slot. */
 export function useNativeShellOverlayCount(): number {
-  return useSyncExternalStore(subscribe, () => overlayCount, () => 0)
+  return useSyncExternalStore(
+    subscribe,
+    () => overlayCount,
+    () => 0,
+  )
 }
 
 /** How many of them cover the whole screen, native top bar included. */
 export function useNativeShellFullscreenCount(): number {
-  return useSyncExternalStore(subscribe, () => fullscreenCount, () => 0)
+  return useSyncExternalStore(
+    subscribe,
+    () => fullscreenCount,
+    () => 0,
+  )
 }

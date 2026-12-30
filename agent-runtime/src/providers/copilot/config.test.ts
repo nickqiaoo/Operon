@@ -28,11 +28,13 @@ describe('copilotModeAsksApproval', () => {
 
 describe('copilotThinkingLevels', () => {
   it('offers every level the models list, weakest first', () => {
-    expect(copilotThinkingLevels([
-      { id: 'auto', name: 'Auto', supportedEffortLevels: [] },
-      { id: 'a', name: 'A', supportedEffortLevels: ['max', 'low'] },
-      { id: 'b', name: 'B', supportedEffortLevels: ['low', 'xhigh'] },
-    ])).toEqual([
+    expect(
+      copilotThinkingLevels([
+        { id: 'auto', name: 'Auto', supportedEffortLevels: [] },
+        { id: 'a', name: 'A', supportedEffortLevels: ['max', 'low'] },
+        { id: 'b', name: 'B', supportedEffortLevels: ['low', 'xhigh'] },
+      ]),
+    ).toEqual([
       { id: 'low', name: 'Low' },
       { id: 'xhigh', name: 'Extra High' },
       { id: 'max', name: 'Max' },

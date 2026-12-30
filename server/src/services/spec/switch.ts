@@ -61,7 +61,6 @@ export function roleName(sw: Pick<SpecSwitch, 'role' | 'index' | 'ticketKey'>): 
   return sw.ticketKey ? `the ${sw.role} of ${sw.ticketKey}` : `the ${sw.role}`
 }
 
-
 /** Every seat a person can switch, as the panel lists them. Pure, for tests. */
 export function specSeats(config: SpecRunConfig, build: readonly SpecTicketBuild[]): SpecSeatView[] {
   const full = withBuildDefaults(config)
@@ -88,7 +87,9 @@ export function specSeats(config: SpecRunConfig, build: readonly SpecTicketBuild
 }
 
 function implementerSeat(entry: SpecTicketBuild): SpecSeat {
-  return entry.implementerModelId ? { providerId: entry.implementer, modelId: entry.implementerModelId } : { providerId: entry.implementer }
+  return entry.implementerModelId
+    ? { providerId: entry.implementer, modelId: entry.implementerModelId }
+    : { providerId: entry.implementer }
 }
 
 /** Who plays a role now; null when the switch names a seat the spec does not have. */
@@ -119,15 +120,21 @@ function validate(run: SpecRun, spec: Task, sw: SpecSwitch): { to: SpecSeat; fro
   if (!usableProviders().includes(providerId)) throw new SpecError(`${providerId} is not installed or usable here`)
   const to: SpecSeat = sw.to.modelId?.trim() ? { providerId, modelId: sw.to.modelId.trim() } : { providerId }
   if (sw.ticketKey) {
-    if (sw.role !== 'implementer' && sw.role !== 'reviewer') throw new SpecError(`A ticket has an implementer and a reviewer, not a ${sw.role}`)
+    if (sw.role !== 'implementer' && sw.role !== 'reviewer')
+      throw new SpecError(`A ticket has an implementer and a reviewer, not a ${sw.role}`)
     const entry = run.build.find((b) => b.key === sw.ticketKey)
     if (!entry) throw new SpecError(`Spec #${spec.number} has no ticket ${sw.ticketKey}`)
     if (entry.state === 'merged') throw new SpecError(`${sw.ticketKey} is already merged`)
     if (isTicketUnderReview(entry.taskId)) {
-      throw new SpecError(`${sw.ticketKey} is being reviewed right now; switch it once the review is back (or stop the spec first)`)
+      throw new SpecError(
+        `${sw.ticketKey} is being reviewed right now; switch it once the review is back (or stop the spec first)`,
+      )
     }
   }
-  if (sw.role === 'candidate' && !(Number.isInteger(sw.index) && (sw.index as number) >= 0 && (sw.index as number) < run.config.candidates.length)) {
+  if (
+    sw.role === 'candidate' &&
+    !(Number.isInteger(sw.index) && (sw.index as number) >= 0 && (sw.index as number) < run.config.candidates.length)
+  ) {
     throw new SpecError(`Spec #${spec.number} has ${run.config.candidates.length} candidates; say which one`)
   }
   if (DESIGN_ROLES.includes(sw.role) && isDesignRunActive(spec.id)) {
@@ -144,14 +151,24 @@ function validate(run: SpecRun, spec: Task, sw: SpecSwitch): { to: SpecSeat; fro
  * its worktree as it is, and the new agent is told to build on it. Waiting
  * tickets just change hands.
  */
-async function reassignTicket(storage: BuildStorage, spec: Task, entry: SpecTicketBuild, config: SpecRunConfig, to: SpecSeat): Promise<void> {
+async function reassignTicket(
+  storage: BuildStorage,
+  spec: Task,
+  entry: SpecTicketBuild,
+  config: SpecRunConfig,
+  to: SpecSeat,
+): Promise<void> {
   const ticket = storage.taskGet(entry.taskId)
   if (!ticket) throw new SpecError(`Ticket ${entry.key} is gone`)
   const agent = getOrCreateSpecBuilder(storage, to)
   const underway = entry.state !== 'waiting'
   endTicketRow(spec.id, ticket.id, { error: `Handed to ${seatName(to)}` })
   if (ticket.executionChatId != null) await detachTaskSession(ticket.id)
-  storage.taskUpdate(ticket.id, { assignedAgentId: agent.id, ...(underway ? { status: 'todo' } : {}) }, { type: 'system', name: 'OperonSpec' })
+  storage.taskUpdate(
+    ticket.id,
+    { assignedAgentId: agent.id, ...(underway ? { status: 'todo' } : {}) },
+    { type: 'system', name: 'OperonSpec' },
+  )
   const fields = builderFields(config, to)
   patchTicket(storage, spec.id, ticket.id, {
     implementer: fields.implementer,
@@ -227,7 +244,8 @@ export async function switchSpecSeat(
     else patchTicket(storage, spec.id, entry.taskId, { reviewer: to.providerId, reviewerModelId: to.modelId })
   } else if (signed && sw.role === 'implementer') {
     // The spec's builder: every ticket not started yet goes to it too.
-    for (const entry of run.build.filter((b) => b.state === 'waiting')) await reassignTicket(storage, spec, entry, built, to)
+    for (const entry of run.build.filter((b) => b.state === 'waiting'))
+      await reassignTicket(storage, spec, entry, built, to)
   } else if (signed && sw.role === 'reviewer') {
     for (const entry of run.build.filter((b) => b.state !== 'merged' && !isTicketUnderReview(b.taskId))) {
       patchTicket(storage, spec.id, entry.taskId, { reviewer: to.providerId, reviewerModelId: to.modelId })
@@ -262,7 +280,13 @@ export async function switchSpecSeat(
 // ---------------------------------------------------------------------------
 
 /** spec_propose_switch: the coordinator asks the user to move a role to another agent. */
-export function proposeSwitch(storage: BuildStorage, spec: Task, sw: SpecSwitch, reason: string, actorName: string): string {
+export function proposeSwitch(
+  storage: BuildStorage,
+  spec: Task,
+  sw: SpecSwitch,
+  reason: string,
+  actorName: string,
+): string {
   const run = storage.specRunGet(spec.id)
   if (!run) throw new SpecError(`#${spec.number} is not a spec`)
   const why = reason.trim()
@@ -282,7 +306,12 @@ export function proposeSwitch(storage: BuildStorage, spec: Task, sw: SpecSwitch,
   settleFailure(spec.id)
   const body = `Proposes switching ${roleName(sw)} from ${seatName(from)} to ${seatName(to)}: ${why}`
   storage.taskAppendActivity(spec.id, { kind: 'comment', actorType: 'agent', actorId: null, actorName, body })
-  notifySpec(storage, spec, 'spec_blocked', `The coordinator of #${spec.number} asks to switch ${roleName(sw)} from ${seatName(from)} to ${seatName(to)}: ${why}`)
+  notifySpec(
+    storage,
+    spec,
+    'spec_blocked',
+    `The coordinator of #${spec.number} asks to switch ${roleName(sw)} from ${seatName(from)} to ${seatName(to)}: ${why}`,
+  )
   broadcastTask(storage, spec.id)
   return (
     'Asked the user. If they agree, the switch is made and the work carries on on the new agent — nothing more for you to do. ' +
@@ -298,14 +327,25 @@ export async function acceptSwitchProposal(storage: BuildStorage, specId: number
 }
 
 /** The user said no: the coordinator hears so and decides what else to do. */
-export async function dismissSwitchProposal(storage: BuildStorage, specId: number, actor: TaskActor, note?: string): Promise<void> {
+export async function dismissSwitchProposal(
+  storage: BuildStorage,
+  specId: number,
+  actor: TaskActor,
+  note?: string,
+): Promise<void> {
   const spec = storage.taskGet(specId)
   const proposal = spec ? storage.specRunGet(specId)?.proposal : null
   if (!spec || !proposal) throw new SpecError('There is no switch waiting for an answer')
   storage.specRunUpdate(specId, { proposal: null })
   settleSpecNotice(storage, specId, 'spec_blocked')
   const body = `Declined switching ${roleName(proposal)} to ${seatName(proposal.to)}${note?.trim() ? `: ${note.trim()}` : ''}`
-  storage.taskAppendActivity(specId, { kind: 'comment', actorType: actor.type, actorId: actor.id, actorName: actor.name, body })
+  storage.taskAppendActivity(specId, {
+    kind: 'comment',
+    actorType: actor.type,
+    actorId: actor.id,
+    actorName: actor.name,
+    body,
+  })
   broadcastTask(storage, specId)
   await wakeCoordinator(
     storage,

@@ -9,25 +9,25 @@ import type {
   SharedV3Warning,
   JSONObject,
   JSONValue,
-} from '@ai-sdk/provider';
-import { randomUUID } from 'node:crypto';
+} from '@ai-sdk/provider'
+import { randomUUID } from 'node:crypto'
 
 /**
  * Metadata about tool executions during a turn
  */
 export interface ToolExecutionStats {
   /** Total number of tool calls executed */
-  totalCalls: number;
+  totalCalls: number
   /** Breakdown by tool type */
   byType: {
-    commands: number;
-    fileChanges: number;
-    mcpTools: number;
-    webSearches: number;
-    collabAgents: number;
-  };
+    commands: number
+    fileChanges: number
+    mcpTools: number
+    webSearches: number
+    collabAgents: number
+  }
   /** Total execution time in milliseconds (when available) */
-  totalDurationMs: number;
+  totalDurationMs: number
 }
 
 /**
@@ -43,171 +43,172 @@ export interface ToolExecutionStats {
  */
 export interface CodexUsageMetadata {
   /** The model used for this turn */
-  model: string;
+  model: string
   /** Thread identifier */
-  threadId: string;
+  threadId: string
   /** Turn identifier */
-  turnId: string;
+  turnId: string
   /** Turn completion status */
-  status: string;
+  status: string
   /** Tool execution statistics */
-  toolStats: ToolExecutionStats;
+  toolStats: ToolExecutionStats
   /** Whether reasoning was used in this turn */
-  hasReasoning: boolean;
+  hasReasoning: boolean
   /** ISO timestamp when the turn completed */
-  completedAt: string;
+  completedAt: string
 }
 
-export type CodexAccountInfo =
-  | { type: 'apiKey' }
-  | { type: 'chatgpt'; email: string; planType: string };
+export type CodexAccountInfo = { type: 'apiKey' } | { type: 'chatgpt'; email: string; planType: string }
 
 export interface CodexRateLimitWindow {
-  usedPercent: number;
-  windowDurationMins: number | null;
-  resetsAt: number | null;
+  usedPercent: number
+  windowDurationMins: number | null
+  resetsAt: number | null
 }
 
 export interface CodexCreditsSnapshot {
-  hasCredits: boolean;
-  unlimited: boolean;
-  balance: string | null;
+  hasCredits: boolean
+  unlimited: boolean
+  balance: string | null
 }
 
 export interface CodexRateLimitSnapshot {
-  limitId: string | null;
-  limitName: string | null;
-  primary: CodexRateLimitWindow | null;
-  secondary: CodexRateLimitWindow | null;
-  credits: CodexCreditsSnapshot | null;
-  planType: string | null;
+  limitId: string | null
+  limitName: string | null
+  primary: CodexRateLimitWindow | null
+  secondary: CodexRateLimitWindow | null
+  credits: CodexCreditsSnapshot | null
+  planType: string | null
 }
 
 export function createUsage(metadata?: CodexUsageMetadata): LanguageModelV3Usage {
-  const raw = metadata ? (JSON.parse(JSON.stringify(metadata)) as JSONObject) : undefined;
+  const raw = metadata ? (JSON.parse(JSON.stringify(metadata)) as JSONObject) : undefined
   return {
     inputTokens: { total: 0, noCache: undefined, cacheRead: undefined, cacheWrite: undefined },
     outputTokens: { total: 0, text: undefined, reasoning: undefined },
     raw,
-  };
+  }
 }
 
 export interface TurnError {
-  code?: string;
-  message?: string;
-  codexErrorInfo?: string;
-  additionalDetails?: unknown;
+  code?: string
+  message?: string
+  codexErrorInfo?: string
+  additionalDetails?: unknown
 }
 
 export function mapFinishReason(status?: string, error?: TurnError | null): LanguageModelV3FinishReason {
   switch (status) {
     case 'completed':
-      return { unified: 'stop', raw: status };
+      return { unified: 'stop', raw: status }
     case 'interrupted':
-      return { unified: 'stop', raw: status };
+      return { unified: 'stop', raw: status }
     case 'failed':
-      return { unified: 'error', raw: error ? JSON.stringify(error) : status };
+      return { unified: 'error', raw: error ? JSON.stringify(error) : status }
     default:
-      return { unified: 'other', raw: status };
+      return { unified: 'other', raw: status }
   }
 }
 
 /** Token usage breakdown from Codex thread/tokenUsage/updated */
 export interface TokenUsageBreakdown {
-  inputTokens: number;
-  outputTokens: number;
-  cachedInputTokens: number;
-  reasoningOutputTokens: number;
-  totalTokens: number;
+  inputTokens: number
+  outputTokens: number
+  cachedInputTokens: number
+  reasoningOutputTokens: number
+  totalTokens: number
 }
 
 export interface ThreadTokenUsage {
-  last: TokenUsageBreakdown;
-  total: TokenUsageBreakdown;
-  modelContextWindow?: number | null;
+  last: TokenUsageBreakdown
+  total: TokenUsageBreakdown
+  modelContextWindow?: number | null
 }
 
 export interface StreamEmitterOptions {
-  threadId: string;
-  turnId: string;
-  modelId: string;
-  includeRawChunks?: boolean;
+  threadId: string
+  turnId: string
+  modelId: string
+  includeRawChunks?: boolean
 }
 
 const isInvalidStateError = (error: unknown): boolean => {
-  if (!(error instanceof TypeError)) return false;
-  const withCode = error as { code?: unknown };
-  if (withCode.code === 'ERR_INVALID_STATE') return true;
-  return typeof error.message === 'string' && error.message.includes('Invalid state');
-};
+  if (!(error instanceof TypeError)) return false
+  const withCode = error as { code?: unknown }
+  if (withCode.code === 'ERR_INVALID_STATE') return true
+  return typeof error.message === 'string' && error.message.includes('Invalid state')
+}
 
 export class StreamEmitter {
-  private textId = randomUUID();
-  private reasoningId = randomUUID();
-  private textStarted = false;
-  private reasoningStarted = false;
-  private hadReasoning = false;
-  private closed = false;
+  private textId = randomUUID()
+  private reasoningId = randomUUID()
+  private textStarted = false
+  private reasoningStarted = false
+  private hadReasoning = false
+  private closed = false
 
   // Tool execution tracking
   private toolStats: ToolExecutionStats = {
     totalCalls: 0,
     byType: { commands: 0, fileChanges: 0, mcpTools: 0, webSearches: 0, collabAgents: 0 },
     totalDurationMs: 0,
-  };
+  }
 
   // Token usage from thread/tokenUsage/updated
-  private latestTokenUsage: TokenUsageBreakdown | null = null;
-  private modelContextWindow: number | null = null;
-  private account: CodexAccountInfo | null | undefined;
-  private requiresOpenaiAuth: boolean | undefined;
-  private authMode: string | null | undefined;
-  private accountPlanType: string | null | undefined;
-  private rateLimits: CodexRateLimitSnapshot | null | undefined;
-  private rateLimitsByLimitId: Record<string, CodexRateLimitSnapshot> | null | undefined;
+  private latestTokenUsage: TokenUsageBreakdown | null = null
+  private modelContextWindow: number | null = null
+  private account: CodexAccountInfo | null | undefined
+  private requiresOpenaiAuth: boolean | undefined
+  private authMode: string | null | undefined
+  private accountPlanType: string | null | undefined
+  private rateLimits: CodexRateLimitSnapshot | null | undefined
+  private rateLimitsByLimitId: Record<string, CodexRateLimitSnapshot> | null | undefined
 
   constructor(
     private controller: ReadableStreamDefaultController<LanguageModelV3StreamPart>,
-    private options: StreamEmitterOptions
+    private options: StreamEmitterOptions,
   ) {}
 
   private enqueue(part: LanguageModelV3StreamPart): void {
-    if (this.closed) return;
+    if (this.closed) return
     try {
-      this.controller.enqueue(part);
+      this.controller.enqueue(part)
     } catch (error) {
       if (isInvalidStateError(error)) {
-        this.closed = true;
-        return;
+        this.closed = true
+        return
       }
-      throw error;
+      throw error
     }
   }
 
   /**
    * Record a tool execution for stats tracking
    */
-  recordToolExecution(toolType: 'command' | 'fileChange' | 'mcpTool' | 'webSearch' | 'collabAgent', durationMs?: number): void {
-    this.toolStats.totalCalls++;
+  recordToolExecution(
+    toolType: 'command' | 'fileChange' | 'mcpTool' | 'webSearch' | 'collabAgent',
+    durationMs?: number,
+  ): void {
+    this.toolStats.totalCalls++
     switch (toolType) {
       case 'command':
-        this.toolStats.byType.commands++;
-        break;
+        this.toolStats.byType.commands++
+        break
       case 'fileChange':
-        this.toolStats.byType.fileChanges++;
-        break;
+        this.toolStats.byType.fileChanges++
+        break
       case 'mcpTool':
-        this.toolStats.byType.mcpTools++;
-        break;
+        this.toolStats.byType.mcpTools++
+        break
       case 'webSearch':
-        this.toolStats.byType.webSearches++;
-        break;
+        this.toolStats.byType.webSearches++
+        break
       case 'collabAgent':
-        this.toolStats.byType.collabAgents++;
-        break;
+        this.toolStats.byType.collabAgents++
+        break
     }
     if (durationMs !== undefined && durationMs > 0) {
-      this.toolStats.totalDurationMs += durationMs;
+      this.toolStats.totalDurationMs += durationMs
     }
   }
 
@@ -215,68 +216,68 @@ export class StreamEmitter {
    * Update token usage from thread/tokenUsage/updated notification
    */
   updateTokenUsage(usage: ThreadTokenUsage): void {
-    this.latestTokenUsage = usage.last;
+    this.latestTokenUsage = usage.last
     if (usage.modelContextWindow != null) {
-      this.modelContextWindow = usage.modelContextWindow;
+      this.modelContextWindow = usage.modelContextWindow
     }
   }
 
   updateAccountSummary(payload: { authMode: string | null; planType: string | null }): void {
-    this.authMode = payload.authMode;
-    this.accountPlanType = payload.planType ?? this.accountPlanType;
+    this.authMode = payload.authMode
+    this.accountPlanType = payload.planType ?? this.accountPlanType
   }
 
   updateRateLimitSnapshot(snapshot: CodexRateLimitSnapshot | null): void {
-    this.rateLimits = snapshot;
+    this.rateLimits = snapshot
 
     if (!snapshot?.limitId) {
-      return;
+      return
     }
 
     this.rateLimitsByLimitId = {
       ...(this.rateLimitsByLimitId ?? {}),
       [snapshot.limitId]: snapshot,
-    };
+    }
   }
 
   emitStreamStart(warnings: SharedV3Warning[]): void {
-    this.enqueue({ type: 'stream-start', warnings });
+    this.enqueue({ type: 'stream-start', warnings })
     this.enqueue({
       type: 'response-metadata',
       id: this.options.turnId,
       timestamp: new Date(),
       modelId: this.options.modelId,
-    });
+    })
   }
 
   emitRaw(method: string, params: unknown): void {
     if (this.options.includeRawChunks) {
-      this.enqueue({ type: 'raw', rawValue: { method, params } });
+      this.enqueue({ type: 'raw', rawValue: { method, params } })
     }
   }
 
   emitTextDelta(delta: string): void {
     if (!this.textStarted) {
-      this.textStarted = true;
-      this.enqueue({ type: 'text-start', id: this.textId });
+      this.textStarted = true
+      this.enqueue({ type: 'text-start', id: this.textId })
     }
-    this.enqueue({ type: 'text-delta', id: this.textId, delta });
+    this.enqueue({ type: 'text-delta', id: this.textId, delta })
   }
 
   emitReasoningDelta(delta: string, isSummary = false): void {
     if (!this.reasoningStarted) {
-      this.reasoningStarted = true;
-      this.enqueue({ type: 'reasoning-start', id: this.reasoningId });
+      this.reasoningStarted = true
+      this.enqueue({ type: 'reasoning-start', id: this.reasoningId })
     }
     if (delta.length > 0) {
-      this.hadReasoning = true;
+      this.hadReasoning = true
     }
     this.enqueue({
       type: 'reasoning-delta',
       id: this.reasoningId,
       delta,
       ...(isSummary ? { providerMetadata: { codex: { isSummary: true } } } : {}),
-    });
+    })
   }
 
   /**
@@ -285,9 +286,9 @@ export class StreamEmitter {
    */
   flushText(): void {
     if (this.textStarted) {
-      this.enqueue({ type: 'text-end', id: this.textId });
-      this.textStarted = false;
-      this.textId = randomUUID();
+      this.enqueue({ type: 'text-end', id: this.textId })
+      this.textStarted = false
+      this.textId = randomUUID()
     }
   }
 
@@ -297,9 +298,9 @@ export class StreamEmitter {
    */
   flushReasoning(): void {
     if (this.reasoningStarted) {
-      this.enqueue({ type: 'reasoning-end', id: this.reasoningId });
-      this.reasoningStarted = false;
-      this.reasoningId = randomUUID();
+      this.enqueue({ type: 'reasoning-end', id: this.reasoningId })
+      this.reasoningStarted = false
+      this.reasoningId = randomUUID()
     }
   }
 
@@ -310,11 +311,11 @@ export class StreamEmitter {
       toolName,
       providerExecuted: true,
       ...(dynamic ? { dynamic: true } : {}),
-    });
+    })
     if (input) {
-      this.enqueue({ type: 'tool-input-delta', id: toolCallId, delta: input });
+      this.enqueue({ type: 'tool-input-delta', id: toolCallId, delta: input })
     }
-    this.enqueue({ type: 'tool-input-end', id: toolCallId });
+    this.enqueue({ type: 'tool-input-end', id: toolCallId })
   }
 
   emitToolCall(toolCallId: string, toolName: string, input: string, dynamic?: boolean): void {
@@ -325,7 +326,7 @@ export class StreamEmitter {
       input,
       providerExecuted: true,
       ...(dynamic ? { dynamic: true } : {}),
-    });
+    })
   }
 
   emitToolResult(
@@ -334,7 +335,7 @@ export class StreamEmitter {
     result: Record<string, unknown>,
     isError?: boolean,
     dynamic?: boolean,
-    preliminary?: boolean
+    preliminary?: boolean,
   ): void {
     this.enqueue({
       type: 'tool-result',
@@ -344,7 +345,7 @@ export class StreamEmitter {
       ...(isError ? { isError: true } : {}),
       ...(dynamic ? { dynamic: true } : {}),
       ...(preliminary ? { preliminary: true } : {}),
-    });
+    })
   }
 
   emitApprovalRequest(itemId: string): void {
@@ -352,7 +353,7 @@ export class StreamEmitter {
       type: 'tool-approval-request',
       approvalId: itemId,
       toolCallId: itemId,
-    });
+    })
   }
 
   emitFinish(status?: string, error?: TurnError | null): void {
@@ -360,16 +361,16 @@ export class StreamEmitter {
     if (error?.message && !this.textStarted) {
       const errorText = error.codexErrorInfo
         ? `Error: ${error.message}\n\n${error.codexErrorInfo}`
-        : `Error: ${error.message}`;
-      this.emitTextDelta(errorText);
+        : `Error: ${error.message}`
+      this.emitTextDelta(errorText)
     }
 
     if (this.textStarted) {
-      this.enqueue({ type: 'text-end', id: this.textId });
+      this.enqueue({ type: 'text-end', id: this.textId })
     }
     if (this.reasoningStarted) {
-      this.enqueue({ type: 'reasoning-end', id: this.reasoningId });
-      this.reasoningStarted = false;
+      this.enqueue({ type: 'reasoning-end', id: this.reasoningId })
+      this.reasoningStarted = false
     }
 
     // Build usage metadata with what Codex provides
@@ -381,9 +382,9 @@ export class StreamEmitter {
       toolStats: this.toolStats,
       hasReasoning: this.hadReasoning,
       completedAt: new Date().toISOString(),
-    };
+    }
 
-    const usage = createUsage(metadata);
+    const usage = createUsage(metadata)
 
     // Populate real token counts from thread/tokenUsage/updated
     if (this.latestTokenUsage) {
@@ -392,51 +393,51 @@ export class StreamEmitter {
         noCache: undefined,
         cacheRead: this.latestTokenUsage.cachedInputTokens || undefined,
         cacheWrite: undefined,
-      };
+      }
       usage.outputTokens = {
         total: this.latestTokenUsage.outputTokens,
         text: undefined,
         reasoning: this.latestTokenUsage.reasoningOutputTokens || undefined,
-      };
+      }
     }
 
     // Build context usage for the frontend
     // Codex/OpenAI convention: inputTokens already includes cached tokens
     // Only use inputTokens (consistent with Claude Code which also excludes output)
-    const promptTokens = this.latestTokenUsage?.inputTokens ?? 0;
-    const contextWindow = this.modelContextWindow ?? undefined;
-    const contextUsage: Record<string, number> = {};
+    const promptTokens = this.latestTokenUsage?.inputTokens ?? 0
+    const contextWindow = this.modelContextWindow ?? undefined
+    const contextUsage: Record<string, number> = {}
     if (promptTokens > 0) {
-      contextUsage.promptTokens = promptTokens;
+      contextUsage.promptTokens = promptTokens
       if (contextWindow && contextWindow > 0) {
-        contextUsage.contextWindow = contextWindow;
-        contextUsage.percentUsed = promptTokens / contextWindow;
+        contextUsage.contextWindow = contextWindow
+        contextUsage.percentUsed = promptTokens / contextWindow
       }
     }
 
     const codexMeta: Record<string, JSONValue> = {
       sessionId: this.options.threadId,
-    };
+    }
     if (Object.keys(contextUsage).length > 0) {
-      codexMeta.contextUsage = contextUsage as unknown as JSONValue;
+      codexMeta.contextUsage = contextUsage as unknown as JSONValue
     }
     if (this.account !== undefined) {
-      codexMeta.account = serializeJsonValue(this.account);
+      codexMeta.account = serializeJsonValue(this.account)
     }
     if (this.requiresOpenaiAuth !== undefined) {
-      codexMeta.requiresOpenaiAuth = this.requiresOpenaiAuth;
+      codexMeta.requiresOpenaiAuth = this.requiresOpenaiAuth
     }
     if (this.authMode !== undefined) {
-      codexMeta.authMode = this.authMode;
+      codexMeta.authMode = this.authMode
     }
     if (this.accountPlanType !== undefined) {
-      codexMeta.planType = this.accountPlanType;
+      codexMeta.planType = this.accountPlanType
     }
     if (this.rateLimits !== undefined) {
-      codexMeta.rateLimits = serializeJsonValue(this.rateLimits);
+      codexMeta.rateLimits = serializeJsonValue(this.rateLimits)
     }
     if (this.rateLimitsByLimitId !== undefined) {
-      codexMeta.rateLimitsByLimitId = serializeJsonValue(this.rateLimitsByLimitId);
+      codexMeta.rateLimitsByLimitId = serializeJsonValue(this.rateLimitsByLimitId)
     }
 
     this.enqueue({
@@ -444,20 +445,19 @@ export class StreamEmitter {
       finishReason: mapFinishReason(status, error),
       usage,
       providerMetadata: { codex: codexMeta },
-    });
+    })
   }
 
   close(): void {
-    if (this.closed) return;
-    this.closed = true;
+    if (this.closed) return
+    this.closed = true
     try {
-      this.controller.close();
+      this.controller.close()
     } catch (error) {
-      if (isInvalidStateError(error)) return;
-      throw error;
+      if (isInvalidStateError(error)) return
+      throw error
     }
   }
 }
 
-const serializeJsonValue = (value: unknown): JSONValue =>
-  JSON.parse(JSON.stringify(value)) as JSONValue;
+const serializeJsonValue = (value: unknown): JSONValue => JSON.parse(JSON.stringify(value)) as JSONValue

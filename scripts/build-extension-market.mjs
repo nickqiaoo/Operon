@@ -17,7 +17,9 @@ try {
     throw new Error('Build the app extension catalog with draw.io before building the market')
   }
   for (const entry of apps.extensions) {
-    await access(path.join(entry.size >= 24 * 1024 * 1024 ? path.join(root, 'dist-app-extension-market-r2') : appsDir, entry.file))
+    await access(
+      path.join(entry.size >= 24 * 1024 * 1024 ? path.join(root, 'dist-app-extension-market-r2') : appsDir, entry.file),
+    )
   }
   const extensionDir = await buildPeersExtension({ root, outdir: path.join(work, 'runtime') })
   const archive = await archiveExtension(extensionDir)
@@ -35,23 +37,25 @@ try {
   const index = {
     schemaVersion: 1,
     generatedAt: new Date().toISOString(),
-    extensions: [{
-      id,
-      name,
-      description,
-      version,
-      engine,
-      minOperonVersion: app.version,
-      // Teams depends on no host service: it carries its own settings.
-      requiresServices: [],
-      publisher: { id: 'operon', name: 'Operon', verified: true },
-      artifact: {
-        path: artifactPath,
-        sha256: archive.sha256,
-        size: archive.bytes.length,
-        files: archive.files,
+    extensions: [
+      {
+        id,
+        name,
+        description,
+        version,
+        engine,
+        minOperonVersion: app.version,
+        // Teams depends on no host service: it carries its own settings.
+        requiresServices: [],
+        publisher: { id: 'operon', name: 'Operon', verified: true },
+        artifact: {
+          path: artifactPath,
+          sha256: archive.sha256,
+          size: archive.bytes.length,
+          files: archive.files,
+        },
       },
-    }],
+    ],
   }
   await writeFile(path.join(output, '_market', 'index.json'), `${JSON.stringify(index, null, 2)}\n`)
   console.log(`extension market: ${id}@${version} ${archive.bytes.length} bytes sha256 ${archive.sha256}`)

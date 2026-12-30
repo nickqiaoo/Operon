@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react"
-import { App as CapacitorApp } from "@capacitor/app"
-import { NativeShell, nativePlatform } from "@/lib/native"
+import { useEffect, useEffectEvent, useState, useSyncExternalStore } from 'react'
+import { App as CapacitorApp } from '@capacitor/app'
+import { NativeShell, nativePlatform } from '@/lib/native'
 
 type BackHandler = () => void
 type BackEntry = {
@@ -15,32 +15,40 @@ const top = () => stack.at(-1)
 const listeners = new Set<() => void>()
 function subscribe(listener: () => void) {
   listeners.add(listener)
-  return () => { listeners.delete(listener) }
+  return () => {
+    listeners.delete(listener)
+  }
 }
 function notify() {
   for (const listener of listeners) listener()
 }
 
 let sequence = 0
+const nextPageId = () => `page:${++sequence}`
 
 /** Keep the entry's position across renders, even when its callback changes. */
-export function useBackHandler(active: boolean, handler: BackHandler, options?: {
-  fallback?: boolean
-  preview?: { id?: string; show: (active: boolean) => void }
-}): void {
+export function useBackHandler(
+  active: boolean,
+  handler: BackHandler,
+  options?: {
+    fallback?: boolean
+    preview?: { id?: string; show: (active: boolean) => void }
+  },
+): void {
   const { preview, fallback } = options ?? {}
-  const ref = useRef(handler)
-  ref.current = handler
+  const back = useEffectEvent(handler)
   const id = preview?.id
   const hasPreview = !!preview
+
+  const currentShow = useEffectEvent(() => preview?.show)
 
   useEffect(() => {
     if (!active) return
     const entry: BackEntry = {
-      id: id ?? `page:${++sequence}`,
-      back: () => ref.current(),
+      id: id ?? nextPageId(),
+      back: () => back(),
       // Cleanup must restore the page that began this drag even if its ID changes.
-      preview: preview?.show,
+      preview: currentShow(),
     }
     // Child effects run first. A shell fallback must stay below a detail
     // opened in the same render (e.g. a project board deep link).
@@ -76,29 +84,33 @@ export function useMobileSwipeBack() {
     if (!entry) return
     const platform = nativePlatform()
     // Android already delivers edge gestures through Capacitor's backButton.
-    if (platform === "android") return
-    if (platform === "web") return listenForEdgeSwipe(entry)
+    if (platform === 'android') return
+    if (platform === 'web') return listenForEdgeSwipe(entry)
 
     let active = true
     let gesture: string | undefined
-    const listener = NativeShell.addListener("chatSwipe", (event) => {
+    const listener = NativeShell.addListener('chatSwipe', (event) => {
       if (!active || top() !== entry || event.id !== entry.id) return
-      if (event.phase === "begin") {
+      if (event.phase === 'begin') {
         gesture = event.gesture
         entry.preview?.(true)
       } else if (gesture === event.gesture) {
         gesture = undefined
         entry.preview?.(false)
-        if (event.phase === "commit") entry.back()
+        if (event.phase === 'commit') entry.back()
         // Allow WebKit to paint before UIKit removes its snapshot.
-        requestAnimationFrame(() => requestAnimationFrame(() => {
-          void NativeShell.finishChatSwipe({ gesture: event.gesture }).catch(() => {})
-        }))
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            void NativeShell.finishChatSwipe({ gesture: event.gesture }).catch(() => {})
+          }),
+        )
       }
     })
-    void listener.then(() => {
-      if (active) return NativeShell.setChatSwipeTarget({ id: entry.id, preview: !!entry.preview })
-    }).catch(() => {})
+    void listener
+      .then(() => {
+        if (active) return NativeShell.setChatSwipeTarget({ id: entry.id, preview: !!entry.preview })
+      })
+      .catch(() => {})
     return () => {
       active = false
       if (gesture) entry.preview?.(false)
@@ -127,37 +139,43 @@ function listenForEdgeSwipe(entry: BackEntry) {
     horizontal = true
     if (event.cancelable) event.preventDefault()
   }
-  const cancel = () => { start = undefined }
+  const cancel = () => {
+    start = undefined
+  }
   const end = (event: TouchEvent) => {
     const touch = event.changedTouches[0]
-    if (start && horizontal && touch.identifier === start.identifier &&
-        touch.clientX - start.clientX >= Math.min(100, window.innerWidth * 0.25) && top() === entry) {
+    if (
+      start &&
+      horizontal &&
+      touch.identifier === start.identifier &&
+      touch.clientX - start.clientX >= Math.min(100, window.innerWidth * 0.25) &&
+      top() === entry
+    ) {
       entry.back()
     }
     cancel()
   }
-  document.addEventListener("touchstart", begin, { capture: true, passive: true })
-  document.addEventListener("touchmove", move, { capture: true, passive: false })
-  document.addEventListener("touchend", end, true)
-  document.addEventListener("touchcancel", cancel, true)
+  document.addEventListener('touchstart', begin, { capture: true, passive: true })
+  document.addEventListener('touchmove', move, { capture: true, passive: false })
+  document.addEventListener('touchend', end, true)
+  document.addEventListener('touchcancel', cancel, true)
   return () => {
-    document.removeEventListener("touchstart", begin, true)
-    document.removeEventListener("touchmove", move, true)
-    document.removeEventListener("touchend", end, true)
-    document.removeEventListener("touchcancel", cancel, true)
+    document.removeEventListener('touchstart', begin, true)
+    document.removeEventListener('touchmove', move, true)
+    document.removeEventListener('touchend', end, true)
+    document.removeEventListener('touchcancel', cancel, true)
   }
 }
 
 /** The shell fallback runs after every screen and overlay has had its turn. */
 export function useAndroidBackButton(onFallback?: () => boolean): void {
-  const fallback = useRef(onFallback)
-  fallback.current = onFallback
+  const fallBack = useEffectEvent(() => onFallback?.())
 
   useEffect(() => {
-    if (nativePlatform() !== "android") return
-    const handle = CapacitorApp.addListener("backButton", () => {
+    if (nativePlatform() !== 'android') return
+    const handle = CapacitorApp.addListener('backButton', () => {
       if (dispatchBack()) return
-      if (fallback.current?.()) return
+      if (fallBack()) return
       void CapacitorApp.exitApp()
     })
     return () => {

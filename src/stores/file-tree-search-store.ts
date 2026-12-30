@@ -1,4 +1,4 @@
-import { create } from "zustand"
+import { create } from 'zustand'
 
 interface FileTreeSearchStore {
   /** The file tree's filter per workspace root; absent = no filter. */
@@ -13,6 +13,5 @@ interface FileTreeSearchStore {
  */
 export const useFileTreeSearchStore = create<FileTreeSearchStore>()((set) => ({
   queryByRoot: {},
-  setQuery: (rootPath, query) =>
-    set((s) => ({ queryByRoot: { ...s.queryByRoot, [rootPath]: query } })),
+  setQuery: (rootPath, query) => set((s) => ({ queryByRoot: { ...s.queryByRoot, [rootPath]: query } })),
 }))

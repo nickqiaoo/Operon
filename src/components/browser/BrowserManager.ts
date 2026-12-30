@@ -1,9 +1,5 @@
-import { useTabsStore, getAllPanels } from "@/stores/tabs-store"
-import {
-  WebviewInstance,
-  type WebviewBounds,
-  type WebviewSyncOptions,
-} from "./WebviewInstance"
+import { useTabsStore, getAllPanels } from '@/stores/tabs-store'
+import { WebviewInstance, type WebviewBounds, type WebviewSyncOptions } from './WebviewInstance'
 
 /**
  * Singleton manager for browser webviews. Each instance lives in a fixed-
@@ -26,25 +22,16 @@ class BrowserManagerImpl {
   /** Last setVisible value per instance so resync can restore it. */
   private readonly visibilityState = new Map<string, boolean>()
   /** Last bounds per instance so resync can restore position. */
-  private readonly boundsState = new Map<
-    string,
-    { bounds: WebviewBounds; opts: WebviewSyncOptions }
-  >()
+  private readonly boundsState = new Map<string, { bounds: WebviewBounds; opts: WebviewSyncOptions }>()
   /** Browser Use screenshot override; takes precedence over normal tab visibility. */
-  private readonly captureSurfaceState = new Map<
-    string,
-    { width: number; height: number }
-  >()
+  private readonly captureSurfaceState = new Map<string, { width: number; height: number }>()
   /** Leased Browser Use tabs keep painting even when their conversation is in the background. */
   private readonly browserUseActiveState = new Set<string>()
-  private readonly browserUseViewportState = new Map<
-    string,
-    { width: number; height: number }
-  >()
+  private readonly browserUseViewportState = new Map<string, { width: number; height: number }>()
   constructor() {
-    if (typeof window === "undefined") return
-    window.addEventListener("focus", this.resyncAll)
-    document.addEventListener("visibilitychange", this.onVisibilityChange)
+    if (typeof window === 'undefined') return
+    window.addEventListener('focus', this.resyncAll)
+    document.addEventListener('visibilitychange', this.onVisibilityChange)
     // Reap orphaned webviews whenever the tab store changes.
     useTabsStore.subscribe(this.reapOrphans)
   }
@@ -62,11 +49,7 @@ class BrowserManagerImpl {
     return this.instances.get(instanceId) ?? null
   }
 
-  setBounds(
-    instanceId: string,
-    bounds: WebviewBounds,
-    opts: WebviewSyncOptions = {}
-  ): void {
+  setBounds(instanceId: string, bounds: WebviewBounds, opts: WebviewSyncOptions = {}): void {
     const instance = this.instances.get(instanceId)
     if (instance == null) return
     this.boundsState.set(instanceId, { bounds, opts })
@@ -88,22 +71,14 @@ class BrowserManagerImpl {
   }
 
   /** Temporarily paint a parked webview at an exact size; `null` restores its prior state. */
-  setCaptureSurface(
-    instanceId: string,
-    size: { width: number; height: number } | null
-  ): void {
+  setCaptureSurface(instanceId: string, size: { width: number; height: number } | null): void {
     const instance = this.instances.get(instanceId)
     if (instance == null) throw new Error(`Unknown browser instance: ${instanceId}`)
     if (size == null) {
       this.captureSurfaceState.delete(instanceId)
     } else {
-      if (
-        !Number.isFinite(size.width) ||
-        !Number.isFinite(size.height) ||
-        size.width <= 0 ||
-        size.height <= 0
-      ) {
-        throw new Error("Capture surface requires positive finite width and height")
+      if (!Number.isFinite(size.width) || !Number.isFinite(size.height) || size.width <= 0 || size.height <= 0) {
+        throw new Error('Capture surface requires positive finite width and height')
       }
       this.captureSurfaceState.set(instanceId, {
         width: Math.ceil(size.width),
@@ -125,32 +100,21 @@ class BrowserManagerImpl {
     this.applyVisibility(instanceId, instance)
   }
 
-  setBrowserUseCursor(
-    instanceId: string,
-    cursor: { x: number; y: number } | null
-  ): void {
+  setBrowserUseCursor(instanceId: string, cursor: { x: number; y: number } | null): void {
     const instance = this.instances.get(instanceId)
     if (instance == null) throw new Error(`Unknown browser instance: ${instanceId}`)
     instance.setBrowserUseCursor(cursor)
   }
 
-  setBrowserUseViewport(
-    instanceId: string,
-    size: { width: number; height: number } | null
-  ): void {
+  setBrowserUseViewport(instanceId: string, size: { width: number; height: number } | null): void {
     const instance = this.instances.get(instanceId)
     if (instance == null) throw new Error(`Unknown browser instance: ${instanceId}`)
     if (size == null) {
       this.browserUseViewportState.delete(instanceId)
       instance.setBrowserUseViewport(null)
     } else {
-      if (
-        !Number.isFinite(size.width) ||
-        !Number.isFinite(size.height) ||
-        size.width <= 0 ||
-        size.height <= 0
-      ) {
-        throw new Error("Browser viewport requires positive finite width and height")
+      if (!Number.isFinite(size.width) || !Number.isFinite(size.height) || size.width <= 0 || size.height <= 0) {
+        throw new Error('Browser viewport requires positive finite width and height')
       }
       const normalized = { width: Math.round(size.width), height: Math.round(size.height) }
       this.browserUseViewportState.set(instanceId, normalized)
@@ -178,7 +142,7 @@ class BrowserManagerImpl {
   // ------------------------------------------------------------------------
 
   private readonly onVisibilityChange = () => {
-    if (document.visibilityState === "visible") this.resyncAll()
+    if (document.visibilityState === 'visible') this.resyncAll()
   }
 
   /** Apply one instance's effective visibility (stored visibility ∧ no modal). */
@@ -226,7 +190,7 @@ class BrowserManagerImpl {
     // must not dispose browser instances of a still-open inactive workspace.
     for (const panel of getAllPanels()) {
       for (const tab of panel.tabs) {
-        if (tab.payload.type === "browser") {
+        if (tab.payload.type === 'browser') {
           liveIds.add(tab.payload.instanceId)
         }
       }

@@ -19,9 +19,7 @@ import { readJsonBody } from './mcp-http.js'
 export const UNKNOWN_CALLER_MESSAGE =
   'Operon could not tell which conversation made this call. Send the message again; if it keeps failing, restart the app.'
 
-export type McpCallerResolution =
-  | { ok: true; chatId: number | null; body: unknown }
-  | { ok: false; response: Response }
+export type McpCallerResolution = { ok: true; chatId: number | null; body: unknown } | { ok: false; response: Response }
 
 type JsonRpcMessage = { id?: unknown; method?: unknown; params?: { arguments?: unknown; _meta?: unknown } }
 

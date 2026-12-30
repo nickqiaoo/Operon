@@ -1,6 +1,6 @@
 import type { Api } from './api'
 import { useChatApi } from '@/lib/chat-api-context'
-import { usePageVisible } from "./page-visibility"
+import { usePageVisible } from './page-visibility'
 import { queryOptions, useQuery } from '@tanstack/react-query'
 import type { InstalledSkill, SkillScope } from '@/types/skill'
 import { skillsList } from '@/components/editor/agent/agentControl'
@@ -8,6 +8,7 @@ import { requestVia, transportFor } from './api-client'
 import { queryClient } from './query-client'
 import { useChatRef } from './chat-api-context'
 import { chatKey, type ChatRef } from './chat-ref'
+import { unwrap } from '@/lib/unwrap'
 
 /**
  * TanStack Query layer for Settings → Skills. Installed lists are keyed by
@@ -27,21 +28,12 @@ export const skillKeys = {
     ['skills', 'detail', name, source, scope, workspacePath ?? '', installed] as const,
 }
 
-/** The API answers errors in the body; turn them into query errors. */
-function unwrap<T extends { error?: string }>(res: T): T {
-  if (res.error) throw new Error(res.error)
-  return res
-}
-
 export const installedSkillsOn = (nodeId?: string, workspacePath?: string | null) =>
   queryOptions({
     queryKey: [...skillKeys.installed('global', workspacePath ?? undefined), nodeId ?? 'local'],
     queryFn: async () => {
       const qs = workspacePath ? `?scope=global&workspacePath=${encodeURIComponent(workspacePath)}` : '?scope=global'
-      const res = await requestVia<{ skills?: InstalledSkill[]; error?: string }>(
-        transportFor(nodeId),
-        `/skills${qs}`,
-      )
+      const res = await requestVia<{ skills?: InstalledSkill[]; error?: string }>(transportFor(nodeId), `/skills${qs}`)
       return unwrap(res).skills ?? []
     },
     staleTime: 60_000,
@@ -52,7 +44,8 @@ export function useInstalledSkills(scope: SkillScope, projectPath: string | unde
   const api = useChatApi()
   const visible = usePageVisible()
   return useQuery({
-    enabled: visible && enabled, queryKey: skillKeys.installed(scope, projectPath),
+    enabled: visible && enabled,
+    queryKey: skillKeys.installed(scope, projectPath),
     queryFn: async () => unwrap(await api.skillListInstalled(scope, projectPath)).skills ?? [],
     retry: false,
   })
@@ -62,7 +55,8 @@ export function useAvailableSkills(source: string) {
   const api = useChatApi()
   const enabled = usePageVisible()
   return useQuery({
-    enabled, queryKey: skillKeys.available(source),
+    enabled,
+    queryKey: skillKeys.available(source),
     queryFn: async () => unwrap(await api.skillListAvailable(source)).skills ?? [],
     retry: false,
   })
@@ -88,7 +82,8 @@ export function useSkillDetail(
   const api = useChatApi()
   const enabled = usePageVisible()
   return useQuery({
-    enabled, queryKey: skillKeys.detail(name, source, scope, workspacePath, installed),
+    enabled,
+    queryKey: skillKeys.detail(name, source, scope, workspacePath, installed),
     queryFn: async () => unwrap(await api.skillDetail(name, source, scope, workspacePath)).detail ?? null,
     retry: false,
   })

@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { CREATABLE_NODE_TYPES, NODE_TYPES, metaForReactFlowType, type CreatableNodeType } from "./node-registry"
-import { FormattedMessage, useIntl } from "react-intl"
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { CREATABLE_NODE_TYPES, NODE_TYPES, metaForReactFlowType, type CreatableNodeType } from './node-registry'
+import { FormattedMessage, useIntl } from 'react-intl'
 import {
   Background,
   Controls,
@@ -16,29 +16,29 @@ import {
   type NodeMouseHandler,
   type ReactFlowInstance,
   type XYPosition,
-} from "@xyflow/react"
-import "@xyflow/react/dist/style.css"
-import { Copy, LayoutGrid, Link2, Maximize, Plus, Trash2 } from "lucide-react"
-import { cn } from "@/lib/utils"
-import { NodePalette } from "./NodePalette"
-import { usePageVisible } from "@/lib/page-visibility"
-import { InputNodeComponent } from "./nodes/InputNode"
-import { AINodeComponent } from "./nodes/AINode"
-import { AISessionNodeComponent } from "./nodes/AISessionNode"
-import { ShellNodeComponent } from "./nodes/ShellNode"
-import { TemplateNodeComponent } from "./nodes/TemplateNode"
-import { CodeNodeComponent } from "./nodes/CodeNode"
-import { IfNodeComponent } from "./nodes/IfNode"
-import { HttpNodeComponent } from "./nodes/HttpNode"
-import { EndNodeComponent } from "./nodes/EndNode"
-import { IterationNodeComponent, LoopNodeComponent } from "./nodes/GroupNode"
-import { SubWorkflowNodeComponent } from "./nodes/SubWorkflowNode"
-import { ApprovalNodeComponent } from "./nodes/ApprovalNode"
+} from '@xyflow/react'
+import '@xyflow/react/dist/style.css'
+import { Copy, LayoutGrid, Link2, Maximize, Plus, Trash2 } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { NodePalette } from './NodePalette'
+import { usePageVisible } from '@/lib/page-visibility'
+import { InputNodeComponent } from './nodes/InputNode'
+import { AINodeComponent } from './nodes/AINode'
+import { AISessionNodeComponent } from './nodes/AISessionNode'
+import { ShellNodeComponent } from './nodes/ShellNode'
+import { TemplateNodeComponent } from './nodes/TemplateNode'
+import { CodeNodeComponent } from './nodes/CodeNode'
+import { IfNodeComponent } from './nodes/IfNode'
+import { HttpNodeComponent } from './nodes/HttpNode'
+import { EndNodeComponent } from './nodes/EndNode'
+import { IterationNodeComponent, LoopNodeComponent } from './nodes/GroupNode'
+import { SubWorkflowNodeComponent } from './nodes/SubWorkflowNode'
+import { ApprovalNodeComponent } from './nodes/ApprovalNode'
 
 type CanvasNode = Node<Record<string, unknown>>
 
 interface ContextMenuState {
-  target: "node" | "pane"
+  target: 'node' | 'pane'
   nodeId?: string
   nodeType?: string
   x: number
@@ -105,7 +105,7 @@ function CanvasEditorInner({
       subworkflowNode: SubWorkflowNodeComponent,
       approvalNode: ApprovalNodeComponent,
     }),
-    []
+    [],
   )
 
   const intl = useIntl()
@@ -115,39 +115,33 @@ function CanvasEditorInner({
   const { fitView, screenToFlowPosition } = useReactFlow()
 
   // Node right-click
-  const handleNodeContextMenu = useCallback(
-    (event: React.MouseEvent, node: CanvasNode) => {
-      event.preventDefault()
-      const bounds = containerRef.current?.getBoundingClientRect()
-      setContextMenu({
-        target: "node",
-        nodeId: node.id,
-        nodeType: node.type,
-        x: event.clientX - (bounds?.left ?? 0),
-        y: event.clientY - (bounds?.top ?? 0),
-      })
-    },
-    []
-  )
+  const handleNodeContextMenu = (event: React.MouseEvent, node: CanvasNode) => {
+    event.preventDefault()
+    const bounds = containerRef.current?.getBoundingClientRect()
+    setContextMenu({
+      target: 'node',
+      nodeId: node.id,
+      nodeType: node.type,
+      x: event.clientX - (bounds?.left ?? 0),
+      y: event.clientY - (bounds?.top ?? 0),
+    })
+  }
 
   // Pane right-click
-  const handlePaneContextMenu = useCallback(
-    (event: MouseEvent | React.MouseEvent) => {
-      event.preventDefault()
-      const bounds = containerRef.current?.getBoundingClientRect()
-      const flowPos = screenToFlowPosition({
-        x: event.clientX,
-        y: event.clientY,
-      })
-      setContextMenu({
-        target: "pane",
-        x: event.clientX - (bounds?.left ?? 0),
-        y: event.clientY - (bounds?.top ?? 0),
-        flowPosition: flowPos,
-      })
-    },
-    [screenToFlowPosition]
-  )
+  const handlePaneContextMenu = (event: MouseEvent | React.MouseEvent) => {
+    event.preventDefault()
+    const bounds = containerRef.current?.getBoundingClientRect()
+    const flowPos = screenToFlowPosition({
+      x: event.clientX,
+      y: event.clientY,
+    })
+    setContextMenu({
+      target: 'pane',
+      x: event.clientX - (bounds?.left ?? 0),
+      y: event.clientY - (bounds?.top ?? 0),
+      flowPosition: flowPos,
+    })
+  }
 
   const dismissContextMenu = useCallback(() => {
     setContextMenu(null)
@@ -155,12 +149,12 @@ function CanvasEditorInner({
   useEffect(() => {
     if (!contextMenu) return
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return
+      if (event.key !== 'Escape') return
       event.preventDefault()
       setContextMenu(null)
     }
-    window.addEventListener("keydown", onKeyDown)
-    return () => window.removeEventListener("keydown", onKeyDown)
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
   }, [contextMenu])
 
   // Context menu actions
@@ -192,7 +186,7 @@ function CanvasEditorInner({
       }
       setContextMenu(null)
     },
-    [contextMenu, onAddNodeAtPosition]
+    [contextMenu, onAddNodeAtPosition],
   )
 
   const handleFitView = useCallback(() => {
@@ -210,9 +204,11 @@ function CanvasEditorInner({
   const [palette, setPalette] = useState(nodes.length === 0)
   const hasNodes = nodes.length > 0
   // Opened for an empty canvas; a graph that arrives after mount closes it again.
-  useEffect(() => {
+  const [hadNodes, setHadNodes] = useState(hasNodes)
+  if (hadNodes !== hasNodes) {
+    setHadNodes(hasNodes)
     if (hasNodes) setPalette(false)
-  }, [hasNodes])
+  }
   const [focused, setFocused] = useState(false)
   // Keyboard shortcuts
   useEffect(() => {
@@ -222,10 +218,10 @@ function CanvasEditorInner({
         !visible ||
         !(e.target instanceof HTMLElement) ||
         !containerRef.current?.contains(e.target) ||
-        e.target.closest("input,textarea,select,[contenteditable],[role=dialog]")
+        e.target.closest('input,textarea,select,[contenteditable],[role=dialog]')
       )
         return
-      if (e.key === "Escape" && palette) {
+      if (e.key === 'Escape' && palette) {
         e.preventDefault()
         setPalette(false)
         paletteTrigger.current?.focus({ preventScroll: true })
@@ -234,17 +230,17 @@ function CanvasEditorInner({
       const isModKey = e.metaKey || e.ctrlKey
       if (!isModKey) return
 
-      if (e.key === "a") {
+      if (e.key === 'a') {
         // Select all nodes
         e.preventDefault()
         onNodesChange(
           nodes.map((n) => ({
-            type: "select" as const,
+            type: 'select' as const,
             id: n.id,
             selected: true,
-          }))
+          })),
         )
-      } else if (e.key === "d") {
+      } else if (e.key === 'd') {
         // Duplicate selected
         e.preventDefault()
         const selectedIds = nodes.filter((n) => n.selected).map((n) => n.id)
@@ -254,14 +250,14 @@ function CanvasEditorInner({
       }
     }
 
-    window.addEventListener("keydown", handleKeyDown)
-    return () => window.removeEventListener("keydown", handleKeyDown)
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
   }, [readOnly, visible, palette, containerRef, nodes, onNodesChange, onDuplicateNodes])
 
   // Check if the context menu node can have "Continue Session"
   const showContinueSession =
-    contextMenu?.target === "node" &&
-    (contextMenu.nodeType === "aiNode" || contextMenu.nodeType === "aiSessionNode") &&
+    contextMenu?.target === 'node' &&
+    (contextMenu.nodeType === 'aiNode' || contextMenu.nodeType === 'aiSessionNode') &&
     contextMenu.nodeId &&
     !hasSessionChild?.(contextMenu.nodeId)
 
@@ -273,7 +269,7 @@ function CanvasEditorInner({
       onFocus={(e) =>
         setFocused(
           e.currentTarget.contains(e.target) &&
-            !(e.target as HTMLElement).closest("input,textarea,select,[contenteditable],[role=dialog]"),
+            !(e.target as HTMLElement).closest('input,textarea,select,[contenteditable],[role=dialog]'),
         )
       }
       onBlur={(e) => {
@@ -303,7 +299,7 @@ function CanvasEditorInner({
         proOptions={{ hideAttribution: true }}
         nodeTypes={nodeTypes}
         fitView
-        deleteKeyCode={!readOnly && visible && focused ? ["Backspace", "Delete"] : null}
+        deleteKeyCode={!readOnly && visible && focused ? ['Backspace', 'Delete'] : null}
         panOnScroll
         panOnScrollMode={PanOnScrollMode.Free}
         zoomActivationKeyCode="Meta"
@@ -341,7 +337,7 @@ function CanvasEditorInner({
             onClick={() => setPalette(!palette)}
           >
             <Plus className="size-3.5" />
-            {intl.formatMessage({ id: "canvas.palette.title", defaultMessage: "Add node" })}
+            {intl.formatMessage({ id: 'canvas.palette.title', defaultMessage: 'Add node' })}
           </button>
           {palette && (
             <div className="absolute left-0 top-full mt-1 max-h-[60vh] w-max min-w-48 overflow-auto rounded-xl border border-border/60 bg-popover p-1 shadow-float dark:border-border/35">
@@ -351,19 +347,19 @@ function CanvasEditorInner({
           <button
             className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs text-muted-foreground hover:text-foreground hover:bg-row-hover rounded-md transition-colors"
             onClick={() => onAutoLayout?.()}
-            title={intl.formatMessage({ id: "canvas.context.autoLayout", defaultMessage: "Auto layout" })}
+            title={intl.formatMessage({ id: 'canvas.context.autoLayout', defaultMessage: 'Auto layout' })}
           >
             <LayoutGrid className="h-3.5 w-3.5" />
-            <span>{intl.formatMessage({ id: "canvas.toolbar.layout", defaultMessage: "Layout" })}</span>
+            <span>{intl.formatMessage({ id: 'canvas.toolbar.layout', defaultMessage: 'Layout' })}</span>
           </button>
           <div className="w-px h-4 bg-border/40" />
           <button
             className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs text-muted-foreground hover:text-foreground hover:bg-row-hover rounded-md transition-colors"
             onClick={() => fitView({ padding: 0.2, duration: 300 })}
-            title={intl.formatMessage({ id: "canvas.context.fitView", defaultMessage: "Fit view" })}
+            title={intl.formatMessage({ id: 'canvas.context.fitView', defaultMessage: 'Fit view' })}
           >
             <Maximize className="h-3.5 w-3.5" />
-            <span>{intl.formatMessage({ id: "canvas.toolbar.fit", defaultMessage: "Fit" })}</span>
+            <span>{intl.formatMessage({ id: 'canvas.toolbar.fit', defaultMessage: 'Fit' })}</span>
           </button>
         </div>
       )}
@@ -372,15 +368,12 @@ function CanvasEditorInner({
       {contextMenu && (
         <>
           {/* design-ok X1: closes the menu on a click beside it; Escape does the same */}
-          <div
-            className="fixed inset-0 z-30"
-            onClick={dismissContextMenu}
-          />
+          <div className="fixed inset-0 z-30" onClick={dismissContextMenu} />
           <div
             className="absolute z-40 min-w-[180px] rounded-lg border border-border/40 bg-background/95 shadow-float backdrop-blur-sm py-1"
             style={{ left: contextMenu.x, top: contextMenu.y }}
           >
-            {contextMenu.target === "node" && (
+            {contextMenu.target === 'node' && (
               <>
                 {showContinueSession && (
                   <button
@@ -388,7 +381,9 @@ function CanvasEditorInner({
                     onClick={handleCreateSession}
                   >
                     <Link2 className="h-3.5 w-3.5 text-blue-500" />
-                    <span>{intl.formatMessage({ id: "canvas.context.continueSession", defaultMessage: "Continue session" })}</span>
+                    <span>
+                      {intl.formatMessage({ id: 'canvas.context.continueSession', defaultMessage: 'Continue session' })}
+                    </span>
                   </button>
                 )}
                 <button
@@ -396,7 +391,7 @@ function CanvasEditorInner({
                   onClick={handleDuplicateNode}
                 >
                   <Copy className="h-3.5 w-3.5 text-muted-foreground" />
-                  <span>{intl.formatMessage({ id: "canvas.context.duplicate", defaultMessage: "Duplicate" })}</span>
+                  <span>{intl.formatMessage({ id: 'canvas.context.duplicate', defaultMessage: 'Duplicate' })}</span>
                 </button>
                 <div className="my-1 h-px bg-border/30" />
                 <button
@@ -404,12 +399,12 @@ function CanvasEditorInner({
                   onClick={handleDeleteNode}
                 >
                   <Trash2 className="h-3.5 w-3.5" />
-                  <span>{intl.formatMessage({ id: "common.delete", defaultMessage: "Delete" })}</span>
+                  <span>{intl.formatMessage({ id: 'common.delete', defaultMessage: 'Delete' })}</span>
                 </button>
               </>
             )}
 
-            {contextMenu.target === "pane" && (
+            {contextMenu.target === 'pane' && (
               <>
                 {CREATABLE_NODE_TYPES.map((type) => {
                   const meta = NODE_TYPES[type]
@@ -420,8 +415,14 @@ function CanvasEditorInner({
                       className="w-full flex items-center gap-2 px-3 py-2 text-xs hover:bg-row-hover transition-colors text-left"
                       onClick={() => handleAddNodeAtPosition(type)}
                     >
-                      <Icon className={cn("h-3.5 w-3.5", meta.iconClass)} />
-                      <span><FormattedMessage id="canvas.context.addNode" defaultMessage="Add {title}" values={{ title: meta.title }} /></span>
+                      <Icon className={cn('h-3.5 w-3.5', meta.iconClass)} />
+                      <span>
+                        <FormattedMessage
+                          id="canvas.context.addNode"
+                          defaultMessage="Add {title}"
+                          values={{ title: meta.title }}
+                        />
+                      </span>
                     </button>
                   )
                 })}
@@ -431,14 +432,14 @@ function CanvasEditorInner({
                   onClick={handleAutoLayout}
                 >
                   <LayoutGrid className="h-3.5 w-3.5 text-muted-foreground" />
-                  <span>{intl.formatMessage({ id: "canvas.context.autoLayout", defaultMessage: "Auto layout" })}</span>
+                  <span>{intl.formatMessage({ id: 'canvas.context.autoLayout', defaultMessage: 'Auto layout' })}</span>
                 </button>
                 <button
                   className="w-full flex items-center gap-2 px-3 py-2 text-xs hover:bg-row-hover transition-colors text-left"
                   onClick={handleFitView}
                 >
                   <Maximize className="h-3.5 w-3.5 text-muted-foreground" />
-                  <span>{intl.formatMessage({ id: "canvas.context.fitView", defaultMessage: "Fit view" })}</span>
+                  <span>{intl.formatMessage({ id: 'canvas.context.fitView', defaultMessage: 'Fit view' })}</span>
                 </button>
               </>
             )}

@@ -25,7 +25,9 @@ const UPLOAD_BACKOFF_MS = [15 * 1000, 45 * 1000, 90 * 1000]
  * 应该立刻把原始错误抛出去，而不是拖四轮再报同一件事。
  */
 function isUploadInterrupted(message) {
-  return /abortedUpload|deadlineExceeded|connectTimeout|connection reset|network|timed out|Could not connect/i.test(message)
+  return /abortedUpload|deadlineExceeded|connectTimeout|connection reset|network|timed out|Could not connect/i.test(
+    message,
+  )
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))

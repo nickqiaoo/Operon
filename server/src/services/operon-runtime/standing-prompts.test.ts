@@ -11,7 +11,7 @@ vi.mock('./approved-extensions.js', () => ({
   syncApprovedExtensions: vi.fn(),
 }))
 vi.mock('./plugin-skill-sync.js', async (importOriginal) => ({
-  ...await importOriginal<typeof import('./plugin-skill-sync.js')>(),
+  ...(await importOriginal<typeof import('./plugin-skill-sync.js')>()),
   syncPluginSkills: vi.fn(),
 }))
 
@@ -31,16 +31,21 @@ it('sends the shared Operon instructions on create and restore without replacing
       const params = { cwd, model: `${fixture.provider.id}/${fixture.getModel().id}`, mode: 'yolo' }
       const instructions = 'Session-specific persona for the test.'
       const prompts: string[] = []
-      const capturePrompt = () => fixture.setResponses([(context) => {
-        const system = context.messages.find((message) => message.role === 'system')
-        const content = system?.content
-        prompts.push(typeof content === 'string' ? content : content?.map((part) => part.text).join('') ?? '')
-        return fauxAssistantMessage('OK', { stopReason: 'stop' })
-      }])
+      const capturePrompt = () =>
+        fixture.setResponses([
+          (context) => {
+            const system = context.messages.find((message) => message.role === 'system')
+            const content = system?.content
+            prompts.push(typeof content === 'string' ? content : (content?.map((part) => part.text).join('') ?? ''))
+            return fauxAssistantMessage('OK', { stopReason: 'stop' })
+          },
+        ])
       const run = async (session: AgentSession) => {
         capturePrompt()
         try {
-          for await (const _part of session.send('Hello')) { /* drain the reply */ }
+          for await (const _part of session.send('Hello')) {
+            /* drain the reply */
+          }
         } finally {
           await session.close()
         }
@@ -56,14 +61,22 @@ it('sends the shared Operon instructions on create and restore without replacing
       await restored.prompt('Hello from a peer')
       await restored.close()
 
-      await run(await getSessionManager().createStandaloneSession('custom', {
-        ...params, instructions, operon: { standingPrompts: false },
-      }))
+      await run(
+        await getSessionManager().createStandaloneSession('custom', {
+          ...params,
+          instructions,
+          operon: { standingPrompts: false },
+        }),
+      )
 
       // A Bot's own prompt already carries them.
-      await run(await getSessionManager().createStandaloneSession('custom', {
-        ...params, instructions: withStandingAgentInstructions(instructions, true), operon: { standingPrompts: false },
-      }))
+      await run(
+        await getSessionManager().createStandaloneSession('custom', {
+          ...params,
+          instructions: withStandingAgentInstructions(instructions, true),
+          operon: { standingPrompts: false },
+        }),
+      )
 
       // Without a persona: the current ones on every open, never stored. A one-shot job has none.
       const plain = await runtime.createSession('custom', params)
@@ -73,7 +86,9 @@ it('sends the shared Operon instructions on create and restore without replacing
       expect(bare.config.appendSystemPrompt).toBe(withStandingAgentInstructions())
       await bare.close()
       await run(await runtime.createSession('custom', { ...params, resume: plainId }))
-      await run(await getSessionManager().createStandaloneSession('custom', { ...params, operon: { standingPrompts: false } }))
+      await run(
+        await getSessionManager().createStandaloneSession('custom', { ...params, operon: { standingPrompts: false } }),
+      )
 
       const shared = withStandingAgentInstructions()
       expect(prompts).toHaveLength(8)

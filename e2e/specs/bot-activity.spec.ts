@@ -8,15 +8,28 @@ test.describe('Bot activity', () => {
   test('review a scheduled task from the bot input bar and resume it', async ({ page }) => {
     fakeOnly()
     const api = 'http://127.0.0.1:' + (process.env.PW_CI_SERVER_PORT ?? 4100) + '/api'
-    const { agent } = await (await page.request.post(api + '/agents', {
-      data: { name: 'Alex', provider: 'fake', model: 'fake-1' },
-    })).json()
-    const { ref } = await (await page.request.post(api + '/coordinators/open', {
-      data: { owner: { kind: 'bot', botId: agent.id } },
-    })).json()
+    const { agent } = await (
+      await page.request.post(api + '/agents', {
+        data: { name: 'Alex', provider: 'fake', model: 'fake-1' },
+      })
+    ).json()
+    const { ref } = await (
+      await page.request.post(api + '/coordinators/open', {
+        data: { owner: { kind: 'bot', botId: agent.id } },
+      })
+    ).json()
     const schedules = api + '/coordinators/' + ref.chatId + '/schedules'
-    const input = { name: 'Review release notes', prompt: 'Read the draft', enabled: false, revision: 0, time: '08:30', days: [1] }
-    const { items: [{ id, revision }] } = await (await page.request.post(schedules, { data: { action: 'save', input } })).json()
+    const input = {
+      name: 'Review release notes',
+      prompt: 'Read the draft',
+      enabled: false,
+      revision: 0,
+      time: '08:30',
+      days: [1],
+    }
+    const {
+      items: [{ id, revision }],
+    } = await (await page.request.post(schedules, { data: { action: 'save', input } })).json()
     await page.reload()
     await page.getByTestId('sidebar-bot-' + agent.id).click()
     const requests = page.getByTestId('bot-input-bar')
@@ -35,17 +48,26 @@ test.describe('Bot activity', () => {
   test('work with delegation disabled, keep chatting and approve in Activity', async ({ page }) => {
     fakeOnly()
     const api = 'http://127.0.0.1:' + (process.env.PW_CI_SERVER_PORT ?? 4100) + '/api'
-    const { agent } = await (await page.request.post(api + '/agents', {
-      data: { name: 'Alex', provider: 'fake', model: 'fake-1', canDelegate: false },
-    })).json()
-    const { ref, cwd } = await (await page.request.post(api + '/coordinators/open', {
-      data: { owner: { kind: 'bot', botId: agent.id } },
-    })).json()
+    const { agent } = await (
+      await page.request.post(api + '/agents', {
+        data: { name: 'Alex', provider: 'fake', model: 'fake-1', canDelegate: false },
+      })
+    ).json()
+    const { ref, cwd } = await (
+      await page.request.post(api + '/coordinators/open', {
+        data: { owner: { kind: 'bot', botId: agent.id } },
+      })
+    ).json()
     expect(cwd).toMatch(/operon-test-server-[^/\\]+[/\\]profile-/)
     // Disable quiet hours so they cannot mask a foreground toast regression.
     const settings = await page.request.post(api + '/coordinators/' + ref.chatId + '/heartbeat', {
-      data: { enabled: false, prompt: '', intervalMinutes: 60, revision: 0,
-        quietHours: { enabled: false, start: '23:00', end: '08:00' } },
+      data: {
+        enabled: false,
+        prompt: '',
+        intervalMinutes: 60,
+        revision: 0,
+        quietHours: { enabled: false, start: '23:00', end: '08:00' },
+      },
     })
     expect(settings.ok()).toBe(true)
     await mkdir(join(cwd, 'outputs'), { recursive: true })
@@ -65,7 +87,9 @@ test.describe('Bot activity', () => {
     // Keep the fake home turn open while we make its tool call. Both sessions
     // use the same script, with independent approval requests.
     const client = new Client({ name: 'test-bot', version: '1' })
-    await client.connect(new StreamableHTTPClientTransport(new URL(api + '/external-agent-mcp?caller=fake&chatId=' + ref.chatId)))
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(api + '/external-agent-mcp?caller=fake&chatId=' + ref.chatId)),
+    )
     try {
       await setFakeScript('claude-permission')
       await composer.fill('Review release notes')
@@ -77,7 +101,10 @@ test.describe('Bot activity', () => {
       await requests.getByRole('button').click()
       await expect(home.getByTestId('permission-dialog')).toBeInViewport()
       await page.getByTestId('sidebar-group-bots-title').click()
-      const result = await client.callTool({ name: 'helper_start', arguments: { title: 'Review release notes', prompt: 'Read the draft' } })
+      const result = await client.callTool({
+        name: 'helper_start',
+        arguments: { title: 'Review release notes', prompt: 'Read the draft' },
+      })
       expect(result.isError, JSON.stringify(result.content)).not.toBe(true)
       await expect(sidebarBot.getByRole('status')).toHaveText('2')
       await page.waitForTimeout(5_000)

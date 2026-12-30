@@ -1,7 +1,15 @@
 import type http from 'node:http'
 import {
-  DEFAULT_DIRECT_PORT, DELEGATION_NODE_ID, DIRECT_PING_PATH, directHttpsPort, isDirectAddress,
-  type DirectLinkStatus, type DirectPeerStatus, type DirectPhoneStatus, type DirectRouteMode, type TailscaleInfo,
+  DEFAULT_DIRECT_PORT,
+  DELEGATION_NODE_ID,
+  DIRECT_PING_PATH,
+  directHttpsPort,
+  isDirectAddress,
+  type DirectLinkStatus,
+  type DirectPeerStatus,
+  type DirectPhoneStatus,
+  type DirectRouteMode,
+  type TailscaleInfo,
 } from '@shared/delegations'
 import { getSaasConfig } from '../gateway/saas/config.js'
 import { getApiToken, isApiTokenAuthDisabled } from './api-token.js'
@@ -55,8 +63,16 @@ const DISCOVERY_TIMEOUT_MS = 1_500
 /** After Serve refused, wait this long before the background check asks it again. */
 const PUBLISH_RETRY_MS = 10 * 60_000
 
-interface PeerAddress { url: string; at: number }
-interface Probe { url: string; ok: boolean; at: number; error?: string }
+interface PeerAddress {
+  url: string
+  at: number
+}
+interface Probe {
+  url: string
+  ok: boolean
+  at: number
+  error?: string
+}
 
 let storage: DirectLinkStorage | null = null
 let lan: LanLink | null = null
@@ -95,7 +111,9 @@ function enabled(): boolean {
 function port(): number {
   const value = storage?.get<number>(PORT_KEY)
   // One above it is the phone address.
-  return typeof value === 'number' && Number.isInteger(value) && value >= 1024 && value <= 65_534 ? value : DEFAULT_DIRECT_PORT
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1024 && value <= 65_534
+    ? value
+    : DEFAULT_DIRECT_PORT
 }
 
 function addresses(): Record<string, PeerAddress> {
@@ -105,7 +123,6 @@ function addresses(): Record<string, PeerAddress> {
 function modes(): Record<string, DirectRouteMode> {
   return storage?.get<Record<string, DirectRouteMode>>(MODES_KEY) ?? {}
 }
-
 
 // ── Broker, or not ─────────────────────────────────────────────────────────
 
@@ -153,7 +170,9 @@ export function startDirectLink(): () => void {
   // A slow Tailscale CLI must not hold up local-only startup or DHCP changes.
   void lan?.refresh()
   if (!lanTimer) {
-    lanTimer = setInterval(() => { if (lan?.enabled) void lan.refresh() }, 10_000)
+    lanTimer = setInterval(() => {
+      if (lan?.enabled) void lan.refresh()
+    }, 10_000)
     lanTimer.unref?.()
   }
   void reconcile()
@@ -181,9 +200,10 @@ export function reconcile(): Promise<void> {
     try {
       tailscale = await detectTailscale()
       detectedAt = Date.now()
-      const want = enabled() && tailscale.state === 'running' && tailscale.ipv4 && localPort()
-        ? `http://${tailscale.ipv4}:${port()}`
-        : null
+      const want =
+        enabled() && tailscale.state === 'running' && tailscale.ipv4 && localPort()
+          ? `http://${tailscale.ipv4}:${port()}`
+          : null
       if (!want) listenError = undefined
       const before = bound
       if (want !== bound || !server) {
@@ -237,11 +257,12 @@ async function openListener(host: string, listenPort: number, address: string): 
   const ingress_ = ingress()
   await new Promise<void>((resolve) => {
     const failed = (error: NodeJS.ErrnoException) => {
-      listenError = error.code === 'EADDRINUSE'
-        ? `Port ${listenPort} is in use. Pick another port.`
-        : error.code === 'EADDRNOTAVAIL'
-          ? 'The Tailscale address is not available yet.'
-          : error.message
+      listenError =
+        error.code === 'EADDRINUSE'
+          ? `Port ${listenPort} is in use. Pick another port.`
+          : error.code === 'EADDRNOTAVAIL'
+            ? 'The Tailscale address is not available yet.'
+            : error.message
       resolve()
     }
     ingress_.once('error', failed)
@@ -280,7 +301,11 @@ async function openLoopback(listenPort: number): Promise<void> {
   const opening = ingress()
   await new Promise<void>((resolve, reject) => {
     opening.once('error', (error: NodeJS.ErrnoException) => {
-      reject(new Error(error.code === 'EADDRINUSE' ? `Port ${listenPort} on 127.0.0.1 is in use. Pick another port.` : error.message))
+      reject(
+        new Error(
+          error.code === 'EADDRINUSE' ? `Port ${listenPort} on 127.0.0.1 is in use. Pick another port.` : error.message,
+        ),
+      )
     })
     opening.listen(listenPort, '127.0.0.1', () => {
       opening.removeAllListeners('error')
@@ -347,7 +372,10 @@ async function reconcilePhones(): Promise<void> {
     phoneError = undefined
   } else {
     phoneAddress = null
-    phoneError ??= points === undefined ? 'Tailscale Serve could not be asked on this machine.' : 'Tailscale Serve is not publishing this machine yet.'
+    phoneError ??=
+      points === undefined
+        ? 'Tailscale Serve could not be asked on this machine.'
+        : 'Tailscale Serve is not publishing this machine yet.'
   }
 }
 
@@ -357,7 +385,10 @@ async function reconcilePhones(): Promise<void> {
  * here so it is in place by then.
  */
 function warmUp(address: string): void {
-  void fetch(`${address}${DIRECT_PING_PATH}`, { signal: AbortSignal.timeout(60_000) }).then((r) => r.body?.cancel(), () => undefined)
+  void fetch(`${address}${DIRECT_PING_PATH}`, { signal: AbortSignal.timeout(60_000) }).then(
+    (r) => r.body?.cancel(),
+    () => undefined,
+  )
 }
 
 function phoneStatus(): DirectPhoneStatus {
@@ -377,11 +408,10 @@ export async function setDirectLinkSettings(input: { enabled?: boolean; port?: n
   if (input.lan !== undefined) await lan?.setEnabled(input.lan)
   if (input.enabled === undefined && input.port === undefined) return
   // Serve's entry names the old port: take it down before it points nowhere.
-  const dropServe = enabled() && (
-    (input.port !== undefined && input.port !== port()) || input.enabled === false
-  )
+  const dropServe = enabled() && ((input.port !== undefined && input.port !== port()) || input.enabled === false)
   if (dropServe) {
-    if (await readServe(directHttpsPort(port())) === `http://127.0.0.1:${port()}`) await unpublishServe(directHttpsPort(port()))
+    if ((await readServe(directHttpsPort(port()))) === `http://127.0.0.1:${port()}`)
+      await unpublishServe(directHttpsPort(port()))
     phoneAddress = null
   }
   if (input.port !== undefined) store.set(PORT_KEY, input.port)
@@ -443,14 +473,19 @@ export class DirectRouteError extends Error {}
 
 async function probe(nodeId: string, url: string): Promise<Probe> {
   const cached = probes.get(nodeId)
-  if (cached && cached.url === url && Date.now() - cached.at < (cached.ok ? PROBE_OK_MS : PROBE_FAILED_MS)) return cached
+  if (cached && cached.url === url && Date.now() - cached.at < (cached.ok ? PROBE_OK_MS : PROBE_FAILED_MS))
+    return cached
   let pending = probing.get(nodeId)
   if (!pending) {
     pending = (async (): Promise<Probe> => {
       try {
-        const response = await fetch(`${url}${DIRECT_PING_PATH}`, { signal: AbortSignal.timeout(PROBE_TIMEOUT_MS), redirect: 'error' })
-        const body = response.ok ? await response.json() as { nodeId?: unknown } : null
-        if (body?.nodeId !== nodeId) return { url, ok: false, at: Date.now(), error: 'Another machine answers at that address' }
+        const response = await fetch(`${url}${DIRECT_PING_PATH}`, {
+          signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+          redirect: 'error',
+        })
+        const body = response.ok ? ((await response.json()) as { nodeId?: unknown }) : null
+        if (body?.nodeId !== nodeId)
+          return { url, ok: false, at: Date.now(), error: 'Another machine answers at that address' }
         return { url, ok: true, at: Date.now() }
       } catch {
         return { url, ok: false, at: Date.now(), error: 'Not reachable over Tailscale' }
@@ -473,20 +508,28 @@ export async function routeTo(nodeId: string): Promise<MachineRoute> {
   if (mode === 'broker') return { kind: 'broker' }
   if (!enabled()) {
     if (mode === 'direct') {
-      throw new DirectRouteError(brokerUsable()
-        ? 'Turn on direct connections in Settings → Remote first'
-        : 'This machine does not use Broker. Turn on direct connections in Settings → Remote.')
+      throw new DirectRouteError(
+        brokerUsable()
+          ? 'Turn on direct connections in Settings → Remote first'
+          : 'This machine does not use Broker. Turn on direct connections in Settings → Remote.',
+      )
     }
     return { kind: 'broker' }
   }
   const address = addresses()[nodeId]
   if (!address) {
-    if (mode === 'direct') throw new DirectRouteError('That machine has not shared a direct address yet. Turn on direct connections there too.')
+    if (mode === 'direct')
+      throw new DirectRouteError(
+        'That machine has not shared a direct address yet. Turn on direct connections there too.',
+      )
     return { kind: 'broker' }
   }
   const result = await probe(nodeId, address.url)
   if (result.ok) return { kind: 'direct', base: address.url, fallback: mode === 'auto' }
-  if (mode === 'direct') throw new DirectRouteError(`${result.error ?? 'Not reachable over Tailscale'}. Check that Tailscale is on, on both machines.`)
+  if (mode === 'direct')
+    throw new DirectRouteError(
+      `${result.error ?? 'Not reachable over Tailscale'}. Check that Tailscale is on, on both machines.`,
+    )
   return { kind: 'broker' }
 }
 
@@ -522,19 +565,25 @@ export async function discoverMachines(options: { fresh?: boolean } = {}): Promi
     const self = selfNodeId()
     const ports = [...new Set([port(), DEFAULT_DIRECT_PORT])]
     const candidates = tailnetPeers().flatMap((peer) => ports.map((p) => `http://${peer.ipv4}:${p}`))
-    const answers = await Promise.all(candidates.map(async (address): Promise<DiscoveredMachine | null> => {
-      try {
-        const response = await fetch(`${address}${DIRECT_PING_PATH}`, { signal: AbortSignal.timeout(DISCOVERY_TIMEOUT_MS), redirect: 'error' })
-        if (!response.ok) return null
-        const body = await response.json() as { nodeId?: unknown; label?: unknown; device?: unknown }
-        if (typeof body.nodeId !== 'string' || !DELEGATION_NODE_ID.test(body.nodeId) || body.nodeId === self) return null
-        const label = typeof body.label === 'string' ? body.label.slice(0, 120) : undefined
-        const device = isMachineDevice(body.device) ? body.device : undefined
-        return { nodeId: body.nodeId, address, ...(label ? { label } : {}), ...(device ? { device } : {}) }
-      } catch {
-        return null
-      }
-    }))
+    const answers = await Promise.all(
+      candidates.map(async (address): Promise<DiscoveredMachine | null> => {
+        try {
+          const response = await fetch(`${address}${DIRECT_PING_PATH}`, {
+            signal: AbortSignal.timeout(DISCOVERY_TIMEOUT_MS),
+            redirect: 'error',
+          })
+          if (!response.ok) return null
+          const body = (await response.json()) as { nodeId?: unknown; label?: unknown; device?: unknown }
+          if (typeof body.nodeId !== 'string' || !DELEGATION_NODE_ID.test(body.nodeId) || body.nodeId === self)
+            return null
+          const label = typeof body.label === 'string' ? body.label.slice(0, 120) : undefined
+          const device = isMachineDevice(body.device) ? body.device : undefined
+          return { nodeId: body.nodeId, address, ...(label ? { label } : {}), ...(device ? { device } : {}) }
+        } catch {
+          return null
+        }
+      }),
+    )
     const byNode = new Map<string, DiscoveredMachine>()
     for (const machine of answers) if (machine && !byNode.has(machine.nodeId)) byNode.set(machine.nodeId, machine)
     const machines = [...byNode.values()]
@@ -547,7 +596,9 @@ export async function discoverMachines(options: { fresh?: boolean } = {}): Promi
     }
     discovered = { at: Date.now(), machines }
     return machines
-  })().finally(() => { discovering = null })
+  })().finally(() => {
+    discovering = null
+  })
   return discovering
 }
 
@@ -565,25 +616,34 @@ export async function getDirectLinkStatus(options: { probe?: boolean } = {}): Pr
   if (Date.now() - detectedAt > 10_000) await reconcile()
   const known = addresses()
   const chosen = modes()
-  const peers: DirectPeerStatus[] = await Promise.all(trustedPeerIds().map(async (nodeId): Promise<DirectPeerStatus> => {
-    const address = known[nodeId]?.url
-    const mode = chosen[nodeId] ?? 'auto'
-    let check = probes.get(nodeId)
-    if (options.probe && enabled() && address && mode !== 'broker') check = await probe(nodeId, address)
-    const last = lastRoute.get(nodeId)
-    const route: DirectPeerStatus['route'] = !brokerUsable() ? (check?.ok && check.url === address ? 'direct' : 'unknown')
-      : mode === 'broker' || !enabled() ? 'broker'
-      : check ? (check.ok && check.url === address ? 'direct' : 'broker')
-        : last?.route ?? 'unknown'
-    return {
-      nodeId,
-      ...(address ? { address } : {}),
-      mode,
-      route,
-      ...(check ? { checkedAt: check.at } : {}),
-      ...(check && !check.ok && check.error ? { error: check.error } : {}),
-    }
-  }))
+  const peers: DirectPeerStatus[] = await Promise.all(
+    trustedPeerIds().map(async (nodeId): Promise<DirectPeerStatus> => {
+      const address = known[nodeId]?.url
+      const mode = chosen[nodeId] ?? 'auto'
+      let check = probes.get(nodeId)
+      if (options.probe && enabled() && address && mode !== 'broker') check = await probe(nodeId, address)
+      const last = lastRoute.get(nodeId)
+      const route: DirectPeerStatus['route'] = !brokerUsable()
+        ? check?.ok && check.url === address
+          ? 'direct'
+          : 'unknown'
+        : mode === 'broker' || !enabled()
+          ? 'broker'
+          : check
+            ? check.ok && check.url === address
+              ? 'direct'
+              : 'broker'
+            : (last?.route ?? 'unknown')
+      return {
+        nodeId,
+        ...(address ? { address } : {}),
+        mode,
+        route,
+        ...(check ? { checkedAt: check.at } : {}),
+        ...(check && !check.ok && check.error ? { error: check.error } : {}),
+      }
+    }),
+  )
   return {
     enabled: enabled(),
     port: port(),
@@ -599,10 +659,14 @@ export async function getDirectLinkStatus(options: { probe?: boolean } = {}): Pr
 
 function notListeningReason(info: TailscaleInfo): string {
   switch (info.state) {
-    case 'not_found': return 'Tailscale is not installed on this machine.'
-    case 'needs_login': return 'Sign in to Tailscale on this machine.'
-    case 'stopped': return 'Tailscale is not connected on this machine.'
-    default: return 'Starting…'
+    case 'not_found':
+      return 'Tailscale is not installed on this machine.'
+    case 'needs_login':
+      return 'Sign in to Tailscale on this machine.'
+    case 'stopped':
+      return 'Tailscale is not connected on this machine.'
+    default:
+      return 'Starting…'
   }
 }
 

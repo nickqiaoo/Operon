@@ -1,14 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { RotateCcw } from "lucide-react"
-import { cn } from "@/lib/utils"
-import type {
-  DesignDeclaration,
-  DesignSnapshot,
-  DesignSubmission,
-  DesignText,
-} from "@/types/browser-runtime"
-import { FIELD_SURFACE } from "@/components/ui/form-styles"
-import { useIntl } from "react-intl"
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { RotateCcw } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import type { DesignDeclaration, DesignSnapshot, DesignSubmission, DesignText } from '@/types/browser-runtime'
+import { FIELD_SURFACE } from '@/components/ui/form-styles'
+import { useIntl } from 'react-intl'
 
 /**
  * The design ("adjust") panel rendered inside the annotation editor child
@@ -30,45 +25,45 @@ interface Props {
 }
 
 const LABELS: Record<string, string> = {
-  color: "Text color",
-  "background-color": "Background",
-  opacity: "Opacity",
-  "font-family": "Font",
-  "font-size": "Font size",
-  "font-weight": "Font weight",
-  "border-radius": "Border radius",
-  "border-color": "Border color",
-  "border-width": "Border width",
-  width: "Width",
-  height: "Height",
-  "flex-direction": "Layout direction",
-  "justify-content": "Distribution",
-  "align-items": "Alignment",
-  gap: "Spacing",
+  color: 'Text color',
+  'background-color': 'Background',
+  opacity: 'Opacity',
+  'font-family': 'Font',
+  'font-size': 'Font size',
+  'font-weight': 'Font weight',
+  'border-radius': 'Border radius',
+  'border-color': 'Border color',
+  'border-width': 'Border width',
+  width: 'Width',
+  height: 'Height',
+  'flex-direction': 'Layout direction',
+  'justify-content': 'Distribution',
+  'align-items': 'Alignment',
+  gap: 'Spacing',
 }
 
-const FONT_WEIGHTS = ["100", "200", "300", "400", "500", "600", "700", "800", "900"]
+const FONT_WEIGHTS = ['100', '200', '300', '400', '500', '600', '700', '800', '900']
 
 const FLEX_DIRECTIONS = [
-  { value: "row", label: "→" },
-  { value: "row-reverse", label: "←" },
-  { value: "column", label: "↓" },
-  { value: "column-reverse", label: "↑" },
+  { value: 'row', label: '→' },
+  { value: 'row-reverse', label: '←' },
+  { value: 'column', label: '↓' },
+  { value: 'column-reverse', label: '↑' },
 ]
 const JUSTIFY = [
-  { value: "flex-start", label: "Start" },
-  { value: "center", label: "Center" },
-  { value: "flex-end", label: "End" },
-  { value: "space-between", label: "Between" },
-  { value: "space-around", label: "Around" },
-  { value: "space-evenly", label: "Evenly" },
+  { value: 'flex-start', label: 'Start' },
+  { value: 'center', label: 'Center' },
+  { value: 'flex-end', label: 'End' },
+  { value: 'space-between', label: 'Between' },
+  { value: 'space-around', label: 'Around' },
+  { value: 'space-evenly', label: 'Evenly' },
 ]
 const ALIGN = [
-  { value: "flex-start", label: "Start" },
-  { value: "center", label: "Center" },
-  { value: "flex-end", label: "End" },
-  { value: "stretch", label: "Stretch" },
-  { value: "baseline", label: "Base" },
+  { value: 'flex-start', label: 'Start' },
+  { value: 'center', label: 'Center' },
+  { value: 'flex-end', label: 'End' },
+  { value: 'stretch', label: 'Stretch' },
+  { value: 'baseline', label: 'Base' },
 ]
 
 // --- value helpers ----------------------------------------------------------
@@ -80,17 +75,17 @@ const toHexColor = (raw: string): string => {
     const h = hex[1]
     return h.length === 3
       ? `#${h
-          .split("")
+          .split('')
           .map((c) => c + c)
-          .join("")}`
+          .join('')}`
       : `#${h}`
   }
   const rgb = v.match(/^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})/i)
-  if (!rgb) return "#000000"
+  if (!rgb) return '#000000'
   return `#${rgb
     .slice(1, 4)
-    .map((n) => Math.min(255, Number(n)).toString(16).padStart(2, "0"))
-    .join("")}`
+    .map((n) => Math.min(255, Number(n)).toString(16).padStart(2, '0'))
+    .join('')}`
 }
 
 const parsePx = (raw: string): number | null => {
@@ -105,9 +100,8 @@ const roundToStep = (n: number, step: number): number => {
 
 // --- subcomponents -----------------------------------------------------------
 
-const labelCls = "min-w-0 flex-1 truncate text-xs text-muted-foreground"
-const fieldCls =
-  cn(FIELD_SURFACE, "h-7 px-2 text-right font-mono text-xs text-foreground")
+const labelCls = 'min-w-0 flex-1 truncate text-xs text-muted-foreground'
+const fieldCls = cn(FIELD_SURFACE, 'h-7 px-2 text-right font-mono text-xs text-foreground')
 
 function Row({
   label,
@@ -125,17 +119,14 @@ function Row({
   const intl = useIntl()
   return (
     <div className="flex items-center gap-2 py-0.5">
-      <span
-        {...scrubHandlers}
-        className={cn(labelCls, scrubHandlers && "cursor-ew-resize select-none")}
-      >
+      <span {...scrubHandlers} className={cn(labelCls, scrubHandlers && 'cursor-ew-resize select-none')}>
         {label}
       </span>
       {changed ? (
         <button
           type="button"
           onClick={onReset}
-          title={intl.formatMessage({ id: "common.reset", defaultMessage: "Reset" })}
+          title={intl.formatMessage({ id: 'common.reset', defaultMessage: 'Reset' })}
           className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent-hover hover:text-foreground"
         >
           <RotateCcw className="h-3 w-3" />
@@ -167,10 +158,7 @@ function ColorField({
     >
       <div className="flex h-7 w-full items-center gap-2 rounded-md border border-border/50 bg-background px-2">
         <label className="relative h-4 w-4 shrink-0 cursor-pointer overflow-hidden rounded-full border border-border/50">
-          <span
-            className="absolute inset-0"
-            style={{ backgroundColor: value }}
-          />
+          <span className="absolute inset-0" style={{ backgroundColor: value }} />
           <input
             type="color"
             value={toHexColor(value)}
@@ -178,9 +166,7 @@ function ColorField({
             className="absolute inset-0 cursor-pointer opacity-0"
           />
         </label>
-        <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground">
-          {value}
-        </span>
+        <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground">{value}</span>
       </div>
     </Row>
   )
@@ -247,7 +233,7 @@ function NumberField({
             type="text"
             value={value}
             onChange={(e) => onChange(property, e.target.value)}
-            className={cn(fieldCls, "w-full")}
+            className={cn(fieldCls, 'w-full')}
           />
         ) : (
           <>
@@ -261,13 +247,9 @@ function NumberField({
                 const n = parseFloat(e.target.value)
                 if (Number.isFinite(n)) setNum(n)
               }}
-              className={cn(fieldCls, "w-full")}
+              className={cn(fieldCls, 'w-full')}
             />
-            {unit ? (
-              <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
-                {unit}
-              </span>
-            ) : null}
+            {unit ? <span className="shrink-0 font-mono text-[11px] text-muted-foreground">{unit}</span> : null}
           </>
         )}
       </div>
@@ -298,7 +280,7 @@ function SelectField({
       <select
         value={value}
         onChange={(e) => onChange(property, e.target.value)}
-        className={cn(fieldCls, "w-full text-left")}
+        className={cn(fieldCls, 'w-full text-left')}
       >
         {opts.map((o) => (
           <option key={o} value={o}>
@@ -324,16 +306,12 @@ function TextField({
   onChange: (property: string, value: string) => void
 }) {
   return (
-    <Row
-      label={label}
-      changed={value !== previousValue}
-      onReset={() => onChange(property, previousValue)}
-    >
+    <Row label={label} changed={value !== previousValue} onReset={() => onChange(property, previousValue)}>
       <input
         type="text"
         value={value}
         onChange={(e) => onChange(property, e.target.value)}
-        className={cn(fieldCls, "w-full text-left")}
+        className={cn(fieldCls, 'w-full text-left')}
       />
     </Row>
   )
@@ -365,10 +343,10 @@ function SegmentField({
             type="button"
             onClick={() => onChange(property, o.value)}
             className={cn(
-              "h-6 rounded border px-1.5 text-[11px] transition-colors",
+              'h-6 rounded border px-1.5 text-[11px] transition-colors',
               value === o.value
-                ? "border-border/60 bg-secondary text-secondary-foreground"
-                : "border-border/50 text-muted-foreground hover:bg-row-hover hover:text-foreground"
+                ? 'border-border/60 bg-secondary text-secondary-foreground'
+                : 'border-border/50 text-muted-foreground hover:bg-row-hover hover:text-foreground',
             )}
           >
             {o.label}
@@ -403,7 +381,7 @@ function BoxField({
           <button
             type="button"
             onClick={() => sides.forEach((s) => onChange(s.property, previous[s.property]))}
-            title={intl.formatMessage({ id: "common.reset", defaultMessage: "Reset" })}
+            title={intl.formatMessage({ id: 'common.reset', defaultMessage: 'Reset' })}
             className="flex h-5 w-5 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent-hover hover:text-foreground"
           >
             <RotateCcw className="h-3 w-3" />
@@ -424,8 +402,8 @@ function BoxField({
                 }}
                 className={cn(
                   fieldCls,
-                  "w-full px-1 text-center",
-                  values[s.property] !== previous[s.property] && "border-border/60"
+                  'w-full px-1 text-center',
+                  values[s.property] !== previous[s.property] && 'border-border/60',
                 )}
               />
               <span className="text-[10px] text-muted-foreground">{s.label}</span>
@@ -460,7 +438,7 @@ export function AnnotationDesignPanel({ snapshot, initial, onChange }: Props) {
     }
     return m
   })
-  const [text, setText] = useState(initial?.text?.value ?? snapshot.text?.value ?? "")
+  const [text, setText] = useState(initial?.text?.value ?? snapshot.text?.value ?? '')
 
   // Diff against the snapshot and stream the changed-only declarations + text
   // up for live preview. Effect (not inline in the setters) so emission stays a
@@ -489,7 +467,7 @@ export function AnnotationDesignPanel({ snapshot, initial, onChange }: Props) {
   }, [])
 
   const has = (property: string) => property in values
-  const v = (property: string) => values[property] ?? ""
+  const v = (property: string) => values[property] ?? ''
 
   return (
     <div className="flex flex-col gap-0.5 px-0.5 text-foreground">
@@ -497,7 +475,7 @@ export function AnnotationDesignPanel({ snapshot, initial, onChange }: Props) {
         <>
           <TextField
             property="__text"
-            label={intl.formatMessage({ id: "settings.appearance.colors.text", defaultMessage: "Text" })}
+            label={intl.formatMessage({ id: 'settings.appearance.colors.text', defaultMessage: 'Text' })}
             value={text}
             previousValue={snapshot.text.previousValue}
             onChange={setTextContent}
@@ -506,21 +484,21 @@ export function AnnotationDesignPanel({ snapshot, initial, onChange }: Props) {
         </>
       ) : null}
 
-      {has("color") ? (
-        <ColorField property="color" value={v("color")} previousValue={prev.color} onChange={set} />
+      {has('color') ? (
+        <ColorField property="color" value={v('color')} previousValue={prev.color} onChange={set} />
       ) : null}
-      {has("background-color") ? (
+      {has('background-color') ? (
         <ColorField
           property="background-color"
-          value={v("background-color")}
-          previousValue={prev["background-color"]}
+          value={v('background-color')}
+          previousValue={prev['background-color']}
           onChange={set}
         />
       ) : null}
-      {has("opacity") ? (
+      {has('opacity') ? (
         <NumberField
           property="opacity"
-          value={v("opacity")}
+          value={v('opacity')}
           previousValue={prev.opacity}
           unit=""
           step={0.05}
@@ -531,61 +509,61 @@ export function AnnotationDesignPanel({ snapshot, initial, onChange }: Props) {
       ) : null}
 
       <GroupDivider />
-      {has("font-family") ? (
+      {has('font-family') ? (
         <TextField
           property="font-family"
-          label={LABELS["font-family"]}
-          value={v("font-family")}
-          previousValue={prev["font-family"]}
+          label={LABELS['font-family']}
+          value={v('font-family')}
+          previousValue={prev['font-family']}
           onChange={set}
         />
       ) : null}
-      {has("font-size") ? (
+      {has('font-size') ? (
         <NumberField
           property="font-size"
-          value={v("font-size")}
-          previousValue={prev["font-size"]}
+          value={v('font-size')}
+          previousValue={prev['font-size']}
           unit="px"
           step={1}
           min={0}
           onChange={set}
         />
       ) : null}
-      {has("font-weight") ? (
+      {has('font-weight') ? (
         <SelectField
           property="font-weight"
-          value={v("font-weight")}
-          previousValue={prev["font-weight"]}
+          value={v('font-weight')}
+          previousValue={prev['font-weight']}
           options={FONT_WEIGHTS}
           onChange={set}
         />
       ) : null}
 
       <GroupDivider />
-      {has("border-radius") ? (
+      {has('border-radius') ? (
         <NumberField
           property="border-radius"
-          value={v("border-radius")}
-          previousValue={prev["border-radius"]}
+          value={v('border-radius')}
+          previousValue={prev['border-radius']}
           unit="px"
           step={1}
           min={0}
           onChange={set}
         />
       ) : null}
-      {has("border-color") ? (
+      {has('border-color') ? (
         <ColorField
           property="border-color"
-          value={v("border-color")}
-          previousValue={prev["border-color"]}
+          value={v('border-color')}
+          previousValue={prev['border-color']}
           onChange={set}
         />
       ) : null}
-      {has("border-width") ? (
+      {has('border-width') ? (
         <NumberField
           property="border-width"
-          value={v("border-width")}
-          previousValue={prev["border-width"]}
+          value={v('border-width')}
+          previousValue={prev['border-width']}
           unit="px"
           step={1}
           min={0}
@@ -594,10 +572,10 @@ export function AnnotationDesignPanel({ snapshot, initial, onChange }: Props) {
       ) : null}
 
       <GroupDivider />
-      {has("width") ? (
+      {has('width') ? (
         <NumberField
           property="width"
-          value={v("width")}
+          value={v('width')}
           previousValue={prev.width}
           unit="px"
           step={1}
@@ -605,10 +583,10 @@ export function AnnotationDesignPanel({ snapshot, initial, onChange }: Props) {
           onChange={set}
         />
       ) : null}
-      {has("height") ? (
+      {has('height') ? (
         <NumberField
           property="height"
-          value={v("height")}
+          value={v('height')}
           previousValue={prev.height}
           unit="px"
           step={1}
@@ -622,29 +600,29 @@ export function AnnotationDesignPanel({ snapshot, initial, onChange }: Props) {
           <GroupDivider />
           <SegmentField
             property="flex-direction"
-            value={v("flex-direction")}
-            previousValue={prev["flex-direction"]}
+            value={v('flex-direction')}
+            previousValue={prev['flex-direction']}
             options={FLEX_DIRECTIONS}
             onChange={set}
           />
           <SegmentField
             property="justify-content"
-            value={v("justify-content")}
-            previousValue={prev["justify-content"]}
+            value={v('justify-content')}
+            previousValue={prev['justify-content']}
             options={JUSTIFY}
             onChange={set}
           />
           <SegmentField
             property="align-items"
-            value={v("align-items")}
-            previousValue={prev["align-items"]}
+            value={v('align-items')}
+            previousValue={prev['align-items']}
             options={ALIGN}
             onChange={set}
           />
-          {has("gap") ? (
+          {has('gap') ? (
             <NumberField
               property="gap"
-              value={v("gap")}
+              value={v('gap')}
               previousValue={prev.gap}
               unit="px"
               step={1}
@@ -657,24 +635,24 @@ export function AnnotationDesignPanel({ snapshot, initial, onChange }: Props) {
 
       <GroupDivider />
       <BoxField
-        title={intl.formatMessage({ id: "browser.annotation.padding", defaultMessage: "Padding" })}
+        title={intl.formatMessage({ id: 'browser.annotation.padding', defaultMessage: 'Padding' })}
         sides={[
-          { property: "padding-top", label: "T" },
-          { property: "padding-right", label: "R" },
-          { property: "padding-bottom", label: "B" },
-          { property: "padding-left", label: "L" },
+          { property: 'padding-top', label: 'T' },
+          { property: 'padding-right', label: 'R' },
+          { property: 'padding-bottom', label: 'B' },
+          { property: 'padding-left', label: 'L' },
         ]}
         values={values}
         previous={prev}
         onChange={set}
       />
       <BoxField
-        title={intl.formatMessage({ id: "browser.annotation.margin", defaultMessage: "Margin" })}
+        title={intl.formatMessage({ id: 'browser.annotation.margin', defaultMessage: 'Margin' })}
         sides={[
-          { property: "margin-top", label: "T" },
-          { property: "margin-right", label: "R" },
-          { property: "margin-bottom", label: "B" },
-          { property: "margin-left", label: "L" },
+          { property: 'margin-top', label: 'T' },
+          { property: 'margin-right', label: 'R' },
+          { property: 'margin-bottom', label: 'B' },
+          { property: 'margin-left', label: 'L' },
         ]}
         values={values}
         previous={prev}

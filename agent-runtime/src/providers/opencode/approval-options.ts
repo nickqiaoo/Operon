@@ -19,14 +19,24 @@ export function opencodeApprovalOptions(request: { permission: string; always?: 
   return [
     { id: OPENCODE_ONCE, tone: 'allow', scope: 'once' },
     ...(always.length > 0
-      ? [{ id: OPENCODE_ALWAYS, tone: 'allow', scope: 'project', rule: `${request.permission}: ${always.join(', ')}` } satisfies ApprovalOption]
+      ? [
+          {
+            id: OPENCODE_ALWAYS,
+            tone: 'allow',
+            scope: 'project',
+            rule: `${request.permission}: ${always.join(', ')}`,
+          } satisfies ApprovalOption,
+        ]
       : []),
     { id: OPENCODE_REJECT, tone: 'reject' },
   ]
 }
 
 /** OpenCode's reply for an answer: the option it picks, by id. */
-export function opencodeReply(options: readonly ApprovalOption[], decision: PermissionDecision): 'once' | 'always' | 'reject' {
+export function opencodeReply(
+  options: readonly ApprovalOption[],
+  decision: PermissionDecision,
+): 'once' | 'always' | 'reject' {
   const option = chooseApprovalOption(options, decision)
   if (!option || option.tone === 'reject') return 'reject'
   return option.id === OPENCODE_ALWAYS ? 'always' : 'once'

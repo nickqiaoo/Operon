@@ -432,8 +432,7 @@ export interface ApprovalSubject {
 }
 
 export type RuntimeTextStreamPart =
-  | Exclude<SdkTextStreamPart, { type: 'tool-approval-request' }>
-  | RuntimeApprovalRequestPart
+  Exclude<SdkTextStreamPart, { type: 'tool-approval-request' }> | RuntimeApprovalRequestPart
 
 /** Provider-neutral text-start/end metadata under providerMetadata.runtime.
  * Explicit completion distinguishes authoritative replies from synthetic block boundaries.
@@ -606,7 +605,12 @@ export interface McpControl extends McpStatusControl {
 export type SessionState = Partial<
   Pick<
     ProviderDescriptor,
-    'currentModelId' | 'currentModeId' | 'currentThinkingLevel' | 'thinkingLevels' | 'currentServiceTier' | 'slashCommands'
+    | 'currentModelId'
+    | 'currentModeId'
+    | 'currentThinkingLevel'
+    | 'thinkingLevels'
+    | 'currentServiceTier'
+    | 'slashCommands'
   >
 >
 
@@ -718,8 +722,5 @@ export class UserFacingRuntimeError extends Error {
 }
 
 export function isUserFacingRuntimeError(error: unknown): error is UserFacingRuntimeError {
-  return (
-    error instanceof Error &&
-    (error as { userFacing?: unknown }).userFacing === true
-  )
+  return error instanceof Error && (error as { userFacing?: unknown }).userFacing === true
 }

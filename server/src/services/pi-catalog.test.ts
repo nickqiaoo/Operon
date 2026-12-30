@@ -8,12 +8,23 @@ describe('Pi provider catalog', () => {
   it('exposes every provider with models that does not need an OAuth sign-in', () => {
     const providers = apiKeyCatalogProviders()
     const ids = providers.map((provider) => provider.id)
-    expect(ids).toEqual(expect.arrayContaining([
-      'qwen-token-plan', 'qwen-token-plan-cn', 'qwen-token-plan-individual', 'qwen-token-plan-individual-cn',
-    ]))
-    expect(ids).toEqual(expect.arrayContaining([
-      'azure', 'amazon-bedrock', 'google-vertex', 'cloudflare-workers-ai', 'cloudflare-ai-gateway',
-    ]))
+    expect(ids).toEqual(
+      expect.arrayContaining([
+        'qwen-token-plan',
+        'qwen-token-plan-cn',
+        'qwen-token-plan-individual',
+        'qwen-token-plan-individual-cn',
+      ]),
+    )
+    expect(ids).toEqual(
+      expect.arrayContaining([
+        'azure',
+        'amazon-bedrock',
+        'google-vertex',
+        'cloudflare-workers-ai',
+        'cloudflare-ai-gateway',
+      ]),
+    )
     expect(ids).not.toContain('openai-codex')
     for (const provider of providers) {
       expect(provider.auth.apiKey).toBeDefined()
@@ -44,9 +55,12 @@ describe('Pi provider catalog', () => {
     const expected = [{ id: 'endpoint-only-model', name: 'endpoint-only-model' }]
     expect(await fetchProviderModels('qwen-token-plan', config)).toEqual(expected)
     expect(await fetchProviderModels('qwen-token-plan-individual', config)).toEqual(expected)
-    expect(await fetchProviderModels('custom-qwen', {
-      ...config, custom: { name: 'Qwen', api: 'openai-completions' },
-    })).toEqual(expected)
+    expect(
+      await fetchProviderModels('custom-qwen', {
+        ...config,
+        custom: { name: 'Qwen', api: 'openai-completions' },
+      }),
+    ).toEqual(expected)
     expect(fetch).toHaveBeenCalledTimes(3)
     for (const args of fetch.mock.calls) {
       expect(args).toEqual([
@@ -72,32 +86,43 @@ describe('Pi provider catalog', () => {
   })
 
   it('uses the Google protocol at an overridden endpoint', async () => {
-    const fetch = vi.fn().mockResolvedValue(Response.json({ models: [
-      { name: 'models/gemini-new', displayName: 'Gemini New', supportedGenerationMethods: ['generateContent'] },
-      { name: 'models/embedding', supportedGenerationMethods: ['embedContent'] },
-    ] }))
+    const fetch = vi.fn().mockResolvedValue(
+      Response.json({
+        models: [
+          { name: 'models/gemini-new', displayName: 'Gemini New', supportedGenerationMethods: ['generateContent'] },
+          { name: 'models/embedding', supportedGenerationMethods: ['embedContent'] },
+        ],
+      }),
+    )
     vi.stubGlobal('fetch', fetch)
-    expect(await fetchProviderModels('google', { apiKey: 'k', baseUrl: 'https://proxy.example.com/v1beta/' }))
-      .toEqual([{ id: 'gemini-new', name: 'Gemini New' }])
+    expect(await fetchProviderModels('google', { apiKey: 'k', baseUrl: 'https://proxy.example.com/v1beta/' })).toEqual([
+      { id: 'gemini-new', name: 'Gemini New' },
+    ])
     expect(fetch).toHaveBeenCalledWith('https://proxy.example.com/v1beta/models?key=k')
   })
 
   it('reports override errors rather than substituting the built-in catalog', async () => {
     const fetch = vi.fn().mockResolvedValue(new Response('Invalid key', { status: 401 }))
     vi.stubGlobal('fetch', fetch)
-    await expect(fetchProviderModels('qwen-token-plan', { apiKey: 'k', baseUrl: 'https://proxy.example.com/v1' }))
-      .rejects.toThrow('401')
+    await expect(
+      fetchProviderModels('qwen-token-plan', { apiKey: 'k', baseUrl: 'https://proxy.example.com/v1' }),
+    ).rejects.toThrow('401')
   })
 
   it('keeps Mistral chat cards and excludes non-chat models at an overridden endpoint', async () => {
-    const fetch = vi.fn().mockResolvedValue(Response.json({ data: [
-      { id: 'chat-model', type: 'base', capabilities: { completion_chat: true, function_calling: true } },
-      { id: 'embedding', type: 'base', capabilities: { completion_chat: false } },
-      { id: 'image', type: 'image' },
-    ] }))
+    const fetch = vi.fn().mockResolvedValue(
+      Response.json({
+        data: [
+          { id: 'chat-model', type: 'base', capabilities: { completion_chat: true, function_calling: true } },
+          { id: 'embedding', type: 'base', capabilities: { completion_chat: false } },
+          { id: 'image', type: 'image' },
+        ],
+      }),
+    )
     vi.stubGlobal('fetch', fetch)
-    expect(await fetchProviderModels('mistral', { apiKey: 'k', baseUrl: 'https://proxy.example.com' }))
-      .toEqual([{ id: 'chat-model', name: 'chat-model' }])
+    expect(await fetchProviderModels('mistral', { apiKey: 'k', baseUrl: 'https://proxy.example.com' })).toEqual([
+      { id: 'chat-model', name: 'chat-model' },
+    ])
     expect(fetch.mock.calls[0]?.[0]).toBe('https://proxy.example.com/v1/models')
   })
 })

@@ -11,7 +11,4 @@ export const hasComposerDraft = ({
   selectedSkillCount,
   hasPendingContext,
 }: ComposerDraftState): boolean =>
-  input.trim().length > 0 ||
-  attachmentCount > 0 ||
-  selectedSkillCount > 0 ||
-  hasPendingContext
+  input.trim().length > 0 || attachmentCount > 0 || selectedSkillCount > 0 || hasPendingContext

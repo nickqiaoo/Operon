@@ -66,7 +66,12 @@ describe('cli auto-update', () => {
     const service = await setup(fakeCli(dir, { from: '2.1.1', to: '2.1.2' }))
     const status = await service.runCliUpdate('claude-code', 'manual')
     expect(status.running).toBe(false)
-    expect(status.lastRun).toMatchObject({ outcome: 'updated', fromVersion: '2.1.1', toVersion: '2.1.2', trigger: 'manual' })
+    expect(status.lastRun).toMatchObject({
+      outcome: 'updated',
+      fromVersion: '2.1.1',
+      toVersion: '2.1.2',
+      trigger: 'manual',
+    })
   })
 
   it('reports up to date when the version did not move', async () => {
@@ -90,6 +95,8 @@ describe('cli auto-update', () => {
     // Enabling with no previous check starts one right away.
     expect(enabled.running).toBe(true)
     expect(service.getCliAutoUpdateState().codex.enabled).toBe(false)
-    await vi.waitFor(() => expect(service.getCliAutoUpdateStatus('claude-code').running).toBe(false), { timeout: 4_000 })
+    await vi.waitFor(() => expect(service.getCliAutoUpdateStatus('claude-code').running).toBe(false), {
+      timeout: 4_000,
+    })
   })
 })

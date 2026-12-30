@@ -75,7 +75,11 @@ function getShellPathDirs(): string[] {
   const shellPath = getShellEnv().PATH
   if (shellPath) sources.push(shellPath)
   if (process.platform !== 'darwin') {
-    sources.push(join(homedir(), '.local', 'bin'), join(homedir(), '.volta', 'bin'), join(homedir(), '.npm-global', 'bin'))
+    sources.push(
+      join(homedir(), '.local', 'bin'),
+      join(homedir(), '.volta', 'bin'),
+      join(homedir(), '.npm-global', 'bin'),
+    )
   }
   if (process.platform === 'win32') {
     const { APPDATA, LOCALAPPDATA, NVM_SYMLINK, PNPM_HOME, ProgramFiles } = process.env
@@ -137,7 +141,15 @@ export function getCliPathInfo(adapterId: CliAdapterId): CliPathInfo {
   if (windows && path && /^\\\\wsl(?:\.localhost|\$)\\/i.test(path)) {
     const target = parseWslPath(path)
     if (supportsWsl(adapterId) && target && target.path !== '/') {
-      return { ...platform, wslDistro: target.distro, path, resolvedPath: path, available: true, source: 'manual', command }
+      return {
+        ...platform,
+        wslDistro: target.distro,
+        path,
+        resolvedPath: path,
+        available: true,
+        source: 'manual',
+        command,
+      }
     }
     return { ...platform, path, available: false, source: 'missing', command }
   }

@@ -1,13 +1,13 @@
-import { create } from "zustand"
-import { getChatDraft, moveChatDraft } from "@/lib/chat-drafts"
-import { providersQueryFor } from "@/lib/provider-queries"
-import { queryClient } from "@/lib/query-client"
-import { useEditorStore } from "@/stores/editor-store"
-import { useNavigationStore } from "@/stores/navigation-store"
-import { projectsOn, useProjectStore } from "@/stores/project-store"
-import { useStreamingStore } from "@/stores/streaming-store"
-import { mainWorkspaceOf } from "@/lib/workspace-actions"
-import type { EditorTab } from "@/types/editor"
+import { create } from 'zustand'
+import { getChatDraft, moveChatDraft } from '@/lib/chat-drafts'
+import { providersQueryFor } from '@/lib/provider-queries'
+import { queryClient } from '@/lib/query-client'
+import { useEditorStore } from '@/stores/editor-store'
+import { useNavigationStore } from '@/stores/navigation-store'
+import { projectsOn, useProjectStore } from '@/stores/project-store'
+import { useStreamingStore } from '@/stores/streaming-store'
+import { mainWorkspaceOf } from '@/lib/workspace-actions'
+import type { EditorTab } from '@/types/editor'
 
 /**
  * The global "New chat" (sidebar entry, ⌘N): a blank chat on the current
@@ -17,8 +17,8 @@ import type { EditorTab } from "@/types/editor"
  * land in it just because it was the last one open.
  */
 
-const LAST_PROVIDER_KEY = "operon.chat.last-provider:v1"
-const FALLBACK_PROVIDER_ID = "claude-code"
+const LAST_PROVIDER_KEY = 'operon.chat.last-provider:v1'
+const FALLBACK_PROVIDER_ID = 'claude-code'
 
 export function rememberChatProvider(providerId: string): void {
   try {
@@ -41,11 +41,13 @@ export function lastChatProvider(): string | null {
  * another machine which it has. Until the tab opens, the workbench shows that
  * instead of its empty state.
  */
-export const useOpeningChatStore = create<{ pending: boolean; workspaceId: number | null; nodeId: string | null }>(() => ({
-  pending: false,
-  workspaceId: null,
-  nodeId: null,
-}))
+export const useOpeningChatStore = create<{ pending: boolean; workspaceId: number | null; nodeId: string | null }>(
+  () => ({
+    pending: false,
+    workspaceId: null,
+    nodeId: null,
+  }),
+)
 
 /** Mark `workspaceId` (on `nodeId`) as opening a chat; the returned call ends it, unless another began since. */
 function markOpening(workspaceId: number | null, nodeId: string | null): () => void {
@@ -83,7 +85,7 @@ async function resolveProvider(preferred?: string): Promise<string> {
 export function isDraftChatTab(tab: EditorTab | undefined): boolean {
   return (
     tab !== undefined &&
-    tab.type === "chat" &&
+    tab.type === 'chat' &&
     tab.chatId === undefined &&
     tab.isSubAgent !== true &&
     tab.isSideChat !== true &&
@@ -96,7 +98,7 @@ function isBlankDraft(tab: EditorTab): boolean {
     isDraftChatTab(tab) &&
     !tab.options?.input &&
     !tab.options?.inputAttachment &&
-    getChatDraft(tab.id).trim() === "" &&
+    getChatDraft(tab.id).trim() === '' &&
     !useStreamingStore.getState().streamingTabIds.has(tab.id)
   )
 }
@@ -116,7 +118,8 @@ export async function startNewChat(): Promise<void> {
     tree.find((p) => p.id === projects.activeProjectId) ??
     tree.find((p) => p.workspaces.some((w) => w.id === projects.activeWorkspaceId))
   const main = project ? mainWorkspaceOf(project) : undefined
-  if (project && main && main.id !== projects.activeWorkspaceId) projects.setActiveWorkspace(main.id, project.id, nodeId)
+  if (project && main && main.id !== projects.activeWorkspaceId)
+    projects.setActiveWorkspace(main.id, project.id, nodeId)
 
   await openBlankChat()
 }
@@ -153,7 +156,7 @@ async function openBlankChat(preferredProvider?: string): Promise<string> {
   const done = markOpening(activeWorkspaceId, activeNodeId)
   try {
     const providerId = await resolveProvider(preferredProvider)
-    return useEditorStore.getState().createChatTab(providerId, "Chat")
+    return useEditorStore.getState().createChatTab(providerId, 'Chat')
   } finally {
     done()
   }
@@ -173,7 +176,12 @@ export function moveDraftToWorkspace(tabId: string, workspaceId: number, project
  * its machine, so this opens a new draft there with what was typed (text, files,
  * skills) and the same agent when that machine has it, and closes this one.
  */
-export async function moveDraftToMachine(tabId: string, workspaceId: number, projectId: number, nodeId: string | null): Promise<void> {
+export async function moveDraftToMachine(
+  tabId: string,
+  workspaceId: number,
+  projectId: number,
+  nodeId: string | null,
+): Promise<void> {
   const editor = useEditorStore.getState()
   const tab = editor.tabs.find((t) => t.id === tabId)
   if (!tab) return
@@ -190,7 +198,7 @@ export async function moveDraftToMachine(tabId: string, workspaceId: number, pro
   try {
     const providerId = await resolveProvider(tab.providerId)
     // Same tick as the tab: its composer reads the draft when it mounts.
-    const nextId = useEditorStore.getState().createChatTab(providerId, "Chat")
+    const nextId = useEditorStore.getState().createChatTab(providerId, 'Chat')
     moveChatDraft(held, nextId)
   } finally {
     done()

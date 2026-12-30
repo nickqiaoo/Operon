@@ -2,12 +2,7 @@ import { useEffect } from 'react'
 import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './api'
 import { apiOn, onNode, useChatNodeId, useChatTransport } from './chat-api-context'
-import {
-  subscribe,
-  watchRepo,
-  unwatchRepo,
-  type GitRepoChangedEvent,
-} from './git-repo-events'
+import { subscribe, watchRepo, unwatchRepo, type GitRepoChangedEvent } from './git-repo-events'
 
 /**
  * TanStack Query layer for git data, plus the central watcher → invalidation
@@ -25,8 +20,7 @@ export const gitKeys = {
   status: (root: string) => ['git', root, 'status'] as const,
   // `variant` discriminates range scopes (the chosen base branch / commit sha)
   // so switching base/commit doesn't read a stale cached diff.
-  review: (root: string, scope: GitScope, variant = '') =>
-    ['git', root, 'review', scope, variant] as const,
+  review: (root: string, scope: GitScope, variant = '') => ['git', root, 'review', scope, variant] as const,
   fullFile: (root: string, scope: GitScope, path: string, variant = '') =>
     ['git', root, 'full-file', scope, path, variant] as const,
   defaultBase: (root: string) => ['git', root, 'default-base'] as const,
@@ -45,6 +39,8 @@ export const gitKeys = {
   commitFiles: (root: string, sha: string) => ['git', root, 'commit-files', sha] as const,
   // The working tree's +N/-N against HEAD (sidebar rows, the Session panel).
   diffStat: (root: string) => ['git', root, 'diff-stat'] as const,
+  // How far the checked-out branch is ahead of its upstream, and whether it has one.
+  pushStatus: (root: string) => ['git', root, 'push-status'] as const,
 }
 
 export type WorkspaceDiffStat = { additions: number; deletions: number }
@@ -124,6 +120,17 @@ export function useGitStatus(root: string, options?: { enabled?: boolean; refetc
     staleTime: FIVE_SECONDS,
     enabled: options?.enabled,
     refetchInterval: options?.refetchInterval,
+  })
+}
+
+/** What a push from `root` would send: commits ahead, the upstream if any, the branch. */
+export function useGitPushStatus(root: string, options?: { enabled?: boolean }) {
+  const nodeId = useChatNodeId()
+  return useQuery({
+    queryKey: onNode(gitKeys.pushStatus(root), nodeId),
+    queryFn: () => apiOn(nodeId).gitPushStatus(root),
+    staleTime: 0,
+    enabled: options?.enabled,
   })
 }
 

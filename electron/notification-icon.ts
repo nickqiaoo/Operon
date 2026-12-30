@@ -18,11 +18,13 @@ export function senderImage(key?: string): Electron.NativeImage | undefined {
     avatars ??= nativeImage.createFromDataURL(avatarSheet)
     const size = avatars.getSize().width / columns
     return avatars.crop({
-      x: (index % columns) * size, y: Math.floor(index / columns) * size,
-      width: size, height: size,
+      x: (index % columns) * size,
+      y: Math.floor(index / columns) * size,
+      width: size,
+      height: size,
     })
   }
-  const index = PROVIDER_LOGOS.findIndex(name => key === `ic_provider_${name}`)
+  const index = PROVIDER_LOGOS.findIndex((name) => key === `ic_provider_${name}`)
   if (index < 0) return
   providers ??= nativeImage.createFromDataURL(providerSheet)
   const size = providers.getSize().height

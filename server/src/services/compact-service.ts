@@ -1,4 +1,3 @@
-
 // ---------------------------------------------------------------------------
 // Compression prompts — ported verbatim from Claude Code
 // (restored-src/src/services/compact/prompt.ts). The NO_TOOLS_PREAMBLE /
@@ -109,6 +108,4 @@ const NO_TOOLS_TRAILER =
   'Tool calls will be rejected and you will fail the task.'
 
 /** The full compact instruction, sent as a regular user message through the adapter. */
-export const COMPACT_PROMPT_TEXT: string =
-  NO_TOOLS_PREAMBLE + BASE_COMPACT_PROMPT + NO_TOOLS_TRAILER
-
+export const COMPACT_PROMPT_TEXT: string = NO_TOOLS_PREAMBLE + BASE_COMPACT_PROMPT + NO_TOOLS_TRAILER

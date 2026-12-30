@@ -13,9 +13,13 @@ const COPY = {
     modes: [
       ['Local only', 'Read files, edit code and run commands in your local workspace.'],
       ['Remote only', 'Choose an SSH host as the default to work directly in its project directory.'],
-      ['Combine environments', 'Ask the agent to compare local changes with logs on a server. Attach or remove environments between replies.'],
+      [
+        'Combine environments',
+        'Ask the agent to compare local changes with logs on a server. Attach or remove environments between replies.',
+      ],
     ],
-    caption: 'The CSV endpoint works locally but returns 404 on staging. Operon Agent checks the local route and the deployed revision in the same chat.',
+    caption:
+      'The CSV endpoint works locally but returns 404 on staging. Operon Agent checks the local route and the deployed revision in the same chat.',
   },
   zh: {
     label: 'Operon Agent · 多环境执行',
@@ -35,23 +39,39 @@ export function EnvironmentsSection() {
   return (
     <Section id="environments" tone="sidebar">
       <Reveal>
-        <Split copy={<>
-          <Eyebrow>{t.label}</Eyebrow>
-          <Title>{t.title}</Title>
-          <Lead>{t.lead}</Lead>
-          <dl className="mt-7 divide-y divide-border/60">
-            {t.modes.map(([name, detail]) => <div key={name} className="py-3">
-              <dt className="font-medium">{name}</dt>
-              <dd className="mt-1 text-sm leading-relaxed text-muted-foreground">{detail}</dd>
-            </div>)}
-          </dl>
-        </>} visual={<figure className="min-w-0">
-          <ZoomablePicture>
-            <source media="(prefers-color-scheme: dark)" srcSet={dark} />
-            <img src={light} alt={t.caption} width={1863} height={1002} loading="lazy" className="block h-auto w-full rounded-xl border border-border/60 shadow-float" />
-          </ZoomablePicture>
-          <figcaption className="mt-4 text-sm leading-relaxed text-muted-foreground">{t.caption}</figcaption>
-        </figure>} />
+        <Split
+          copy={
+            <>
+              <Eyebrow>{t.label}</Eyebrow>
+              <Title>{t.title}</Title>
+              <Lead>{t.lead}</Lead>
+              <dl className="mt-7 divide-y divide-border/60">
+                {t.modes.map(([name, detail]) => (
+                  <div key={name} className="py-3">
+                    <dt className="font-medium">{name}</dt>
+                    <dd className="mt-1 text-sm leading-relaxed text-muted-foreground">{detail}</dd>
+                  </div>
+                ))}
+              </dl>
+            </>
+          }
+          visual={
+            <figure className="min-w-0">
+              <ZoomablePicture>
+                <source media="(prefers-color-scheme: dark)" srcSet={dark} />
+                <img
+                  src={light}
+                  alt={t.caption}
+                  width={1863}
+                  height={1002}
+                  loading="lazy"
+                  className="block h-auto w-full rounded-xl border border-border/60 shadow-float"
+                />
+              </ZoomablePicture>
+              <figcaption className="mt-4 text-sm leading-relaxed text-muted-foreground">{t.caption}</figcaption>
+            </figure>
+          }
+        />
       </Reveal>
     </Section>
   )

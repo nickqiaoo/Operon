@@ -102,9 +102,17 @@ function SectionStatus({ total, active = 0, problems = 0, problemKind = 'attenti
       {problems > 0 && (
         <span className="font-medium text-status-error">
           {problemKind === 'failed' ? (
-            <FormattedMessage id="editor.session.status.failed" defaultMessage="{count} failed" values={{ count: problems }} />
+            <FormattedMessage
+              id="editor.session.status.failed"
+              defaultMessage="{count} failed"
+              values={{ count: problems }}
+            />
           ) : (
-            <FormattedMessage id="editor.session.status.attention" defaultMessage="{count} need attention" values={{ count: problems }} />
+            <FormattedMessage
+              id="editor.session.status.attention"
+              defaultMessage="{count} need attention"
+              values={{ count: problems }}
+            />
           )}
         </span>
       )}
@@ -114,7 +122,11 @@ function SectionStatus({ total, active = 0, problems = 0, problemKind = 'attenti
           {active === total ? (
             <FormattedMessage id="editor.session.status.allRunning" defaultMessage="Running" />
           ) : (
-            <FormattedMessage id="editor.session.status.running" defaultMessage="{count} running" values={{ count: active }} />
+            <FormattedMessage
+              id="editor.session.status.running"
+              defaultMessage="{count} running"
+              values={{ count: active }}
+            />
           )}
         </span>
       )}

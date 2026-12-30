@@ -21,7 +21,8 @@ describe('Codex account rotation', () => {
   let identity: Map<string, string>
   let plans: Map<string, string>
   let limits: Map<string, [number, number]>
-  const home = (client: AppServerClient) => (client as unknown as { settings: { env: { CODEX_HOME: string } } }).settings.env.CODEX_HOME
+  const home = (client: AppServerClient) =>
+    (client as unknown as { settings: { env: { CODEX_HOME: string } } }).settings.env.CODEX_HOME
   const push = (client: AppServerClient, method: string, params: unknown) =>
     (client as unknown as { handleMessage(m: unknown): void }).handleMessage({ method, params })
 
@@ -34,7 +35,11 @@ describe('Codex account rotation', () => {
     plans = new Map()
     partialLists = 0
     selected = new Map()
-    vi.spyOn(AppServerClient.prototype, 'request').mockImplementation(async function (this: AppServerClient, method, params) {
+    vi.spyOn(AppServerClient.prototype, 'request').mockImplementation(async function (
+      this: AppServerClient,
+      method,
+      params,
+    ) {
       const path = home(this)
       if (method === 'thread/resume') return { thread: { id: (params as { threadId: string }).threadId } }
       if (method === 'thread/start') return { thread: { id: 'new-thread' } }
@@ -47,21 +52,46 @@ describe('Codex account rotation', () => {
       }
       if (method === 'accountSession/list' || method === 'accountSession/switch') {
         if (method === 'accountSession/switch') selected.set(path, (params as { accountId: string }).accountId)
-        return { activeSessionId: 'login', sessions: [{ sessionId: 'login', selectedWorkspaceAccountId: selected.get(path),
-          workspaces: method === 'accountSession/switch' || partialLists-- > 0
-            ? [{ accountId: selected.get(path), kind: null, name: null }]
-            : [{ accountId: 'personal', kind: 'personal', name: null }, { accountId: 'team', kind: 'workspace', name: 'Team' }] }] }
+        return {
+          activeSessionId: 'login',
+          sessions: [
+            {
+              sessionId: 'login',
+              selectedWorkspaceAccountId: selected.get(path),
+              workspaces:
+                method === 'accountSession/switch' || partialLists-- > 0
+                  ? [{ accountId: selected.get(path), kind: null, name: null }]
+                  : [
+                      { accountId: 'personal', kind: 'personal', name: null },
+                      { accountId: 'team', kind: 'workspace', name: 'Team' },
+                    ],
+            },
+          ],
+        }
       }
       if (method !== 'account/read') throw new Error('Unexpected method ' + method)
       const userId = identity.get(path)
-      return { userId, workspaceRouting: { chatgptAccountId: selected.get(path) }, account: userId ? { type: 'chatgpt', email: userId + '@example.test' } : null }
+      return {
+        userId,
+        workspaceRouting: { chatgptAccountId: selected.get(path) },
+        account: userId ? { type: 'chatgpt', email: userId + '@example.test' } : null,
+      }
     })
     vi.spyOn(AppServerClient.prototype, 'readRateLimits').mockImplementation(async function (this: AppServerClient) {
       const [short, long] = limits.get(home(this) + ':' + selected.get(home(this))) ?? limits.get(home(this)) ?? [0, 0]
       const window = (usedPercent: number, windowDurationMins: number) => ({
-        usedPercent, windowDurationMins, resetsAt: Math.ceil(Date.now() / 1000) + 3600,
+        usedPercent,
+        windowDurationMins,
+        resetsAt: Math.ceil(Date.now() / 1000) + 3600,
       })
-      const quota: AccountRateLimitSnapshot = { limitId: 'codex', limitName: null, primary: window(short, 300), secondary: window(long, 10080), credits: null, planType: plans.get(home(this) + ':' + selected.get(home(this))) ?? null }
+      const quota: AccountRateLimitSnapshot = {
+        limitId: 'codex',
+        limitName: null,
+        primary: window(short, 300),
+        secondary: window(long, 10080),
+        credits: null,
+        planType: plans.get(home(this) + ':' + selected.get(home(this))) ?? null,
+      }
       return { rateLimitsByLimitId: { codex: quota } }
     })
   })
@@ -85,7 +115,12 @@ describe('Codex account rotation', () => {
     const target = (await accounts.getState()).accounts[1]
     const original = vi.mocked(AppServerClient.prototype.request).getMockImplementation()!
     const calls: string[] = []
-    vi.mocked(AppServerClient.prototype.request).mockImplementation(async function (this: AppServerClient, method, params, ...rest) {
+    vi.mocked(AppServerClient.prototype.request).mockImplementation(async function (
+      this: AppServerClient,
+      method,
+      params,
+      ...rest
+    ) {
       if (method !== 'account/rateLimitResetCredit/consume') return original.call(this, method, params, ...rest)
       calls.push(home(this))
       expect(params).toEqual({ idempotencyKey: 'attempt', creditId: 'card' })
@@ -105,7 +140,7 @@ describe('Codex account rotation', () => {
     expect(realpathSync(join(b, 'sessions'))).toBe(realpathSync(join(base, 'sessions')))
     await login('B')
     const view = await accounts.getState()
-    expect(view.accounts.map(a => a.email)).toEqual(['A@example.test', 'B@example.test'])
+    expect(view.accounts.map((a) => a.email)).toEqual(['A@example.test', 'B@example.test'])
     expect(view.current).toBe('default')
     expect(view.message).toContain('already added')
   })
@@ -124,8 +159,10 @@ describe('Codex account rotation', () => {
     const releases = await Promise.all([admission, second])
     expect((await accounts.getState()).current).toBe(target)
     expect(accounts.generation).toBe(1)
-    releases.forEach(release => release())
-    expect((await new CodexAccounts(createRuntimeContext({ env: () => ({ CODEX_HOME: base }) })).getState()).current).toBe(target)
+    releases.forEach((release) => release())
+    expect(
+      (await new CodexAccounts(createRuntimeContext({ env: () => ({ CODEX_HOME: base }) })).getState()).current,
+    ).toBe(target)
   })
 
   it('ignores transient rate limits and rotates only once on duplicate exhaustion events', async () => {
@@ -151,7 +188,10 @@ describe('Codex account rotation', () => {
     const sessions: CodexRuntimeSession[] = []
     const limit = { codexErrorInfo: 'usageLimitExceeded', message: 'Usage limit reached' }
     function session(resume?: string) {
-      const chat = new CodexRuntimeSession({ cwd: base, resume, model: 'gpt-5', effort: 'high', mode: 'approveForMe' }, ctx)
+      const chat = new CodexRuntimeSession(
+        { cwd: base, resume, model: 'gpt-5', effort: 'high', mode: 'approveForMe' },
+        ctx,
+      )
       sessions.push(chat)
       return chat
     }
@@ -174,7 +214,10 @@ describe('Codex account rotation', () => {
     }
 
     beforeEach(() => {
-      vi.spyOn(AppServerClient.prototype, 'startTurn').mockImplementation(async function (this: AppServerClient, params) {
+      vi.spyOn(AppServerClient.prototype, 'startTurn').mockImplementation(async function (
+        this: AppServerClient,
+        params,
+      ) {
         const id = 'turn-' + turns.length
         turns.push({ client: this, params, id })
         push(this, 'turn/started', { threadId: params.threadId, turn: { id } })
@@ -182,7 +225,7 @@ describe('Codex account rotation', () => {
       })
     })
     afterEach(async () => {
-      await Promise.all(sessions.splice(0).map(chat => chat.close()))
+      await Promise.all(sessions.splice(0).map((chat) => chat.close()))
       turns.length = 0
     })
 
@@ -198,34 +241,37 @@ describe('Codex account rotation', () => {
       complete(first, limit)
       complete(first, limit)
       complete(second, limit)
-      await new Promise(resolve => setImmediate(resolve))
+      await new Promise((resolve) => setImmediate(resolve))
       expect(turns).toHaveLength(3)
       complete(third)
       await started(5)
       expect(accounts.generation).toBe(1)
       const resumed = turns.slice(3)
-      expect(resumed.map(t => t.params.threadId).sort()).toEqual(['new-thread', 'other'])
+      expect(resumed.map((t) => t.params.threadId).sort()).toEqual(['new-thread', 'other'])
       for (const turn of resumed) {
         expect(home(turn.client)).toBe(b)
         expect(turn.params.input).toEqual([{ type: 'text', text: 'continue' }])
         reply(turn, 'After', 5)
         complete(turn)
       }
-      expect(resumed.find(t => t.params.threadId === 'new-thread')?.params).toMatchObject({
-        model: 'gpt-5', effort: 'high', approvalsReviewer: 'auto_review',
-        sandboxPolicy: { type: 'readOnly' }, collaborationMode: { mode: 'plan' },
+      expect(resumed.find((t) => t.params.threadId === 'new-thread')?.params).toMatchObject({
+        model: 'gpt-5',
+        effort: 'high',
+        approvalsReviewer: 'auto_review',
+        sandboxPolicy: { type: 'readOnly' },
+        collaborationMode: { mode: 'plan' },
       })
       const parts = await a
-      expect(parts.filter(p => p.type === 'start')).toHaveLength(1)
-      expect(parts.filter(p => p.type === 'finish')).toEqual([
+      expect(parts.filter((p) => p.type === 'start')).toHaveLength(1)
+      expect(parts.filter((p) => p.type === 'finish')).toEqual([
         expect.objectContaining({ finishReason: 'stop', totalUsage: expect.objectContaining({ inputTokens: 15 }) }),
       ])
-      expect(parts.filter(p => p.type === 'text-delta').map(p => p.text)).toEqual(['Before', 'After'])
-      expect(parts.filter(p => p.type === 'injected-input')).toEqual([
+      expect(parts.filter((p) => p.type === 'text-delta').map((p) => p.text)).toEqual(['Before', 'After'])
+      expect(parts.filter((p) => p.type === 'injected-input')).toEqual([
         expect.objectContaining({ notice: true, text: expect.stringContaining('continue') }),
       ])
-      expect((await other).filter(p => p.type === 'injected-input')).toHaveLength(1)
-      expect((await done).some(p => p.type === 'injected-input')).toBe(false)
+      expect((await other).filter((p) => p.type === 'injected-input')).toHaveLength(1)
+      expect((await done).some((p) => p.type === 'injected-input')).toBe(false)
     })
 
     it('resumes after a workspace change, including a failure delivered with the start response', async () => {
@@ -285,7 +331,8 @@ describe('Codex account rotation', () => {
     })
 
     it.each(['disabled', 'no account', 'spent workspace', 'manual switch', 'rate limit', 'interrupted'])(
-      'does not send a continuation for %s', async reason => {
+      'does not send a continuation for %s',
+      async (reason) => {
         if (reason === 'spent workspace') {
           selected.set(base, 'personal')
           limits.set(base + ':team', [100, 0])
@@ -293,16 +340,20 @@ describe('Codex account rotation', () => {
         if (reason === 'disabled') accounts.setAutomatic(false)
         const run = collect(session('original').send('Build'))
         const first = await started(1)
-        const manual = reason === 'manual switch' ? accounts.select((await accounts.getState()).accounts[1].id) : undefined
-        complete(first, reason === 'rate limit' ? { ...limit, codexErrorInfo: 'rateLimitExceeded' } : limit,
-          reason === 'interrupted' ? 'interrupted' : 'failed')
+        const manual =
+          reason === 'manual switch' ? accounts.select((await accounts.getState()).accounts[1].id) : undefined
+        complete(
+          first,
+          reason === 'rate limit' ? { ...limit, codexErrorInfo: 'rateLimitExceeded' } : limit,
+          reason === 'interrupted' ? 'interrupted' : 'failed',
+        )
         const parts = await run
         await manual
         expect(turns).toHaveLength(1)
-        expect(parts.some(p => p.type === 'injected-input')).toBe(false)
+        expect(parts.some((p) => p.type === 'injected-input')).toBe(false)
         if (reason !== 'interrupted') {
           expect(parts.at(-1)).toMatchObject({ type: 'finish', finishReason: 'error' })
-          expect(parts.some(p => p.type === 'text-delta' && p.text.includes(limit.message))).toBe(true)
+          expect(parts.some((p) => p.type === 'text-delta' && p.text.includes(limit.message))).toBe(true)
         }
       },
     )
@@ -313,7 +364,7 @@ describe('Codex account rotation', () => {
       const chat = session('paused')
       const run = collect(chat.send('Build'))
       complete(await started(1), limit)
-      await new Promise(resolve => setImmediate(resolve))
+      await new Promise((resolve) => setImmediate(resolve))
       chat.abort()
       await run
       release()
@@ -332,7 +383,7 @@ describe('Codex account rotation', () => {
       const next = await started(2)
       expect(next.params.input).toEqual([{ type: 'text', text: 'Just review' }])
       complete(next)
-      expect((await run).filter(p => p.type === 'injected-input')).toEqual([
+      expect((await run).filter((p) => p.type === 'injected-input')).toEqual([
         { type: 'injected-input', id: 'followup', text: 'Just review' },
       ])
     })
@@ -341,7 +392,10 @@ describe('Codex account rotation', () => {
       await login('B')
       const chat = session()
       const resume = AppServerClient.prototype.resumeThread
-      vi.spyOn(AppServerClient.prototype, 'resumeThread').mockImplementationOnce(async function (this: AppServerClient, params) {
+      vi.spyOn(AppServerClient.prototype, 'resumeThread').mockImplementationOnce(async function (
+        this: AppServerClient,
+        params,
+      ) {
         await chat.followup('Stop after the tests', { id: 'late' })
         return resume.call(this, params)
       })
@@ -350,7 +404,7 @@ describe('Codex account rotation', () => {
       const next = await started(2)
       expect(next.params.input).toEqual([{ type: 'text', text: 'Stop after the tests' }])
       complete(next)
-      expect((await run).filter(p => p.type === 'injected-input')).toEqual([
+      expect((await run).filter((p) => p.type === 'injected-input')).toEqual([
         { type: 'injected-input', id: 'late', text: 'Stop after the tests' },
       ])
     })
@@ -358,13 +412,16 @@ describe('Codex account rotation', () => {
     it('honors automatic switching being disabled while resuming the thread', async () => {
       await login('B')
       const resume = AppServerClient.prototype.resumeThread
-      vi.spyOn(AppServerClient.prototype, 'resumeThread').mockImplementationOnce(function (this: AppServerClient, params) {
+      vi.spyOn(AppServerClient.prototype, 'resumeThread').mockImplementationOnce(function (
+        this: AppServerClient,
+        params,
+      ) {
         accounts.setAutomatic(false)
         return resume.call(this, params)
       })
       const run = collect(session().send('Build'))
       complete(await started(1), limit)
-      expect((await run).some(p => p.type === 'injected-input')).toBe(false)
+      expect((await run).some((p) => p.type === 'injected-input')).toBe(false)
       expect(accounts.generation).toBe(1)
       expect(turns).toHaveLength(1)
     })
@@ -373,7 +430,10 @@ describe('Codex account rotation', () => {
       await login('B')
       const chat = session()
       const resume = AppServerClient.prototype.resumeThread
-      vi.spyOn(AppServerClient.prototype, 'resumeThread').mockImplementationOnce(function (this: AppServerClient, params) {
+      vi.spyOn(AppServerClient.prototype, 'resumeThread').mockImplementationOnce(function (
+        this: AppServerClient,
+        params,
+      ) {
         return resume.call(this, { ...params, threadId: 'unrelated' })
       })
       const run = collect(chat.send('Build'))
@@ -385,20 +445,28 @@ describe('Codex account rotation', () => {
     })
 
     it.each(['failed', 'usageLimited', 'budgetLimited', 'paused', 'new home', 'cleared during switch'] as const)(
-      'continues the original goal only for quota exhaustion (%s)', async outcome => {
+      'continues the original goal only for quota exhaustion (%s)',
+      async (outcome) => {
         const b = await login('B')
         const chat = session('goal')
         const goal = { threadId: 'goal', objective: 'Build', tokenBudget: 1000, tokensUsed: 90 }
         const newHome = outcome === 'new home' || outcome === 'cleared during switch'
         vi.spyOn(AppServerClient.prototype, 'clearGoal').mockResolvedValue({ cleared: true })
-        const set = vi.spyOn(AppServerClient.prototype, 'setGoal').mockImplementation(async function (this: AppServerClient) {
+        const set = vi.spyOn(AppServerClient.prototype, 'setGoal').mockImplementation(async function (
+          this: AppServerClient,
+        ) {
           const first = home(this) === base
           const id = first ? 'first' : 'second'
           push(this, 'turn/started', { threadId: goal.threadId, turn: { id } })
           const failure = first && (outcome === 'failed' || newHome)
-          push(this, 'turn/completed', { threadId: goal.threadId, turn: {
-            id, status: failure ? 'failed' : 'completed', error: failure ? limit : null,
-          } })
+          push(this, 'turn/completed', {
+            threadId: goal.threadId,
+            turn: {
+              id,
+              status: failure ? 'failed' : 'completed',
+              error: failure ? limit : null,
+            },
+          })
           return { goal: { ...goal, status: 'active' } }
         })
         vi.spyOn(AppServerClient.prototype, 'getGoal').mockImplementation(async function (this: AppServerClient) {
@@ -408,23 +476,26 @@ describe('Codex account rotation', () => {
             if (outcome === 'cleared during switch') await chat.goal.clear()
             return { goal: null }
           }
-          if (home(this) === b) return { goal: { ...goal, status: set.mock.calls.length === 1 ? 'usageLimited' : 'complete' } }
+          if (home(this) === b)
+            return { goal: { ...goal, status: set.mock.calls.length === 1 ? 'usageLimited' : 'complete' } }
           return { goal: { ...goal, status: outcome === 'failed' || newHome ? 'active' : outcome } }
         })
         const parts = await collect(chat.goal.run('Build'))
         if (outcome === 'budgetLimited' || outcome === 'paused' || outcome === 'cleared during switch') {
           expect(set).toHaveBeenCalledTimes(1)
           expect(accounts.generation).toBe(outcome === 'cleared during switch' ? 1 : 0)
-          expect(parts.some(p => p.type === 'injected-input')).toBe(false)
+          expect(parts.some((p) => p.type === 'injected-input')).toBe(false)
           return
         }
         expect(set).toHaveBeenCalledTimes(2)
         expect(set).toHaveBeenLastCalledWith({
-          threadId: 'goal', origin: 'automatic', status: 'active',
+          threadId: 'goal',
+          origin: 'automatic',
+          status: 'active',
           ...(newHome ? { objective: 'Build', tokenBudget: 910 } : { objective: undefined }),
         })
-        expect(parts.filter(p => p.type === 'injected-input')).toEqual([expect.objectContaining({ notice: true })])
-        expect(parts.filter(p => p.type === 'finish')).toHaveLength(1)
+        expect(parts.filter((p) => p.type === 'injected-input')).toEqual([expect.objectContaining({ notice: true })])
+        expect(parts.filter((p) => p.type === 'finish')).toHaveLength(1)
         expect(turns).toHaveLength(0)
       },
     )
@@ -449,7 +520,7 @@ describe('Codex account rotation', () => {
     push(lease.client, 'turn/started', { threadId: 'child' })
     const switching = accounts.select(target)
     const next = accounts.enterTurn()
-    await new Promise(resolve => setTimeout(resolve, 0))
+    await new Promise((resolve) => setTimeout(resolve, 0))
     expect((await accounts.getState()).current).toBe('default')
     push(lease.client, 'turn/completed', { threadId: 'child' })
     await switching
@@ -479,7 +550,7 @@ describe('Codex account rotation', () => {
     expect(changes).toHaveBeenCalledTimes(3)
   })
 
-  it.each(['free', 'unknown', 'plus'])('rotates from team with a %s personal space', async plan => {
+  it.each(['free', 'unknown', 'plus'])('rotates from team with a %s personal space', async (plan) => {
     selected.set(base, 'personal')
     plans.set(base + ':personal', plan)
     await accounts.getState(true)
@@ -489,8 +560,11 @@ describe('Codex account rotation', () => {
     await accounts.getState(true)
     ;(await accounts.enterTurn())()
     const view = await accounts.getState()
-    expect(view.accounts[0].workspaces?.find(w => w.accountId === 'personal')).toMatchObject({ plan, eligible: plan === 'plus' })
-    expect(view.accounts[0].workspaces?.find(w => w.accountId === 'team')?.eligible).toBe(true)
+    expect(view.accounts[0].workspaces?.find((w) => w.accountId === 'personal')).toMatchObject({
+      plan,
+      eligible: plan === 'plus',
+    })
+    expect(view.accounts[0].workspaces?.find((w) => w.accountId === 'team')?.eligible).toBe(true)
     expect(view.accounts[0].workspaceId).toBe(plan === 'plus' ? 'personal' : 'team')
     expect(view.current).toBe(plan === 'plus' ? 'default' : view.accounts[1].id)
   })
@@ -515,7 +589,7 @@ describe('Codex account rotation', () => {
     release()
     await switchToTeam
     expect((await accounts.getState()).accounts[0].workspaceId).toBe('team')
-    expect((await accounts.getState()).accounts[0].workspaces?.map(w => w.accountId)).toEqual(['personal', 'team'])
+    expect((await accounts.getState()).accounts[0].workspaces?.map((w) => w.accountId)).toEqual(['personal', 'team'])
     await accounts.select('default', 'personal')
     expect((await accounts.getState()).accounts[0].workspaceId).toBe('personal')
     await expect(accounts.select('default', 'missing')).rejects.toThrow('Unknown Codex workspace')
@@ -525,12 +599,15 @@ describe('Codex account rotation', () => {
     async function three() {
       const b = await login('B')
       const c = await login('C')
-      const [, idB, idC] = (await accounts.getState()).accounts.map(a => a.id)
+      const [, idB, idC] = (await accounts.getState()).accounts.map((a) => a.id)
       return { b, c, idB, idC }
     }
 
-    const switches = () => vi.mocked(AppServerClient.prototype.request).mock.calls.filter(([method]) => method === 'accountSession/switch').length
-    const personal = async (fresh = accounts) => (await fresh.getState()).accounts[0].workspaces?.find(w => w.accountId === 'personal')
+    const switches = () =>
+      vi.mocked(AppServerClient.prototype.request).mock.calls.filter(([method]) => method === 'accountSession/switch')
+        .length
+    const personal = async (fresh = accounts) =>
+      (await fresh.getState()).accounts[0].workspaces?.find((w) => w.accountId === 'personal')
 
     it('learns a personal plan on refresh, returns to the workspace in use and remembers it', async () => {
       selected.set(base, 'team')
@@ -542,7 +619,9 @@ describe('Codex account rotation', () => {
       expect(selected.get(base)).toBe('team')
       expect((await accounts.getState()).accounts[0].workspaceId).toBe('team')
       expect(switches()).toBe(2)
-      const reopened = new CodexAccounts(createRuntimeContext({ resolveBinary: () => '/mock/codex', env: () => ({ CODEX_HOME: base }) }))
+      const reopened = new CodexAccounts(
+        createRuntimeContext({ resolveBinary: () => '/mock/codex', env: () => ({ CODEX_HOME: base }) }),
+      )
       expect(await personal(reopened)).toMatchObject({ plan: 'plus', eligible: true })
     })
 
@@ -575,9 +654,11 @@ describe('Codex account rotation', () => {
       const { idB } = await three()
       const path = join(base, 'operon-accounts', 'accounts.json')
       writeFileSync(path, JSON.stringify({ ids: ['default', idB], current: 'default', automatic: true }))
-      const view = await new CodexAccounts(createRuntimeContext({ resolveBinary: () => '/mock/codex', env: () => ({ CODEX_HOME: base }) })).getState()
+      const view = await new CodexAccounts(
+        createRuntimeContext({ resolveBinary: () => '/mock/codex', env: () => ({ CODEX_HOME: base }) }),
+      ).getState()
       expect(view.excluded).toEqual([])
-      expect(view.accounts.map(a => a.id)).toEqual(['default', idB])
+      expect(view.accounts.map((a) => a.id)).toEqual(['default', idB])
     })
 
     it('takes the first usable account from the top instead of the one after the current account', async () => {
@@ -599,7 +680,7 @@ describe('Codex account rotation', () => {
       ;(await accounts.enterTurn())()
       const view = await accounts.getState()
       expect(view.current).toBe(idC)
-      expect(view.accounts.map(a => a.id)).toEqual(['default', idC, idB])
+      expect(view.accounts.map((a) => a.id)).toEqual(['default', idC, idB])
     })
 
     it('skips an excluded account and forgets the exclusion when the account is removed', async () => {
@@ -635,12 +716,13 @@ describe('Codex account rotation', () => {
       limits.set(b, [0, 100])
       await accounts.getState(true)
       await expect(accounts.enterTurn()).rejects.toMatchObject({
-        userFacing: true, message: expect.stringContaining('excluded from automatic switching'),
+        userFacing: true,
+        message: expect.stringContaining('excluded from automatic switching'),
       })
       const view = await accounts.getState()
       expect(view.current).toBe('default')
       expect(view.notice).toMatchObject({ type: 'unavailable', excluded: true })
-      expect(view.accounts.find(a => a.id === idB)?.email).toBe('B@example.test')
+      expect(view.accounts.find((a) => a.id === idB)?.email).toBe('B@example.test')
     })
 
     it('moves off the account in use when it is excluded, but keeps a later manual choice', async () => {
@@ -678,7 +760,9 @@ describe('Codex account rotation', () => {
     await accounts.getState(true)
     await expect(accounts.enterTurn()).rejects.toMatchObject({
       userFacing: true,
-      message: expect.stringMatching(/reached its usage limit\. No other account is available\. Next reset: .*add an account/),
+      message: expect.stringMatching(
+        /reached its usage limit\. No other account is available\. Next reset: .*add an account/,
+      ),
     })
     accounts.setAutomatic(false)
     ;(await accounts.enterTurn())()

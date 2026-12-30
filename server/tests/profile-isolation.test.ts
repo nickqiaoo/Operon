@@ -27,7 +27,9 @@ describe('app home isolation', () => {
     const skill = {
       dirName: 'operon-profile-test',
       marker: '<!-- profile test -->',
-      sourceFile: () => { throw new Error('Dev must not read global skill sources') },
+      sourceFile: () => {
+        throw new Error('Dev must not read global skill sources')
+      },
     }
     const homeLookup = vi.spyOn(os, 'homedir').mockImplementation(() => {
       throw new Error('Dev must not inspect global CLI skill directories')
@@ -47,7 +49,9 @@ describe('app home isolation', () => {
       vi.resetModules()
       const api = await import('../src/services/api-token.js')
       // Bypass the suite-wide offline SaaS mock; both homes are temporary.
-      const saas = await vi.importActual<typeof import('../src/gateway/saas/config.js')>('../src/gateway/saas/config.js')
+      const saas = await vi.importActual<typeof import('../src/gateway/saas/config.js')>(
+        '../src/gateway/saas/config.js',
+      )
       return { api, saas, store: createTomlConfigStore() }
     }
 

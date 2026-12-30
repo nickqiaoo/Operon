@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SqliteStorage } from './sqlite.js'
 
-vi.mock('../services/local-identity.js', async original => ({
-  ...await original<typeof import('../services/local-identity.js')>(), selfNodeId: () => 'studio',
+vi.mock('../services/local-identity.js', async (original) => ({
+  ...(await original<typeof import('../services/local-identity.js')>()),
+  selfNodeId: () => 'studio',
 }))
 
 // Run under Electron's Node to match the native SQLite ABI.
@@ -92,13 +93,19 @@ describe('task archive cascade', () => {
     const events: number[] = []
     const unsubscribe = onTaskEvent(projectId, (event) => events.push(event.task.id))
     try {
-      const response = await taskRoutes(storage).request(`/${parent.id}/archive`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ archived: true }) })
+      const response = await taskRoutes(storage).request(`/${parent.id}/archive`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ archived: true }),
+      })
       expect(response.status).toBe(200)
-      const body = await response.json() as { tasks: Array<{ id: number; archivedAt: number | null }> }
+      const body = (await response.json()) as { tasks: Array<{ id: number; archivedAt: number | null }> }
       expect(body.tasks.map((t) => t.id).sort()).toEqual([parent.id, child.id, grandchild.id].sort())
       expect(body.tasks.every((t) => t.archivedAt != null)).toBe(true)
       expect(events.sort()).toEqual([parent.id, child.id, grandchild.id].sort())
-    } finally { unsubscribe() }
+    } finally {
+      unsubscribe()
+    }
   })
 
   it('returns and broadcasts restored descendants through the archive endpoint', async () => {
@@ -109,12 +116,18 @@ describe('task archive cascade', () => {
     const events: number[] = []
     const unsubscribe = onTaskEvent(projectId, (event) => events.push(event.task.id))
     try {
-      const response = await taskRoutes(storage).request(`/${parent.id}/archive`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ archived: false }) })
+      const response = await taskRoutes(storage).request(`/${parent.id}/archive`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ archived: false }),
+      })
       expect(response.status).toBe(200)
-      const body = await response.json() as { tasks: Array<{ id: number; archivedAt: number | null }> }
+      const body = (await response.json()) as { tasks: Array<{ id: number; archivedAt: number | null }> }
       expect(body.tasks.map((t) => t.id).sort()).toEqual([parent.id, child.id, grandchild.id].sort())
       expect(body.tasks.every((t) => t.archivedAt == null)).toBe(true)
       expect(events.sort()).toEqual([parent.id, child.id, grandchild.id].sort())
-    } finally { unsubscribe() }
+    } finally {
+      unsubscribe()
+    }
   })
 })

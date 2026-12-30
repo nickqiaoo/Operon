@@ -13,6 +13,7 @@ import { useNavigationStore } from '@/stores/navigation-store'
 import { ChannelChat } from './ChannelChat'
 import { ChannelList } from './ChannelList'
 import { Input } from '@/components/ui/input'
+import { useMutation } from '@tanstack/react-query'
 
 interface ChannelsViewProps {
   /** One project's channels, or null for every project's. */
@@ -25,45 +26,66 @@ interface ChannelsViewProps {
 
 export function ChannelsView({ projectFilter, onOpenTask, newChannelOpen, onNewChannelOpenChange }: ChannelsViewProps) {
   const nodeId = useChatNodeId()
-  const route = useNavigationStore(s => s.main.kind === 'board' && s.main.view === 'channels' ? s.main : null)
-  const channels = useScopedChannelStore(s => s.channels)
-  const loadChannels = useScopedChannelStore(s => s.loadChannels)
-  const activeId = useScopedChannelStore(s => s.activeChannelId)
-  const setActiveChannel = useScopedChannelStore(s => s.setActiveChannel)
-  const [focusMessageId, setFocusMessageId] = useState<number | null>(null)
+  const route = useNavigationStore((s) => (s.main.kind === 'board' && s.main.view === 'channels' ? s.main : null))
+  const channels = useScopedChannelStore((s) => s.channels)
+  const loadChannels = useScopedChannelStore((s) => s.loadChannels)
+  const activeId = useScopedChannelStore((s) => s.activeChannelId)
+  const setActiveChannel = useScopedChannelStore((s) => s.setActiveChannel)
+  const [focus, setFocus] = useState<{ channelId: number; messageId: number } | null>(null)
   const visible = usePageVisible()
-  const active = channels.find(c => c.id === activeId)
-  const open = (channelId?: number) => useNavigationStore.getState().showMain({ kind: 'board', view: 'channels', nodeId, channelId })
+  const active = channels.find((c) => c.id === activeId)
+  const open = (channelId?: number) =>
+    useNavigationStore.getState().showMain({ kind: 'board', view: 'channels', nodeId, channelId })
 
   // The sidebar can create a remote channel while this machine's page stays mounted.
-  const missing = route?.channelId != null && !channels.some(c => c.id === route.channelId)
+  const missing = route?.channelId != null && !channels.some((c) => c.id === route.channelId)
   useEffect(() => {
     if (nodeId && missing) {
-      void loadChannels(null).catch(e => toast.error(e.message))
+      void loadChannels(null).catch((e) => toast.error(e.message))
     }
   }, [missing, route, nodeId, loadChannels])
 
   // Keep a hidden conversation mounted. A new navigation resets its thread and
   // consumes only the message jump, leaving the channel in Back/Forward history.
+  const here = route && route.nodeId === nodeId ? route : null
   useLayoutEffect(() => {
-    if (!route || route.nodeId !== nodeId) return
-    setActiveChannel(route.channelId ?? null)
-    setFocusMessageId(route.messageId ?? null)
-  }, [route, nodeId, setActiveChannel])
+    if (here) setActiveChannel(here.channelId ?? null)
+  }, [here, setActiveChannel])
+  const [followed, setFollowed] = useState<typeof here>(null)
+  if (here && followed !== here) {
+    setFollowed(here)
+    setFocus(
+      here.channelId != null && here.messageId != null
+        ? { channelId: here.channelId, messageId: here.messageId }
+        : null,
+    )
+  }
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       {active ? (
-        <ChannelChat key={active.id} channelId={active.id} onOpenTask={onOpenTask}
-          onBack={() => open()} focusMessageId={focusMessageId} onFocusConsumed={() => setFocusMessageId(null)} />
+        <ChannelChat
+          key={active.id}
+          channelId={active.id}
+          onOpenTask={onOpenTask}
+          onBack={() => open()}
+          focusMessageId={focus?.channelId === active.id ? focus.messageId : null}
+          onFocusConsumed={() => setFocus(null)}
+        />
       ) : (
         <div data-testid="channel-list" className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col px-4 pt-3">
           <ChannelList shown={visible} />
         </div>
       )}
       {newChannelOpen && (
-        <NewChannelDialog defaultProjectId={projectFilter} onClose={() => onNewChannelOpenChange(false)}
-          onCreated={channelId => { onNewChannelOpenChange(false); open(channelId) }} />
+        <NewChannelDialog
+          defaultProjectId={projectFilter}
+          onClose={() => onNewChannelOpenChange(false)}
+          onCreated={(channelId) => {
+            onNewChannelOpenChange(false)
+            open(channelId)
+          }}
+        />
       )}
     </div>
   )
@@ -89,24 +111,24 @@ export function NewChannelDialog({
   }, [nodeId])
   const [projectId, setProjectId] = useState(defaultProjectId != null ? String(defaultProjectId) : 'none')
   const [name, setName] = useState('')
-  const [saving, setSaving] = useState(false)
 
-  const submit = async () => {
+  const { mutate: create, isPending: saving } = useMutation({
+    mutationFn: (channelName: string) => createChannel(projectId === 'none' ? null : Number(projectId), channelName),
+    onSuccess: (channel) => onCreated(channel.id),
+    onError: (e) => toast.error(e.message),
+  })
+  const submit = () => {
     const trimmed = name.trim()
-    if (!trimmed || saving) return
-    setSaving(true)
-    try {
-      const channel = await createChannel(projectId === 'none' ? null : Number(projectId), trimmed)
-      onCreated(channel.id)
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Failed to create channel')
-    } finally {
-      setSaving(false)
-    }
+    if (trimmed && !saving) create(trimmed)
   }
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose()
+      }}
+    >
       <DialogContent aria-describedby={undefined} className="max-w-md">
         <DialogHeader>
           <DialogTitle>
@@ -118,10 +140,16 @@ export function NewChannelDialog({
           <Select value={projectId} onValueChange={setProjectId}>
             <SelectTrigger className="w-full">
               <Folder className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-              <span className="mr-auto min-w-0 truncate"><SelectValue placeholder={intl.formatMessage({ id: 'task.new.project', defaultMessage: 'Repository' })} /></span>
+              <span className="mr-auto min-w-0 truncate">
+                <SelectValue
+                  placeholder={intl.formatMessage({ id: 'task.new.project', defaultMessage: 'Repository' })}
+                />
+              </span>
             </SelectTrigger>
             <SelectContent position="popper" align="start" sideOffset={6}>
-              <SelectItem value="none"><FormattedMessage id="channel.noRepository" defaultMessage="No repository" /></SelectItem>
+              <SelectItem value="none">
+                <FormattedMessage id="channel.noRepository" defaultMessage="No repository" />
+              </SelectItem>
               {projects.map((p) => (
                 <SelectItem key={p.id} value={String(p.id)}>
                   {p.name}
@@ -134,7 +162,7 @@ export function NewChannelDialog({
             value={name}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.nativeEvent.isComposing) void submit()
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) submit()
             }}
             placeholder={intl.formatMessage({ id: 'channel.newChannelPlaceholder', defaultMessage: 'channel-name' })}
           />
@@ -155,7 +183,7 @@ export function NewChannelDialog({
             variant="secondary"
             className="h-8"
             disabled={!name.trim() || saving}
-            onClick={() => void submit()}
+            onClick={() => submit()}
           >
             <FormattedMessage id="common.create" defaultMessage="Create" />
           </Button>

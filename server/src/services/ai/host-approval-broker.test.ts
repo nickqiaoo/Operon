@@ -22,8 +22,12 @@ function createMemoryStorage(): StorageAdapter {
   const values = new Map<string, unknown>()
   return {
     get: <T>(key: string) => values.get(key) as T | undefined,
-    set: <T>(key: string, value: T) => { values.set(key, value) },
-    delete: (key: string) => { values.delete(key) },
+    set: <T>(key: string, value: T) => {
+      values.set(key, value)
+    },
+    delete: (key: string) => {
+      values.delete(key)
+    },
     getAll: <T>() => Object.fromEntries(values) as T,
     setAll: <T>(data: T) => {
       values.clear()
@@ -44,14 +48,18 @@ describe('host approval broker', () => {
     const request = { message: 'Confirm write', meta: { tool_name: 'confirm_site_write', tool_params: input } }
     await expect(requestHostElicitation(42, request)).resolves.toEqual({ action: 'cancel' })
     const events: RuntimeTextStreamPart[] = []
-    const detach = attachHostApprovalStream(42, part => events.push(part))
+    const detach = attachHostApprovalStream(42, (part) => events.push(part))
     observeHostApprovalStreamPart(42, {
-      type: 'tool-call', toolCallId: 'outer', toolName: 'operon_cua_repl__js', input: {}, dynamic: true,
+      type: 'tool-call',
+      toolCallId: 'outer',
+      toolName: 'operon_cua_repl__js',
+      input: {},
+      dynamic: true,
     })
     const result = requestHostElicitation(42, request)
     const card = events.at(-1) as Extract<RuntimeTextStreamPart, { type: 'tool-approval-request' }>
     expect(card.toolCall).toMatchObject({ toolName: 'confirm_site_write', input })
-    expect(card.options?.map(o => o.id)).toEqual(['allow-once', 'reject'])
+    expect(card.options?.map((o) => o.id)).toEqual(['allow-once', 'reject'])
     expect(resolveHostApproval(43, card.approvalId, { type: 'allow' })).toBe(false)
     expect(resolveHostApproval(42, card.approvalId, { type: 'allow-always' })).toBe(false)
     expect(resolveHostApproval(42, card.approvalId, { type: 'allow', optionId: 'allow-once' })).toBe(true)
@@ -108,7 +116,10 @@ describe('host approval broker', () => {
     })
 
     // An asker that says it can remember for good gets an "always", and the answer back.
-    const alwaysPromise = requestHostElicitation(7, { message: 'Allow this origin?', meta: { persist: ['session', 'always'] } })
+    const alwaysPromise = requestHostElicitation(7, {
+      message: 'Allow this origin?',
+      meta: { persist: ['session', 'always'] },
+    })
     const alwaysRequest = events.at(-1) as Extract<RuntimeTextStreamPart, { type: 'tool-approval-request' }>
     expect(alwaysRequest.options?.map((option) => option.id)).toEqual(['allow-session', 'allow-always', 'reject'])
     resolveHostApproval(7, alwaysRequest.approvalId, { type: 'allow', optionId: 'allow-always' })
@@ -499,11 +510,15 @@ describe('host approval broker', () => {
   })
 
   it('says which app or site a request is about, and only for its own askers', () => {
-    expect(approvalSubject({
+    expect(
+      approvalSubject({
+        message: 'Allow Computer Use to use "TextEdit"?',
+        meta: { ...textEdit.meta, tool_params_display: [{ name: 'app', value: 'TextEdit' }], subtitle: 'Careful' },
+      }),
+    ).toEqual({
+      kind: 'app',
       message: 'Allow Computer Use to use "TextEdit"?',
-      meta: { ...textEdit.meta, tool_params_display: [{ name: 'app', value: 'TextEdit' }], subtitle: 'Careful' },
-    })).toEqual({
-      kind: 'app', message: 'Allow Computer Use to use "TextEdit"?', detail: 'Careful',
+      detail: 'Careful',
       app: { id: 'com.apple.TextEdit', name: 'TextEdit' },
     })
     const origin = 'https://example.com'

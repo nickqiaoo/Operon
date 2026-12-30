@@ -7,7 +7,10 @@ import type { AgentSession } from '@operon/agent-runtime'
 import { initWebTools, saveWebToolSettings } from '../web-tools.js'
 
 vi.mock('./approved-extensions.js', () => ({ loadApprovedExtensions: vi.fn(), syncApprovedExtensions: vi.fn() }))
-vi.mock('./plugin-skill-sync.js', async (load) => ({ ...await load<typeof import('./plugin-skill-sync.js')>(), syncPluginSkills: vi.fn() }))
+vi.mock('./plugin-skill-sync.js', async (load) => ({
+  ...(await load<typeof import('./plugin-skill-sync.js')>()),
+  syncPluginSkills: vi.fn(),
+}))
 
 it('offers the selected web tools at session open and re-reads the selection on restore', async () => {
   const cwd = await mkdtemp(join(tmpdir(), 'operon-web-session-'))
@@ -16,8 +19,13 @@ it('offers the selected web tools at session open and re-reads the selection on 
   const values = new Map<string, unknown>()
   initWebTools({
     get: <T>(key: string) => values.get(key) as T | undefined,
-    set: (key, value) => { values.set(key, value) },
-    delete: vi.fn(), keys: () => [], getAll: () => undefined, setAll: vi.fn(),
+    set: (key, value) => {
+      values.set(key, value)
+    },
+    delete: vi.fn(),
+    keys: () => [],
+    getAll: () => undefined,
+    setAll: vi.fn(),
   })
   try {
     const { getRuntime } = await import('../ai/state.js')
@@ -31,11 +39,18 @@ it('offers the selected web tools at session open and re-reads the selection on 
       const open = (resume?: string) => getRuntime().createSession('custom', { ...params, resume })
       async function offered(session: AgentSession) {
         let names: string[] | undefined
-        fixture.setResponses([context => {
-          names = getCurrentTools(context.messages).map(tool => tool.name).filter(name => name === 'WebFetch' || name === 'WebSearch').sort()
-          return fauxAssistantMessage('OK', { stopReason: 'stop' })
-        }])
-        for await (const _part of session.send('Check the tool list')) { /* drain */ }
+        fixture.setResponses([
+          (context) => {
+            names = getCurrentTools(context.messages)
+              .map((tool) => tool.name)
+              .filter((name) => name === 'WebFetch' || name === 'WebSearch')
+              .sort()
+            return fauxAssistantMessage('OK', { stopReason: 'stop' })
+          },
+        ])
+        for await (const _part of session.send('Check the tool list')) {
+          /* drain */
+        }
         return names
       }
       const original = await open()

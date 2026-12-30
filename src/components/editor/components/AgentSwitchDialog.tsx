@@ -33,11 +33,20 @@ export function AgentSwitchDialog({
 }) {
   const to = target?.group ?? ''
   return (
-    <Dialog open={target !== null} onOpenChange={(open) => { if (!open && !saving) onCancel() }}>
+    <Dialog
+      open={target !== null}
+      onOpenChange={(open) => {
+        if (!open && !saving) onCancel()
+      }}
+    >
       <DialogContent>
         <DialogHeader>
           <DialogTitle>
-            <FormattedMessage id="editor.agentSwitch.title" defaultMessage="Move this chat to {agent}?" values={{ agent: to }} />
+            <FormattedMessage
+              id="editor.agentSwitch.title"
+              defaultMessage="Move this chat to {agent}?"
+              values={{ agent: to }}
+            />
           </DialogTitle>
           <DialogDescription>
             <FormattedMessage

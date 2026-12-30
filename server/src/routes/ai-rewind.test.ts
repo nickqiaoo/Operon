@@ -27,11 +27,14 @@ it('previews a rewind and takes back only the picked files', async () => {
   await captureTurnEndSnapshot({ chatId: 1, cwd, messageUid: 'm1' })
 
   const router = aiRoutes({} as Parameters<typeof aiRoutes>[0])
-  const preview = async () => (await router.request(`/rewind-preview/1?cwd=${encodeURIComponent(cwd)}&messageUid=m1`)).json()
-  expect(await preview()).toEqual({ files: [
-    { path: 'a.txt', status: 'M', additions: 1, deletions: 1 },
-    { path: 'b.txt', status: 'M', additions: 1, deletions: 1 },
-  ] })
+  const preview = async () =>
+    (await router.request(`/rewind-preview/1?cwd=${encodeURIComponent(cwd)}&messageUid=m1`)).json()
+  expect(await preview()).toEqual({
+    files: [
+      { path: 'a.txt', status: 'M', additions: 1, deletions: 1 },
+      { path: 'b.txt', status: 'M', additions: 1, deletions: 1 },
+    ],
+  })
   expect((await router.request('/rewind-preview/1')).status).toBe(400)
 
   const response = await router.request('/rewind', {

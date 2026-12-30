@@ -3,10 +3,10 @@ import { toUiMessageMetadata } from './ui-metadata.js'
 
 describe('toUiMessageMetadata', () => {
   it('preserves retry status and explicit clearing through UI conversion', () => {
-    const retry = { attempt: 1, maxAttempts: 10, retryAt: 5000, reason: '429' };
-    expect(toUiMessageMetadata({ retry })).toEqual({ retry });
-    expect(toUiMessageMetadata({ retry: null })).toEqual({ retry: null });
-  });
+    const retry = { attempt: 1, maxAttempts: 10, retryAt: 5000, reason: '429' }
+    expect(toUiMessageMetadata({ retry })).toEqual({ retry })
+    expect(toUiMessageMetadata({ retry: null })).toEqual({ retry: null })
+  })
   it('flattens the runtime namespaces into the keys the client and stored messages use', () => {
     const goal = { objective: 'ship it', status: 'active' }
     const claudeLimits = { windows: { five_hour: { status: 'allowed' as const, utilization: 40 } } }

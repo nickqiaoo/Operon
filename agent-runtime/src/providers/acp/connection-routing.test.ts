@@ -76,17 +76,21 @@ function routingHarness() {
       connection.agent.request<acp.RequestPermissionResponse>('fixture/permission', params),
     createElicitation: (params: acp.CreateElicitationRequest) =>
       connection.agent.request<acp.CreateElicitationResponse>('fixture/elicitation', params),
-    exit: (error?: Error) =>
-      (connection as unknown as { handleExit(error?: Error): void }).handleExit(error),
+    exit: (error?: Error) => (connection as unknown as { handleExit(error?: Error): void }).handleExit(error),
     sessionCount: () => connection.sessionCount,
   }
 }
 
-const update = (sessionId: string): acp.SessionNotification =>
-  ({ sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Hello' } } })
+const update = (sessionId: string): acp.SessionNotification => ({
+  sessionId,
+  update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Hello' } },
+})
 
-const permission = (sessionId: string): acp.RequestPermissionRequest =>
-  ({ sessionId, options: [], toolCall: { toolCallId: 'tool-1', title: 'Read file', status: 'pending' } })
+const permission = (sessionId: string): acp.RequestPermissionRequest => ({
+  sessionId,
+  options: [],
+  toolCall: { toolCallId: 'tool-1', title: 'Read file', status: 'pending' },
+})
 
 const elicitation = (sessionId: string): acp.CreateElicitationRequest => ({
   sessionId,
@@ -111,10 +115,12 @@ describe('acp session routing', () => {
   it('keeps ACP v1 discovery fields and reasoning options through the new SDK', async () => {
     const conn = routingHarness()
     expect(await conn.agent.request('initialize', { protocolVersion: 1 })).toMatchObject({
-      protocolVersion: 1, agentCapabilities: { loadSession: true },
+      protocolVersion: 1,
+      agentCapabilities: { loadSession: true },
     })
     expect(await conn.agent.request('session/new', { cwd: process.cwd(), mcpServers: [] })).toMatchObject({
-      sessionId: 's-a', models: { currentModelId: 'legacy-model' },
+      sessionId: 's-a',
+      models: { currentModelId: 'legacy-model' },
       configOptions: [expect.objectContaining({ category: 'thought_level', currentValue: 'high' })],
     })
   })
@@ -122,7 +128,8 @@ describe('acp session routing', () => {
   it('cancels an active prompt with a notification', async () => {
     const conn = routingHarness()
     const pending = conn.agent.request('session/prompt', {
-      sessionId: 's-a', prompt: [{ type: 'text', text: 'Hello' }],
+      sessionId: 's-a',
+      prompt: [{ type: 'text', text: 'Hello' }],
     })
     await conn.agent.notify('session/cancel', { sessionId: 's-a' })
     await expect(pending).resolves.toMatchObject({ stopReason: 'cancelled' })

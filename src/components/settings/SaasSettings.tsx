@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import { FormattedMessage, useIntl, type IntlShape } from 'react-intl'
 import { AlertCircle, Github, Loader2, LogOut } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { api } from '@/lib/api'
-import { syncAnalyticsIdentity } from '@/lib/analytics'
+import { useSaasStatus } from '@/lib/settings-queries'
 import { RemoteEncryptionSettings } from './RemoteEncryptionSettings'
 import { RemoteDelegationSettings } from './RemoteDelegationSettings'
 import { RemoteMachines } from './RemoteMachines'
@@ -16,14 +16,6 @@ import { RemoteDirectSettings } from './RemoteDirectSettings'
 // Users flip the switch; the machine name defaults to the OS hostname
 // server-side. A node token the broker refuses is dropped there too, so this
 // page just goes back to reading "Not connected".
-interface SaasStatus {
-  connected: boolean
-  userId?: string
-  nodeId?: string
-  label?: string
-  loginError?: SaasLoginError
-}
-
 interface SaasLoginError {
   code?: string
   message: string
@@ -49,10 +41,7 @@ function normalizeLoginError(err: unknown, fallback: string): SaasLoginError {
   return { message: fallback }
 }
 
-function getLoginErrorCopy(
-  err: SaasLoginError,
-  intl: IntlShape,
-): { title: string; description: string } {
+function getLoginErrorCopy(err: SaasLoginError, intl: IntlShape): { title: string; description: string } {
   if (err.code === 'github_oauth_timeout') {
     return {
       title: intl.formatMessage({
@@ -78,62 +67,46 @@ function getLoginErrorCopy(
 
 export function SaasSettings() {
   const intl = useIntl()
-  const [status, setStatus] = useState<SaasStatus | null>(null)
-  const [loading, setLoading] = useState(true)
+  // Waiting for the browser sign-in to complete.
   const [connecting, setConnecting] = useState(false)
+  const { data: status, isPending, error: loadError, refetch } = useSaasStatus(connecting)
   // Which account to sign in with is asked here, not in the browser: the broker
   // hands the request straight to the provider, so a still-valid GitHub session
   // would authorize silently and there would never be a page to choose on.
   const [choosing, setChoosing] = useState(false)
-  const [err, setErr] = useState<SaasLoginError | null>(null)
+  const [signInError, setErr] = useState<SaasLoginError | null>(null)
 
-  const refresh = useCallback(async () => {
-    try {
-      const next = await api.saasGetStatus()
-      setStatus(next)
-      // Signing in or out here changes who this desktop client is; without
-      // this the identity would stay stale until the next app launch.
-      syncAnalyticsIdentity(next.connected ? next.userId ?? null : null)
-    } catch (e) {
-      setErr(
-        normalizeLoginError(
-          e,
-          intl.formatMessage({
-            id: 'settings.saas.error.loadStatus',
-            defaultMessage: 'Failed to load status',
-          }),
-        ),
-      )
-    } finally {
-      setLoading(false)
-    }
-  }, [intl])
-
-  useEffect(() => {
-    void refresh()
-  }, [refresh])
-
-  // Poll while waiting for the browser sign-in to complete.
-  useEffect(() => {
-    if (!connecting) return
-    const id = setInterval(() => void refresh(), 2000)
-    return () => clearInterval(id)
-  }, [connecting, refresh])
-
-  useEffect(() => {
-    if (connecting && status?.connected) {
-      setConnecting(false)
-      setErr(null)
-    }
-  }, [connecting, status?.connected])
-
-  useEffect(() => {
-    if (!status?.loginError) return
-    setErr(status.loginError)
+  if (connecting && status?.connected) {
     setConnecting(false)
-  }, [status?.loginError?.code, status?.loginError?.message])
+    setErr(null)
+  }
 
-  async function connect(provider: SaasAuthProvider) {
+  // By its text: each poll brings the same error in a new object, and that must not end a new attempt.
+  const loginError = status?.loginError
+  const loginErrorText = loginError && `${loginError.code ?? ''}:${loginError.message}`
+  const [seenLoginError, setSeenLoginError] = useState<string>()
+  if (seenLoginError !== loginErrorText) {
+    setSeenLoginError(loginErrorText)
+    if (loginError) {
+      setErr(loginError)
+      setConnecting(false)
+    }
+  }
+
+  const err =
+    signInError ??
+    (loadError &&
+      normalizeLoginError(
+        loadError,
+        intl.formatMessage({ id: 'settings.saas.error.loadStatus', defaultMessage: 'Failed to load status' }),
+      ))
+
+  function signInFailed(error: SaasLoginError) {
+    setErr(error)
+    setConnecting(false)
+  }
+
+  function connect(provider: SaasAuthProvider) {
     setErr(null)
     setChoosing(false)
     setConnecting(true)
@@ -141,19 +114,15 @@ export function SaasSettings() {
       id: 'settings.saas.error.startSignIn',
       defaultMessage: 'Failed to start sign-in',
     })
-    try {
-      // Empty label → server defaults it to this machine's hostname.
-      const res = await api.saasLogin(provider, '')
-      if (res.error || !res.authorizeUrl) {
-        setErr({ code: res.code, message: res.message ?? res.error ?? startFailed })
-        setConnecting(false)
-        return
-      }
-      window.electronAPI?.openExternal(res.authorizeUrl)
-    } catch (e) {
-      setErr(normalizeLoginError(e, startFailed))
-      setConnecting(false)
-    }
+    // Empty label → server defaults it to this machine's hostname.
+    api
+      .saasLogin(provider, '')
+      .then((res) => {
+        if (res.error || !res.authorizeUrl)
+          signInFailed({ code: res.code, message: res.message ?? res.error ?? startFailed })
+        else window.electronAPI?.openExternal(res.authorizeUrl)
+      })
+      .catch((error: unknown) => signInFailed(normalizeLoginError(error, startFailed)))
   }
 
   async function disconnect() {
@@ -161,7 +130,7 @@ export function SaasSettings() {
     await api.saasLogout().catch(() => undefined)
     setConnecting(false)
     setChoosing(false)
-    await refresh()
+    await refetch()
   }
 
   const connected = status?.connected === true
@@ -176,7 +145,7 @@ export function SaasSettings() {
         />
       </p>
 
-      {loading ? (
+      {isPending ? (
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" />{' '}
           <FormattedMessage id="settings.saas.loading" defaultMessage="Loading…" />
@@ -203,15 +172,9 @@ export function SaasSettings() {
               </div>
               <p className="mt-0.5 truncate text-xs text-muted-foreground">
                 {connecting ? (
-                  <FormattedMessage
-                    id="settings.saas.waitingSignIn"
-                    defaultMessage="Waiting for browser sign-in…"
-                  />
+                  <FormattedMessage id="settings.saas.waitingSignIn" defaultMessage="Waiting for browser sign-in…" />
                 ) : choosing ? (
-                  <FormattedMessage
-                    id="settings.saas.chooseProvider"
-                    defaultMessage="Choose how to sign in"
-                  />
+                  <FormattedMessage id="settings.saas.chooseProvider" defaultMessage="Choose how to sign in" />
                 ) : connected ? (
                   status?.label || status?.nodeId
                 ) : (
@@ -240,7 +203,14 @@ export function SaasSettings() {
                 <FormattedMessage id="settings.saas.cancel" defaultMessage="Cancel" />
               </Button>
             ) : (
-              <Button size="sm" variant="secondary" onClick={() => { setErr(null); setChoosing(true) }}>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setErr(null)
+                  setChoosing(true)
+                }}
+              >
                 <FormattedMessage id="settings.saas.accountSignIn" defaultMessage="Sign in" />
               </Button>
             )}
@@ -249,12 +219,7 @@ export function SaasSettings() {
           {choosing && (
             <div className="space-y-2 py-3">
               <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  className="h-8 gap-1.5"
-                  onClick={() => void connect('github')}
-                >
+                <Button size="sm" variant="secondary" className="h-8 gap-1.5" onClick={() => connect('github')}>
                   <Github className="h-3.5 w-3.5" />
                   <FormattedMessage id="settings.saas.continueGithub" defaultMessage="Continue with GitHub" />
                 </Button>
@@ -266,7 +231,7 @@ export function SaasSettings() {
                 */}
                 <button
                   type="button"
-                  onClick={() => void connect('apple')}
+                  onClick={() => connect('apple')}
                   // design-ok C1: Apple's button
                   className="flex h-8 items-center justify-center gap-1.5 rounded-lg bg-black px-3 text-sm font-medium text-white transition-colors hover:bg-black/80 dark:bg-white dark:text-black dark:hover:bg-white/80"
                 >

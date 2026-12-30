@@ -1,10 +1,10 @@
-import { useCallback, useSyncExternalStore } from "react"
-import { FormattedMessage } from "react-intl"
-import { Folder } from "lucide-react"
-import { cn } from "@/lib/utils"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { machineStorageKey } from "@/lib/machine-storage"
-import { projectsOn, useProjectStore } from "@/stores/project-store"
+import { useCallback, useSyncExternalStore } from 'react'
+import { FormattedMessage } from 'react-intl'
+import { Folder } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { machineStorageKey } from '@/lib/machine-storage'
+import { projectsOn, useProjectStore } from '@/stores/project-store'
 
 function readFilter(storageKey: string): number | null {
   try {
@@ -31,26 +31,37 @@ function currentFilter(storageKey: string): number | null {
  * page under `storageKey` and shared by everything reading that key; a
  * remembered project that has since been removed reads as all.
  */
-export function useProjectFilter(storageKey: string, nodeId?: string): [number | null, (projectId: number | null) => void] {
+export function useProjectFilter(
+  storageKey: string,
+  nodeId?: string,
+): [number | null, (projectId: number | null) => void] {
   const projects = useProjectStore((s) => projectsOn(s, nodeId))
-  const subscribe = useCallback((listener: () => void) => {
-    const listeners = filterListeners.get(storageKey) ?? new Set()
-    filterListeners.set(storageKey, listeners)
-    listeners.add(listener)
-    return () => { listeners.delete(listener) }
-  }, [storageKey])
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      const listeners = filterListeners.get(storageKey) ?? new Set()
+      filterListeners.set(storageKey, listeners)
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    [storageKey],
+  )
   const projectId = useSyncExternalStore(subscribe, () => currentFilter(storageKey))
   const filter = projectId != null && projects.some((p) => p.id === projectId) ? projectId : null
-  const change = useCallback((next: number | null) => {
-    filterValues.set(storageKey, next)
-    try {
-      if (next == null) window.localStorage.removeItem(storageKey)
-      else window.localStorage.setItem(storageKey, String(next))
-    } catch {
-      // Storage unavailable: the filter just isn't remembered.
-    }
-    filterListeners.get(storageKey)?.forEach((listener) => listener())
-  }, [storageKey])
+  const change = useCallback(
+    (next: number | null) => {
+      filterValues.set(storageKey, next)
+      try {
+        if (next == null) window.localStorage.removeItem(storageKey)
+        else window.localStorage.setItem(storageKey, String(next))
+      } catch {
+        // Storage unavailable: the filter just isn't remembered.
+      }
+      filterListeners.get(storageKey)?.forEach((listener) => listener())
+    },
+    [storageKey],
+  )
   return [filter, change]
 }
 
@@ -68,22 +79,15 @@ export function ProjectFilterSelect({
 }) {
   const projects = useProjectStore((s) => projectsOn(s, nodeId))
   return (
-    <Select value={value == null ? "all" : String(value)} onValueChange={(v) => onChange(v === "all" ? null : Number(v))}>
-      <SelectTrigger
-        variant="ghost"
-        className={cn(
-          "no-drag h-7 max-w-56 gap-1.5 text-xs",
-          className,
-        )}
-      >
+    <Select
+      value={value == null ? 'all' : String(value)}
+      onValueChange={(v) => onChange(v === 'all' ? null : Number(v))}
+    >
+      <SelectTrigger variant="ghost" className={cn('no-drag h-7 max-w-56 gap-1.5 text-xs', className)}>
         <Folder className="h-3.5 w-3.5 shrink-0" />
         <SelectValue />
       </SelectTrigger>
-      <SelectContent
-        position="popper"
-        align="end"
-        sideOffset={6}
-      >
+      <SelectContent position="popper" align="end" sideOffset={6}>
         <SelectItem value="all">
           <FormattedMessage id="board.allRepositories" defaultMessage="All repositories" />
         </SelectItem>
@@ -98,5 +102,5 @@ export function ProjectFilterSelect({
 }
 
 /** Board and Channels keep independent repository filters. */
-export const BOARD_PROJECT_FILTER_KEY = "operon.boardProjectFilter"
-export const channelProjectFilterKey = (nodeId?: string) => "operon.channelProjectFilter:" + machineStorageKey(nodeId)
+export const BOARD_PROJECT_FILTER_KEY = 'operon.boardProjectFilter'
+export const channelProjectFilterKey = (nodeId?: string) => 'operon.channelProjectFilter:' + machineStorageKey(nodeId)

@@ -26,7 +26,9 @@ export function toWslPath(value: string, distro: string): string {
   if (/^\/(?!\/)/.test(value)) return value
   const drive = /^([A-Za-z]):[\\/](.*)$/.exec(value)
   if (drive) return `/mnt/${drive[1].toLowerCase()}/${drive[2].replaceAll('\\', '/')}`
-  throw new Error(`This path is not available in WSL (${distro}): ${value}. Select a local drive or a folder in this distribution.`)
+  throw new Error(
+    `This path is not available in WSL (${distro}): ${value}. Select a local drive or a folder in this distribution.`,
+  )
 }
 
 export function wslExe(): string {
@@ -55,7 +57,8 @@ export function npmShimTarget(source: string, file: string): string | undefined 
 export function nativeCliEntry(file: string, platform: NodeJS.Platform = process.platform): string {
   if (platform !== 'win32' || !/\.(cmd|bat)$/i.test(file)) return file
   const target = npmShimTarget(readFileSync(file, 'utf8'), file)
-  if (!target || !existsSync(target)) throw new Error('Select the CLI executable or an npm-generated .cmd launcher: ' + file)
+  if (!target || !existsSync(target))
+    throw new Error('Select the CLI executable or an npm-generated .cmd launcher: ' + file)
   return target
 }
 
@@ -73,21 +76,43 @@ export function cliInvocation(
     // normally excludes all Windows variables, including SDK protocol flags.
     // Explicit names only. CLAUDE_CODE_* also includes Windows OAuth tokens.
     const keys = [
-      'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION', 'CLAUDE_CODE_DISABLE_AUTO_MEMORY',
-      'CLAUDE_CODE_ARGS_FROM_ENV', 'CLAUDE_AGENT_SDK_VERSION', 'CODEX_INTERNAL_ORIGINATOR_OVERRIDE',
-      'MCP_TIMEOUT', 'NO_COLOR',
-    ].filter(key => env[key] !== undefined)
-    const wslEnv = [env.WSLENV, ...keys.map(key => key + '/u')].filter(Boolean).join(':')
+      'CLAUDE_CODE_ENTRYPOINT',
+      'CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION',
+      'CLAUDE_CODE_DISABLE_AUTO_MEMORY',
+      'CLAUDE_CODE_ARGS_FROM_ENV',
+      'CLAUDE_AGENT_SDK_VERSION',
+      'CODEX_INTERNAL_ORIGINATOR_OVERRIDE',
+      'MCP_TIMEOUT',
+      'NO_COLOR',
+    ].filter((key) => env[key] !== undefined)
+    const wslEnv = [env.WSLENV, ...keys.map((key) => key + '/u')].filter(Boolean).join(':')
     return {
       command: wslExe(),
-      args: ['--distribution', wsl.distro, '--cd', dir, '--exec', '/bin/sh', '-c',
-        'export PATH="${1%/*}:$HOME/.local/bin:$PATH"; exec "$@"', 'operon', wsl.path, ...args],
+      args: [
+        '--distribution',
+        wsl.distro,
+        '--cd',
+        dir,
+        '--exec',
+        '/bin/sh',
+        '-c',
+        'export PATH="${1%/*}:$HOME/.local/bin:$PATH"; exec "$@"',
+        'operon',
+        wsl.path,
+        ...args,
+      ],
       env: { ...env, WSLENV: wslEnv },
     }
   }
 
   if (platform === 'win32' && /\.ps1$/i.test(file)) {
-    const command = win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+    const command = win32.join(
+      process.env.SystemRoot || 'C:\\Windows',
+      'System32',
+      'WindowsPowerShell',
+      'v1.0',
+      'powershell.exe',
+    )
     return { command, args: ['-NoLogo', '-NoProfile', '-File', file, ...args], env, cwd }
   }
   const entry = nativeCliEntry(file, platform)
@@ -98,7 +123,12 @@ export function cliInvocation(
     const init = process.versions.electron
       ? ['--import', 'data:text/javascript,' + encodeURIComponent('try{delete process.versions.electron}catch{}')]
       : []
-    return { command: process.execPath, args: [...init, entry, ...args], env: { ...env, ELECTRON_RUN_AS_NODE: '1' }, cwd }
+    return {
+      command: process.execPath,
+      args: [...init, entry, ...args],
+      env: { ...env, ELECTRON_RUN_AS_NODE: '1' },
+      cwd,
+    }
   }
   return { command: entry, args, env, cwd }
 }

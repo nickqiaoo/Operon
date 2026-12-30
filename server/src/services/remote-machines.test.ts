@@ -7,12 +7,35 @@ import { Hono } from 'hono'
 import { streamSSE } from 'hono/streaming'
 import type { NodeWebSocket } from '@hono/node-ws'
 import {
-  DELEGATION_PUBLIC_KEY_HEADER, DELEGATION_SOURCE_HEADER, DELEGATION_SOURCE_LABEL_HEADER, DELEGATION_TUNNEL_HEADER,
-  REMOTE_TUNNEL_HEADER, bytesToBase64, E2EE_HEADER, E2EE_DEVICE_HEADER, E2EE_KEY_HEADER, E2EE_TIME_HEADER,
-  E2EE_INNER_CONTENT_TYPE_HEADER, E2EE_CONTEXT_HEADER, PAIRING_HEADER, decodeEnvelope, decodeStreamFrame, requestAad, responseFrameAad,
-  pairingAad, utf8, type DeviceIntroduction,
+  DELEGATION_PUBLIC_KEY_HEADER,
+  DELEGATION_SOURCE_HEADER,
+  DELEGATION_SOURCE_LABEL_HEADER,
+  DELEGATION_TUNNEL_HEADER,
+  REMOTE_TUNNEL_HEADER,
+  bytesToBase64,
+  E2EE_HEADER,
+  E2EE_DEVICE_HEADER,
+  E2EE_KEY_HEADER,
+  E2EE_TIME_HEADER,
+  E2EE_INNER_CONTENT_TYPE_HEADER,
+  E2EE_CONTEXT_HEADER,
+  PAIRING_HEADER,
+  decodeEnvelope,
+  decodeStreamFrame,
+  requestAad,
+  responseFrameAad,
+  pairingAad,
+  utf8,
+  type DeviceIntroduction,
 } from '@shared/e2ee/protocol'
-import { createDeviceKeypair, fingerprintPublicKey, deriveRemoteDirectionKeys, deviceIntroductionKey, seal, open } from '@shared/e2ee/crypto'
+import {
+  createDeviceKeypair,
+  fingerprintPublicKey,
+  deriveRemoteDirectionKeys,
+  deviceIntroductionKey,
+  seal,
+  open,
+} from '@shared/e2ee/crypto'
 import { DELEGATED_AGENT_EVENTS_PATH, MACHINE_PEER_SYNC_PATH, type DelegatedAgentStarted } from '@shared/delegations'
 import { SqliteStorage } from '../storage/sqlite.js'
 import { remoteE2EERoutes } from '../routes/remote-e2ee.js'
@@ -30,7 +53,13 @@ import type http from 'node:http'
 import { serve } from '@hono/node-server'
 import { createDirectIngress } from './direct-ingress.js'
 import {
-  directLinkTestUtils, discoverMachines, getDirectLinkStatus, initDirectLink, setBrokerEnabled, setDirectLinkSettings, setPeerMode,
+  directLinkTestUtils,
+  discoverMachines,
+  getDirectLinkStatus,
+  initDirectLink,
+  setBrokerEnabled,
+  setDirectLinkSettings,
+  setPeerMode,
 } from './direct-link.js'
 import { isTrustedPeer } from './machine-peers.js'
 
@@ -57,10 +86,15 @@ const here = () => (onTarget.getStore() ? target : origin)
 const delivered = vi.hoisted(() => ({ results: [] as Array<{ chatId: number; id: string; text: string }> }))
 
 vi.mock('../gateway/saas/config.js', () => ({
-  getSaasConfig: () => ({ nodeId: here(), nodeToken: `token-${here()}`, userId: account, label: here() === origin ? 'Origin' : 'Target' }),
+  getSaasConfig: () => ({
+    nodeId: here(),
+    nodeToken: `token-${here()}`,
+    userId: account,
+    label: here() === origin ? 'Origin' : 'Target',
+  }),
 }))
 vi.mock('./mobile/identity.js', async (importOriginal) => ({
-  ...await importOriginal<typeof import('./mobile/identity.js')>(),
+  ...(await importOriginal<typeof import('./mobile/identity.js')>()),
   getDesktopIdentity: () => ({ desktopId: here(), desktopName: here(), publicKey: desktops[here()].publicKey }),
   getDesktopPrivateKey: () => desktops[here()].privateKey,
   getDelegationKeypair: () => ({ ...keys[here()], fingerprint: fingerprintPublicKey(keys[here()].publicKey) }),
@@ -89,10 +123,13 @@ const created: unknown[] = []
 
 function machineApp(nodeId: string, routes: (app: Hono) => void): Hono {
   const app = new Hono()
-  app.use('/api/*', createRemoteE2EEMiddleware({
-    acceptsMachines: () => accepting[nodeId],
-    alwaysFromMachines: (p) => p === DELEGATED_AGENT_EVENTS_PATH || p === MACHINE_PEER_SYNC_PATH,
-  }))
+  app.use(
+    '/api/*',
+    createRemoteE2EEMiddleware({
+      acceptsMachines: () => accepting[nodeId],
+      alwaysFromMachines: (p) => p === DELEGATED_AGENT_EVENTS_PATH || p === MACHINE_PEER_SYNC_PATH,
+    }),
+  )
   routes(app)
   return app
 }
@@ -130,7 +167,10 @@ beforeEach(() => {
 
   apps = {
     [origin]: machineApp(origin, (app) => {
-      app.route('/api/remote', remoteMachineRoutes((() => () => undefined) as unknown as NodeWebSocket['upgradeWebSocket']))
+      app.route(
+        '/api/remote',
+        remoteMachineRoutes((() => () => undefined) as unknown as NodeWebSocket['upgradeWebSocket']),
+      )
       app.route('/api/delegations', delegationRoutes(new DelegationHost(storage)))
     }),
     [target]: machineApp(target, (app) => {
@@ -138,46 +178,74 @@ beforeEach(() => {
         const url = new URL(c.req.url)
         const body = c.req.method === 'GET' ? '' : await c.req.text()
         seen.push({ path: url.pathname, search: url.search, body, token: url.searchParams.get('token') })
-        return c.json({ method: c.req.method, path: url.pathname, body, type: c.req.header('content-type') ?? null }, 201, { 'X-Chat-Id': '7' })
+        return c.json(
+          { method: c.req.method, path: url.pathname, body, type: c.req.header('content-type') ?? null },
+          201,
+          { 'X-Chat-Id': '7' },
+        )
       })
-      app.get('/api/stream', (c) => streamSSE(c, async (stream) => {
-        for (const n of [1, 2, 3]) await stream.writeSSE({ data: String(n) })
-      }))
+      app.get('/api/stream', (c) =>
+        streamSSE(c, async (stream) => {
+          for (const n of [1, 2, 3]) await stream.writeSSE({ data: String(n) })
+        }),
+      )
       // One event, then quiet until the test lets it end.
-      app.get('/api/quiet', (c) => streamSSE(c, async (stream) => {
-        await stream.writeSSE({ data: 'first' })
-        await new Promise<void>((resolve) => { releaseQuiet = resolve })
-      }))
-      app.get('/api/delegations/catalog', (c) => c.json({ agents: [{ agentType: 'codex' }], workspaces: [{ id: 4, name: 'main', project: 'Repo' }] }))
+      app.get('/api/quiet', (c) =>
+        streamSSE(c, async (stream) => {
+          await stream.writeSSE({ data: 'first' })
+          await new Promise<void>((resolve) => {
+            releaseQuiet = resolve
+          })
+        }),
+      )
+      app.get('/api/delegations/catalog', (c) =>
+        c.json({ agents: [{ agentType: 'codex' }], workspaces: [{ id: 4, name: 'main', project: 'Repo' }] }),
+      )
       app.post('/api/delegations/agents', async (c) => {
         created.push(await c.req.json())
-        const started: DelegatedAgentStarted = { childChatId: 31, workspaceId: 4, providerId: 'codex', modelId: 'gpt', turnId: 'turn-1', status: 'running' }
+        const started: DelegatedAgentStarted = {
+          childChatId: 31,
+          workspaceId: 4,
+          providerId: 'codex',
+          modelId: 'gpt',
+          turnId: 'turn-1',
+          status: 'running',
+        }
         return c.json(started)
       })
     }),
   }
 
-  vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
-    const url = new URL(String(input))
-    const direct = tailnet.get(url.origin)
-    if (direct !== undefined) return realFetch(`${direct}${url.pathname}${url.search}`, init)
-    if (url.pathname === '/agent/delegation-nodes') {
-      return Response.json([{ nodeId: origin, label: 'Origin', online: online[origin] }, { nodeId: target, label: 'Target', online: online[target] }])
-    }
-    const to = /\/n\/([0-9a-f]{32})\//.exec(url.pathname)?.[1] ?? ''
-    if (!online[to]) return Response.json({ error: 'node_offline' }, { status: 503 })
-    const from = here()
-    const headers = new Headers(init?.headers)
-    headers.delete('authorization')
-    headers.set(REMOTE_TUNNEL_HEADER, '1')
-    headers.set(DELEGATION_TUNNEL_HEADER, delegationTunnelToken)
-    headers.set(DELEGATION_SOURCE_HEADER, from)
-    headers.set(DELEGATION_SOURCE_LABEL_HEADER, bytesToBase64(new TextEncoder().encode(from === origin ? 'Origin' : 'Target')))
-    headers.set(DELEGATION_PUBLIC_KEY_HEADER, bytesToBase64((broker.stampOwnKey ? brokerKey : keys[from]).publicKey))
-    const apiPath = url.pathname.slice(url.pathname.indexOf('/api/'))
-    forwarded.push({ to, url: `${apiPath}${url.search}`, init: init ?? {}, headers })
-    return onTarget.run(to === target, () => apps[to].request(`${apiPath}${url.search}`, { ...init, headers }))
-  }))
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(String(input))
+      const direct = tailnet.get(url.origin)
+      if (direct !== undefined) return realFetch(`${direct}${url.pathname}${url.search}`, init)
+      if (url.pathname === '/agent/delegation-nodes') {
+        return Response.json([
+          { nodeId: origin, label: 'Origin', online: online[origin] },
+          { nodeId: target, label: 'Target', online: online[target] },
+        ])
+      }
+      const to = /\/n\/([0-9a-f]{32})\//.exec(url.pathname)?.[1] ?? ''
+      if (!online[to]) return Response.json({ error: 'node_offline' }, { status: 503 })
+      const from = here()
+      const headers = new Headers(init?.headers)
+      headers.delete('authorization')
+      headers.set(REMOTE_TUNNEL_HEADER, '1')
+      headers.set(DELEGATION_TUNNEL_HEADER, delegationTunnelToken)
+      headers.set(DELEGATION_SOURCE_HEADER, from)
+      headers.set(
+        DELEGATION_SOURCE_LABEL_HEADER,
+        bytesToBase64(new TextEncoder().encode(from === origin ? 'Origin' : 'Target')),
+      )
+      headers.set(DELEGATION_PUBLIC_KEY_HEADER, bytesToBase64((broker.stampOwnKey ? brokerKey : keys[from]).publicKey))
+      const apiPath = url.pathname.slice(url.pathname.indexOf('/api/'))
+      forwarded.push({ to, url: `${apiPath}${url.search}`, init: init ?? {}, headers })
+      return onTarget.run(to === target, () => apps[to].request(`${apiPath}${url.search}`, { ...init, headers }))
+    }),
+  )
 })
 
 afterEach(() => {
@@ -188,9 +256,10 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true })
 })
 
-const relay = (pathAndQuery: string, init?: RequestInit) => apps[origin].request(`/api/remote/${target}${pathAndQuery}`, init)
+const relay = (pathAndQuery: string, init?: RequestInit) =>
+  apps[origin].request(`/api/remote/${target}${pathAndQuery}`, init)
 
-describe('another machine as this one\'s server (/api/remote)', () => {
+describe("another machine as this one's server (/api/remote)", () => {
   it('links, reads and revokes a remote project thread using the authenticated encrypted tunnel', async () => {
     const { CoordinatorService } = await import('./coordinator/service.js')
     const { attach, reconcile } = await import('./coordinator/remote.js')
@@ -201,15 +270,30 @@ describe('another machine as this one\'s server (/api/remote)', () => {
       apps[target].route('/api/delegations', delegationRoutes(host, remote.coordinators))
       const service = new CoordinatorService(storage.coordinators, origin)
       const logicalProjectId = crypto.randomUUID()
-      const project = service.store.create(origin, { logicalProjectId, name: 'Studio', providerId: 'codex', model: 'default' })
+      const project = service.store.create(origin, {
+        logicalProjectId,
+        name: 'Studio',
+        providerId: 'codex',
+        model: 'default',
+      })
       const parent = project.coordinatorRef.chatId
-      const chatId = remote.createChat({ tp: 'chat', providerId: 'codex', title: 'Air private title', updatedAt: Date.now() })
+      const chatId = remote.createChat({
+        tp: 'chat',
+        providerId: 'codex',
+        title: 'Air private title',
+        updatedAt: Date.now(),
+      })
       expect(chatId).toBe(parent)
       const linkId = crypto.randomUUID()
       await attach(service.store, origin, logicalProjectId, { kind: 'chat', id: chatId, nodeId: target }, linkId)
-      expect((await service.workAll(parent)).items).toMatchObject([{
-        linkId, chat: { chatId, nodeId: target }, title: 'Air private title', allowed: ['inspect', 'send'],
-      }])
+      expect((await service.workAll(parent)).items).toMatchObject([
+        {
+          linkId,
+          chat: { chatId, nodeId: target },
+          title: 'Air private title',
+          allowed: ['inspect', 'send'],
+        },
+      ])
       expect(JSON.stringify(forwarded)).not.toContain(linkId)
       expect(JSON.stringify(forwarded)).not.toContain(logicalProjectId)
       online[target] = false
@@ -236,9 +320,12 @@ describe('another machine as this one\'s server (/api/remote)', () => {
       const local = storage.taskCreate({ projectId: localRepo.id, title: 'Home draft' })
       apps[origin].route('/api/tasks', taskRoutes(storage))
       apps[target].route('/api/tasks', taskRoutes(remote))
-      const write = (path: string, method: string, body: object) => relay(path, {
-        method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-      })
+      const write = (path: string, method: string, body: object) =>
+        relay(path, {
+          method,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        })
       const created = await write('/tasks', 'POST', { projectId: remoteRepo.id, title: 'Office draft' })
       expect(await created.json()).toMatchObject({ task: { id: local.id, title: 'Office draft' } })
       const route = '/tasks/' + local.id
@@ -247,8 +334,8 @@ describe('another machine as this one\'s server (/api/remote)', () => {
       expect(await (await relay('/tasks?includeArchived=1')).json()).toMatchObject({
         tasks: [{ id: local.id, title: 'Office draft', priority: 3 }],
       })
-      expect(remote.taskDetail(local.id)?.activity.some(a => a.body === 'For the office only')).toBe(true)
-      expect(storage.taskDetail(local.id)?.activity.some(a => a.body === 'For the office only')).toBe(false)
+      expect(remote.taskDetail(local.id)?.activity.some((a) => a.body === 'For the office only')).toBe(true)
+      expect(storage.taskDetail(local.id)?.activity.some((a) => a.body === 'For the office only')).toBe(false)
       expect(storage.taskGet(local.id)).toMatchObject({ title: 'Home draft', priority: 0 })
       accepting[target] = false
       expect((await write(route, 'PATCH', { priority: 4 })).status).toBe(403)
@@ -264,7 +351,9 @@ describe('another machine as this one\'s server (/api/remote)', () => {
 
   it('replays the request there and answers with its response', async () => {
     const res = await relay('/echo/a?x=1&token=local-secret', {
-      method: 'PUT', headers: { 'content-type': 'text/plain' }, body: 'hello',
+      method: 'PUT',
+      headers: { 'content-type': 'text/plain' },
+      body: 'hello',
     })
     expect(res.status).toBe(201)
     expect(res.headers.get('x-chat-id')).toBe('7')
@@ -288,12 +377,14 @@ describe('another machine as this one\'s server (/api/remote)', () => {
       return controller.signal
     })
     try {
-      apps[target].post('/api/ai/chat', (c) => streamSSE(c, async (stream) => {
-        for (let i = 0; i < 12; i++) {
-          await stream.writeSSE({ data: String(i) })
-          await stream.sleep(30_000)
-        }
-      }))
+      apps[target].post('/api/ai/chat', (c) =>
+        streamSSE(c, async (stream) => {
+          for (let i = 0; i < 12; i++) {
+            await stream.writeSSE({ data: String(i) })
+            await stream.sleep(30_000)
+          }
+        }),
+      )
       const res = await relay('/ai/chat', { method: 'POST', body: '{}' })
       const reader = res.body!.getReader()
       const upstream = forwarded[0].init.signal
@@ -323,34 +414,76 @@ describe('another machine as this one\'s server (/api/remote)', () => {
     expect((await relay('/echo/a', { headers: { [REMOTE_TUNNEL_HEADER]: '1' } })).status).toBe(426)
     expect(seen).toHaveLength(0)
     // Encrypted, from another machine: refused too (it may not use this one's relay).
-    await expect(onTarget.run(true, () => delegationRequest(origin, `/api/remote/${target}/echo/a`)))
-      .rejects.toMatchObject({ status: 403 })
+    await expect(
+      onTarget.run(true, () => delegationRequest(origin, `/api/remote/${target}/echo/a`)),
+    ).rejects.toMatchObject({ status: 403 })
     expect(seen).toHaveLength(0)
   })
 })
 
 describe('an external agent started on another machine', () => {
-  const start = () => startRemoteAgent({
-    parentChatId: 12, nodeId: target, providerId: 'codex', model: 'gpt', description: 'Fix it', prompt: 'Fix the bug',
-  })
+  const start = () =>
+    startRemoteAgent({
+      parentChatId: 12,
+      nodeId: target,
+      providerId: 'codex',
+      model: 'gpt',
+      description: 'Fix it',
+      prompt: 'Fix the bug',
+    })
 
   it('is created there, recorded here, and reports its turns back once', async () => {
     const result = await start()
-    expect(created[0]).toEqual({ parentChatId: 12, providerId: 'codex', model: 'gpt', description: 'Fix it', prompt: 'Fix the bug', workspaceId: 4 })
-    expect(result).toMatchObject({ agent_id: `ext-r${target.slice(0, 8)}-31`, chat_id: 31, machine: 'Target', workspace: 'Repo / main' })
-    expect(listRemoteAgents(12)[0]).toMatchObject({ childChatId: 31, status: 'running', remote: { nodeId: target, machine: 'Target' } })
+    expect(created[0]).toEqual({
+      parentChatId: 12,
+      providerId: 'codex',
+      model: 'gpt',
+      description: 'Fix it',
+      prompt: 'Fix the bug',
+      workspaceId: 4,
+    })
+    expect(result).toMatchObject({
+      agent_id: `ext-r${target.slice(0, 8)}-31`,
+      chat_id: 31,
+      machine: 'Target',
+      workspace: 'Repo / main',
+    })
+    expect(listRemoteAgents(12)[0]).toMatchObject({
+      childChatId: 31,
+      status: 'running',
+      remote: { nodeId: target, machine: 'Target' },
+    })
 
     await onTarget.run(true, async () => {
-      reportToParentMachine({ nodeId: origin, chatId: 12 }, {
-        type: 'settings', eventId: crypto.randomUUID(), childChatId: 31, modelId: 'other-model', effort: 'high',
-      })
-      await vi.waitFor(() => expect(listRemoteAgents(12)[0]).toMatchObject({
-        modelId: 'other-model', effort: 'high', status: 'running',
-      }))
+      reportToParentMachine(
+        { nodeId: origin, chatId: 12 },
+        {
+          type: 'settings',
+          eventId: crypto.randomUUID(),
+          childChatId: 31,
+          modelId: 'other-model',
+          effort: 'high',
+        },
+      )
+      await vi.waitFor(() =>
+        expect(listRemoteAgents(12)[0]).toMatchObject({
+          modelId: 'other-model',
+          effort: 'high',
+          status: 'running',
+        }),
+      )
     })
 
     // The target reports a result. This machine serves no others, but takes this.
-    const event = { type: 'result', childChatId: 31, turnId: 'turn-1', status: 'completed', dispatched: true, prompt: 'Fix the bug', result: 'Fixed.' } as const
+    const event = {
+      type: 'result',
+      childChatId: 31,
+      turnId: 'turn-1',
+      status: 'completed',
+      dispatched: true,
+      prompt: 'Fix the bug',
+      result: 'Fixed.',
+    } as const
     await onTarget.run(true, async () => {
       reportToParentMachine({ nodeId: origin, chatId: 12 }, event)
       await vi.waitFor(() => expect(delivered.results).toHaveLength(1))
@@ -368,13 +501,19 @@ describe('an external agent started on another machine', () => {
 
   it('refuses events for an agent this machine did not start there', async () => {
     await start()
-    const res = await onTarget.run(true, () => fetch(`https://broker/u/${account}/n/${origin}${DELEGATED_AGENT_EVENTS_PATH}`, {
-      method: 'POST', body: '{}',
-    }))
+    const res = await onTarget.run(true, () =>
+      fetch(`https://broker/u/${account}/n/${origin}${DELEGATED_AGENT_EVENTS_PATH}`, {
+        method: 'POST',
+        body: '{}',
+      }),
+    )
     // Not encrypted by a machine key: refused before the route.
     expect(res.status).toBeGreaterThanOrEqual(400)
     await onTarget.run(true, async () => {
-      reportToParentMachine({ nodeId: origin, chatId: 12 }, { type: 'turn', childChatId: 99, turnId: 'x', status: 'running' })
+      reportToParentMachine(
+        { nodeId: origin, chatId: 12 },
+        { type: 'turn', childChatId: 99, turnId: 'x', status: 'running' },
+      )
       // 404 from the origin: nothing will ever take it, so it is dropped rather than retried.
       await vi.waitFor(() => expect(storage.get('remote-agents:outbox')).toEqual([]))
     })
@@ -385,14 +524,27 @@ describe('an external agent started on another machine', () => {
     await start()
     online[origin] = false
     await onTarget.run(true, async () => {
-      reportToParentMachine({ nodeId: origin, chatId: 12 }, {
-        type: 'result', childChatId: 31, turnId: 'turn-1', status: 'failed', error: 'boom', dispatched: true, prompt: 'p', result: '',
-      })
+      reportToParentMachine(
+        { nodeId: origin, chatId: 12 },
+        {
+          type: 'result',
+          childChatId: 31,
+          turnId: 'turn-1',
+          status: 'failed',
+          error: 'boom',
+          dispatched: true,
+          prompt: 'p',
+          result: '',
+        },
+      )
       await new Promise((resolve) => setTimeout(resolve, 20))
       expect(storage.get<unknown[]>('remote-agents:outbox')).toHaveLength(1)
       online[origin] = true
       // The next round (every 30s in the app) takes it; any report triggers one too.
-      reportToParentMachine({ nodeId: origin, chatId: 12 }, { type: 'turn', childChatId: 31, turnId: 'turn-2', status: 'running' })
+      reportToParentMachine(
+        { nodeId: origin, chatId: 12 },
+        { type: 'turn', childChatId: 31, turnId: 'turn-2', status: 'running' },
+      )
       await vi.waitFor(() => expect(storage.get('remote-agents:outbox')).toEqual([]))
     })
     expect(delivered.results).toHaveLength(1)
@@ -447,7 +599,9 @@ describe('pairing between machines', () => {
   it('finds no machine for a wrong code', async () => {
     clearPeers()
     startPairingCode()
-    await expect(onTarget.run(true, () => joinWithPairingCode('0000-0000-0000-0000'))).rejects.toMatchObject({ status: 404 })
+    await expect(onTarget.run(true, () => joinWithPairingCode('0000-0000-0000-0000'))).rejects.toMatchObject({
+      status: 404,
+    })
     await expect(onTarget.run(true, () => joinWithPairingCode('not a code'))).rejects.toMatchObject({ status: 400 })
   })
 
@@ -459,10 +613,15 @@ describe('pairing between machines', () => {
     const res = await apps[target].request('/api/echo/forged', {
       method: 'GET',
       headers: {
-        [REMOTE_TUNNEL_HEADER]: '1', [DELEGATION_TUNNEL_HEADER]: delegationTunnelToken, [DELEGATION_SOURCE_HEADER]: origin,
+        [REMOTE_TUNNEL_HEADER]: '1',
+        [DELEGATION_TUNNEL_HEADER]: delegationTunnelToken,
+        [DELEGATION_SOURCE_HEADER]: origin,
         [DELEGATION_PUBLIC_KEY_HEADER]: bytesToBase64(brokerKey.publicKey),
-        'X-Operon-E2EE': 'v1', 'X-Operon-Device-Id': origin, 'X-Operon-Key-Id': fingerprintPublicKey(brokerKey.publicKey),
-        'X-Operon-E2EE-Time': String(Date.now()), 'X-Operon-E2EE-Proof': '{"v":1,"nonce":"AAAA","ciphertext":"AAAA"}',
+        'X-Operon-E2EE': 'v1',
+        'X-Operon-Device-Id': origin,
+        'X-Operon-Key-Id': fingerprintPublicKey(brokerKey.publicKey),
+        'X-Operon-E2EE-Time': String(Date.now()),
+        'X-Operon-E2EE-Proof': '{"v":1,"nonce":"AAAA","ciphertext":"AAAA"}',
       },
     })
     expect(res.status).toBe(403)
@@ -472,7 +631,9 @@ describe('pairing between machines', () => {
   it('refuses a request Broker recorded and sends again', async () => {
     expect((await relay('/echo/a', { method: 'POST', body: 'once' })).status).toBe(201)
     const sent = forwarded.find((f) => f.to === target)!
-    const again = await onTarget.run(true, () => apps[target].request(sent.url, { ...sent.init, headers: sent.headers }))
+    const again = await onTarget.run(true, () =>
+      apps[target].request(sent.url, { ...sent.init, headers: sent.headers }),
+    )
     expect(again.status).toBe(409)
     expect(await again.json()).toMatchObject({ error: 'e2ee_replayed' })
     expect(seen).toHaveLength(1)
@@ -494,16 +655,21 @@ describe('directly over Tailscale', () => {
   /** Whether the target requires E2EE, as its direct listener sees it. */
   let targetE2EE = true
 
-  const listening = (server: http.Server) => new Promise<number>((resolve) => {
-    if (server.listening) resolve((server.address() as AddressInfo).port)
-    else server.once('listening', () => resolve((server.address() as AddressInfo).port))
-  })
+  const listening = (server: http.Server) =>
+    new Promise<number>((resolve) => {
+      if (server.listening) resolve((server.address() as AddressInfo).port)
+      else server.once('listening', () => resolve((server.address() as AddressInfo).port))
+    })
 
   beforeEach(async () => {
     initDirectLink(storage)
     await setDirectLinkSettings({ enabled: true })
     // The target's real server, and its direct listener in front of it.
-    targetServer = serve({ fetch: (request) => onTarget.run(true, () => apps[target].fetch(request)), port: 0, hostname: '127.0.0.1' }) as http.Server
+    targetServer = serve({
+      fetch: (request) => onTarget.run(true, () => apps[target].fetch(request)),
+      port: 0,
+      hostname: '127.0.0.1',
+    }) as http.Server
     const targetPort = await listening(targetServer)
     ingress = createDirectIngress({
       localPort: () => targetPort,
@@ -535,7 +701,11 @@ describe('directly over Tailscale', () => {
   const routeOf = async () => (await getDirectLinkStatus()).peers.find((peer) => peer.nodeId === target)
 
   it('reaches the other machine without Broker, end to end encrypted as before', async () => {
-    const res = await relay('/echo/a?x=1&token=local-secret', { method: 'PUT', headers: { 'content-type': 'text/plain' }, body: 'hello' })
+    const res = await relay('/echo/a?x=1&token=local-secret', {
+      method: 'PUT',
+      headers: { 'content-type': 'text/plain' },
+      body: 'hello',
+    })
     expect(res.status).toBe(201)
     expect(await res.json()).toEqual({ method: 'PUT', path: '/api/echo/a', body: 'hello', type: 'text/plain' })
     expect(seen[0]).toMatchObject({ search: '?x=1', token: null })
@@ -643,15 +813,20 @@ describe('without Broker', () => {
   const targetAddress = 'http://100.100.0.2:47420'
   let servers: http.Server[]
 
-  const listening = (server: http.Server) => new Promise<number>((resolve) => {
-    if (server.listening) resolve((server.address() as AddressInfo).port)
-    else server.once('listening', () => resolve((server.address() as AddressInfo).port))
-  })
+  const listening = (server: http.Server) =>
+    new Promise<number>((resolve) => {
+      if (server.listening) resolve((server.address() as AddressInfo).port)
+      else server.once('listening', () => resolve((server.address() as AddressInfo).port))
+    })
 
   /** A machine's real server and its direct listener, at its tailnet address. */
   async function onTailnet(nodeId: string, address: string) {
     const isTarget = nodeId === target
-    const server = serve({ fetch: (request) => onTarget.run(isTarget, () => apps[nodeId].fetch(request)), port: 0, hostname: '127.0.0.1' }) as http.Server
+    const server = serve({
+      fetch: (request) => onTarget.run(isTarget, () => apps[nodeId].fetch(request)),
+      port: 0,
+      hostname: '127.0.0.1',
+    }) as http.Server
     const port = await listening(server)
     const ingress = createDirectIngress({
       localPort: () => port,
@@ -691,11 +866,15 @@ describe('without Broker', () => {
 
   it('finds the paired machine on the tailnet and reaches it there, never through Broker', async () => {
     const res = await apps[origin].request('/api/delegations/local/machines')
-    const { machines } = await res.json() as { machines: Array<{ nodeId: string; online: boolean; paired?: boolean; current: boolean }> }
-    expect(machines).toEqual(expect.arrayContaining([
-      expect.objectContaining({ nodeId: target, online: true, paired: true, current: false }),
-      expect.objectContaining({ nodeId: origin, current: true }),
-    ]))
+    const { machines } = (await res.json()) as {
+      machines: Array<{ nodeId: string; online: boolean; paired?: boolean; current: boolean }>
+    }
+    expect(machines).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ nodeId: target, online: true, paired: true, current: false }),
+        expect.objectContaining({ nodeId: origin, current: true }),
+      ]),
+    )
     expect((await relay('/echo/a', { method: 'POST', body: 'hi' })).status).toBe(201)
     expect(forwarded).toHaveLength(0)
   })
@@ -746,8 +925,13 @@ describe('device introductions over paired machines', () => {
     apps[target].route('/api/delegations', delegationRoutes(host))
     for (const app of Object.values(apps)) app.route('/api/e2ee', remoteE2EERoutes())
     storage.insertMobilePairing({
-      desktopId: origin, mobileDeviceId: deviceId, mobileLabel: 'Phone', mobilePublicKey: primary.publicKey,
-      mobileFingerprint: fingerprintPublicKey(primary.publicKey), pairingNonce: crypto.randomUUID(), status: 'confirmed',
+      desktopId: origin,
+      mobileDeviceId: deviceId,
+      mobileLabel: 'Phone',
+      mobilePublicKey: primary.publicKey,
+      mobileFingerprint: fingerprintPublicKey(primary.publicKey),
+      pairingNonce: crypto.randomUUID(),
+      status: 'confirmed',
     })
   })
 
@@ -755,35 +939,61 @@ describe('device introductions over paired machines', () => {
     const keyId = fingerprintPublicKey(primary.publicKey)
     const time = Date.now()
     const keys = deriveRemoteDirectionKeys({
-      v: 1, desktopId: origin, nodeId: origin, deviceId, keyId, pairedAt: time,
-      nodePublicKey: bytesToBase64(desktops[origin].publicKey), nodeFingerprint: fingerprintPublicKey(desktops[origin].publicKey),
-      devicePrivateKey: bytesToBase64(primary.privateKey), devicePublicKey: bytesToBase64(primary.publicKey),
+      v: 1,
+      desktopId: origin,
+      nodeId: origin,
+      deviceId,
+      keyId,
+      pairedAt: time,
+      nodePublicKey: bytesToBase64(desktops[origin].publicKey),
+      nodeFingerprint: fingerprintPublicKey(desktops[origin].publicKey),
+      devicePrivateKey: bytesToBase64(primary.privateKey),
+      devicePublicKey: bytesToBase64(primary.publicKey),
     })
     const payload = { target, publicKey: bytesToBase64(secondary.publicKey), directOnly: false }
     const innerContentType = 'application/json'
     const aad = requestAad({ method: 'POST', apiPath: path, deviceId, keyId, innerContentType, time })
     const response = await apps[origin].request(path, {
-      method: 'POST', headers: {
-        [REMOTE_TUNNEL_HEADER]: '1', [E2EE_HEADER]: 'v1', [E2EE_DEVICE_HEADER]: deviceId, [E2EE_KEY_HEADER]: keyId,
-        [E2EE_INNER_CONTENT_TYPE_HEADER]: innerContentType, [E2EE_TIME_HEADER]: String(time),
+      method: 'POST',
+      headers: {
+        [REMOTE_TUNNEL_HEADER]: '1',
+        [E2EE_HEADER]: 'v1',
+        [E2EE_DEVICE_HEADER]: deviceId,
+        [E2EE_KEY_HEADER]: keyId,
+        [E2EE_INNER_CONTENT_TYPE_HEADER]: innerContentType,
+        [E2EE_TIME_HEADER]: String(time),
       },
       body: JSON.stringify(seal(utf8(JSON.stringify(payload)), keys.request, aad)),
     })
     if (!response.ok) return null
     const frame = decodeStreamFrame((await response.text()).split('\n')[0])
-    const bytes = open(frame, keys.response, responseFrameAad({
-      deviceId, keyId, context: response.headers.get(E2EE_CONTEXT_HEADER)!, status: 200,
-      framing: 'ndjson', innerContentType, seq: frame.seq, final: frame.final,
-    }))
+    const bytes = open(
+      frame,
+      keys.response,
+      responseFrameAad({
+        deviceId,
+        keyId,
+        context: response.headers.get(E2EE_CONTEXT_HEADER)!,
+        status: 200,
+        framing: 'ndjson',
+        innerContentType,
+        seq: frame.seq,
+        final: frame.final,
+      }),
+    )
     return JSON.parse(new TextDecoder().decode(bytes)) as DeviceIntroduction
   }
 
   async function claim(offer: DeviceIntroduction, device = secondary) {
     const key = deviceIntroductionKey(device.privateKey, desktops[target].publicKey, offer.pairingId, target, deviceId)
     const envelope = seal(new Uint8Array(), key, pairingAad(offer.pairingId, 'claim'))
-    const res = await onTarget.run(true, () => apps[target].request('/api/e2ee/pair/claim', {
-      method: 'POST', headers, body: JSON.stringify({ pairingId: offer.pairingId, envelope }),
-    }))
+    const res = await onTarget.run(true, () =>
+      apps[target].request('/api/e2ee/pair/claim', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ pairingId: offer.pairingId, envelope }),
+      }),
+    )
     if (res.ok) {
       const confirmation = open(decodeEnvelope(await res.text()), key, pairingAad(offer.pairingId, 'status-response'))
       expect(new TextDecoder().decode(confirmation)).toBe(target)
@@ -814,7 +1024,11 @@ describe('device introductions over paired machines', () => {
     expect((await relay('/delegations/device-introduction', { method: 'POST', body: '{}' })).status).toBe(403)
     const offer = (await introduce())!
     const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 61_000)
-    try { expect(await claim(offer)).toBe(403) } finally { clock.mockRestore() }
+    try {
+      expect(await claim(offer)).toBe(403)
+    } finally {
+      clock.mockRestore()
+    }
     const another = (await introduce())!
     revokePeer(origin)
     expect(await claim(another)).toBe(403)
@@ -830,8 +1044,13 @@ describe('device introductions over paired machines', () => {
     expect(await introduce()).toBeNull()
     host.setAccepting(true)
     storage.insertMobilePairing({
-      desktopId: target, mobileDeviceId: deviceId, mobileLabel: 'Phone', mobilePublicKey: primary.publicKey,
-      mobileFingerprint: fingerprintPublicKey(primary.publicKey), pairingNonce: crypto.randomUUID(), status: 'pending',
+      desktopId: target,
+      mobileDeviceId: deviceId,
+      mobileLabel: 'Phone',
+      mobilePublicKey: primary.publicKey,
+      mobileFingerprint: fingerprintPublicKey(primary.publicKey),
+      pairingNonce: crypto.randomUUID(),
+      status: 'pending',
     })
     expect(await claim(offer)).toBe(403)
     expect(await introduce()).toBeNull()

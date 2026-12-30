@@ -76,7 +76,14 @@ function hubFor(nodeId: string | undefined): Hub {
   const key = nodeKeyOf(nodeId)
   let hub = hubs.get(key)
   if (!hub) {
-    hub = { nodeId, listeners: new Map(), connected: new Set(), unsupported: new Set(), subscription: null, syncTimer: null }
+    hub = {
+      nodeId,
+      listeners: new Map(),
+      connected: new Set(),
+      unsupported: new Set(),
+      subscription: null,
+      syncTimer: null,
+    }
     hubs.set(key, hub)
   }
   return hub
@@ -97,7 +104,9 @@ function httpStatusOf(error: unknown): number | undefined {
  */
 function dropRefusedChannels(hub: Hub, error: unknown): boolean {
   if (httpStatusOf(error) !== 400) return false
-  const refused = [...hub.connected].filter((channel) => OPTIONAL_CHANNELS.has(channel) && !hub.unsupported.has(channel))
+  const refused = [...hub.connected].filter(
+    (channel) => OPTIONAL_CHANNELS.has(channel) && !hub.unsupported.has(channel),
+  )
   if (refused.length === 0) return false
   for (const channel of refused) {
     hub.unsupported.add(channel)
@@ -172,7 +181,10 @@ export function subscribeEvents<T>(
     onOpen: handlers.onOpen,
     onUnsupported: handlers.onUnsupported,
   }
-  if (hub.unsupported.has(channel)) queueMicrotask(() => { if (!closed) handlers.onUnsupported?.() })
+  if (hub.unsupported.has(channel))
+    queueMicrotask(() => {
+      if (!closed) handlers.onUnsupported?.()
+    })
   let set = hub.listeners.get(channel)
   if (!set) {
     set = new Set()

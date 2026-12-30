@@ -58,12 +58,14 @@ export class SkillLoader {
     }
 
     const entry: CwdCache = { skills: [] }
-    const promise = this.scan(cwd).then((skills) => {
-      entry.skills = skills
-      entry.loadPromise = undefined
-    }).catch(() => {
-      entry.loadPromise = undefined
-    })
+    const promise = this.scan(cwd)
+      .then((skills) => {
+        entry.skills = skills
+        entry.loadPromise = undefined
+      })
+      .catch(() => {
+        entry.loadPromise = undefined
+      })
     entry.loadPromise = promise
     this.cacheByDir.set(cwd, entry)
     await promise
@@ -89,7 +91,7 @@ export class SkillLoader {
       '## Available Skills',
       '',
       'You can activate any skill below by calling the `activate_skill` tool with the skill name.',
-      'Only activate a skill when the user\'s request matches the skill\'s description.',
+      "Only activate a skill when the user's request matches the skill's description.",
       '',
     ]
 
@@ -160,17 +162,14 @@ export class SkillLoader {
 
   private findSkill(name: string): SkillMeta | undefined {
     for (const entry of this.cacheByDir.values()) {
-      const found = entry.skills.find(s => s.name === name)
+      const found = entry.skills.find((s) => s.name === name)
       if (found) return found
     }
     return undefined
   }
 
   private async scan(cwd: string): Promise<SkillMeta[]> {
-    const dirs = [
-      path.join(cwd, '.agents', 'skills'),
-      path.join(os.homedir(), '.agents', 'skills'),
-    ]
+    const dirs = [path.join(cwd, '.agents', 'skills'), path.join(os.homedir(), '.agents', 'skills')]
     const seen = new Set<string>()
     const results: SkillMeta[] = []
 

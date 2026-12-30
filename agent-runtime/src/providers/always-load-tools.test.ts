@@ -23,8 +23,12 @@ describe('a server whose tools are always loaded', () => {
   it('has its tools named one by one for Qoder', () => {
     expect(toQoderMcpServers(servers)).toEqual({
       repl: {
-        type: 'http', url: 'http://127.0.0.1/repl',
-        tools: [{ name: 'js', alwaysLoad: true }, { name: 'js_reset', alwaysLoad: true }],
+        type: 'http',
+        url: 'http://127.0.0.1/repl',
+        tools: [
+          { name: 'js', alwaysLoad: true },
+          { name: 'js_reset', alwaysLoad: true },
+        ],
       },
       other,
     })
@@ -39,6 +43,10 @@ describe('a server whose tools are always loaded', () => {
   })
 
   it('is passed plainly to an agent with nothing to switch off', () => {
-    expect(toCopilotMcpServers(servers)?.repl).toEqual({ type: 'http', url: 'http://127.0.0.1/repl', headers: undefined })
+    expect(toCopilotMcpServers(servers)?.repl).toEqual({
+      type: 'http',
+      url: 'http://127.0.0.1/repl',
+      headers: undefined,
+    })
   })
 })

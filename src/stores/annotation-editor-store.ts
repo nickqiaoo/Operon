@@ -1,10 +1,5 @@
-import { create } from "zustand"
-import type {
-  DesignDeclaration,
-  DesignSnapshot,
-  DesignSubmission,
-  DesignText,
-} from "@/types/browser-runtime"
+import { create } from 'zustand'
+import type { DesignDeclaration, DesignSnapshot, DesignSubmission, DesignText } from '@/types/browser-runtime'
 
 /**
  * Drives the child-window annotation editor (Phase 6). `WebviewInstance`

@@ -17,7 +17,14 @@
  * interface requires are stubbed: the journal never touches them.
  */
 
-import type { AgentRecord, ReadRecordPageOptions, ReadRecordsFilter, RecordPage, SessionStore, StateKey } from 'operon-agents/advanced'
+import type {
+  AgentRecord,
+  ReadRecordPageOptions,
+  ReadRecordsFilter,
+  RecordPage,
+  SessionStore,
+  StateKey,
+} from 'operon-agents/advanced'
 import { appendEvent, readRunEvents } from './store.js'
 
 /** The two journal operations the shim needs, over whatever holds the log. */
@@ -35,10 +42,7 @@ export const eventLogJournalPort: WorkflowJournalPort = {
     ),
 }
 
-export function workflowJournalStore(
-  runId: string,
-  port: WorkflowJournalPort = eventLogJournalPort,
-): SessionStore {
+export function workflowJournalStore(runId: string, port: WorkflowJournalPort = eventLogJournalPort): SessionStore {
   return {
     async appendRecord(record: AgentRecord): Promise<string> {
       const addr = record.address ?? 'main'
@@ -64,10 +68,7 @@ export function workflowJournalStore(
         .filter((row) => options.address === undefined || row.addr === options.address)
       const desc = options.order === 'desc'
       if (desc) rows.reverse()
-      const start =
-        options.after === undefined
-          ? 0
-          : rows.findIndex((row) => row.sequence === options.after) + 1
+      const start = options.after === undefined ? 0 : rows.findIndex((row) => row.sequence === options.after) + 1
       const page = rows.slice(start, start + options.limit)
       const data = page.map(({ sequence, record }) => ({ sequence, record }))
       const next = start + options.limit < rows.length ? data[data.length - 1]?.sequence : undefined

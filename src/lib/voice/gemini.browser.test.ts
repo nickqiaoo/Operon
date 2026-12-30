@@ -29,23 +29,27 @@ test('Gemini SDK negotiates WebRTC audio, routes tools and saves late speech', a
   const peer = new RTCPeerConnection()
   const loopbackSdp = (sdp: string) => sdp.replace(/[a-f0-9-]+\.local\b/gi, '127.0.0.1')
   let channel!: RTCDataChannel
-  peer.ondatachannel = event => {
+  peer.ondatachannel = (event) => {
     channel = event.channel
     channel.onmessage = ({ data }) => {
       const message = JSON.parse(data)
       if (message.event_type === 'interaction.complete') {
-        channel.send(JSON.stringify({ events: [
-          { event_type: 'output.transcript.start', transcript_id: 'm', source: 'model' },
-          { event_type: 'output.transcript.delta', transcript_id: 'm', text: 'tail' },
-          { event_type: 'output.transcript.stop', transcript_id: 'm' },
-          { event_type: 'interaction.completed' },
-        ] }))
+        channel.send(
+          JSON.stringify({
+            events: [
+              { event_type: 'output.transcript.start', transcript_id: 'm', source: 'model' },
+              { event_type: 'output.transcript.delta', transcript_id: 'm', text: 'tail' },
+              { event_type: 'output.transcript.stop', transcript_id: 'm' },
+              { event_type: 'interaction.completed' },
+            ],
+          }),
+        )
       } else tools.push(message)
     }
   }
   let stream!: ReadableStreamDefaultController<Uint8Array>
   const emit = (event: VoiceEvent) => stream.enqueue(new TextEncoder().encode(JSON.stringify(event) + '\n'))
-  const stop = new Promise<void>(resolve => {
+  const stop = new Promise<void>((resolve) => {
     const original = window.fetch
     vi.stubGlobal('fetch', async (url: RequestInfo | URL, init?: RequestInit) => {
       const path = String(url)
@@ -53,10 +57,14 @@ test('Gemini SDK negotiates WebRTC audio, routes tools and saves late speech', a
         const body = JSON.parse(String(init?.body))
         expect(body).toMatchObject({ voice: 'Kore', provider: 'gemini', chatId: 42 })
         expect(body).not.toHaveProperty('sdp')
-        return new Response(new ReadableStream<Uint8Array>({ start(controller) {
-          stream = controller
-          emit({ type: 'token', interactionId: 'test-live', token: 'auth_tokens/short-lived' })
-        } }))
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              stream = controller
+              emit({ type: 'token', interactionId: 'test-live', token: 'auth_tokens/short-lived' })
+            },
+          }),
+        )
       }
       if (path.endsWith('/v1beta/interactions/test-live:webrtc')) {
         expect(new Headers(init?.headers).get('x-goog-api-key')).toBe('auth_tokens/short-lived')
@@ -70,14 +78,18 @@ test('Gemini SDK negotiates WebRTC audio, routes tools and saves late speech', a
       if (path.endsWith('/events')) {
         const batch: VoiceClientEvent[] = JSON.parse(String(init?.body))
         events.push(...batch)
-        if (batch.some(item => item.type === 'drained')) {
+        if (batch.some((item) => item.type === 'drained')) {
           emit({ type: 'saved' })
           stream.close()
           resolve()
         }
         return Response.json({ ok: true })
       }
-      if (path.endsWith('/stop')) { emit({ type: 'drain' }); await stop; return Response.json({ ok: true }) }
+      if (path.endsWith('/stop')) {
+        emit({ type: 'drain' })
+        await stop
+        return Response.json({ ok: true })
+      }
       if (path.endsWith('/speaking')) return Response.json({ ok: true })
       return original(url, init)
     })
@@ -87,13 +99,13 @@ test('Gemini SDK negotiates WebRTC audio, routes tools and saves late speech', a
     void call.start(42, 'gemini', 'Kore')
     await wait(() => expect(notify).toHaveBeenCalledWith({ type: 'connected' }))
     await wait(() => expect(channel?.label).toBe('events'))
-    const remote = peer.getReceivers().find(receiver => receiver.track.kind === 'audio')!
+    const remote = peer.getReceivers().find((receiver) => receiver.track.kind === 'audio')!
     const analyser = context.createAnalyser()
     context.createMediaStreamSource(new MediaStream([remote.track])).connect(analyser)
     const samples = new Float32Array(analyser.fftSize)
     const hasAudio = () => {
       analyser.getFloatTimeDomainData(samples)
-      return samples.some(value => Math.abs(value) > 0.01)
+      return samples.some((value) => Math.abs(value) > 0.01)
     }
     await wait(() => expect(hasAudio()).toBe(true))
     await wait(() => expect(call.sampleAudio().output?.volume).toBeGreaterThan(0.1))
@@ -103,33 +115,50 @@ test('Gemini SDK negotiates WebRTC audio, routes tools and saves late speech', a
     call.mute(false)
     expect(mic.enabled).toBe(true)
     await wait(() => expect(hasAudio()).toBe(true))
-    const delegate = { event_type: 'function_call', call_id: 'one', name: 'delegate_to_agent', arguments: { summary: 'inspect' } }
-    channel.send(JSON.stringify({ events: [
-      { event_type: 'output.transcript.start', transcript_id: 'u', source: 'user' },
-      { event_type: 'output.transcript.delta', transcript_id: 'u', transcription_type: 'interim', text: 'wrong' },
-      delegate, delegate,
-      { event_type: 'output.transcript.delta', transcript_id: 'u', transcription_type: 'final', text: 'check' },
-      { event_type: 'output.transcript.stop', transcript_id: 'u' },
-      { event_type: 'usage_update', usage: { total_tokens: 10 } },
-      { event_type: 'usage_update', usage: { total_tokens: 3 } },
-    ] }))
-    await wait(() => expect(events).toMatchObject([
-      { type: 'transcript', role: 'user', text: 'check' },
-      { type: 'delegate', id: 'one', summary: 'inspect' },
-      { type: 'usage', totalTokenCount: 10 },
-      { type: 'usage', totalTokenCount: 13 },
-    ]))
+    const delegate = {
+      event_type: 'function_call',
+      call_id: 'one',
+      name: 'delegate_to_agent',
+      arguments: { summary: 'inspect' },
+    }
+    channel.send(
+      JSON.stringify({
+        events: [
+          { event_type: 'output.transcript.start', transcript_id: 'u', source: 'user' },
+          { event_type: 'output.transcript.delta', transcript_id: 'u', transcription_type: 'interim', text: 'wrong' },
+          delegate,
+          delegate,
+          { event_type: 'output.transcript.delta', transcript_id: 'u', transcription_type: 'final', text: 'check' },
+          { event_type: 'output.transcript.stop', transcript_id: 'u' },
+          { event_type: 'usage_update', usage: { total_tokens: 10 } },
+          { event_type: 'usage_update', usage: { total_tokens: 3 } },
+        ],
+      }),
+    )
+    await wait(() =>
+      expect(events).toMatchObject([
+        { type: 'transcript', role: 'user', text: 'check' },
+        { type: 'delegate', id: 'one', summary: 'inspect' },
+        { type: 'usage', totalTokenCount: 10 },
+        { type: 'usage', totalTokenCount: 13 },
+      ]),
+    )
     emit({ type: 'update', update: { kind: 'receipt', text: 'started', delegationId: 'one', ongoing: true } })
     emit({ type: 'update', update: { kind: 'progress', text: 'working', delegationId: 'one' } })
     emit({ type: 'update', update: { kind: 'result', text: 'done', delegationId: 'one' } })
-    await wait(() => expect(tools).toMatchObject([
-      { event_type: 'input', content: [{ type: 'text', text: 'Chat context only: working' }] },
-      { event_type: 'function_result', call_id: 'one', name: 'delegate_to_agent', result: { output: 'done' } },
-    ]))
+    await wait(() =>
+      expect(tools).toMatchObject([
+        { event_type: 'input', content: [{ type: 'text', text: 'Chat context only: working' }] },
+        { event_type: 'function_result', call_id: 'one', name: 'delegate_to_agent', result: { output: 'done' } },
+      ]),
+    )
     call.stop('user')
     expect(mic.readyState).toBe('ended')
     await wait(() => expect(notify).toHaveBeenCalledWith({ type: 'saved' }))
-    expect(events.slice(-2)).toMatchObject([{ type: 'transcript', role: 'assistant', text: 'tail' }, { type: 'drained' }])
+    expect(events.slice(-2)).toMatchObject([
+      { type: 'transcript', role: 'assistant', text: 'tail' },
+      { type: 'drained' },
+    ])
     expect(notify).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }))
   } finally {
     peer.close()

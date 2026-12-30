@@ -1,17 +1,17 @@
-import { useMemo, useState } from "react"
-import { CalendarClock, Plus, RefreshCw } from "lucide-react"
-import { FormattedMessage, useIntl } from "react-intl"
-import { useCronjobActions, useCronjobEvents, useCronjobs } from "@/lib/cronjob-queries"
-import { useProviders, type ProviderSummary } from "@/lib/provider-queries"
-import { cn } from "@/lib/utils"
-import type { CronjobTask, CronjobUpsertInput } from "@/types/cronjob"
-import { useProjectStore } from "@/stores/project-store"
-import { CronjobListItem } from "@/components/cronjob/CronjobListItem"
-import { CronjobEditorDialog } from "@/components/cronjob/CronjobEditorDialog"
-import { CronjobHistoryPanel } from "@/components/cronjob/CronjobHistoryPanel"
-import { confirmDialog } from "@/lib/confirm-dialog"
-import { MobilePageBar, useFloatingHeaderOffset } from "./MobileHeader"
-import { MobileSheet } from "./MobileSheet"
+import { useMemo, useState } from 'react'
+import { CalendarClock, Plus, RefreshCw } from 'lucide-react'
+import { FormattedMessage, useIntl } from 'react-intl'
+import { useCronjobActions, useCronjobEvents, useCronjobs } from '@/lib/cronjob-queries'
+import { useProviders, type ProviderSummary } from '@/lib/provider-queries'
+import { cn } from '@/lib/utils'
+import type { CronjobTask, CronjobUpsertInput } from '@/types/cronjob'
+import { useProjectStore } from '@/stores/project-store'
+import { CronjobListItem } from '@/components/cronjob/CronjobListItem'
+import { CronjobEditorDialog } from '@/components/cronjob/CronjobEditorDialog'
+import { CronjobHistoryPanel } from '@/components/cronjob/CronjobHistoryPanel'
+import { confirmDialog } from '@/lib/confirm-dialog'
+import { MobilePageBar, useFloatingHeaderOffset } from './MobileHeader'
+import { MobileSheet } from './MobileSheet'
 
 const NO_CRONJOBS: CronjobTask[] = []
 const NO_PROVIDERS: ProviderSummary[] = []
@@ -55,9 +55,9 @@ export function MobileCronjobScreen({ onBack, onOpenChat }: MobileCronjobScreenP
   const sorted = useMemo(
     () =>
       [...cronjobs].sort(
-        (a, b) => (a.nextRunAt ?? Number.POSITIVE_INFINITY) - (b.nextRunAt ?? Number.POSITIVE_INFINITY)
+        (a, b) => (a.nextRunAt ?? Number.POSITIVE_INFINITY) - (b.nextRunAt ?? Number.POSITIVE_INFINITY),
       ),
-    [cronjobs]
+    [cronjobs],
   )
 
   const handleSave = async (input: CronjobUpsertInput) => {
@@ -68,12 +68,21 @@ export function MobileCronjobScreen({ onBack, onOpenChat }: MobileCronjobScreenP
   }
 
   const handleDelete = async (job: CronjobTask) => {
-    if (!(await confirmDialog({
-      title: intl.formatMessage({ id: "schedule.deleteTitle", defaultMessage: "Delete “{name}”?" }, { name: job.name }),
-      description: intl.formatMessage({ id: "schedule.deleteHint", defaultMessage: "It stops running. Conversations from past runs are kept." }),
-      confirmLabel: intl.formatMessage({ id: "schedule.delete", defaultMessage: "Delete schedule" }),
-      destructive: true,
-    }))) return
+    if (
+      !(await confirmDialog({
+        title: intl.formatMessage(
+          { id: 'schedule.deleteTitle', defaultMessage: 'Delete “{name}”?' },
+          { name: job.name },
+        ),
+        description: intl.formatMessage({
+          id: 'schedule.deleteHint',
+          defaultMessage: 'It stops running. Conversations from past runs are kept.',
+        }),
+        confirmLabel: intl.formatMessage({ id: 'schedule.delete', defaultMessage: 'Delete schedule' }),
+        destructive: true,
+      }))
+    )
+      return
     await remove(job.id)
   }
 
@@ -86,21 +95,35 @@ export function MobileCronjobScreen({ onBack, onOpenChat }: MobileCronjobScreenP
   return (
     <div className="flex h-full flex-col bg-background">
       <MobilePageBar
-        navigation={{ title: intl.formatMessage({ id: "mobile.cron.title", defaultMessage: "Schedules" }), onBack }}
-        actions={[{
-          id: "refresh", label: intl.formatMessage({ id: "common.refresh", defaultMessage: "Refresh" }), symbol: "arrow.clockwise",
-          icon: <RefreshCw className={cn(cronjobsQuery.isFetching && "animate-spin")} />, onClick: refresh,
-        }, {
-          id: "new", label: intl.formatMessage({ id: "mobile.cron.newSchedule", defaultMessage: "New schedule" }), symbol: "plus",
-          icon: <Plus />, onClick: () => {
-            setEditing(null)
-            setEditorOpen(true)
+        navigation={{ title: intl.formatMessage({ id: 'mobile.cron.title', defaultMessage: 'Schedules' }), onBack }}
+        actions={[
+          {
+            id: 'refresh',
+            label: intl.formatMessage({ id: 'common.refresh', defaultMessage: 'Refresh' }),
+            symbol: 'arrow.clockwise',
+            icon: <RefreshCw className={cn(cronjobsQuery.isFetching && 'animate-spin')} />,
+            onClick: refresh,
           },
-        }]}
+          {
+            id: 'new',
+            label: intl.formatMessage({ id: 'mobile.cron.newSchedule', defaultMessage: 'New schedule' }),
+            symbol: 'plus',
+            icon: <Plus />,
+            onClick: () => {
+              setEditing(null)
+              setEditorOpen(true)
+            },
+          },
+        ]}
       />
 
-      <div className="min-h-0 flex-1 overflow-y-auto"
-        style={{ paddingTop: offset && `calc(${offset} + 0.5rem)`, paddingBottom: "calc(env(safe-area-inset-bottom) + 0.5rem)" }}>
+      <div
+        className="min-h-0 flex-1 overflow-y-auto"
+        style={{
+          paddingTop: offset && `calc(${offset} + 0.5rem)`,
+          paddingBottom: 'calc(env(safe-area-inset-bottom) + 0.5rem)',
+        }}
+      >
         {loading ? (
           <p className="p-6 text-center text-base text-muted-foreground">
             <FormattedMessage id="mobile.cron.loading" defaultMessage="Loading schedules…" />
@@ -156,12 +179,17 @@ export function MobileCronjobScreen({ onBack, onOpenChat }: MobileCronjobScreenP
       <MobileSheet
         open={!!historyJob}
         onClose={() => setHistoryJob(null)}
-        title={intl.formatMessage({ id: "mobile.cron.history", defaultMessage: "History" })}
+        title={intl.formatMessage({ id: 'mobile.cron.history', defaultMessage: 'History' })}
       >
-        {historyJob && <CronjobHistoryPanel job={historyJob} onOpenChat={(chatId, title) => {
-          setHistoryJob(null)
-          onOpenChat({ chatId, workspaceId: historyJob.workspaceId, title })
-        }} />}
+        {historyJob && (
+          <CronjobHistoryPanel
+            job={historyJob}
+            onOpenChat={(chatId, title) => {
+              setHistoryJob(null)
+              onOpenChat({ chatId, workspaceId: historyJob.workspaceId, title })
+            }}
+          />
+        )}
       </MobileSheet>
     </div>
   )

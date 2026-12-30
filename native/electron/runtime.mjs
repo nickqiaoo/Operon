@@ -35,13 +35,19 @@ export function resolveRuntime(root, arch, required = true) {
   if (expected !== version) throw Error('Electron dependency and source revision must be upgraded together')
   if (!required && !existsSync(dist)) return undefined
   if (!existsSync(join(dist, 'operon.json'))) {
-    throw Error(`Missing Operon Electron for ${arch}. Run "npm run electron:restore -- ${arch}" with R2 access or build from source with "npm run electron:runtime -- ${arch}". See native/electron/README.md.`)
+    throw Error(
+      `Missing Operon Electron for ${arch}. Run "npm run electron:restore -- ${arch}" with R2 access or build from source with "npm run electron:runtime -- ${arch}". See native/electron/README.md.`,
+    )
   }
   checkDist(dist, arch)
   const manifest = JSON.parse(readFileSync(join(dist, 'operon.json'), 'utf8'))
-  if (manifest.revision !== revision || manifest.chromiumRevision !== chromiumRevision || manifest.arch !== arch ||
-      manifest.patch !== digest(join(root, 'native/electron/chromium-focus.patch')) ||
-      manifest.framework !== digest(join(dist, framework))) {
+  if (
+    manifest.revision !== revision ||
+    manifest.chromiumRevision !== chromiumRevision ||
+    manifest.arch !== arch ||
+    manifest.patch !== digest(join(root, 'native/electron/chromium-focus.patch')) ||
+    manifest.framework !== digest(join(dist, framework))
+  ) {
     throw Error('Operon Electron verification failed. Rebuild the runtime before continuing.')
   }
   return dist
@@ -50,6 +56,6 @@ export function resolveRuntime(root, arch, required = true) {
 // A beforePack error propagates. electronDist callbacks can silently fall back
 // to upstream Electron when they throw.
 export default function beforePack({ packager, arch }) {
-  const cpu = typeof arch === 'number' ? ({ 1: 'x64', 3: 'arm64' })[arch] : arch
+  const cpu = typeof arch === 'number' ? { 1: 'x64', 3: 'arm64' }[arch] : arch
   packager.config.electronDist = resolveRuntime(packager.projectDir, cpu)
 }

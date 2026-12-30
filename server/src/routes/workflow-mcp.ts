@@ -26,11 +26,7 @@ import { CallToolRequestSchema, ListToolsRequestSchema, type Tool } from '@model
 import { parseWorkflow, newAgentId } from 'operon-agents/advanced'
 import { serveMcpOverHono, withCodexElicitationFallback } from './mcp-http.js'
 import { resolveMcpCallerChat } from './mcp-caller.js'
-import {
-  IN_APP_AGENT,
-  IN_APP_PROVIDER_ID,
-  type WorkflowRunContext,
-} from '../services/workflow/engine-hooks.js'
+import { IN_APP_AGENT, IN_APP_PROVIDER_ID, type WorkflowRunContext } from '../services/workflow/engine-hooks.js'
 import { startRun } from '../services/workflow/run.js'
 import { readRunScript } from '../services/workflow/store.js'
 import { sshProfile } from '../services/ssh-environments.js'
@@ -95,7 +91,7 @@ export function workflowToolDescription(availableAgents: readonly string[], remo
     '- agent(prompt: string, options?) returns final text, or parsed JSON with options.schema. The first argument must be a string; never call agent({ prompt: ... }).',
     '- parallel([() => agent(...), ...]) runs independent thunks concurrently — pass functions, not promises.',
     '- pipeline(items, ...stages) runs dependent per-item stages.',
-    "- phase(title) declares a progress group; an agent joins it only by passing the SAME title as its `phase` option — phase() alone groups nothing.",
+    '- phase(title) declares a progress group; an agent joins it only by passing the SAME title as its `phase` option — phase() alone groups nothing.',
     '- log(message) logs; args holds the tool input.',
     '',
     `agent options: agentType (REQUIRED), model (REQUIRED), label, phase, schema, isolation:'worktree'.`,
@@ -142,7 +138,7 @@ function buildWorkflowMcpServer(ctx: WorkflowRunContext): Server {
           resumeFromRunId: {
             type: 'string',
             description:
-              'Resume a prior run: re-runs under this runId so the journal replays — already-finished sub-agents are skipped and only the interrupted tail re-runs. Omit `script` to reuse the run\'s persisted script.',
+              "Resume a prior run: re-runs under this runId so the journal replays — already-finished sub-agents are skipped and only the interrupted tail re-runs. Omit `script` to reuse the run's persisted script.",
           },
         },
         // No hard `required`: provide `script` OR `resumeFromRunId` (validated in the handler).
@@ -164,8 +160,7 @@ function buildWorkflowMcpServer(ctx: WorkflowRunContext): Server {
           agentTypes: {
             type: 'array',
             items: { type: 'string' },
-            description:
-              'Restrict the lookup to these agents. Omit for every agent available here.',
+            description: 'Restrict the lookup to these agents. Omit for every agent available here.',
           },
           query: {
             type: 'string',
@@ -187,9 +182,8 @@ function buildWorkflowMcpServer(ctx: WorkflowRunContext): Server {
       const requested = Array.isArray(args.agentTypes)
         ? args.agentTypes.filter((id): id is string => typeof id === 'string')
         : []
-      const wanted = requested.length > 0
-        ? requested.filter((id) => ctx.availableAgents.includes(id))
-        : ctx.availableAgents
+      const wanted =
+        requested.length > 0 ? requested.filter((id) => ctx.availableAgents.includes(id)) : ctx.availableAgents
       const query = typeof args.query === 'string' && args.query.trim() ? args.query.trim() : undefined
       return {
         content: [
@@ -354,14 +348,22 @@ export function workflowMcpRoutes() {
     availableAgents.push(IN_APP_AGENT)
     const chat = chatId ? getChatStorage()?.getChatMeta(chatId) : undefined
     const sshEnvironment = chat?.metadata?.sshEnvironment
-    const cwd = sshEnvironment ? sshProfile(sshEnvironment).cwd : hostCwd ?? process.cwd()
+    const cwd = sshEnvironment ? sshProfile(sshEnvironment).cwd : (hostCwd ?? process.cwd())
     const sessionModelId = defaultCustomModel(chatId)
-    return serveMcpOverHono(c, buildWorkflowMcpServer({
-      availableAgents: sshEnvironment && !hostCwd ? [IN_APP_AGENT] : availableAgents,
-      cwd, hostCwd, chatId, sessionModelId, sshEnvironment,
-      // Sub-agents declare what the lead's session has now.
-      additionalSshEnvironments: await chatEnvironments(chat),
-    }), caller.body)
+    return serveMcpOverHono(
+      c,
+      buildWorkflowMcpServer({
+        availableAgents: sshEnvironment && !hostCwd ? [IN_APP_AGENT] : availableAgents,
+        cwd,
+        hostCwd,
+        chatId,
+        sessionModelId,
+        sshEnvironment,
+        // Sub-agents declare what the lead's session has now.
+        additionalSshEnvironments: await chatEnvironments(chat),
+      }),
+      caller.body,
+    )
   }
 
   router.post('/', handle)

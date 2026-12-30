@@ -79,12 +79,24 @@ async function findTaskForPR(storage: Storage, repo: RepoRef, number: number): P
     kind: 'github_pr',
     externalId: key,
     url: pr.url,
-    meta: { repo: `${repo.owner}/${repo.name}`, number, head: pr.head, base: pr.base, state: pr.state, merged: pr.merged },
+    meta: {
+      repo: `${repo.owner}/${repo.name}`,
+      number,
+      head: pr.head,
+      base: pr.base,
+      state: pr.state,
+      merged: pr.merged,
+    },
   })
   return task
 }
 
-export async function handleGithubEvent(storage: Storage, meta: InboundMeta, payload: unknown, appSlug?: string): Promise<void> {
+export async function handleGithubEvent(
+  storage: Storage,
+  meta: InboundMeta,
+  payload: unknown,
+  appSlug?: string,
+): Promise<void> {
   const repoFull = str(pick(payload, 'repository.full_name'))
   const repo = parseRepoFull(repoFull)
   if (!repo) return
@@ -107,7 +119,11 @@ export async function handleGithubEvent(storage: Storage, meta: InboundMeta, pay
     if (action === 'closed' && merged && task.status !== 'done' && task.status !== 'cancelled') {
       // A merge is the human sign-off (design §11.3); the local branch work is
       // just the parent's own finalization, so the owner gate does not apply.
-      const res = await completeTaskAfterHumanReview(task.id, { type: 'human', id: null, name: mergedBy ? `@${mergedBy}` : 'GitHub' })
+      const res = await completeTaskAfterHumanReview(task.id, {
+        type: 'human',
+        id: null,
+        name: mergedBy ? `@${mergedBy}` : 'GitHub',
+      })
       if (res.ok) {
         notifyTaskStatusChange(storage, task, 'done', task.status)
       } else {
@@ -177,19 +193,27 @@ export async function handleGithubEvent(storage: Storage, meta: InboundMeta, pay
     recordNonOwnerComment(task.id, 'github_pr', authorName, text, activityMeta)
     broadcastTask(storage, task.id)
     // One short ack per thread so the reviewer knows a person, not the agent, will follow up.
-    const already = storage.taskListActivity(task.id).some(
-      (a) => a.meta?.ackedThread === (replyTo ?? commentId) && a.meta?.pr === key,
-    )
+    const already = storage
+      .taskListActivity(task.id)
+      .some((a) => a.meta?.ackedThread === (replyTo ?? commentId) && a.meta?.pr === key)
     if (!already) {
       try {
-        if (isReviewComment && replyTo) await replyToReviewComment(repo, number, replyTo, 'Noted — waiting for the task owner to review this.')
+        if (isReviewComment && replyTo)
+          await replyToReviewComment(repo, number, replyTo, 'Noted — waiting for the task owner to review this.')
         else await createIssueComment(repo, number, 'Noted — waiting for the task owner to review this.')
         storage.taskAppendActivity(task.id, {
           kind: 'system',
           actorType: 'system',
           actorName: 'system',
           body: `Acknowledged ${authorName} on PR #${number}`,
-          meta: { event: 'pr.acknowledged', author: authorName, number, source: 'github_pr', pr: key, ackedThread: replyTo ?? commentId },
+          meta: {
+            event: 'pr.acknowledged',
+            author: authorName,
+            number,
+            source: 'github_pr',
+            pr: key,
+            ackedThread: replyTo ?? commentId,
+          },
         })
       } catch (err) {
         console.warn('[Surfaces] github ack failed:', err instanceof Error ? err.message : err)
@@ -222,10 +246,19 @@ export async function handleGithubEvent(storage: Storage, meta: InboundMeta, pay
     if (resolved > 0) return
   }
   if (task.executionChatId == null) {
-    await createIssueComment(repo, number, 'My session for this task has ended on the machine that opened it. Delegate the issue again in Linear to continue.').catch(() => undefined)
+    await createIssueComment(
+      repo,
+      number,
+      'My session for this task has ended on the machine that opened it. Delegate the issue again in Linear to continue.',
+    ).catch(() => undefined)
     return
   }
-  const where = location?.path ? ` on \`${location.path}\`${location.line != null ? ` line ${String(location.line)}` : ''}` : ''
+  const where = location?.path
+    ? ` on \`${location.path}\`${location.line != null ? ` line ${String(location.line)}` : ''}`
+    : ''
   const hunk = location?.diffHunk ? `\n\n\`\`\`diff\n${lastLines(location.diffHunk, 12)}\n\`\`\`` : ''
-  await wakeTaskChat(task.executionChatId, `From ${authorName} on GitHub pull request #${number}${where}:${hunk}\n\n${text}`)
+  await wakeTaskChat(
+    task.executionChatId,
+    `From ${authorName} on GitHub pull request #${number}${where}:${hunk}\n\n${text}`,
+  )
 }

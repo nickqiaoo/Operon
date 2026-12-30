@@ -7,11 +7,13 @@ import { defineConfig } from 'vitest/config'
 // can only be proven here. Mirrors upstream packages/react/vitest.browser.config.ts.
 export default defineConfig({
   // Components are tested as they ship: through React Compiler. Test files are left alone.
-  plugins: [react({
-    include: path.resolve(__dirname, 'src/**/*.{ts,tsx}'),
-    exclude: /\.test\./,
-    babel: { plugins: ['babel-plugin-react-compiler'] },
-  })],
+  plugins: [
+    react({
+      include: path.resolve(__dirname, 'src/**/*.{ts,tsx}'),
+      exclude: /\.test\./,
+      babel: { plugins: ['babel-plugin-react-compiler'] },
+    }),
+  ],
   define: {
     __APP_TARGET__: '"electron"',
     __APP_NATIVE__: false,

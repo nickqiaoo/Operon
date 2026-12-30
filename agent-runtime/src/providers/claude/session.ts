@@ -158,12 +158,18 @@ export function toolHooks(hook: RuntimeToolHook): Options['hooks'] {
     return {}
   }
   return {
-    PreToolUse: [{ hooks: [async (input) => {
-      if (input.hook_event_name === 'PreToolUse') {
-        await hook.before({ id: input.tool_use_id, name: input.tool_name, input: input.tool_input })
-      }
-      return {}
-    }] }],
+    PreToolUse: [
+      {
+        hooks: [
+          async (input) => {
+            if (input.hook_event_name === 'PreToolUse') {
+              await hook.before({ id: input.tool_use_id, name: input.tool_name, input: input.tool_input })
+            }
+            return {}
+          },
+        ],
+      },
+    ],
     PostToolUse: [{ hooks: [after] }],
     PostToolUseFailure: [{ hooks: [after] }],
   }
@@ -219,7 +225,10 @@ export class ClaudeRuntimeSession implements AgentSession<ClaudeSessionNative> {
   // user message carries the boundary marker — see `stream()`.
   private boundaryPending: boolean
 
-  constructor(params: SessionOptions, private readonly ctx: RuntimeContext) {
+  constructor(
+    params: SessionOptions,
+    private readonly ctx: RuntimeContext,
+  ) {
     this.settings = buildClaudeRuntimeSettings(params, ctx)
     this.currentModelId = this.settings.modelId
     this.currentModeId = this.settings.permissionMode
@@ -296,10 +305,7 @@ export class ClaudeRuntimeSession implements AgentSession<ClaudeSessionNative> {
     this.mcpReadyPromise = this.waitForMcpReady(response)
   }
 
-  private async waitForMcpReady(
-    activeQuery: Query,
-    timeoutMs = MCP_READY_TIMEOUT_MS,
-  ): Promise<void> {
+  private async waitForMcpReady(activeQuery: Query, timeoutMs = MCP_READY_TIMEOUT_MS): Promise<void> {
     let cancelled = false
     let lastStatuses: McpServerStatus[] = []
     let timeoutHandle: ReturnType<typeof setTimeout> | undefined
@@ -333,15 +339,10 @@ export class ClaudeRuntimeSession implements AgentSession<ClaudeSessionNative> {
     })
 
     try {
-      const outcome = await Promise.race([
-        readinessProbe().then(() => 'ready' as const),
-        timeout,
-      ])
+      const outcome = await Promise.race([readinessProbe().then(() => 'ready' as const), timeout])
       if (outcome === 'timeout') {
         cancelled = true
-        const pendingNames = lastStatuses
-          .filter((server) => server.status === 'pending')
-          .map((server) => server.name)
+        const pendingNames = lastStatuses.filter((server) => server.status === 'pending').map((server) => server.name)
         const detail = pendingNames.length > 0 ? ` (${pendingNames.join(', ')})` : ''
         this.logger.warn(`MCP still pending after ${timeoutMs}ms${detail}; proceeding`)
       }
@@ -596,7 +597,11 @@ export class ClaudeRuntimeSession implements AgentSession<ClaudeSessionNative> {
     // A stopped turn still owns `this.turn` until its final result arrives; taking
     // the slot sooner would let that result close the new turn.
     const stopping = this.turn
-    if (stopping?.aborted && !(await settledWithin(stopping.finished, STOPPED_EXECUTION_WAIT_MS)) && this.turn === stopping) {
+    if (
+      stopping?.aborted &&
+      !(await settledWithin(stopping.finished, STOPPED_EXECUTION_WAIT_MS)) &&
+      this.turn === stopping
+    ) {
       this.logger.warn('Stopped turn did not finish in time; closing it')
       stopping.controller.close()
       stopping.done()
@@ -628,11 +633,7 @@ export class ClaudeRuntimeSession implements AgentSession<ClaudeSessionNative> {
 
         // Connect external abort signal
         if (signal) {
-          signal.addEventListener(
-            'abort',
-            () => this.abort(),
-            { once: true },
-          )
+          signal.addEventListener('abort', () => this.abort(), { once: true })
         }
 
         // Ensure the warm query is alive
@@ -872,7 +873,11 @@ export class ClaudeRuntimeSession implements AgentSession<ClaudeSessionNative> {
     return true
   }
 
-  private async deliverInput(content: AgentInput, options: InjectOptions | undefined, priority: 'next' | 'later'): Promise<void> {
+  private async deliverInput(
+    content: AgentInput,
+    options: InjectOptions | undefined,
+    priority: 'next' | 'later',
+  ): Promise<void> {
     const activeQuery = this.activeQuery
     const inputQueue = this.inputQueue
     await this.mcpReadyPromise
@@ -897,7 +902,13 @@ export class ClaudeRuntimeSession implements AgentSession<ClaudeSessionNative> {
       // Taken in at the next point the agent stops to look (a tool result), or
       // after the reply it is writing — never cutting that reply off ('now' would).
       priority,
-      message: { role: 'user', content: typeof content === 'string' ? [{ type: 'text' as const, text: content }] : convertToClaudeMessages(toUserMessages(content)).streamingContentParts },
+      message: {
+        role: 'user',
+        content:
+          typeof content === 'string'
+            ? [{ type: 'text' as const, text: content }]
+            : convertToClaudeMessages(toUserMessages(content)).streamingContentParts,
+      },
       parent_tool_use_id: null,
       session_id: this.sessionId ?? '',
     })
@@ -952,13 +963,9 @@ export class ClaudeRuntimeSession implements AgentSession<ClaudeSessionNative> {
     await mutation
   }
 
-  private gateMessagesOnMcpMutation(
-    activeQuery: Query,
-    mutation: Promise<void>,
-    waitForConnection: boolean,
-  ): void {
+  private gateMessagesOnMcpMutation(activeQuery: Query, mutation: Promise<void>, waitForConnection: boolean): void {
     this.mcpReadyPromise = mutation
-      .then(() => waitForConnection ? this.waitForMcpReady(activeQuery) : undefined)
+      .then(() => (waitForConnection ? this.waitForMcpReady(activeQuery) : undefined))
       .catch((error: unknown) => {
         this.logger.warn(
           `MCP control failed before readiness check: ${error instanceof Error ? error.message : String(error)}; proceeding`,

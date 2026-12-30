@@ -57,7 +57,7 @@ export const useChatParentStore = create<{
 }))
 
 export function useChatParent(chatId: number | undefined, nodeId?: string): ParentChatInfo | null {
-  return useChatParentStore((s) => (chatId == null ? null : s.parents.get(parentChatKey(chatId, nodeId)) ?? null))
+  return useChatParentStore((s) => (chatId == null ? null : (s.parents.get(parentChatKey(chatId, nodeId)) ?? null)))
 }
 
 /**
@@ -135,7 +135,9 @@ export async function openChildChat(
   reveal?: RevealAgentChat,
 ): Promise<boolean> {
   const editor = useEditorStore.getState()
-  const ref: ChatRef = child.nodeId ? { nodeId: child.nodeId, chatId: child.childChatId } : { chatId: child.childChatId }
+  const ref: ChatRef = child.nodeId
+    ? { nodeId: child.nodeId, chatId: child.childChatId }
+    : { chatId: child.childChatId }
   // Already open somewhere: that tab, in whatever workspace holds it.
   const existing = editor.findChatTab(ref)
   // Its own workspace, on its own machine: a remote agent's workspace sits under
@@ -154,18 +156,21 @@ export async function openChildChat(
         new Promise<'timeout'>((resolve) => setTimeout(() => resolve('timeout'), REMOTE_SWITCH_WAIT_MS)),
       ])
       // A machine that answered without that workspace (removed since) still has the chat.
-      if (switched === 'timeout' || (switched === false && remoteMachineNow(nodeId).unreachable)) return notReachable(nodeId)
+      if (switched === 'timeout' || (switched === false && remoteMachineNow(nodeId).unreachable))
+        return notReachable(nodeId)
     } else {
       await activateWorkspace(workspaceId)
     }
   }
-  const tabId = useEditorStore.getState().openChatTab(
-    existing?.tabId ?? chatTabId(ref),
-    child.title,
-    { modelId: child.modelId ?? 'default', ...(child.modeId ? { modeId: child.modeId } : {}) },
-    child.providerId,
-    true,
-  )
+  const tabId = useEditorStore
+    .getState()
+    .openChatTab(
+      existing?.tabId ?? chatTabId(ref),
+      child.title,
+      { modelId: child.modelId ?? 'default', ...(child.modeId ? { modeId: child.modeId } : {}) },
+      child.providerId,
+      true,
+    )
   reveal?.(tabId)
   return true
 }
@@ -174,15 +179,21 @@ export async function openChildChat(
  * Jump back from a child agent session to its parent conversation, switching
  * workspaces first if the parent lives in another worktree.
  */
-export async function openParentChat(parent: ParentChatInfo, nodeId?: string, reveal?: RevealAgentChat): Promise<boolean> {
+export async function openParentChat(
+  parent: ParentChatInfo,
+  nodeId?: string,
+  reveal?: RevealAgentChat,
+): Promise<boolean> {
   // A Project's main chat or a Bot's Home Chat is shown on its page, never as a tab.
   if (!nodeId) {
     const project = projectOfMainChat(parent.chatId)
     const botId = project ? undefined : botOfHomeChat(parent.chatId)
     if (project || botId != null) {
-      useNavigationStore.getState().showMain(project
-        ? { kind: "project", logicalProjectId: project.logicalProjectId }
-        : { kind: "bot", botId: botId! })
+      useNavigationStore
+        .getState()
+        .showMain(
+          project ? { kind: 'project', logicalProjectId: project.logicalProjectId } : { kind: 'bot', botId: botId! },
+        )
       return true
     }
   }

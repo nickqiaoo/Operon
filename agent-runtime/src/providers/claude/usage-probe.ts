@@ -85,9 +85,7 @@ export function mapUsageToRateLimitWindows(
  * utilization as a 0-1 fraction where `/usage` reports 0-100, and `resetsAt` as
  * epoch seconds where the poll parses an ISO string into milliseconds.
  */
-export function mapPushedRateLimitWindows(
-  info: SDKRateLimitInfo,
-): Record<string, RuntimeUsageLimitWindow> | null {
+export function mapPushedRateLimitWindows(info: SDKRateLimitInfo): Record<string, RuntimeUsageLimitWindow> | null {
   const unified = (info as { unifiedWindows?: unknown }).unifiedWindows
   if (!unified || typeof unified !== 'object') return null
 
@@ -302,9 +300,7 @@ export class ClaudeUsageProbe {
       this.mergeWindows(windows, force ? 'forced-poll' : 'poll')
       return this.snapshot()
     } catch (error) {
-      return this.backoff(
-        `usage poll failed: ${error instanceof Error ? error.message : String(error)}`,
-      )
+      return this.backoff(`usage poll failed: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
 
@@ -319,9 +315,7 @@ export class ClaudeUsageProbe {
     // arithmetic on it is a worse thing to depend on than a bounded shift.
     const delay = Math.min(RETRY_BASE_MS * 2 ** Math.min(this.failureStreak - 1, 20), RETRY_MAX_MS)
     this.retryAt = Date.now() + delay
-    logger.info(
-      `${reason}; next usage attempt in ${Math.round(delay / 1000)}s (streak ${this.failureStreak})`,
-    )
+    logger.info(`${reason}; next usage attempt in ${Math.round(delay / 1000)}s (streak ${this.failureStreak})`)
     void this.dispose()
     return this.snapshot()
   }
@@ -389,9 +383,7 @@ export class ClaudeUsageProbe {
    * told apart from a UI problem after the fact.
    */
   private logChangedWindows(next: Record<string, RuntimeUsageLimitWindow>): void {
-    const moved = Object.entries(next).filter(
-      ([key, window]) => this.windows[key]?.utilization !== window.utilization,
-    )
+    const moved = Object.entries(next).filter(([key, window]) => this.windows[key]?.utilization !== window.utilization)
     if (moved.length === 0) return
     const summary = moved
       .map(([key, window]) => `${key} ${this.windows[key]?.utilization ?? '-'}→${window.utilization}`)

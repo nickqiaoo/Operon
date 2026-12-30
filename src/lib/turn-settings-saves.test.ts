@@ -4,13 +4,18 @@ import { trackTurnSettingsSave, turnSettingsSaved } from './turn-settings-saves'
 function deferred() {
   let resolve!: () => void
   let reject!: (error: Error) => void
-  const promise = new Promise<void>((res, rej) => { resolve = res; reject = rej })
+  const promise = new Promise<void>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
   return { promise, resolve, reject }
 }
 
 const settled = async (promise: Promise<unknown>) => {
   let done = false
-  void promise.then(() => { done = true })
+  void promise.then(() => {
+    done = true
+  })
   await new Promise((r) => setTimeout(r, 0))
   return done
 }

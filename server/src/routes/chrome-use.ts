@@ -73,10 +73,7 @@ export function chromeUseRoutes() {
       enabled: getChromeUseConfig().enabled,
       // A connected extension reports the id it is actually running under, which
       // beats both the registry guess and the hardcoded fallback.
-      extensionId:
-        presence.extensions[0]?.extensionId ??
-        detection.matchedExtensionId ??
-        CHROME_STORE_EXTENSION_ID,
+      extensionId: presence.extensions[0]?.extensionId ?? detection.matchedExtensionId ?? CHROME_STORE_EXTENSION_ID,
       chromeInstalled: detection.browserInstalled,
       // A live connection settles it regardless of whether the registry could be read.
       extensionInstalled: presence.connected || detection.installed,
@@ -96,8 +93,7 @@ export function chromeUseRoutes() {
       // connection answers the question on its own, which is why presence is
       // checked first here: it makes the missing grant irrelevant in the common
       // case, and the UI asks the user for nothing either way.
-      extensionUnknown:
-        detection.permissionDenied && !presence.connected && presence.lastSeenAt == null,
+      extensionUnknown: detection.permissionDenied && !presence.connected && presence.lastSeenAt == null,
     })
   })
 

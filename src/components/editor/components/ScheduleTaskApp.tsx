@@ -67,14 +67,22 @@ export default function ScheduleTaskApp({ taskId }: { taskId: number }) {
   if (query.error)
     return (
       <TraceLine role="alert" status="error">
-        {query.error.message} <button onClick={() => void query.refetch()}><FormattedMessage id="editor.chat.loadFailed.retry" defaultMessage="Try again" /></button>
+        {query.error.message}{' '}
+        <button onClick={() => void query.refetch()}>
+          <FormattedMessage id="editor.chat.loadFailed.retry" defaultMessage="Try again" />
+        </button>
       </TraceLine>
     )
   return content ? (
-    <McpAppFrame content={content} title={intl.formatMessage({ id: 'editor.scheduleTask.editor', defaultMessage: 'Scheduled task editor' })} />
+    <McpAppFrame
+      content={content}
+      title={intl.formatMessage({ id: 'editor.scheduleTask.editor', defaultMessage: 'Scheduled task editor' })}
+    />
   ) : (
     <TraceLine role="status" status="running">
-      <TraceTitle><FormattedMessage id="editor.scheduleTask.loading" defaultMessage="Loading scheduled task…" /></TraceTitle>
+      <TraceTitle>
+        <FormattedMessage id="editor.scheduleTask.loading" defaultMessage="Loading scheduled task…" />
+      </TraceTitle>
     </TraceLine>
   )
 }

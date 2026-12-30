@@ -34,16 +34,30 @@ export function isExternalAgentTool(toolPart: { toolName?: string; name?: string
   return (
     name === 'external_agent_run' ||
     name === 'mcp__external_agent__external_agent_run' ||
-    name.endsWith('external_agent_run') || name.endsWith('external_agent_send')
+    name.endsWith('external_agent_run') ||
+    name.endsWith('external_agent_send')
   )
 }
 
-export function hasExternalAgentResult(part: { toolName?: string; name?: string; input?: unknown; args?: unknown; output?: unknown; result?: unknown }): boolean {
+export function hasExternalAgentResult(part: {
+  toolName?: string
+  name?: string
+  input?: unknown
+  args?: unknown
+  output?: unknown
+  result?: unknown
+}): boolean {
   const raw = (part.input ?? part.args) as Record<string, unknown> | undefined
   const name = unwrapToolEnvelope(part.toolName ?? part.name ?? '', raw ?? {}).toolName
   const helper = /^(?:mcp__external_agent__|external_agent_)?helper_(?:start|continue)$/.test(name)
-  return (isExternalAgentTool(part) || (helper && !!findResult(part.result ?? part.output,
-    obj => obj.state === 'accepted' && obj.chat ? true : undefined))) && (part.output !== undefined || part.result !== undefined)
+  return (
+    (isExternalAgentTool(part) ||
+      (helper &&
+        !!findResult(part.result ?? part.output, (obj) =>
+          obj.state === 'accepted' && obj.chat ? true : undefined,
+        ))) &&
+    (part.output !== undefined || part.result !== undefined)
+  )
 }
 
 /**
@@ -51,9 +65,18 @@ export function hasExternalAgentResult(part: { toolName?: string; name?: string;
  * the `agent_id` a send was given. Undefined when neither says (a Code Mode
  * program's nested call has an empty output).
  */
-export function externalAgentIdOf(part: { toolName?: string; name?: string; input?: unknown; args?: unknown; output?: unknown; result?: unknown }): string | undefined {
+export function externalAgentIdOf(part: {
+  toolName?: string
+  name?: string
+  input?: unknown
+  args?: unknown
+  output?: unknown
+  result?: unknown
+}): string | undefined {
   if (!isExternalAgentTool(part)) return undefined
-  const fromOutput = findResult(part.result ?? part.output, obj => typeof obj.agent_id === 'string' ? obj.agent_id : undefined)
+  const fromOutput = findResult(part.result ?? part.output, (obj) =>
+    typeof obj.agent_id === 'string' ? obj.agent_id : undefined,
+  )
   if (fromOutput) return fromOutput
   const raw = (part.args ?? part.input) as Record<string, unknown> | undefined
   // MCP dynamic tools wrap the actual args in "arguments".
@@ -69,7 +92,9 @@ export function externalAgentIdOf(part: { toolName?: string; name?: string; inpu
 export function isRepeatExternalAgentLine(parts: readonly unknown[], index: number): boolean {
   const own = externalAgentIdOf(parts[index] as Parameters<typeof externalAgentIdOf>[0])
   if (!own) return false
-  return parts.slice(0, index).some(part => externalAgentIdOf(part as Parameters<typeof externalAgentIdOf>[0]) === own)
+  return parts
+    .slice(0, index)
+    .some((part) => externalAgentIdOf(part as Parameters<typeof externalAgentIdOf>[0]) === own)
 }
 
 export interface ExternalAgentResultMetadata {
@@ -117,7 +142,9 @@ export function parseExternalAgentResult(text: string): ExternalAgentResultMetad
  * Extract task_id from the tool output (handles nested adapter formats).
  */
 export function extractExternalAgentTaskId(toolPart: { result?: unknown; output?: unknown }): string | undefined {
-  return findResult(toolPart.result ?? toolPart.output, obj => typeof obj.task_id === 'string' ? obj.task_id : undefined)
+  return findResult(toolPart.result ?? toolPart.output, (obj) =>
+    typeof obj.task_id === 'string' ? obj.task_id : undefined,
+  )
 }
 
 /** Reads a tool's own answer out of whatever each provider wraps it in. */
@@ -185,16 +212,23 @@ type AgentCardProps = {
 // Dispatch receipts can describe a batch. Only accepted chats still present
 // in this Coordinator are navigable, never a guessed agent id.
 export function threadReceipts(output: unknown, items: readonly WorkItem[]) {
-  return findResult(output, obj => {
+  return findResult(output, (obj) => {
     const runs: unknown[] = Array.isArray(obj.runs) ? obj.runs : [obj]
     // A cancelled form already has a trace. No agent was started.
-    if (runs.length && runs.every(run => run && typeof run === 'object' &&
-      'operationId' in run && 'state' in run && run.state === 'cancelled')) return []
-    const matches = runs.flatMap(run => {
-      if (!run || typeof run !== 'object' || !('state' in run) || run.state !== 'accepted' || !('chat' in run)) return []
+    if (
+      runs.length &&
+      runs.every(
+        (run) => run && typeof run === 'object' && 'operationId' in run && 'state' in run && run.state === 'cancelled',
+      )
+    )
+      return []
+    const matches = runs.flatMap((run) => {
+      if (!run || typeof run !== 'object' || !('state' in run) || run.state !== 'accepted' || !('chat' in run))
+        return []
       const ref = run.chat
-      if (!ref || typeof ref !== 'object' || !('nodeId' in ref) || typeof ref.nodeId !== 'string' || !('chatId' in ref)) return []
-      const item = items.find(i => i.chat.chatId === ref.chatId && i.chat.nodeId === ref.nodeId)
+      if (!ref || typeof ref !== 'object' || !('nodeId' in ref) || typeof ref.nodeId !== 'string' || !('chatId' in ref))
+        return []
+      const item = items.find((i) => i.chat.chatId === ref.chatId && i.chat.nodeId === ref.nodeId)
       return item ? [{ item, operationId: 'operationId' in run ? run.operationId : undefined }] : []
     })
     return matches.length ? matches : undefined
@@ -205,38 +239,61 @@ export function ExternalAgentToolRenderer(props: AgentCardProps) {
   const project = useContext(ProjectThreads)
   const intl = useIntl()
   if (project) {
-    const items = threadReceipts(props.toolPart.result ?? props.toolPart.output, project.items)?.map(run => run.item)
+    const items = threadReceipts(props.toolPart.result ?? props.toolPart.output, project.items)?.map((run) => run.item)
     if (items?.length === 0) return null
-    if (items && project.openDelivery) return (
-      <div className="flex w-full min-w-0 max-w-xl flex-col gap-2">
-        {items.map(item => (
-          <ThreadReceipt key={chatKey(item.chat)} item={item}
-            machine={project.machines?.find(m => m.nodeId === item.chat.nodeId)}
-            onOpen={() => project.open(item.chat.chatId, item.chat.nodeId)} />
-        ))}
-      </div>
-    )
-    if (items) return (
-      <Trace>
-        {items.map(item => (
-          <button key={chatKey(item.chat)} type="button" onClick={() => item.chat.nodeId === project.nodeId
-            ? project.open(item.chat.chatId) : project.open(item.chat.chatId, item.chat.nodeId)}>
-            <TraceLine status={item.state === 'working' ? 'running' : item.state === 'failed' ? 'error' : undefined}>
-              <TraceIcon><MessagesSquare className="size-4" /></TraceIcon>
-              <TraceTitle>{fileCitationsToText(item.title)}</TraceTitle>
-              <TraceDescription>{workStateLabel(intl, item.state)}</TraceDescription>
-              <TraceIcon><ChevronRightIcon /></TraceIcon>
-            </TraceLine>
-          </button>
-        ))}
-      </Trace>
-    )
+    if (items && project.openDelivery)
+      return (
+        <div className="flex w-full min-w-0 max-w-xl flex-col gap-2">
+          {items.map((item) => (
+            <ThreadReceipt
+              key={chatKey(item.chat)}
+              item={item}
+              machine={project.machines?.find((m) => m.nodeId === item.chat.nodeId)}
+              onOpen={() => project.open(item.chat.chatId, item.chat.nodeId)}
+            />
+          ))}
+        </div>
+      )
+    if (items)
+      return (
+        <Trace>
+          {items.map((item) => (
+            <button
+              key={chatKey(item.chat)}
+              type="button"
+              onClick={() =>
+                item.chat.nodeId === project.nodeId
+                  ? project.open(item.chat.chatId)
+                  : project.open(item.chat.chatId, item.chat.nodeId)
+              }
+            >
+              <TraceLine status={item.state === 'working' ? 'running' : item.state === 'failed' ? 'error' : undefined}>
+                <TraceIcon>
+                  <MessagesSquare className="size-4" />
+                </TraceIcon>
+                <TraceTitle>{fileCitationsToText(item.title)}</TraceTitle>
+                <TraceDescription>{workStateLabel(intl, item.state)}</TraceDescription>
+                <TraceIcon>
+                  <ChevronRightIcon />
+                </TraceIcon>
+              </TraceLine>
+            </button>
+          ))}
+        </Trace>
+      )
   }
   return <AgentCard {...props} />
 }
 
 /** Opens an external agent's conversation; undefined when there is none to open. */
-export function useOpenAgentChat({ live, nodeId, tabId: targetTabId, description, providerId, dbChatId }: {
+export function useOpenAgentChat({
+  live,
+  nodeId,
+  tabId: targetTabId,
+  description,
+  providerId,
+  dbChatId,
+}: {
   /** The agent as its machine reports it now, when it is still listed. */
   live: ExternalAgentView | undefined
   /** The machine the conversation lives on. */
@@ -256,14 +313,31 @@ export function useOpenAgentChat({ live, nodeId, tabId: targetTabId, description
   if (!live && !targetTabId) return undefined
   return () => {
     const target = targetTabId && chatRefFromTabId(targetTabId)
-    if (project && target && project.items.some(item => item.chat.chatId === target.chatId && item.chat.nodeId === (target.nodeId ?? project.nodeId))) {
+    if (
+      project &&
+      target &&
+      project.items.some(
+        (item) => item.chat.chatId === target.chatId && item.chat.nodeId === (target.nodeId ?? project.nodeId),
+      )
+    ) {
       project.open(target.chatId, target.nodeId)
       return
     }
     // The usual case now that children don't open a tab when they start: open it
     // with the child's own model and mode.
     if (live) {
-      void openChildChat({ childChatId: live.childChatId, nodeId, title: live.description, providerId: live.providerId, modelId: live.modelId, modeId: live.modeId, workspaceId: live.workspaceId }, reveal)
+      void openChildChat(
+        {
+          childChatId: live.childChatId,
+          nodeId,
+          title: live.description,
+          providerId: live.providerId,
+          modelId: live.modelId,
+          modeId: live.modeId,
+          workspaceId: live.workspaceId,
+        },
+        reveal,
+      )
       return
     }
     if (!targetTabId) return
@@ -272,7 +346,10 @@ export function useOpenAgentChat({ live, nodeId, tabId: targetTabId, description
       setActiveTab(tabId)
     } else {
       // A conversation reopened from history may already have a session-local tab id.
-      const title = intl.formatMessage({ id: 'editor.external.tabTitle', defaultMessage: 'Agent: {desc}' }, { desc: description })
+      const title = intl.formatMessage(
+        { id: 'editor.external.tabTitle', defaultMessage: 'Agent: {desc}' },
+        { desc: description },
+      )
       tabId = openChatTab(targetTabId, title, undefined, providerId, true)
     }
     if (dbChatId !== undefined) setTabChatId(tabId, dbChatId)
@@ -285,7 +362,11 @@ function AgentCard({ toolPart, notificationInfo }: AgentCardProps) {
   const rawArgs = (toolPart.args ?? toolPart.input ?? {}) as Record<string, unknown>
   // MCP dynamic tools wrap actual args in "arguments", direct tools have them at top level
   const args = (rawArgs.arguments as Record<string, unknown>) ?? rawArgs
-  const parsed = parseExternalAgentRun({ ...toolPart, type: 'dynamic-tool', toolName: 'external_agent_run' } as UIMessage['parts'][number])
+  const parsed = parseExternalAgentRun({
+    ...toolPart,
+    type: 'dynamic-tool',
+    toolName: 'external_agent_run',
+  } as UIMessage['parts'][number])
   const parentChatId = useChatDbId()
   // Agents, their chats and pending input are all reported by the machine this
   // chat lives on, under that machine's ids.
@@ -293,9 +374,16 @@ function AgentCard({ toolPart, notificationInfo }: AgentCardProps) {
   const ownId = parsed?.agentId ?? (typeof args.agent_id === 'string' ? args.agent_id : undefined)
   // A call nested in a Code Mode program has an empty output; find its agent by what it asked for.
   const matchedId = useExternalAgentsStore((s) =>
-    ownId ? undefined : matchExternalAgentRun([...s.agents.values()].filter((agent) => isOnNode(agent, nodeId)), parentChatId, { agentType: args.agent_type, description: args.description }))
+    ownId
+      ? undefined
+      : matchExternalAgentRun(
+          [...s.agents.values()].filter((agent) => isOnNode(agent, nodeId)),
+          parentChatId,
+          { agentType: args.agent_type, description: args.description },
+        ),
+  )
   const agentId = ownId ?? matchedId
-  const live = useExternalAgentsStore((s) => agentId ? s.agents.get(externalAgentKey(nodeId, agentId)) : undefined)
+  const live = useExternalAgentsStore((s) => (agentId ? s.agents.get(externalAgentKey(nodeId, agentId)) : undefined))
   const agentType = live?.providerId ?? parsed?.agentType ?? (args.agent_type as string) ?? 'agent'
   const description = live?.description ?? parsed?.description ?? (args.description as string) ?? ''
 
@@ -306,7 +394,9 @@ function AgentCard({ toolPart, notificationInfo }: AgentCardProps) {
   const pending = useChatPendingInputStore((s) => (childKey != null ? s.pendingByChat.get(childKey) : undefined))
   const targetTabId = childId ? chatTabId({ nodeId: childNodeId, chatId: childId }) : notificationInfo?.childChatId
   const handleClick = useOpenAgentChat({
-    live, nodeId: childNodeId, tabId: targetTabId,
+    live,
+    nodeId: childNodeId,
+    tabId: targetTabId,
     description: notificationInfo?.description ?? description,
     providerId: notificationInfo?.agentType ?? agentType,
     dbChatId: notificationInfo?.dbChatId,
@@ -316,7 +406,7 @@ function AgentCard({ toolPart, notificationInfo }: AgentCardProps) {
   const status = waiting ? 'waiting' : activityStatusOf(live?.status ?? notificationInfo?.status)
   const chosenModel = live?.modelId ?? parsed?.model ?? (typeof args.model === 'string' ? args.model : undefined)
   const modelName = useModelDisplayName(agentType, chosenModel, childNodeId)
-  const model = chosenModel && chosenModel !== 'default' ? modelName ?? chosenModel : undefined
+  const model = chosenModel && chosenModel !== 'default' ? (modelName ?? chosenModel) : undefined
   const workspace = useOtherWorkspaceName(live?.workspaceId)
   const error = live?.status === 'failed' ? live.error : undefined
   const openLabel = intl.formatMessage({ id: 'assistant.coding.openConversation', defaultMessage: 'Open conversation' })
@@ -334,17 +424,29 @@ function AgentCard({ toolPart, notificationInfo }: AgentCardProps) {
   }
   const line = (
     <TraceLine status={status === 'running' ? 'running' : status === 'failed' ? 'error' : undefined}>
-      <TraceIcon><ProviderIcon id={agentType} size={16} /></TraceIcon>
+      <TraceIcon>
+        <ProviderIcon id={agentType} size={16} />
+      </TraceIcon>
       <TraceTitle>{description || codingAgentName(agentType)}</TraceTitle>
       <TraceDescription className="min-w-0 shrink truncate phone:hidden">
-        {[codingAgentName(agentType), model, live?.remote ? `${live.remote.machine} · ${live.remote.workspace}` : workspace].filter(Boolean).join(' · ')}
+        {[
+          codingAgentName(agentType),
+          model,
+          live?.remote ? `${live.remote.machine} · ${live.remote.workspace}` : workspace,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
       </TraceDescription>
       {statusLabel && (
         <TraceDescription className={status === 'waiting' ? 'text-status-warn' : undefined}>
           <FormattedMessage {...statusLabel} />
         </TraceDescription>
       )}
-      {handleClick && <TraceIcon><ChevronRightIcon /></TraceIcon>}
+      {handleClick && (
+        <TraceIcon>
+          <ChevronRightIcon />
+        </TraceIcon>
+      )}
     </TraceLine>
   )
 

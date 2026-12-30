@@ -12,9 +12,9 @@ const EDIT_TOOL_NAMES = new Set(['edit', 'replace'])
 const WRITE_TOOL_NAMES = new Set(['write', 'write_file'])
 
 export interface StreamConsumerOptions {
-  canSend?:()=>boolean
-  allowDiff?:boolean
-  deferred?:boolean
+  canSend?: () => boolean
+  allowDiff?: boolean
+  deferred?: boolean
   provider: IMProvider
   ref: ChannelRef
   channelKey: string
@@ -26,10 +26,8 @@ export interface StreamConsumerOptions {
 }
 
 export async function consumeFullStream(options: StreamConsumerOptions): Promise<void> {
-  const {
-    provider, ref, channelKey, fullStream, internalChatId,
-    signal, permissionHandler, diffPreviewService,
-  } = options
+  const { provider, ref, channelKey, fullStream, internalChatId, signal, permissionHandler, diffPreviewService } =
+    options
 
   const writer = provider.createStreamWriter(ref)
   let textSoFar = ''
@@ -55,7 +53,7 @@ export async function consumeFullStream(options: StreamConsumerOptions): Promise
   try {
     await showStatus('⏳ Working...')
     for await (const event of fullStream) {
-      if (signal.aborted || options.canSend?.()===false) break
+      if (signal.aborted || options.canSend?.() === false) break
 
       switch (event.type) {
         case 'text-delta': {
@@ -72,7 +70,8 @@ export async function consumeFullStream(options: StreamConsumerOptions): Promise
           break
         }
 
-        case 'reasoning-delta': break
+        case 'reasoning-delta':
+          break
 
         case 'reasoning-end': {
           if (latestActivity === 'reasoning') {
@@ -96,16 +95,16 @@ export async function consumeFullStream(options: StreamConsumerOptions): Promise
           latestToolText = formatToolCall(event.toolName, event.input)
           await showStatus(latestToolText)
 
-          if (options.allowDiff!==false && diffPreviewService.isEnabled()) {
+          if (options.allowDiff !== false && diffPreviewService.isEnabled()) {
             const pendingDiffInput = capturePendingDiff(event.toolName, event.input)
             if (pendingDiffInput) {
-              diffPreviewService.upload(channelKey, pendingDiffInput)
+              diffPreviewService
+                .upload(channelKey, pendingDiffInput)
                 .then((preview) => {
-                  if (preview && options.canSend?.()!==false) return provider.sendDiffPreview(ref, preview)
+                  if (preview && options.canSend?.() !== false) return provider.sendDiffPreview(ref, preview)
                 })
                 .catch((err) => {
-                  console.error('[Interactive:Diff] preview failed:',
-                    err instanceof Error ? err.message : err)
+                  console.error('[Interactive:Diff] preview failed:', err instanceof Error ? err.message : err)
                 })
             }
           }
@@ -147,7 +146,7 @@ export async function consumeFullStream(options: StreamConsumerOptions): Promise
 
         case 'finish': {
           if (textSoFar.trim()) {
-            if(!options.deferred) await writer.finish(textSoFar)
+            if (!options.deferred) await writer.finish(textSoFar)
             textSoFar = ''
           }
           finalized = true
@@ -168,7 +167,8 @@ export async function consumeFullStream(options: StreamConsumerOptions): Promise
           break
         }
 
-        default: break
+        default:
+          break
       }
     }
   } catch (err) {
@@ -180,7 +180,7 @@ export async function consumeFullStream(options: StreamConsumerOptions): Promise
     }
   } finally {
     if (!signal.aborted && !finalized && textSoFar.trim()) {
-      if(!options.deferred) await writer.finish(textSoFar).catch(() => '')
+      if (!options.deferred) await writer.finish(textSoFar).catch(() => '')
     }
     if (statusMessageId) {
       await provider.deleteToolNotification(ref, statusMessageId).catch((err: unknown) => {
@@ -220,44 +220,85 @@ function parseToolInput(input: unknown): Record<string, unknown> | undefined {
     try {
       const parsed = JSON.parse(input)
       if (typeof parsed === 'object' && parsed !== null) return parsed as Record<string, unknown>
-    } catch { /* not JSON */ }
+    } catch {
+      /* not JSON */
+    }
   }
   return undefined
 }
 
 const TOOL_ICONS: Record<string, string> = {
-  read: '📖 Read', cat: '📖 Read', read_file: '📖 Read',
-  write: '✍️ Write', write_file: '✍️ Write',
-  edit: '✏️ Edit', replace: '✏️ Edit',
-  multiedit: '✏️ MultiEdit', patch: '✏️ Patch',
-  bash: '⚡ Bash', exec: '⚡ Bash', run_shell_command: '⚡ Bash', shell: '⚡ Bash',
-  glob: '🔍 Glob', find: '🔍 Find', list_files: '🔍 List',
-  grep: '🔎 Grep', search: '🔎 Search', ripgrep: '🔎 Grep',
+  read: '📖 Read',
+  cat: '📖 Read',
+  read_file: '📖 Read',
+  write: '✍️ Write',
+  write_file: '✍️ Write',
+  edit: '✏️ Edit',
+  replace: '✏️ Edit',
+  multiedit: '✏️ MultiEdit',
+  patch: '✏️ Patch',
+  bash: '⚡ Bash',
+  exec: '⚡ Bash',
+  run_shell_command: '⚡ Bash',
+  shell: '⚡ Bash',
+  glob: '🔍 Glob',
+  find: '🔍 Find',
+  list_files: '🔍 List',
+  grep: '🔎 Grep',
+  search: '🔎 Search',
+  ripgrep: '🔎 Grep',
   ls: '📁 LS',
-  agent: '🤖 Agent', external_agent_run: '🤖 Agent',
-  websearch: '🌐 WebSearch', web_search: '🌐 WebSearch',
-  webfetch: '🌐 WebFetch', web_fetch: '🌐 WebFetch', fetch: '🌐 Fetch',
+  agent: '🤖 Agent',
+  external_agent_run: '🤖 Agent',
+  websearch: '🌐 WebSearch',
+  web_search: '🌐 WebSearch',
+  webfetch: '🌐 WebFetch',
+  web_fetch: '🌐 WebFetch',
+  fetch: '🌐 Fetch',
   notebookedit: '📓 NotebookEdit',
 }
 
 const TOOL_DESCRIPTION_FIELDS: Record<string, string[]> = {
-  bash: ['command'], exec: ['command'], run_shell_command: ['command'], shell: ['command'],
-  read: ['file_path', 'path', 'filePath'], cat: ['file_path', 'path'], read_file: ['file_path', 'path'],
-  write: ['file_path', 'path'], edit: ['file_path', 'path'], replace: ['file_path', 'path'],
-  write_file: ['file_path', 'path'], patch: ['file_path', 'path'],
+  bash: ['command'],
+  exec: ['command'],
+  run_shell_command: ['command'],
+  shell: ['command'],
+  read: ['file_path', 'path', 'filePath'],
+  cat: ['file_path', 'path'],
+  read_file: ['file_path', 'path'],
+  write: ['file_path', 'path'],
+  edit: ['file_path', 'path'],
+  replace: ['file_path', 'path'],
+  write_file: ['file_path', 'path'],
+  patch: ['file_path', 'path'],
   notebookedit: ['notebook_path'],
-  grep: ['pattern'], search: ['pattern', 'query'], ripgrep: ['pattern'],
-  glob: ['pattern'], find: ['pattern', 'path'], list_files: ['pattern', 'path'],
-  websearch: ['query'], web_search: ['query'], google_search: ['query'],
-  webfetch: ['url'], web_fetch: ['url'], fetch: ['url'],
+  grep: ['pattern'],
+  search: ['pattern', 'query'],
+  ripgrep: ['pattern'],
+  glob: ['pattern'],
+  find: ['pattern', 'path'],
+  list_files: ['pattern', 'path'],
+  websearch: ['query'],
+  web_search: ['query'],
+  google_search: ['query'],
+  webfetch: ['url'],
+  web_fetch: ['url'],
+  fetch: ['url'],
   agent: ['description', 'subagent_type'],
   external_agent_run: ['description', 'agent_type'],
   mcp__external_agent__external_agent_run: ['description', 'agent_type'],
 }
 
 const FALLBACK_FIELDS = [
-  'command', 'file_path', 'path', 'pattern', 'query',
-  'url', 'description', 'notebook_path', 'skill',
+  'command',
+  'file_path',
+  'path',
+  'pattern',
+  'query',
+  'url',
+  'description',
+  'notebook_path',
+  'skill',
 ]
 
 function formatToolName(name: string): string {
@@ -308,7 +349,9 @@ function getRecord(value: unknown): Record<string, unknown> | undefined {
     try {
       const parsed = JSON.parse(value)
       if (typeof parsed === 'object' && parsed !== null) return parsed as Record<string, unknown>
-    } catch { /* not JSON */ }
+    } catch {
+      /* not JSON */
+    }
   }
   return undefined
 }

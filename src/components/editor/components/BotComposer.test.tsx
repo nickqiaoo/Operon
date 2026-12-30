@@ -24,24 +24,55 @@ it('clears native settings when entering a bot and keeps the attachment button o
   const model = { id: 'm', label: 'Astra', provider: 'codex', providerId: 'codex', group: 'Codex', hasThinking: true }
   function Composer({ bot }: { bot: boolean }) {
     const { textInput, attachments } = usePromptInputController()
-    return <ChatInputArea floating botManaged={bot}
-      input={textInput.value} setInput={textInput.setInput} attachments={attachments} onSubmit={vi.fn()}
-      status="ready" onStop={vi.fn()} isGenerating={false}
-      model={model.id} selectedModel={model} availableModels={[model]} setModel={changeSettings}
-      modeOptions={[{ value: 'default', label: 'Default' }]} currentMode="default" setMode={changeSettings}
-      thinkingEffort="high" thinkingEffortOptions={[{ value: 'high', label: 'High' }]} setThinkingEffort={changeSettings}
-      serviceTierOptions={[{ value: 'fast', label: 'Fast' }]} currentServiceTier="" toggleFastMode={changeSettings}
-      slashCommands={[]} goalSupported onToggleGoal={changeSettings} onTogglePlan={changeSettings}
-    />
+    return (
+      <ChatInputArea
+        floating
+        botManaged={bot}
+        input={textInput.value}
+        setInput={textInput.setInput}
+        attachments={attachments}
+        onSubmit={vi.fn()}
+        status="ready"
+        onStop={vi.fn()}
+        isGenerating={false}
+        model={model.id}
+        selectedModel={model}
+        availableModels={[model]}
+        setModel={changeSettings}
+        modeOptions={[{ value: 'default', label: 'Default' }]}
+        currentMode="default"
+        setMode={changeSettings}
+        thinkingEffort="high"
+        thinkingEffortOptions={[{ value: 'high', label: 'High' }]}
+        setThinkingEffort={changeSettings}
+        serviceTierOptions={[{ value: 'fast', label: 'Fast' }]}
+        currentServiceTier=""
+        toggleFastMode={changeSettings}
+        slashCommands={[]}
+        goalSupported
+        onToggleGoal={changeSettings}
+        onTogglePlan={changeSettings}
+      />
+    )
   }
-  const render = (bot: boolean) => act(() => root.render(<IntlProvider locale="en"><QueryClientProvider client={client}>
-    <PromptInputProvider initialInput="Draft"><Composer bot={bot} /></PromptInputProvider>
-  </QueryClientProvider></IntlProvider>))
-  const nativeProps = (): ComponentProps<typeof NativePromptComposer> => vi.mocked(NativePromptComposer).mock.lastCall![0]
+  const render = (bot: boolean) =>
+    act(() =>
+      root.render(
+        <IntlProvider locale="en">
+          <QueryClientProvider client={client}>
+            <PromptInputProvider initialInput="Draft">
+              <Composer bot={bot} />
+            </PromptInputProvider>
+          </QueryClientProvider>
+        </IntlProvider>,
+      ),
+    )
+  const nativeProps = (): ComponentProps<typeof NativePromptComposer> =>
+    vi.mocked(NativePromptComposer).mock.lastCall![0]
   try {
     vi.mocked(hasNativeComposer).mockReturnValue(true)
     render(false)
-    expect(nativeProps().menu?.map(item => item.id)).toEqual(['models', 'thinking', 'mode', 'fast', 'goal', 'plan'])
+    expect(nativeProps().menu?.map((item) => item.id)).toEqual(['models', 'thinking', 'mode', 'fast', 'goal', 'plan'])
     render(true)
     expect(nativeProps().menu).toEqual([])
     expect(nativeProps().modelTitle).toBeUndefined()

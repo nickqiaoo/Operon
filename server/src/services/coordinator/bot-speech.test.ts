@@ -7,7 +7,9 @@ import { sendToUser, withBotSpeech } from './bot-speech.js'
 
 const CHAT = 42
 const text = (id: string, value: string, end: Record<string, unknown> = {}): RuntimeStreamPart[] => [
-  { type: 'text-start', id }, { type: 'text-delta', id, text: value }, { type: 'text-end', id, ...end } as RuntimeStreamPart,
+  { type: 'text-start', id },
+  { type: 'text-delta', id, text: value },
+  { type: 'text-end', id, ...end } as RuntimeStreamPart,
 ]
 const usage = { inputTokens: 1, outputTokens: 1, totalTokens: 2 }
 const finish = (unified: 'stop' | 'error' = 'stop') =>
@@ -17,7 +19,10 @@ type Step = RuntimeStreamPart | RuntimeStreamPart[] | (() => void | Promise<void
 
 function session(steps: Step[], respond = vi.fn(() => true)): AgentSession {
   return {
-    id: 's', abort: () => undefined, close: async () => undefined, respond,
+    id: 's',
+    abort: () => undefined,
+    close: async () => undefined,
+    respond,
     send: async function* () {
       yield { type: 'start' } as RuntimeStreamPart
       for (const step of steps) {
@@ -28,19 +33,33 @@ function session(steps: Step[], respond = vi.fn(() => true)): AgentSession {
   }
 }
 
-async function run(steps: Step[], { showErrors = true, respond }: { showErrors?: boolean; respond?: ReturnType<typeof vi.fn<() => boolean>> } = {}) {
+async function run(
+  steps: Step[],
+  { showErrors = true, respond }: { showErrors?: boolean; respond?: ReturnType<typeof vi.fn<() => boolean>> } = {},
+) {
   const { done } = runAgentTurn(withBotSpeech(session(steps, respond), CHAT, { showErrors }), {
-    requestId: 'r', input: 'hi', signal: new AbortController().signal, assistantMessageId: 'm', originalMessages: [],
+    requestId: 'r',
+    input: 'hi',
+    signal: new AbortController().signal,
+    assistantMessageId: 'm',
+    originalMessages: [],
   })
   return (await done).message
 }
-const said = (message: UIMessage) => message.parts.flatMap(part => part.type === 'text' ? [part.text] : [])
-const kept = (message: UIMessage) => message.parts.flatMap(part => part.type === 'reasoning' ? [part.text] : [])
+const said = (message: UIMessage) => message.parts.flatMap((part) => (part.type === 'text' ? [part.text] : []))
+const kept = (message: UIMessage) => message.parts.flatMap((part) => (part.type === 'reasoning' ? [part.text] : []))
 const say = (value: string) => () => sendToUser(CHAT, { text: value })
 
 describe('Bot speech', () => {
   it('shows what was sent, as often as it was sent, and keeps the rest private', async () => {
-    const message = await run([text('a', 'Let me look'), say('On it'), text('b', 'Found it'), say('It rains'), text('c', 'Told them'), finish()])
+    const message = await run([
+      text('a', 'Let me look'),
+      say('On it'),
+      text('b', 'Found it'),
+      say('It rains'),
+      text('c', 'Told them'),
+      finish(),
+    ])
     expect(said(message)).toEqual(['On it', 'It rains'])
     expect(message.parts.filter(isSentText)).toHaveLength(2)
     expect(kept(message)).toEqual(['Let me look', 'Found it', 'Told them'])
@@ -58,12 +77,23 @@ describe('Bot speech', () => {
 
   it('does not hold a message back while another tool is still running', async () => {
     let release = () => {}
-    const slow = new Promise<void>(resolve => { release = resolve })
-    const seen: string[] = []
-    const { done } = runAgentTurn(withBotSpeech(session([say('Working on it'), () => slow, finish()]), CHAT, { showErrors: true }), {
-      requestId: 'r', input: 'hi', signal: new AbortController().signal, assistantMessageId: 'm', originalMessages: [],
-      onChunk: chunk => { if (chunk.type === 'text-delta') seen.push(chunk.delta) },
+    const slow = new Promise<void>((resolve) => {
+      release = resolve
     })
+    const seen: string[] = []
+    const { done } = runAgentTurn(
+      withBotSpeech(session([say('Working on it'), () => slow, finish()]), CHAT, { showErrors: true }),
+      {
+        requestId: 'r',
+        input: 'hi',
+        signal: new AbortController().signal,
+        assistantMessageId: 'm',
+        originalMessages: [],
+        onChunk: (chunk) => {
+          if (chunk.type === 'text-delta') seen.push(chunk.delta)
+        },
+      },
+    )
     await vi.waitFor(() => expect(seen).toEqual(['Working on it']))
     release()
     await done
@@ -88,13 +118,24 @@ describe('Bot speech', () => {
   })
 
   it('needs no approval to speak, however the agent names the tool', async () => {
-    const approval = (toolName: string) => ({
-      type: 'tool-approval-request', approvalId: toolName, toolCall: { type: 'tool-call', toolCallId: 'c', toolName, input: {} },
-    }) as unknown as RuntimeStreamPart
+    const approval = (toolName: string) =>
+      ({
+        type: 'tool-approval-request',
+        approvalId: toolName,
+        toolCall: { type: 'tool-call', toolCallId: 'c', toolName, input: {} },
+      }) as unknown as RuntimeStreamPart
     const seen: string[] = []
     const respond = vi.fn(() => true)
-    const names = ['mcp__bot_message__send_to_user', 'bot_message_send_to_user', 'send_to_user (bot_message MCP Server)', 'Bash', 'resend_to_users']
-    for await (const part of withBotSpeech(session(names.map(approval), respond), CHAT, { showErrors: true }).send('hi')) {
+    const names = [
+      'mcp__bot_message__send_to_user',
+      'bot_message_send_to_user',
+      'send_to_user (bot_message MCP Server)',
+      'Bash',
+      'resend_to_users',
+    ]
+    for await (const part of withBotSpeech(session(names.map(approval), respond), CHAT, { showErrors: true }).send(
+      'hi',
+    )) {
       if (part.type === 'tool-approval-request') seen.push(part.approvalId)
     }
     expect(seen).toEqual(['Bash', 'resend_to_users'])
@@ -103,7 +144,11 @@ describe('Bot speech', () => {
 
   it('tells the model when a message could not be sent', async () => {
     expect(() => sendToUser(CHAT, { text: 'Too late' })).toThrow('Not sent')
-    await run([() => expect(() => sendToUser(CHAT, { text: ' ' })).toThrow(), () => expect(() => sendToUser(7, { text: 'x' })).toThrow('Not sent'), finish()])
+    await run([
+      () => expect(() => sendToUser(CHAT, { text: ' ' })).toThrow(),
+      () => expect(() => sendToUser(7, { text: 'x' })).toThrow('Not sent'),
+      finish(),
+    ])
     expect(() => sendToUser(CHAT, { text: 'Too late' })).toThrow('Not sent')
   })
 

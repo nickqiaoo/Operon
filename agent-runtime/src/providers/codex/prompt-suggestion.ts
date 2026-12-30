@@ -19,7 +19,10 @@ Write it in the user's voice and language, as short as they usually write: one r
 
 /** The suggestion in the model's answer, or null when it offered none. */
 export function parsePromptSuggestion(text: string | null): string | null {
-  const suggestion = text?.trim().replace(/^(["'“「])(.*)["'”」]$/s, '$2').trim()
+  const suggestion = text
+    ?.trim()
+    .replace(/^(["'“「])(.*)["'”」]$/s, '$2')
+    .trim()
   if (!suggestion || /^none\.?$/i.test(suggestion)) return null
   // Not a message the user would type: the model answered instead of predicting.
   if (suggestion.length > MAX_SUGGESTION_LENGTH || suggestion.includes('\n')) return null

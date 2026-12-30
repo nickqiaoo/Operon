@@ -12,40 +12,66 @@ test.beforeEach(async () => {
   await resetServerState()
 })
 
-test('the viewer steps through every image of the conversation, whatever row they are on', async ({ page }, testInfo) => {
+test('the viewer steps through every image of the conversation, whatever row they are on', async ({
+  page,
+}, testInfo) => {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'operon-image-set-'))
   const [first, second] = [join(root, 'first.png'), join(root, 'second.png')]
   for (const file of [first, second]) writeFileSync(file, Buffer.from(PNG_BASE64, 'base64'))
   const gone = join(root, 'gone.png')
   const read = (toolCallId: string, path: string) => ({
-    type: 'dynamic-tool', toolName: 'Read', toolCallId, state: 'output-available', input: { file_path: path }, output: '[image]',
+    type: 'dynamic-tool',
+    toolName: 'Read',
+    toolCallId,
+    state: 'output-available',
+    input: { file_path: path },
+    output: '[image]',
   })
 
-  const { project } = await (await page.request.post(`${apiUrl}/projects`, { data: { name: 'Image Repo', rootPath: root } })).json() as { project: Project }
-  const { workspace } = await (await page.request.post(`${apiUrl}/projects/${project.id}/workspaces`, { data: { name: 'repo-main', branchName: 'main', worktreePath: root } })).json() as { workspace: Workspace }
-  await page.request.post(`${apiUrl}/chat-history`, { data: {
-    providerId: 'fake', model: 'fake-1', workspaceId: workspace.id, tp: 'chat', title: 'Image set',
-    messages: [
-      { id: 'user-1', role: 'user', parts: [
-        { type: 'file', mediaType: 'image/png', filename: 'mine.png', url: `data:image/png;base64,${PNG_BASE64}` },
-        { type: 'text', text: 'Compare them' },
-      ] },
-      { id: 'assistant-1', role: 'assistant', parts: [
-        read('r1', first),
-        { type: 'text', text: 'The first one is fine.' },
-        read('r2', gone),
-        { type: 'text', text: 'Now the next.' },
-        read('r3', second),
-        { type: 'text', text: 'All done.' },
-      ] },
-    ],
-  } })
+  const { project } = (await (
+    await page.request.post(`${apiUrl}/projects`, { data: { name: 'Image Repo', rootPath: root } })
+  ).json()) as { project: Project }
+  const { workspace } = (await (
+    await page.request.post(`${apiUrl}/projects/${project.id}/workspaces`, {
+      data: { name: 'repo-main', branchName: 'main', worktreePath: root },
+    })
+  ).json()) as { workspace: Workspace }
+  await page.request.post(`${apiUrl}/chat-history`, {
+    data: {
+      providerId: 'fake',
+      model: 'fake-1',
+      workspaceId: workspace.id,
+      tp: 'chat',
+      title: 'Image set',
+      messages: [
+        {
+          id: 'user-1',
+          role: 'user',
+          parts: [
+            { type: 'file', mediaType: 'image/png', filename: 'mine.png', url: `data:image/png;base64,${PNG_BASE64}` },
+            { type: 'text', text: 'Compare them' },
+          ],
+        },
+        {
+          id: 'assistant-1',
+          role: 'assistant',
+          parts: [
+            read('r1', first),
+            { type: 'text', text: 'The first one is fine.' },
+            read('r2', gone),
+            { type: 'text', text: 'Now the next.' },
+            read('r3', second),
+            { type: 'text', text: 'All done.' },
+          ],
+        },
+      ],
+    },
+  })
   await page.reload()
   const workspaceRow = page.getByText('repo-main').first()
   if (!(await workspaceRow.isVisible())) await page.getByText('Image Repo').first().click()
   await workspaceRow.click()
-  await page.getByRole('button', { name: 'Chat history' }).click()
-  await page.getByText('Image set').first().click()
+  await page.getByTestId(`workspace-chats-${workspace.id}`).getByRole('button', { name: 'Image set' }).click()
 
   const trigger = page.getByTestId('reply-image-gallery').getByRole('button', { name: 'Preview second.png' })
   await trigger.click()

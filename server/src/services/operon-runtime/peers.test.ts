@@ -12,18 +12,30 @@ const mocks = vi.hoisted(() => ({
   settings: vi.fn(),
 }))
 vi.mock('../ai/state.js', () => ({
-  getChatStorage: () => ({ findChatBySessionId: mocks.chat, getChatMeta: mocks.chatMeta, createChat: mocks.createChat }),
+  getChatStorage: () => ({
+    findChatBySessionId: mocks.chat,
+    getChatMeta: mocks.chatMeta,
+    createChat: mocks.createChat,
+  }),
   getProjectStorage: () => null,
   getSessionManager: () => ({ findBySessionId: mocks.record }),
 }))
-vi.mock('../mcp-config.js', () => ({ resolveMcpServersForSession: mocks.mcp, userMcpServersForCli: () => ({ user: { url: 'http://localhost/user' } }) }))
+vi.mock('../mcp-config.js', () => ({
+  resolveMcpServersForSession: mocks.mcp,
+  userMcpServersForCli: () => ({ user: { url: 'http://localhost/user' } }),
+}))
 vi.mock('./plugins.js', () => ({ ensurePluginsLoaded: mocks.plugins }))
 
 import { configurePeersHost, createTeammateChat, restoredMcpServers } from './peers.js'
 
 const recipient: AgentRef = {
-  agentId: 'lead', sessionId: 'recipient-session', kind: 'session', type: 'lead',
-  address: 'main', status: 'parked', labels: [],
+  agentId: 'lead',
+  sessionId: 'recipient-session',
+  kind: 'session',
+  type: 'lead',
+  address: 'main',
+  status: 'parked',
+  labels: [],
 }
 
 beforeEach(() => {
@@ -33,7 +45,11 @@ beforeEach(() => {
   mocks.record.mockReturnValue(undefined)
   mocks.plugins.mockResolvedValue(undefined)
   mocks.mcp.mockReturnValue({ operon_cua_repl: { url: 'http://localhost/current-port/chat/42' } })
-  mocks.settings.mockResolvedValue({ schema: { type: 'object' }, value: { types: { coder: { title: 'Coder' } } }, issues: [] })
+  mocks.settings.mockResolvedValue({
+    schema: { type: 'object' },
+    value: { types: { coder: { title: 'Coder' } } },
+    issues: [],
+  })
   const harness = { extensions: { getSettings: mocks.settings } } as unknown as Harness
   configurePeersHost({ harness: () => harness })
 })
@@ -78,40 +94,75 @@ describe('peer session restoration', () => {
 })
 
 describe('teammate chat rows', () => {
-  const member: TeammateIdentity = { agentId: 'team:lead-session:crew/c1', name: 'c1', team: 'team:lead-session:crew', type: 'coder', creatorSessionId: 'lead-session' }
+  const member: TeammateIdentity = {
+    agentId: 'team:lead-session:crew/c1',
+    name: 'c1',
+    team: 'team:lead-session:crew',
+    type: 'coder',
+    creatorSessionId: 'lead-session',
+  }
   const session = { id: 'teammate-session', modelSetting: 'anthropic/claude-sonnet-5-5' } as unknown as HarnessSession
 
   it('files the teammate under its lead, titled by its type and on the model it runs', async () => {
-    mocks.chat.mockImplementation((id: string) => id === 'lead-session' ? { id: 5, workspaceId: 9 } : undefined)
+    mocks.chat.mockImplementation((id: string) => (id === 'lead-session' ? { id: 5, workspaceId: 9 } : undefined))
     await createTeammateChat(session, member, { id: 'lead-session' }, async () => 'fallback/model')
-    expect(mocks.createChat).toHaveBeenCalledWith(expect.objectContaining({
-      tp: 'teammate',
-      title: 'c1 · Coder',
-      workspaceId: 9,
-      model: 'anthropic/claude-sonnet-5-5',
-      sessionId: 'teammate-session',
-      metadata: { peer: { name: 'c1', team: 'team:lead-session:crew', type: 'coder', creatorSessionId: 'lead-session', leadChatId: 5 } },
-    }))
+    expect(mocks.createChat).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tp: 'teammate',
+        title: 'c1 · Coder',
+        workspaceId: 9,
+        model: 'anthropic/claude-sonnet-5-5',
+        sessionId: 'teammate-session',
+        metadata: {
+          peer: {
+            name: 'c1',
+            team: 'team:lead-session:crew',
+            type: 'coder',
+            creatorSessionId: 'lead-session',
+            leadChatId: 5,
+          },
+        },
+      }),
+    )
   })
 
   it('finds the lead through the session manager on its first turn', async () => {
-    mocks.record.mockImplementation((id: string) => id === 'lead-session' ? { chatId: 6 } : undefined)
-    const environments = { sshEnvironment: { id: 'build', name: 'Build' }, additionalSshEnvironments: [{ id: 'local', name: 'Local', cwd: '/workspace' }] }
-    mocks.chatMeta.mockImplementation((id: number) => id === 6 ? { workspaceId: 3, metadata: environments } : undefined)
+    mocks.record.mockImplementation((id: string) => (id === 'lead-session' ? { chatId: 6 } : undefined))
+    const environments = {
+      sshEnvironment: { id: 'build', name: 'Build' },
+      additionalSshEnvironments: [{ id: 'local', name: 'Local', cwd: '/workspace' }],
+    }
+    mocks.chatMeta.mockImplementation((id: number) =>
+      id === 6 ? { workspaceId: 3, metadata: environments } : undefined,
+    )
     await createTeammateChat(session, member, undefined, async () => 'fallback/model')
     // The root is the lead's; the other environments come from the lead's declaration when the
     // teammate's session opens, so the row does not copy them.
-    expect(mocks.createChat).toHaveBeenCalledWith(expect.objectContaining({ workspaceId: 3, metadata: { sshEnvironment: environments.sshEnvironment, peer: expect.objectContaining({ leadChatId: 6 }) } }))
+    expect(mocks.createChat).toHaveBeenCalledWith(
+      expect.objectContaining({
+        workspaceId: 3,
+        metadata: { sshEnvironment: environments.sshEnvironment, peer: expect.objectContaining({ leadChatId: 6 }) },
+      }),
+    )
   })
 
   it('falls back to the type key and the default model', async () => {
     mocks.settings.mockResolvedValue({ schema: { type: 'object' }, value: {}, issues: [] })
-    await createTeammateChat({ id: 'teammate-session', modelSetting: undefined } as unknown as HarnessSession, member, undefined, async () => 'fallback/model')
-    expect(mocks.createChat).toHaveBeenCalledWith(expect.objectContaining({ title: 'c1 · coder', model: 'fallback/model' }))
+    await createTeammateChat(
+      { id: 'teammate-session', modelSetting: undefined } as unknown as HarnessSession,
+      member,
+      undefined,
+      async () => 'fallback/model',
+    )
+    expect(mocks.createChat).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'c1 · coder', model: 'fallback/model' }),
+    )
   })
 
   it('throws when the row cannot be made, so the spawn is rolled back', async () => {
-    mocks.createChat.mockImplementation(() => { throw new Error('disk full') })
+    mocks.createChat.mockImplementation(() => {
+      throw new Error('disk full')
+    })
     await expect(createTeammateChat(session, member, undefined, async () => 'm')).rejects.toThrow('disk full')
   })
 })

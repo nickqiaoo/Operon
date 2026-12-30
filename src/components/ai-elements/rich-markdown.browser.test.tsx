@@ -46,26 +46,34 @@ test('activates only a matching program and preserves local state through stream
   const body = fence + 'ui\n<title>First</title>\n' + fence + '\n\n' + fence + 'ui\n' + fallback + '\n' + fence
   const id = crypto.randomUUID()
   const program = (revision: number): UiProgram => ({
-    id, revision, ordinal: 1, fallback,
+    id,
+    revision,
+    ordinal: 1,
+    fallback,
     program: `const reply = (useState, h) => {
       const [n, set] = useState(3)
       return h("col", null, h("slider", {label:"Runners", min:1, max:12, value:n, onChange:set})
         ${revision === 1 ? '' : ',h("text", null, n * 2, " tasks"), h("button", {onClick:()=>set(3)}, "Reset")'})
     }`,
   })
-  const render = (block?: UiProgram, key = 0) => act(async () => {
-    const done = block?.revision === 2
-    root.render(<MessageResponse key={key} mode="streaming" isAnimating={!done} uiPrograms={block && [block]}>
-      {done ? body + '\n\nAfter' : body}
-    </MessageResponse>)
-  })
+  const render = (block?: UiProgram, key = 0) =>
+    act(async () => {
+      const done = block?.revision === 2
+      root.render(
+        <MessageResponse key={key} mode="streaming" isAnimating={!done} uiPrograms={block && [block]}>
+          {done ? body + '\n\nAfter' : body}
+        </MessageResponse>,
+      )
+    })
   const slider = () => container.querySelector<HTMLInputElement>('input[type=range]')
   const waitForText = async (text: string) => {
     // Worker messages can arrive between Vitest's polling intervals. Keep
     // React inside act until the resulting frame has actually been painted.
     const end = performance.now() + 5500
     while (!container.textContent?.includes(text) && performance.now() < end) {
-      await act(async () => { await new Promise(requestAnimationFrame) })
+      await act(async () => {
+        await new Promise(requestAnimationFrame)
+      })
     }
     expect(container.textContent).toContain(text)
   }
@@ -99,12 +107,21 @@ test('activates only a matching program and preserves local state through stream
 
 test('defers distant blocks of a long reply without remounting prose or moving the chat tail', async () => {
   container.style.cssText = 'height: 300px; overflow: auto; width: 360px'
-  const reply = Array.from({ length: 140 }, (_, i) => `**Paragraph ${i}.** ${'Long reply text. '.repeat(8)}`).join('\n\n')
-  const render = (text: string, active: boolean) => act(async () => {
-    root.render(<MessageResponse mode="streaming" isAnimating={active}>{text}</MessageResponse>)
-  })
+  const reply = Array.from({ length: 140 }, (_, i) => `**Paragraph ${i}.** ${'Long reply text. '.repeat(8)}`).join(
+    '\n\n',
+  )
+  const render = (text: string, active: boolean) =>
+    act(async () => {
+      root.render(
+        <MessageResponse mode="streaming" isAnimating={active}>
+          {text}
+        </MessageResponse>,
+      )
+    })
   await render(reply, true)
-  await act(async () => { await import('./words-message-markdown') })
+  await act(async () => {
+    await import('./words-message-markdown')
+  })
   await expect.poll(() => container.querySelectorAll('p').length).toBe(140)
   const first = container.querySelector('p')!
   expect(getComputedStyle(first).contentVisibility).toBe('visible')
@@ -123,25 +140,28 @@ test('defers distant blocks of a long reply without remounting prose or moving t
 })
 
 test('opens relative chat links and local images inside the source workspace only', async () => {
-  const render = (directory: string, source?: string | null) => act(async () => {
-    root.render(
-      <QueryClientProvider client={queryClient}>
-        <ChatDirectoryProvider value={directory}>
-          <CitationRootProvider value={source}>
-            <FileOpenProvider value={openFile}>
-              <MessageResponse>
-                {'[Report](./docs/report.md#results) [Code](src/app.ts#L42) ![Card](./card.png) [Escape](../outside.md)'}
-              </MessageResponse>
-            </FileOpenProvider>
-          </CitationRootProvider>
-        </ChatDirectoryProvider>
-      </QueryClientProvider>,
-    )
-  })
+  const render = (directory: string, source?: string | null) =>
+    act(async () => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <ChatDirectoryProvider value={directory}>
+            <CitationRootProvider value={source}>
+              <FileOpenProvider value={openFile}>
+                <MessageResponse>
+                  {
+                    '[Report](./docs/report.md#results) [Code](src/app.ts#L42) ![Card](./card.png) [Escape](../outside.md)'
+                  }
+                </MessageResponse>
+              </FileOpenProvider>
+            </CitationRootProvider>
+          </ChatDirectoryProvider>
+        </QueryClientProvider>,
+      )
+    })
   await render('/repo')
   const links = () => container.querySelectorAll<HTMLAnchorElement>('a[data-markdown="a"]')
   await expect.poll(() => links().length).toBe(4)
-  links().forEach(link => link.click())
+  links().forEach((link) => link.click())
   expect(openFile).toHaveBeenCalledTimes(3)
   expect(openFile).toHaveBeenCalledWith('/repo/docs/report.md', { heading: 'results' })
   expect(openFile).toHaveBeenCalledWith('/repo/src/app.ts', { line: 42 })
@@ -155,13 +175,14 @@ test('opens relative chat links and local images inside the source workspace onl
 })
 
 test('keeps streamed code current when the source boundaries stay the same', async () => {
-  const render = (code: string, isAnimating = true) => act(async () => {
-    root.render(
-      <MessageResponse mode="streaming" isAnimating={isAnimating}>
-        {fence + 'ts\n' + code + '\n' + fence}
-      </MessageResponse>,
-    )
-  })
+  const render = (code: string, isAnimating = true) =>
+    act(async () => {
+      root.render(
+        <MessageResponse mode="streaming" isAnimating={isAnimating}>
+          {fence + 'ts\n' + code + '\n' + fence}
+        </MessageResponse>,
+      )
+    })
   const visibleCode = () => container.querySelector('pre')?.textContent
   await render('{ chatId: 123')
   await expect.poll(visibleCode).toContain('{ chatId: 123')
@@ -174,15 +195,16 @@ test('keeps streamed code current when the source boundaries stay the same', asy
 
 test('adds clickable citations and incremental charts without replacing the Words root or prose', async () => {
   const queryClient = new QueryClient()
-  const render = (source: string, isAnimating = true) => act(async () => {
-    root.render(
-      <QueryClientProvider client={queryClient}>
-        <FileOpenProvider value={openFile}>
-          <MessageResponse isAnimating={isAnimating}>{source}</MessageResponse>
-        </FileOpenProvider>
-      </QueryClientProvider>,
-    )
-  })
+  const render = (source: string, isAnimating = true) =>
+    act(async () => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <FileOpenProvider value={openFile}>
+            <MessageResponse isAnimating={isAnimating}>{source}</MessageResponse>
+          </FileOpenProvider>
+        </QueryClientProvider>,
+      )
+    })
   const prefix = 'Prose stays here.\n\n'
   await render(prefix)
   await expect.poll(() => container.querySelector('[data-markdown="root"] p')?.textContent).toBe('Prose stays here.')
@@ -198,7 +220,10 @@ test('adds clickable citations and incremental charts without replacing the Word
   chip?.click()
   expect(openFile).toHaveBeenCalledWith('/tmp/a.ts', { line: 42 })
 
-  await render(prefix + citation + chart + '<metric label="RAM" value="25"/>\n</row>\n' + fence + '\n\nAfter it.', false)
+  await render(
+    prefix + citation + chart + '<metric label="RAM" value="25"/>\n</row>\n' + fence + '\n\nAfter it.',
+    false,
+  )
   expect(container.querySelector('[data-markdown="root"]')).toBe(markdownRoot)
   expect(markdownRoot?.querySelector('p')).toBe(paragraph)
   expect(container.querySelector('[data-ui-block]')).toBe(chartNode)
@@ -210,40 +235,51 @@ test('adds clickable citations and incremental charts without replacing the Word
 test('renders a streamed visualization from the chat machine in place, inside the HTML sandbox', async () => {
   const api = apiFor('viz-host')
   const stat = vi.spyOn(api, 'stat').mockResolvedValue({ isFile: true, isDirectory: false, size: 128, mtime: '' })
-  const read = vi.spyOn(api, 'readVisualization').mockResolvedValue(
-    '<div id="plot"></div><script>document.getElementById("plot").style.height = "317px"</script>',
-  )
+  const read = vi
+    .spyOn(api, 'readVisualization')
+    .mockResolvedValue('<div id="plot"></div><script>document.getElementById("plot").style.height = "317px"</script>')
   const client = new QueryClient()
-  const render = (text: string, streaming = false, enabled = true) => act(async () => {
-    root.render(
-      <IntlProvider locale="en">
-        <QueryClientProvider client={client}>
-          <ChatApiProvider nodeId="viz-host">
-            <ChatDirectoryProvider value="/project">
-              <FileOpenProvider value={enabled ? openFile : null}>
-                <MessageResponse mode="streaming" isAnimating={streaming}>{text}</MessageResponse>
-              </FileOpenProvider>
-            </ChatDirectoryProvider>
-          </ChatApiProvider>
-        </QueryClientProvider>
-      </IntlProvider>,
-    )
-  })
+  const render = (text: string, streaming = false, enabled = true) =>
+    act(async () => {
+      root.render(
+        <IntlProvider locale="en">
+          <QueryClientProvider client={client}>
+            <ChatApiProvider nodeId="viz-host">
+              <ChatDirectoryProvider value="/project">
+                <FileOpenProvider value={enabled ? openFile : null}>
+                  <MessageResponse mode="streaming" isAnimating={streaming}>
+                    {text}
+                  </MessageResponse>
+                </FileOpenProvider>
+              </ChatDirectoryProvider>
+            </ChatApiProvider>
+          </QueryClientProvider>
+        </IntlProvider>,
+      )
+    })
   const path = '/project/dist/visualize/agent_loop.html'
   const token = '\ue200visualize\ue202' + JSON.stringify({ path, title: 'Agent loop', mode: 'wide' }) + '\ue201'
   const before = 'Before\n\n'
   // Flush the async file query and the sandbox's size messages inside act.
-  const settle = async (check: () => void) => vi.waitFor(async () => {
-    await act(async () => { await new Promise(requestAnimationFrame) })
-    check()
-  }, { timeout: 3000, interval: 1 })
+  const settle = async (check: () => void) =>
+    vi.waitFor(
+      async () => {
+        await act(async () => {
+          await new Promise(requestAnimationFrame)
+        })
+        check()
+      },
+      { timeout: 3000, interval: 1 },
+    )
   try {
     await render(before + token.slice(0, -1), true)
     await expect.poll(() => container.querySelector('p')?.textContent).toBe('Before')
     expect(container.textContent).not.toContain('visualize')
     expect(stat).not.toHaveBeenCalled()
     await render(before + token, true)
-    await act(async () => { await import('./visualize-block') })
+    await act(async () => {
+      await import('./visualize-block')
+    })
     await settle(() => expect(container.querySelector('iframe')?.parentElement?.style.height).toBe('317px'))
     const frame = container.querySelector('iframe')!
     expect(frame.title).toBe('Agent loop')
@@ -258,7 +294,9 @@ test('renders a streamed visualization from the chat machine in place, inside th
     expect(read).toHaveBeenCalledTimes(1)
 
     read.mockResolvedValueOnce('<div style="height:190px">Updated</div>')
-    await act(async () => { await client.invalidateQueries({ queryKey: ['fs'] }) })
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ['fs'] })
+    })
     await settle(() => expect(frame.parentElement?.style.height).toBe('190px'))
     expect(frame.srcdoc).toContain('Updated')
 
@@ -281,9 +319,17 @@ test('renders a streamed visualization from the chat machine in place, inside th
 
 test('renders duplicate heading anchors, single line breaks and sanitized HTML in previews', async () => {
   const content = [
-    '## Read me', '', 'First line', 'Second line', '', '## Read me', '',
-    'Press <kbd>Enter</kbd><br>Now.', '',
-    '<details><summary>More</summary><p>Details</p></details>', '',
+    '## Read me',
+    '',
+    'First line',
+    'Second line',
+    '',
+    '## Read me',
+    '',
+    'Press <kbd>Enter</kbd><br>Now.',
+    '',
+    '<details><summary>More</summary><p>Details</p></details>',
+    '',
     '<script>throw new Error("forbidden")</script>',
   ].join('\n')
   await act(async () => root.render(<MarkdownRenderer content={content} breaks />))
@@ -300,28 +346,42 @@ test('shows HTML that would render to nothing as its text', async () => {
   await act(async () => root.render(<MarkdownRenderer content={'<p align="center">'} />))
   await expect.poll(() => container.textContent?.trim()).toBe('<p align="center">')
 
-  await act(async () => root.render(<MarkdownRenderer content={'<p align="center"><img src="https://example.com/logo.png"></p>'} />))
+  await act(async () =>
+    root.render(<MarkdownRenderer content={'<p align="center"><img src="https://example.com/logo.png"></p>'} />),
+  )
   await expect.poll(() => container.querySelector('img')).not.toBeNull()
   expect(container.textContent).not.toContain('<p')
 })
 
 test('offers Mermaid download, zoom and expanded view within the Words reply', async () => {
   const source = fence + 'mermaid\nflowchart LR\n A[Start] --> B[End]\n' + fence
-  await act(async () => root.render(<IntlProvider locale="en"><MessageResponse>{source}</MessageResponse></IntlProvider>))
-  await expect.poll(() => container.querySelector('[data-mermaid-block] svg[id^="operon-mermaid-"]'), { timeout: 12000 }).not.toBeNull()
+  await act(async () =>
+    root.render(
+      <IntlProvider locale="en">
+        <MessageResponse>{source}</MessageResponse>
+      </IntlProvider>,
+    ),
+  )
+  await expect
+    .poll(() => container.querySelector('[data-mermaid-block] svg[id^="operon-mermaid-"]'), { timeout: 12000 })
+    .not.toBeNull()
   const downloaded: string[] = []
-  const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+  const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+    this: HTMLAnchorElement,
+  ) {
     downloaded.push(this.download)
   })
   try {
     for (const format of ['SVG', 'PNG']) {
       await act(async () => {
-        container.querySelector('[aria-label="Download diagram"]')?.dispatchEvent(
-          new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
-        )
+        container
+          .querySelector('[aria-label="Download diagram"]')
+          ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
       })
       await expect.poll(() => document.querySelector('[role="menu"]')).not.toBeNull()
-      const item = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((entry) => entry.textContent === format)
+      const item = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
+        (entry) => entry.textContent === format,
+      )
       await act(async () => item?.click())
       await expect.poll(() => downloaded).toContain('diagram.' + format.toLowerCase())
     }
@@ -329,33 +389,49 @@ test('offers Mermaid download, zoom and expanded view within the Words reply', a
     anchorClick.mockRestore()
   }
   await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Zoom in"]')?.click())
-  expect(container.querySelector('[data-mermaid-block] svg[id^="operon-mermaid-"]')?.parentElement?.style.width).toBe('125%')
+  expect(container.querySelector('[data-mermaid-block] svg[id^="operon-mermaid-"]')?.parentElement?.style.width).toBe(
+    '125%',
+  )
   await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Expand diagram"]')?.click())
   await expect.poll(() => document.querySelector('[role="dialog"] svg[id$="-expanded"]')).not.toBeNull()
 })
 
 test('skips offscreen diagrams in a long document only once they have their real height', async () => {
   const diagram = fence + 'mermaid\nflowchart TD\n A[Start] --> B[Middle] --> C[End]\n' + fence
-  const filler = Array.from({ length: 80 }, (_, i) => 'Paragraph ' + i + '. ' + 'Long article text. '.repeat(6)).join('\n\n')
+  const filler = Array.from({ length: 80 }, (_, i) => 'Paragraph ' + i + '. ' + 'Long article text. '.repeat(6)).join(
+    '\n\n',
+  )
   container.style.cssText = 'height:300px;overflow:auto'
-  await act(async () => root.render(<IntlProvider locale="en"><MarkdownRenderer content={filler + '\n\n' + diagram + '\n\n' + filler} /></IntlProvider>))
+  await act(async () =>
+    root.render(
+      <IntlProvider locale="en">
+        <MarkdownRenderer content={filler + '\n\n' + diagram + '\n\n' + filler} />
+      </IntlProvider>,
+    ),
+  )
   const block = () => container.querySelector<HTMLElement>('[data-mermaid-block]')!
-  await expect.poll(() => container.querySelector('[data-mermaid-block] svg[id^="operon-mermaid-"]'), { timeout: 12000 }).not.toBeNull()
+  await expect
+    .poll(() => container.querySelector('[data-mermaid-block] svg[id^="operon-mermaid-"]'), { timeout: 12000 })
+    .not.toBeNull()
   await expect.poll(() => getComputedStyle(block()).contentVisibility).toBe('auto')
   await new Promise(requestAnimationFrame)
   const skipped = block().offsetHeight
   block().scrollIntoView({ block: 'center' })
-  await expect.poll(() => container.querySelector('[data-mermaid-block] svg')!.checkVisibility({ contentVisibilityAuto: true })).toBe(true)
+  await expect
+    .poll(() => container.querySelector('[data-mermaid-block] svg')!.checkVisibility({ contentVisibilityAuto: true }))
+    .toBe(true)
   expect(block().offsetHeight).toBe(skipped)
   expect(skipped).toBeGreaterThan(100)
 })
 
 test('uses Words for reasoning text', async () => {
-  await act(async () => root.render(
-    <Reasoning open isStreaming>
-      <ReasoningContent>Thinking in **Markdown**</ReasoningContent>
-    </Reasoning>,
-  ))
+  await act(async () =>
+    root.render(
+      <Reasoning open isStreaming>
+        <ReasoningContent>Thinking in **Markdown**</ReasoningContent>
+      </Reasoning>,
+    ),
+  )
   await expect.poll(() => container.querySelector('[data-markdown="root"] strong')?.textContent).toBe('Markdown')
 })
 
@@ -365,11 +441,17 @@ test('renders branded chat links with short or authored labels and the original 
   const linear = 'https://linear.app/example/issue/eng-123/fix-login'
   const other = 'https://example.org/report'
   const source = [pr, '[**Review login**](' + issue + ')', linear, other, '`' + issue + '`'].join('\n\n')
-  await act(async () => root.render(<IntlProvider locale="en"><MessageResponse>{source}</MessageResponse></IntlProvider>))
+  await act(async () =>
+    root.render(
+      <IntlProvider locale="en">
+        <MessageResponse>{source}</MessageResponse>
+      </IntlProvider>,
+    ),
+  )
   await expect.poll(() => container.querySelectorAll('a svg').length).toBe(3)
   const links = Array.from(container.querySelectorAll('a'))
-  expect(links.map(link => link.textContent)).toEqual(['PR #11', 'Review login', 'ENG-123', other])
-  expect(links.map(link => link.href)).toEqual([pr, issue, linear, other])
+  expect(links.map((link) => link.textContent)).toEqual(['PR #11', 'Review login', 'ENG-123', other])
+  expect(links.map((link) => link.href)).toEqual([pr, issue, linear, other])
   expect(links[1].querySelector('strong')).not.toBeNull()
   expect(container.querySelector('code')?.textContent).toBe(issue)
 })
@@ -387,15 +469,21 @@ test('ends bare links before Chinese punctuation and keeps surrounding Markdown 
     '`' + example + '`',
     fence + 'md\n' + example + '\n' + fence,
   ].join('\n\n')
-  await act(async () => root.render(<IntlProvider locale="en"><MessageResponse>{source}</MessageResponse></IntlProvider>))
+  await act(async () =>
+    root.render(
+      <IntlProvider locale="en">
+        <MessageResponse>{source}</MessageResponse>
+      </IntlProvider>,
+    ),
+  )
   await expect.poll(() => container.querySelectorAll('a').length).toBe(4)
   const links = Array.from(container.querySelectorAll('a'))
-  expect(links.map(link => link.href)).toEqual([pr, linear, other, encodeURI(authored)])
-  expect(links.map(link => link.textContent)).toEqual(['PR #25', 'ENG-123', other, 'Wiki'])
+  expect(links.map((link) => link.href)).toEqual([pr, linear, other, encodeURI(authored)])
+  expect(links.map((link) => link.textContent)).toEqual(['PR #25', 'ENG-123', other, 'Wiki'])
   expect(container.querySelectorAll('strong a svg')).toHaveLength(2)
   const first = container.querySelector('p')!
   expect(first.textContent).toBe('发版 PR 已开：PR #25（release/1.7.6 → main）。还没有正式发布。')
-  expect(Array.from(first.querySelectorAll('code'), code => code.textContent)).toEqual(['release/1.7.6', 'main'])
+  expect(Array.from(first.querySelectorAll('code'), (code) => code.textContent)).toEqual(['release/1.7.6', 'main'])
   expect(container.querySelectorAll('p code')[2].textContent).toBe(example)
   expect(container.querySelector('pre')?.textContent?.trim()).toBe(example)
 })
@@ -407,14 +495,31 @@ test('renders an actionable branded Open Artifacts link with its artboard target
   const link = container.querySelector('a')!
   expect(link.textContent).toBe('查看海报')
   expect(link.getAttribute('href')).toBe('#operon-app:' + encodeURIComponent(url))
-  queryClient.setQueryData(appCatalog().queryKey, [{
-    id: 'open-artifacts', pluginId: 'open-artifacts', mount: 'open-artifacts',
-    entrypoints: [{ type: 'thread', tool: 'ShowArtifact', uri: 'ui://open-artifacts/view.html' }],
-    resources: [], tools: [], displayModes: {}, declaresApp: true, hasSettings: false, hasMentions: true, capabilities: {},
-  }])
-  useEditorStore.setState({ tabs: [{ id: 'chat-7', chatId: 7, type: 'chat', title: 'Chat', closable: true }], activeTabId: 'chat-7' })
-  link.click()
-  await expect.poll(() => useTabsStore.getState().right.tabs.at(-1)?.payload).toMatchObject({
-    type: 'mcp-app', chatId: 7, path: '/a/art_123#artboard-main',
+  queryClient.setQueryData(appCatalog().queryKey, [
+    {
+      id: 'open-artifacts',
+      pluginId: 'open-artifacts',
+      mount: 'open-artifacts',
+      entrypoints: [{ type: 'thread', tool: 'ShowArtifact', uri: 'ui://open-artifacts/view.html' }],
+      resources: [],
+      tools: [],
+      displayModes: {},
+      declaresApp: true,
+      hasSettings: false,
+      hasMentions: true,
+      capabilities: {},
+    },
+  ])
+  useEditorStore.setState({
+    tabs: [{ id: 'chat-7', chatId: 7, type: 'chat', title: 'Chat', closable: true }],
+    activeTabId: 'chat-7',
   })
+  link.click()
+  await expect
+    .poll(() => useTabsStore.getState().right.tabs.at(-1)?.payload)
+    .toMatchObject({
+      type: 'mcp-app',
+      chatId: 7,
+      path: '/a/art_123#artboard-main',
+    })
 })

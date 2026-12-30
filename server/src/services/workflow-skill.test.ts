@@ -50,11 +50,7 @@ describe('installWorkflowSkill', () => {
     const homeDir = await tempHome()
     const target = skillPath(homeDir, '.agents')
     await mkdir(path.dirname(target), { recursive: true })
-    await writeFile(
-      target,
-      '---\nname: operon-workflow\ndescription: User owned.\n---\nUser owned.\n',
-      'utf8',
-    )
+    await writeFile(target, '---\nname: operon-workflow\ndescription: User owned.\n---\nUser owned.\n', 'utf8')
 
     const result = await installWorkflowSkill({ homeDir })
 
@@ -65,13 +61,7 @@ describe('installWorkflowSkill', () => {
   it('installs from the packaged runtime', async () => {
     const homeDir = await tempHome()
     const resourcesPath = await tempHome()
-    const packagedSkill = path.join(
-      resourcesPath,
-      'operon-runtime',
-      'skills',
-      'workflow',
-      'SKILL.md',
-    )
+    const packagedSkill = path.join(resourcesPath, 'operon-runtime', 'skills', 'workflow', 'SKILL.md')
     await mkdir(path.dirname(packagedSkill), { recursive: true })
     await writeFile(
       packagedSkill,
@@ -92,9 +82,7 @@ describe('installWorkflowSkill', () => {
 
     await installWorkflowSkill({ homeDir })
 
-    await expect(readFile(skillPath(homeDir, '.agents'), 'utf8')).resolves.toContain(
-      'Packaged source.',
-    )
+    await expect(readFile(skillPath(homeDir, '.agents'), 'utf8')).resolves.toContain('Packaged source.')
   })
 })
 

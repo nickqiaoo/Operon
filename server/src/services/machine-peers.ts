@@ -33,7 +33,10 @@ const MAX_RECORDS = 200
 
 export function cleanLabel(value: unknown): string | null {
   if (typeof value !== 'string') return null
-  const label = value.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, MAX_LABEL)
+  const label = value
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .trim()
+    .slice(0, MAX_LABEL)
   return label || null
 }
 
@@ -55,7 +58,10 @@ export function isTrustedPeer(nodeId: string): boolean {
 }
 
 export function trustedPeerIds(): string[] {
-  return requireStorage().listMachinePeers().filter((row) => row.status === 'trusted').map((row) => row.nodeId)
+  return requireStorage()
+    .listMachinePeers()
+    .filter((row) => row.status === 'trusted')
+    .map((row) => row.nodeId)
 }
 
 export function touchPeer(nodeId: string): void {
@@ -80,8 +86,14 @@ export function toMachinePeer(row: MachinePeerRow): MachinePeer {
 }
 
 /** A machine that showed or entered this machine's pairing code. */
-export function pinPairedPeer(input: { nodeId: string; publicKey: Uint8Array; label: string | null; at?: number }): MachinePeer {
-  if (!DELEGATION_NODE_ID.test(input.nodeId) || input.publicKey.length !== 32) throw new Error('Invalid machine identity')
+export function pinPairedPeer(input: {
+  nodeId: string
+  publicKey: Uint8Array
+  label: string | null
+  at?: number
+}): MachinePeer {
+  if (!DELEGATION_NODE_ID.test(input.nodeId) || input.publicKey.length !== 32)
+    throw new Error('Invalid machine identity')
   const row = requireStorage().upsertMachinePeer({
     nodeId: input.nodeId,
     publicKey: input.publicKey,
@@ -102,18 +114,23 @@ export function revokePeer(nodeId: string, at = Date.now()): MachinePeer | null 
   if (!row) return null
   if (row.status === 'revoked') return toMachinePeer(row)
   const { id: _id, createdAt: _created, lastSeenAt: _seen, ...rest } = row
-  return toMachinePeer(store.upsertMachinePeer({ ...rest, status: 'revoked', changedAt: Math.max(at, row.changedAt + 1) }))
+  return toMachinePeer(
+    store.upsertMachinePeer({ ...rest, status: 'revoked', changedAt: Math.max(at, row.changedAt + 1) }),
+  )
 }
 
 /** What this machine tells the machines it trusts about the rest (`MachinePeerSync`). */
 export function peerRecords(): MachinePeerRecord[] {
-  return requireStorage().listMachinePeers().slice(0, MAX_RECORDS).map((row) => ({
-    nodeId: row.nodeId,
-    publicKey: bytesToBase64(row.publicKey),
-    ...(row.label ? { label: row.label } : {}),
-    status: row.status,
-    changedAt: row.changedAt,
-  }))
+  return requireStorage()
+    .listMachinePeers()
+    .slice(0, MAX_RECORDS)
+    .map((row) => ({
+      nodeId: row.nodeId,
+      publicKey: bytesToBase64(row.publicKey),
+      ...(row.label ? { label: row.label } : {}),
+      status: row.status,
+      changedAt: row.changedAt,
+    }))
 }
 
 /**
@@ -156,12 +173,23 @@ function parseRecord(value: unknown): (Omit<MachinePeerRecord, 'publicKey'> & { 
   const record = value as Partial<MachinePeerRecord>
   if (typeof record.nodeId !== 'string' || !DELEGATION_NODE_ID.test(record.nodeId)) return null
   if (record.status !== 'trusted' && record.status !== 'revoked') return null
-  if (typeof record.changedAt !== 'number' || !Number.isSafeInteger(record.changedAt) || record.changedAt <= 0) return null
+  if (typeof record.changedAt !== 'number' || !Number.isSafeInteger(record.changedAt) || record.changedAt <= 0)
+    return null
   // A record dated in the future would win over every later change made here.
   if (record.changedAt > Date.now() + 24 * 60 * 60_000) return null
   let publicKey: Uint8Array
-  try { publicKey = base64ToBytes(typeof record.publicKey === 'string' ? record.publicKey : '') } catch { return null }
+  try {
+    publicKey = base64ToBytes(typeof record.publicKey === 'string' ? record.publicKey : '')
+  } catch {
+    return null
+  }
   if (publicKey.length !== 32) return null
   const label = cleanLabel(record.label)
-  return { nodeId: record.nodeId, publicKey, ...(label ? { label } : {}), status: record.status, changedAt: record.changedAt }
+  return {
+    nodeId: record.nodeId,
+    publicKey,
+    ...(label ? { label } : {}),
+    status: record.status,
+    changedAt: record.changedAt,
+  }
 }

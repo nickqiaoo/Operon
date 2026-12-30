@@ -42,7 +42,7 @@ export async function discoverInstalledApps() {
 }
 async function appTarget(id: string, chatId?: number) {
   if (id.startsWith('preview-')) return previewTarget(id, chatId)
-  return (await targets()).find(t => t.runtimeName === id)
+  return (await targets()).find((t) => t.runtimeName === id)
 }
 const fileLocation = z
   .object({
@@ -183,7 +183,9 @@ export function mcpAppRoutes(storage: Pick<ProjectStorageAdapter, 'getWorkspace'
     return c.json(await callAppAction(target, action.data, args.data))
   })
   router.post('/:app/resources/read', async (c) => {
-    const body = z.object({ uri: z.string(), chatId: z.number().int().positive().optional() }).safeParse(await c.req.json().catch(() => null))
+    const body = z
+      .object({ uri: z.string(), chatId: z.number().int().positive().optional() })
+      .safeParse(await c.req.json().catch(() => null))
     if (!body.success) return c.json({ error: 'Invalid resource request' }, 400)
     const target = await appTarget(c.req.param('app'), body.data.chatId)
     if (!target) return c.json({ error: 'Unknown plugin server' }, 404)

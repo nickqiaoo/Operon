@@ -26,11 +26,7 @@ function getTargetArch(context) {
 export default async function afterPack(context) {
   const appName = context.packager.appInfo.productFilename
   const targetArch = getTargetArch(context)
-  const resourcesDir = path.join(
-    context.appOutDir,
-    `${appName}.app`,
-    'Contents', 'Resources',
-  )
+  const resourcesDir = path.join(context.appOutDir, `${appName}.app`, 'Contents', 'Resources')
   const manifest = JSON.parse(fs.readFileSync(path.join(context.packager.config.electronDist, 'operon.json'), 'utf8'))
   const packedFramework = path.join(context.appOutDir, `${appName}.app`, path.relative('Electron.app', framework))
   if (digest(packedFramework) !== manifest.framework) {
@@ -57,7 +53,7 @@ export default async function afterPack(context) {
     helper,
     esbuild,
   ]
-  const binaries = fs.globSync('**/*.{node,dylib,so}', { cwd: modules }).map(file => path.join(modules, file))
+  const binaries = fs.globSync('**/*.{node,dylib,so}', { cwd: modules }).map((file) => path.join(modules, file))
   for (const file of new Set([...required, ...binaries])) {
     execFileSync('/usr/bin/lipo', [file, '-verify_arch', targetArch === 'x64' ? 'x86_64' : targetArch])
   }

@@ -1,13 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
-import { useIntl } from "react-intl"
-import { Globe, Search } from "lucide-react"
-import { AppIcon } from "@/components/mcp-apps/AppIcon"
-import { displayUrl, looksLikeAddress, normalizeUrl } from "@/components/browser/url"
-import { searchBrowserHistory, type BrowserHistoryEntry } from "@/components/browser/browserHistory"
-import { cn } from "@/lib/utils"
-import { openBrowserUrl, useNewTab, type MenuEntry } from "../tabs/tab-entries"
-import type { PanelId } from "../tabs/types"
-import { LaunchTile } from "@/components/ui/launch-tile"
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useIntl } from 'react-intl'
+import { Globe, Search } from 'lucide-react'
+import { AppIcon } from '@/components/mcp-apps/AppIcon'
+import { displayUrl, looksLikeAddress, normalizeUrl } from '@/components/browser/url'
+import { searchBrowserHistory, type BrowserHistoryEntry } from '@/components/browser/browserHistory'
+import { cn } from '@/lib/utils'
+import { openBrowserUrl, useNewTab, type MenuEntry } from '../tabs/tab-entries'
+import type { PanelId } from '../tabs/types'
+import { LaunchTile } from '@/components/ui/launch-tile'
 
 interface NewTabPageProps {
   panelId: PanelId
@@ -35,29 +35,27 @@ export function NewTabPage({ panelId, replaceTabId, isActive = true }: NewTabPag
   const intl = useIntl()
   const { rootPath, ordered, openEntry, reviewExists } = useNewTab(panelId)
 
-  const tiles = useMemo(() => ordered.filter((entry) => entry.type !== "browser"), [ordered])
+  const tiles = useMemo(() => ordered.filter((entry) => entry.type !== 'browser'), [ordered])
 
   const isDisabled = (entry: MenuEntry) =>
-    (entry.requiresWorkspace && rootPath == null) || (entry.type === "review" && reviewExists)
+    (entry.requiresWorkspace && rootPath == null) || (entry.type === 'review' && reviewExists)
 
   return (
     <div
       data-testid="new-tab-page"
       className="h-full overflow-x-hidden overflow-y-auto bg-background px-4 select-none"
-      style={{ containerType: "size" }}
+      style={{ containerType: 'size' }}
     >
       <div
         className="mx-auto flex w-full max-w-xl flex-col gap-8"
-        style={{ paddingTop: "max(25cqh, 2rem)", paddingBottom: "2rem" }}
+        style={{ paddingTop: 'max(25cqh, 2rem)', paddingBottom: '2rem' }}
       >
         {/* The web build has no in-app browser to open an address in. */}
-        {__APP_TARGET__ !== "web" && (
-          <AddressBar panelId={panelId} replaceTabId={replaceTabId} isActive={isActive} />
-        )}
+        {__APP_TARGET__ !== 'web' && <AddressBar panelId={panelId} replaceTabId={replaceTabId} isActive={isActive} />}
 
         <section className="flex flex-col gap-3" aria-labelledby="new-tab-open-heading">
           <h3 id="new-tab-open-heading" className="text-sm font-medium text-muted-foreground">
-            {intl.formatMessage({ id: "newTab.open.heading", defaultMessage: "Open" })}
+            {intl.formatMessage({ id: 'newTab.open.heading', defaultMessage: 'Open' })}
           </h3>
           <div className="grid grid-cols-2 gap-2 @md:grid-cols-4">
             {tiles.map((entry) => {
@@ -82,14 +80,12 @@ export function NewTabPage({ panelId, replaceTabId, isActive = true }: NewTabPag
 }
 
 function EntryIcon({ entry, className }: { entry: MenuEntry; className?: string }) {
-  if (entry.type === "mcp-app") return <AppIcon src={entry.iconSrc} className={cn("shrink-0", className)} />
+  if (entry.type === 'mcp-app') return <AppIcon src={entry.iconSrc} className={cn('shrink-0', className)} />
   const Icon = entry.icon
-  return <Icon className={cn("shrink-0 text-muted-foreground", className)} />
+  return <Icon className={cn('shrink-0 text-muted-foreground', className)} />
 }
 
-type Suggestion =
-  | { kind: "go"; url: string; isAddress: boolean }
-  | { kind: "history"; entry: BrowserHistoryEntry }
+type Suggestion = { kind: 'go'; url: string; isAddress: boolean } | { kind: 'history'; entry: BrowserHistoryEntry }
 
 /**
  * The page's input. Typing lists pages from the browser's history (title —
@@ -109,9 +105,14 @@ function AddressBar({
 }) {
   const intl = useIntl()
   const inputRef = useRef<HTMLInputElement | null>(null)
-  const [draft, setDraft] = useState("")
+  const [draft, setDraftText] = useState('')
   const [focused, setFocused] = useState(false)
   const [highlight, setHighlight] = useState(0)
+  /** Typing changes the suggestions, so the highlight goes back to the first one. */
+  const setDraft = (text: string) => {
+    setDraftText(text)
+    setHighlight(0)
+  }
 
   // Ready to type the moment the page comes to the front, like a browser's new tab.
   useEffect(() => {
@@ -122,34 +123,32 @@ function AddressBar({
     const text = draft.trim()
     if (text.length === 0) return []
     const isAddress = looksLikeAddress(text)
-    const go: Suggestion = { kind: "go", url: normalizeUrl(text), isAddress }
+    const go: Suggestion = { kind: 'go', url: normalizeUrl(text), isAddress }
     const history: Suggestion[] = searchBrowserHistory(text)
       .filter((entry) => entry.url !== go.url)
-      .map((entry) => ({ kind: "history", entry }))
+      .map((entry) => ({ kind: 'history', entry }))
     return isAddress ? [go, ...history] : [...history, go]
   }, [draft])
 
-  useEffect(() => setHighlight(0), [draft])
-
   const pick = (suggestion: Suggestion | undefined) => {
     if (suggestion == null) return
-    openBrowserUrl(suggestion.kind === "go" ? suggestion.url : suggestion.entry.url, panelId, replaceTabId)
+    openBrowserUrl(suggestion.kind === 'go' ? suggestion.url : suggestion.entry.url, panelId, replaceTabId)
   }
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing) return
-    if (event.key === "ArrowDown" && suggestions.length > 0) {
+    if (event.key === 'ArrowDown' && suggestions.length > 0) {
       event.preventDefault()
       setHighlight((i) => (i + 1) % suggestions.length)
-    } else if (event.key === "ArrowUp" && suggestions.length > 0) {
+    } else if (event.key === 'ArrowUp' && suggestions.length > 0) {
       event.preventDefault()
       setHighlight((i) => (i - 1 + suggestions.length) % suggestions.length)
-    } else if (event.key === "Enter") {
+    } else if (event.key === 'Enter') {
       event.preventDefault()
       pick(suggestions[highlight] ?? suggestions[0])
-    } else if (event.key === "Escape" && draft.length > 0) {
+    } else if (event.key === 'Escape' && draft.length > 0) {
       event.preventDefault()
-      setDraft("")
+      setDraft('')
     }
   }
 
@@ -176,7 +175,7 @@ function AddressBar({
           onKeyDown={handleKeyDown}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
-          placeholder={intl.formatMessage({ id: "newTab.search.placeholder", defaultMessage: "Search or enter a URL" })}
+          placeholder={intl.formatMessage({ id: 'newTab.search.placeholder', defaultMessage: 'Search or enter a URL' })}
           spellCheck={false}
           autoComplete="off"
           role="combobox"
@@ -197,18 +196,18 @@ function AddressBar({
         >
           {suggestions.map((suggestion, index) => (
             <button
-              key={suggestion.kind === "go" ? "go" : suggestion.entry.url}
+              key={suggestion.kind === 'go' ? 'go' : suggestion.entry.url}
               type="button"
               role="option"
               aria-selected={index === highlight}
               onMouseEnter={() => setHighlight(index)}
               onClick={() => pick(suggestion)}
               className={cn(
-                "flex w-full min-w-0 items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm",
-                index === highlight ? "bg-row-selected" : "hover:bg-row-hover"
+                'flex w-full min-w-0 items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm',
+                index === highlight ? 'bg-row-selected' : 'hover:bg-row-hover',
               )}
             >
-              {suggestion.kind === "go" ? (
+              {suggestion.kind === 'go' ? (
                 <>
                   {suggestion.isAddress ? (
                     <Globe className="h-4 w-4 shrink-0 text-muted-foreground" />

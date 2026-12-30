@@ -7,11 +7,22 @@ import { buildScheduleMcpServer, type ScheduleMcpStorage } from './schedule-mcp.
 import { SCHEDULE_APP_URI, SCHEDULE_APP_MIME_TYPE } from '../../../shared/schedule-app.js'
 
 const svc = vi.hoisted(() => ({
-  list: vi.fn(), get: vi.fn(), create: vi.fn(), update: vi.fn(), del: vi.fn(), exec: vi.fn(), history: vi.fn(),
+  list: vi.fn(),
+  get: vi.fn(),
+  create: vi.fn(),
+  update: vi.fn(),
+  del: vi.fn(),
+  exec: vi.fn(),
+  history: vi.fn(),
 }))
 vi.mock('../services/cronjob.js', () => ({
-  listCronjobs: svc.list, getCronjob: svc.get, createCronjob: svc.create, updateCronjob: svc.update,
-  deleteCronjob: svc.del, executeCronjob: svc.exec, getCronjobExecutionHistory: svc.history,
+  listCronjobs: svc.list,
+  getCronjob: svc.get,
+  createCronjob: svc.create,
+  updateCronjob: svc.update,
+  deleteCronjob: svc.del,
+  executeCronjob: svc.exec,
+  getCronjobExecutionHistory: svc.history,
 }))
 vi.mock('../services/ai/providers.js', () => ({
   getProviders: () => [
@@ -22,12 +33,28 @@ vi.mock('../services/ai/providers.js', () => ({
 }))
 
 const job = (over: Partial<CronjobTask> = {}): CronjobTask => ({
-  id: 7, name: 'Digest', enabled: true, taskType: 'chat', providerId: 'claude-code', modelId: 'opus',
-  prompt: 'Summarize PRs', schedule: { type: 'daily', time: '09:00', days: [1, 2, 3, 4, 5] },
-  workspaceId: 3, createdAt: 0, updatedAt: 0, ...over,
+  id: 7,
+  name: 'Digest',
+  enabled: true,
+  taskType: 'chat',
+  providerId: 'claude-code',
+  modelId: 'opus',
+  prompt: 'Summarize PRs',
+  schedule: { type: 'daily', time: '09:00', days: [1, 2, 3, 4, 5] },
+  workspaceId: 3,
+  createdAt: 0,
+  updatedAt: 0,
+  ...over,
 })
 
-const callerMeta: ChatMeta = { tp: 'chat', providerId: 'claude-code', model: 'opus', workspaceId: 3, thinkingLevel: 'high', updatedAt: 0 }
+const callerMeta: ChatMeta = {
+  tp: 'chat',
+  providerId: 'claude-code',
+  model: 'opus',
+  workspaceId: 3,
+  thinkingLevel: 'high',
+  updatedAt: 0,
+}
 
 async function connect(meta: ChatMeta | undefined) {
   const storage = { getChatMeta: () => meta } as unknown as ScheduleMcpStorage
@@ -38,8 +65,7 @@ async function connect(meta: ChatMeta | undefined) {
   return client
 }
 
-const textOf = (result: Awaited<ReturnType<Client['callTool']>>) =>
-  (result.content as Array<{ text: string }>)[0].text
+const textOf = (result: Awaited<ReturnType<Client['callTool']>>) => (result.content as Array<{ text: string }>)[0].text
 
 describe('Schedule MCP', () => {
   let client: Client
@@ -47,7 +73,9 @@ describe('Schedule MCP', () => {
     vi.clearAllMocks()
     client = await connect(callerMeta)
   })
-  afterEach(async () => { await client.close() })
+  afterEach(async () => {
+    await client.close()
+  })
 
   it('associates create/update with a readable MCP App resource', async () => {
     const { tools } = await client.listTools()
@@ -72,21 +100,41 @@ describe('Schedule MCP', () => {
 
   it('creates a task with the calling conversation as defaults', async () => {
     svc.create.mockImplementation((_s, input) => job({ ...input, id: 9 }))
-    const result = await client.callTool({ name: 'schedule_create', arguments: {
-      name: 'Digest', prompt: 'Summarize PRs', schedule: { time: '09:00', days: [1, 2, 3, 4, 5] },
-    } })
+    const result = await client.callTool({
+      name: 'schedule_create',
+      arguments: {
+        name: 'Digest',
+        prompt: 'Summarize PRs',
+        schedule: { time: '09:00', days: [1, 2, 3, 4, 5] },
+      },
+    })
     expect(result.isError).toBeFalsy()
     expect(svc.create.mock.calls[0][1]).toMatchObject({
-      taskType: 'chat', providerId: 'claude-code', modelId: 'opus', thinkingLevel: 'high', workspaceId: 3, enabled: true,
+      taskType: 'chat',
+      providerId: 'claude-code',
+      modelId: 'opus',
+      thinkingLevel: 'high',
+      workspaceId: 3,
+      enabled: true,
     })
     expect(textOf(result)).toContain('"when":"09:00, Mon,Tue,Wed,Thu,Fri"')
   })
 
   it('drops the caller model when another agent is chosen, and rejects unavailable agents', async () => {
     svc.create.mockImplementation((_s, input) => job(input))
-    await client.callTool({ name: 'schedule_create', arguments: { name: 'x', prompt: 'p', provider_id: 'codex', schedule: { time: '08:00' } } })
-    expect(svc.create.mock.calls[0][1]).toMatchObject({ providerId: 'codex', modelId: undefined, thinkingLevel: undefined })
-    const bad = await client.callTool({ name: 'schedule_create', arguments: { name: 'x', prompt: 'p', provider_id: 'kimi', schedule: { time: '08:00' } } })
+    await client.callTool({
+      name: 'schedule_create',
+      arguments: { name: 'x', prompt: 'p', provider_id: 'codex', schedule: { time: '08:00' } },
+    })
+    expect(svc.create.mock.calls[0][1]).toMatchObject({
+      providerId: 'codex',
+      modelId: undefined,
+      thinkingLevel: undefined,
+    })
+    const bad = await client.callTool({
+      name: 'schedule_create',
+      arguments: { name: 'x', prompt: 'p', provider_id: 'kimi', schedule: { time: '08:00' } },
+    })
     expect(bad.isError).toBe(true)
     expect(svc.create).toHaveBeenCalledTimes(1)
   })
@@ -96,7 +144,12 @@ describe('Schedule MCP', () => {
     svc.update.mockImplementation((_s, _id, input) => job(input))
     await client.callTool({ name: 'schedule_update', arguments: { id: 7, enabled: false } })
     expect(svc.update.mock.calls[0][2]).toMatchObject({
-      name: 'Digest', enabled: false, providerId: 'claude-code', modelId: 'opus', prompt: 'Summarize PRs', workspaceId: 3,
+      name: 'Digest',
+      enabled: false,
+      providerId: 'claude-code',
+      modelId: 'opus',
+      prompt: 'Summarize PRs',
+      workspaceId: 3,
       schedule: { time: '09:00', days: [1, 2, 3, 4, 5] },
     })
   })
@@ -114,7 +167,10 @@ describe('Schedule MCP', () => {
     client = await connect({ ...callerMeta, tp: 'cronjob' })
     svc.list.mockReturnValue([job()])
     expect((await client.callTool({ name: 'schedule_list', arguments: {} })).isError).toBeFalsy()
-    const created = await client.callTool({ name: 'schedule_create', arguments: { name: 'x', prompt: 'p', schedule: { time: '08:00' } } })
+    const created = await client.callTool({
+      name: 'schedule_create',
+      arguments: { name: 'x', prompt: 'p', schedule: { time: '08:00' } },
+    })
     expect(created.isError).toBe(true)
     expect(svc.create).not.toHaveBeenCalled()
   })

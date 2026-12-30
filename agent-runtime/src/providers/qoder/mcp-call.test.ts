@@ -2,11 +2,24 @@ import { describe, expect, it } from 'vitest'
 import type { SDKAssistantMessage, SDKPartialAssistantMessage } from '@qoder-ai/qoder-agent-sdk'
 import { McpCallStreamUnwrapper, parseMcpCall, unwrapAssistantMcpCalls, wrapMcpCall } from './mcp-call.js'
 
-const streamEvent = (event: SDKPartialAssistantMessage['event'], parent: string | null = null): SDKPartialAssistantMessage =>
-  ({ type: 'stream_event', event, parent_tool_use_id: parent, uuid: 'u', session_id: 's' }) as SDKPartialAssistantMessage
+const streamEvent = (
+  event: SDKPartialAssistantMessage['event'],
+  parent: string | null = null,
+): SDKPartialAssistantMessage =>
+  ({
+    type: 'stream_event',
+    event,
+    parent_tool_use_id: parent,
+    uuid: 'u',
+    session_id: 's',
+  }) as SDKPartialAssistantMessage
 
 const start = (index: number, name: string) =>
-  streamEvent({ type: 'content_block_start', index, content_block: { type: 'tool_use', id: `call_${index}`, name, input: {} } })
+  streamEvent({
+    type: 'content_block_start',
+    index,
+    content_block: { type: 'tool_use', id: `call_${index}`, name, input: {} },
+  })
 const delta = (index: number, partial_json: string) =>
   streamEvent({ type: 'content_block_delta', index, delta: { type: 'input_json_delta', partial_json } })
 const stop = (index: number) => streamEvent({ type: 'content_block_stop', index })
@@ -40,8 +53,16 @@ describe('McpCallStreamUnwrapper', () => {
 
     const replayed = unwrapper.transform(stop(1)).map((m) => m.event)
     expect(replayed).toEqual([
-      { type: 'content_block_start', index: 1, content_block: { type: 'tool_use', id: 'call_1', name: 'mcp__memory__memory_search', input: {} } },
-      { type: 'content_block_delta', index: 1, delta: { type: 'input_json_delta', partial_json: '{"query":"operon"}' } },
+      {
+        type: 'content_block_start',
+        index: 1,
+        content_block: { type: 'tool_use', id: 'call_1', name: 'mcp__memory__memory_search', input: {} },
+      },
+      {
+        type: 'content_block_delta',
+        index: 1,
+        delta: { type: 'input_json_delta', partial_json: '{"query":"operon"}' },
+      },
       { type: 'content_block_stop', index: 1 },
     ])
   })
@@ -64,7 +85,10 @@ describe('McpCallStreamUnwrapper', () => {
   it('keeps a sub-agent block apart from the main one at the same index', () => {
     const unwrapper = new McpCallStreamUnwrapper()
     unwrapper.transform(start(0, 'mcp_call'))
-    const subagentText = streamEvent({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }, 'call_parent')
+    const subagentText = streamEvent(
+      { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+      'call_parent',
+    )
     expect(unwrapper.transform(subagentText)).toEqual([subagentText])
   })
 })
@@ -77,13 +101,23 @@ describe('unwrapAssistantMcpCalls', () => {
         role: 'assistant',
         content: [
           { type: 'text', text: 'looking' },
-          { type: 'tool_use', id: 'call_1', name: 'mcp_call', input: { toolName: 'mcp__taskboard__list_project_tasks', arguments: { limit: 5 } } },
+          {
+            type: 'tool_use',
+            id: 'call_1',
+            name: 'mcp_call',
+            input: { toolName: 'mcp__taskboard__list_project_tasks', arguments: { limit: 5 } },
+          },
         ],
       },
       parent_tool_use_id: null,
     } as unknown as SDKAssistantMessage
     const content = unwrapAssistantMcpCalls(message).message.content
-    expect(content[1]).toEqual({ type: 'tool_use', id: 'call_1', name: 'mcp__taskboard__list_project_tasks', input: { limit: 5 } })
+    expect(content[1]).toEqual({
+      type: 'tool_use',
+      id: 'call_1',
+      name: 'mcp__taskboard__list_project_tasks',
+      input: { limit: 5 },
+    })
     expect(content[0]).toEqual({ type: 'text', text: 'looking' })
   })
 })

@@ -1,8 +1,8 @@
-import { useEffect, useMemo } from "react"
-import { chatTabId, type ChatRef } from "@/lib/chat-ref"
-import { ChatPanel } from "@/components/editor/ChatPanel"
-import { useTabsStore } from "@/stores/tabs-store"
-import { useEditorStore } from "@/stores/editor-store"
+import { useEffect, useMemo } from 'react'
+import { chatTabId, type ChatRef } from '@/lib/chat-ref'
+import { ChatPanel } from '@/components/editor/ChatPanel'
+import { useTabsStore } from '@/stores/tabs-store'
+import { useEditorStore } from '@/stores/editor-store'
 
 interface SideChatTabProps {
   /** Chat row backing this side chat. */
@@ -25,7 +25,7 @@ interface SideChatTabProps {
  * reload, where the panel tab is restored but the editor store starts empty.
  */
 export function SideChatTab({ chatId, parentChatId, nodeId, isActive }: SideChatTabProps) {
-  const coordinator = useTabsStore(s => s.coordinator?.chatId === parentChatId ? s.coordinator : undefined)
+  const coordinator = useTabsStore((s) => (s.coordinator?.chatId === parentChatId ? s.coordinator : undefined))
   const openSideChatTab = useEditorStore((s) => s.openSideChatTab)
   const chat = useMemo<ChatRef>(() => (nodeId ? { nodeId, chatId } : { chatId }), [nodeId, chatId])
   const editorTabId = chatTabId(chat)
@@ -33,12 +33,10 @@ export function SideChatTab({ chatId, parentChatId, nodeId, isActive }: SideChat
   // drives its model list off this prop, and useChatHistory corrects the tab's
   // provider after loading the row. Reading it live is what closes that loop —
   // without it the panel never resolves a model and the composer stays disabled.
-  const providerId = useEditorStore(
-    (s) => s.tabs.find((tab) => tab.id === editorTabId)?.providerId
-  )
+  const providerId = useEditorStore((s) => s.tabs.find((tab) => tab.id === editorTabId)?.providerId)
 
   useEffect(() => {
-    openSideChatTab(chat, "Side chat")
+    openSideChatTab(chat, 'Side chat')
   }, [chat, openSideChatTab])
 
   return (

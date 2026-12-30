@@ -8,13 +8,14 @@ export const directLinkKeys = {
   status: () => ['direct-link', getBaseUrlSync(), 'status'] as const,
 }
 
-export const directLinkStatusQuery = () => queryOptions({
-  queryKey: directLinkKeys.status(),
-  // Checks each machine's route, so the list says which way it goes now.
-  queryFn: () => api.directLinkStatus(true),
-  staleTime: 5_000,
-  retry: false,
-})
+export const directLinkStatusQuery = () =>
+  queryOptions({
+    queryKey: directLinkKeys.status(),
+    // Checks each machine's route, so the list says which way it goes now.
+    queryFn: () => api.directLinkStatus(true),
+    staleTime: 5_000,
+    retry: false,
+  })
 
 /** Refreshed now and then: Tailscale signs in or drops out on its own. */
 export function useDirectLinkStatus() {

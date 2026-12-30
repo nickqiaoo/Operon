@@ -12,11 +12,7 @@ import { notifyTaskStatusChange } from '../notification-service.js'
 import { mirrorAgentComment } from '../../gateway/surfaces/surface-sync.js'
 import { submitPullRequest } from '../../gateway/surfaces/pull-request-tool.js'
 import type { CreatedTaskRef } from '@shared/taskboard/tools'
-import {
-  maybeAutoDispatchTask,
-  maybeAutoIntegrate,
-  projectOfTask,
-} from '../channel/agent-orchestrator.js'
+import { maybeAutoDispatchTask, maybeAutoIntegrate, projectOfTask } from '../channel/agent-orchestrator.js'
 import {
   isValidTaskTransition,
   type Task,
@@ -135,7 +131,7 @@ export class TaskBoardService {
   }
 
   private agentName(agentId: number | null): string | null {
-    return agentId != null ? this.storage.getAgent(agentId)?.name ?? null : null
+    return agentId != null ? (this.storage.getAgent(agentId)?.name ?? null) : null
   }
 
   /** One task as a line: number, status, title, assignee, labels. */
@@ -146,12 +142,7 @@ export class TaskBoardService {
     return `#${t.number} [${t.status}] ${t.title}${assignee}${labelStr}`
   }
 
-  list(filter: {
-    status?: TaskStatus
-    assignedAgentId?: number
-    labelId?: number
-    priority?: TaskPriority
-  }): string {
+  list(filter: { status?: TaskStatus; assignedAgentId?: number; labelId?: number; priority?: TaskPriority }): string {
     const tasks = this.storage.taskList({ projectId: this.projectId, ...filter })
     if (tasks.length === 0) return 'No tasks match.'
     return `## Tasks (${tasks.length})\n` + tasks.map((t) => this.formatRow(t)).join('\n')
@@ -182,7 +173,11 @@ export class TaskBoardService {
     } else if (detail.parentTaskId != null && this.storage.specRunGet(detail.parentTaskId)) {
       const parent = this.storage.taskGet(detail.parentTaskId)
       if (parent) {
-        lines.push('', '## Spec', `ticket of spec #${parent.number}; design in \`${specDir(parent.number)}/${SPEC_FILES.design}\``)
+        lines.push(
+          '',
+          '## Spec',
+          `ticket of spec #${parent.number}; design in \`${specDir(parent.number)}/${SPEC_FILES.design}\``,
+        )
       }
     }
     // An ordinary sub-task shares what its parent's description says. A spec's
@@ -191,7 +186,9 @@ export class TaskBoardService {
     if (parentTask && parentTask.specStage == null) {
       lines.push('', `## Parent task #${parentTask.number}: ${parentTask.title}`, parentTask.description || '(none)')
       if (parentTask.attachments.length > 0) lines.push(imageNote(parentTask.attachments.length))
-      const siblings = this.storage.taskListChildren(parentTask.id).filter((t) => t.id !== detail.id && t.archivedAt == null)
+      const siblings = this.storage
+        .taskListChildren(parentTask.id)
+        .filter((t) => t.id !== detail.id && t.archivedAt == null)
       if (siblings.length > 0) lines.push('', '## Sibling tasks', ...siblings.map((t) => this.formatRow(t)))
     }
     const children = detail.specStage == null ? detail.children.filter((t) => t.archivedAt == null) : []
@@ -206,9 +203,11 @@ export class TaskBoardService {
     } else {
       for (const activity of detail.activity) {
         const images = activity.kind === 'comment' ? activityAttachments(activity).length : 0
-        lines.push(activity.kind === 'comment'
-          ? `- ${activity.actorName}: ${activity.body}${images > 0 ? ` ${imageNote(images)}` : ''}`
-          : `- ${activity.actorName} ${describeActivity(activity)}`)
+        lines.push(
+          activity.kind === 'comment'
+            ? `- ${activity.actorName}: ${activity.body}${images > 0 ? ` ${imageNote(images)}` : ''}`
+            : `- ${activity.actorName} ${describeActivity(activity)}`,
+        )
       }
     }
     return pageTaskText(lines.join('\n'), detail.number, page)
@@ -248,7 +247,12 @@ export class TaskBoardService {
     }
   }
 
-  dispatchTask(number: number, assignee: string, actorAgentId: number, workspaceMode?: TaskWorkspaceMode): string | ToolResult {
+  dispatchTask(
+    number: number,
+    assignee: string,
+    actorAgentId: number,
+    workspaceMode?: TaskWorkspaceMode,
+  ): string | ToolResult {
     const task = this.requireTask(number)
     const assigneeName = assignee.trim().replace(/^@/, '')
     if (!assigneeName) return toolError('Assignee is required.')
@@ -257,12 +261,12 @@ export class TaskBoardService {
     const assigneeAgentId = assigneeAgent.id
     const project = projectOfTask(task)
     if (project && task.assignedAgentId !== assigneeAgentId) {
-      return toolError(`Task #${number} belongs to the project "${project}", so a bot can't take it. The user dispatches it to an agent from the board or the project's chat.`)
+      return toolError(
+        `Task #${number} belongs to the project "${project}", so a bot can't take it. The user dispatches it to an agent from the board or the project's chat.`,
+      )
     }
     if (task.assignedAgentId != null && task.assignedAgentId !== assigneeAgentId) {
-      return toolError(
-        `Task #${number} is already assigned to @${this.agentName(task.assignedAgentId)}. Move on.`,
-      )
+      return toolError(`Task #${number} is already assigned to @${this.agentName(task.assignedAgentId)}. Move on.`)
     }
     const advance = task.status === 'todo'
     if (workspaceMode && workspaceMode !== task.workspaceMode && task.executionChatId != null) {
@@ -295,9 +299,7 @@ export class TaskBoardService {
     const task = this.requireTask(number)
     if (updates.status != null) {
       if (task.assignedAgentId !== agentId) {
-        return toolError(
-          `Only the assignee can change task #${number}'s status; dispatch it to this agent first.`,
-        )
+        return toolError(`Only the assignee can change task #${number}'s status; dispatch it to this agent first.`)
       }
       if (!isValidTaskTransition(task.status, updates.status)) {
         return toolError(`Invalid transition for #${number}: ${task.status} -> ${updates.status}.`)
@@ -338,9 +340,10 @@ export class TaskBoardService {
     const agentName = this.agentName(agentId) ?? 'agent'
     try {
       const { unknownAssignees } = proposeSubtasks(this.storage, task, agentId, agentName, items)
-      const unknown = unknownAssignees.length > 0
-        ? ` No agent is named ${unknownAssignees.map((n) => `@${n}`).join(', ')}; the user will pick one.`
-        : ''
+      const unknown =
+        unknownAssignees.length > 0
+          ? ` No agent is named ${unknownAssignees.map((n) => `@${n}`).join(', ')}; the user will pick one.`
+          : ''
       return (
         `Proposed ${items.length} sub-task${items.length > 1 ? 's' : ''} on #${number}.${unknown} ` +
         'The user picks the agent and workspace for each and confirms on the board. End your turn now; ' +

@@ -1,15 +1,15 @@
-import { useState } from "react"
-import { Loader2 } from "lucide-react"
-import { useIntl } from "react-intl"
-import { UsageRing } from "@/components/app-shell/UsageRing"
-import { percentLeft, PROVIDER_NAME, useUsageDetails, useUsageSlots } from "@/components/app-shell/usage-rings"
-import type { UsageGroup, UsageMachine } from "@/components/app-shell/useAccountUsage"
-import { usageTextTone } from "@/components/editor/components/rate-limit-tone"
-import { ProviderIcon } from "@/components/icons/ProviderLabel"
-import { useMachinePages, useOtherMachines, useThisMachineLabel } from "@/components/project/RemoteMachineTrees"
-import { cn } from "@/lib/utils"
-import { useProjectStore } from "@/stores/project-store"
-import { MobileSheet } from "./MobileSheet"
+import { useState } from 'react'
+import { Loader2 } from 'lucide-react'
+import { useIntl } from 'react-intl'
+import { UsageRing } from '@/components/app-shell/UsageRing'
+import { percentLeft, PROVIDER_NAME, useUsageDetails, useUsageSlots } from '@/components/app-shell/usage-rings'
+import type { UsageGroup, UsageMachine } from '@/components/app-shell/useAccountUsage'
+import { usageTextTone } from '@/components/editor/components/rate-limit-tone'
+import { ProviderIcon } from '@/components/icons/ProviderLabel'
+import { useMachinePages, useOtherMachines, useThisMachineLabel } from '@/components/project/RemoteMachineTrees'
+import { cn } from '@/lib/utils'
+import { useProjectStore } from '@/stores/project-store'
+import { MobileSheet } from './MobileSheet'
 
 /**
  * The number beside a ring: always the 5-hour window, so the providers compare. The
@@ -33,8 +33,8 @@ export function MobileUsageStrip({ active }: { active: boolean }) {
   const others = useMachinePages(useOtherMachines())
   const remoteProjects = useProjectStore((s) => s.remoteProjects)
   const activeNodeId = useProjectStore((s) => s.activeNodeId)
-  const thisMachine = useThisMachineLabel()
-    ?? intl.formatMessage({ id: "sidebar.machine.this", defaultMessage: "This machine" })
+  const thisMachine =
+    useThisMachineLabel() ?? intl.formatMessage({ id: 'sidebar.machine.this', defaultMessage: 'This machine' })
   const machines: UsageMachine[] = [
     { label: thisMachine },
     ...others.filter((machine) => remoteProjects[machine.nodeId]?.error == null),
@@ -44,43 +44,57 @@ export function MobileUsageStrip({ active }: { active: boolean }) {
 
   const percent = (usage: UsageGroup) => percentLeft(shownUsed(usage))
   const ready = slots.filter(({ groups }) => groups.length > 0)
-  const title = intl.formatMessage({ id: "mobile.usage.title", defaultMessage: "Usage" })
-  const summary = ready.map(({ id, groups }) =>
-    `${PROVIDER_NAME[id]} ${intl.formatMessage({ id: "usageRail.percentLeft", defaultMessage: "{percent}% left" }, { percent: percent(groups[0]) })}`)
+  const title = intl.formatMessage({ id: 'mobile.usage.title', defaultMessage: 'Usage' })
+  const summary = ready.map(
+    ({ id, groups }) =>
+      `${PROVIDER_NAME[id]} ${intl.formatMessage({ id: 'usageRail.percentLeft', defaultMessage: '{percent}% left' }, { percent: percent(groups[0]) })}`,
+  )
 
-  return <>
-    <button
-      type="button"
-      data-testid="mobile-usage"
-      aria-label={[title, ...summary].join(", ")}
-      aria-haspopup="dialog"
-      disabled={ready.length === 0}
-      onClick={() => setOpen(true)}
-      // Even columns, so the rings don't shift as readings arrive: four on a phone,
-      // fewer (and a second row) when the text size is turned up.
-      className="-mx-2 mt-1 grid min-h-11 w-[calc(100%+1rem)] grid-cols-[repeat(auto-fill,minmax(4.875rem,1fr))] items-center gap-y-1.5 rounded-lg py-1.5 px-2 active:bg-row-hover"
-    >
-      {slots.map(({ id, groups }) => (
-        <span key={id} data-provider={id} className="flex min-w-0 items-center gap-2">
-          {groups.length > 0 ? <>
-            <UsageRing groups={groups} />
-            <span className={cn("text-sm tabular-nums", usageTextTone(shownUsed(groups[0])))}>{percent(groups[0])}%</span>
-          </> : (
-            <span className="flex size-7 items-center justify-center">
-              <Loader2 role="progressbar" aria-label={PROVIDER_NAME[id]} className="size-4 animate-spin text-muted-foreground" />
-            </span>
+  return (
+    <>
+      <button
+        type="button"
+        data-testid="mobile-usage"
+        aria-label={[title, ...summary].join(', ')}
+        aria-haspopup="dialog"
+        disabled={ready.length === 0}
+        onClick={() => setOpen(true)}
+        // Even columns, so the rings don't shift as readings arrive: four on a phone,
+        // fewer (and a second row) when the text size is turned up.
+        className="-mx-2 mt-1 grid min-h-11 w-[calc(100%+1rem)] grid-cols-[repeat(auto-fill,minmax(4.875rem,1fr))] items-center gap-y-1.5 rounded-lg py-1.5 px-2 active:bg-row-hover"
+      >
+        {slots.map(({ id, groups }) => (
+          <span key={id} data-provider={id} className="flex min-w-0 items-center gap-2">
+            {groups.length > 0 ? (
+              <>
+                <UsageRing groups={groups} />
+                <span className={cn('text-sm tabular-nums', usageTextTone(shownUsed(groups[0])))}>
+                  {percent(groups[0])}%
+                </span>
+              </>
+            ) : (
+              <span className="flex size-7 items-center justify-center">
+                <Loader2
+                  role="progressbar"
+                  aria-label={PROVIDER_NAME[id]}
+                  className="size-4 animate-spin text-muted-foreground"
+                />
+              </span>
+            )}
+          </span>
+        ))}
+      </button>
+      <MobileSheet open={open} onClose={() => setOpen(false)} title={title}>
+        <div className="divide-y divide-border/40 px-2" data-testid="mobile-usage-details">
+          {ready.flatMap(({ id, groups }) =>
+            groups.map((usage, index) => (
+              <UsageSection key={`${id}:${index}`} usage={usage} showMachines={machines.length > 1} />
+            )),
           )}
-        </span>
-      ))}
-    </button>
-    <MobileSheet open={open} onClose={() => setOpen(false)} title={title}>
-      <div className="divide-y divide-border/40 px-2" data-testid="mobile-usage-details">
-        {ready.flatMap(({ id, groups }) => groups.map((usage, index) => (
-          <UsageSection key={`${id}:${index}`} usage={usage} showMachines={machines.length > 1} />
-        )))}
-      </div>
-    </MobileSheet>
-  </>
+        </div>
+      </MobileSheet>
+    </>
+  )
 }
 
 /** One account: its plan, the machines signed in to it, and each window. */

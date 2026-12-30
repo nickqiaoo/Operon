@@ -32,29 +32,41 @@ function withWork(status: aiService.ChatTurnStatus) {
   const store = storage.coordinators
   const owner = binding?.remoteParent ? undefined : store.owner(binding?.parentChatId ?? status.chatId)
   const scope = !binding && !owner ? store.storage.getChatScope(status.chatId) : undefined
-  const botId = owner?.kind === 'bot' ? owner.botId : binding?.botId ?? scope?.agentId
+  const botId = owner?.kind === 'bot' ? owner.botId : (binding?.botId ?? scope?.agentId)
   if (!owner && botId == null && !binding?.operationId && meta?.tp !== 'chat') return status
   return { ...status, botId, workTitle: binding?.description || meta?.title }
 }
 
 function withBotInput({ chatId, pending }: { chatId: number; pending: aiService.PendingInputSummary[] }) {
   const bot = pending.length ? botInputContext(chatId) : undefined
-  return { chatId, pending: bot ? pending.map(item => ({ ...item, bot })) : pending }
+  return { chatId, pending: bot ? pending.map((item) => ({ ...item, bot })) : pending }
 }
 
-const fileState = z.object({
-  blob: z.string().regex(/^[0-9a-f]{40}$/),
-  mode: z.enum(['100644', '100755', '120000']),
-}).nullable()
+const fileState = z
+  .object({
+    blob: z.string().regex(/^[0-9a-f]{40}$/),
+    mode: z.enum(['100644', '100755', '120000']),
+  })
+  .nullable()
 const undoRewindInput = z.object({
   cwd: z.string().min(1),
   chatId: z.number().int().optional(),
-  written: z.array(z.object({
-    path: z.string().min(1).refine((file) => !posix.isAbsolute(file) && !posix.normalize(file).startsWith('..')),
-    before: fileState,
-    after: fileState,
-  })).optional(),
-  backupSnapshotId: z.string().regex(/^[0-9a-f]{40}$/).optional(),
+  written: z
+    .array(
+      z.object({
+        path: z
+          .string()
+          .min(1)
+          .refine((file) => !posix.isAbsolute(file) && !posix.normalize(file).startsWith('..')),
+        before: fileState,
+        after: fileState,
+      }),
+    )
+    .optional(),
+  backupSnapshotId: z
+    .string()
+    .regex(/^[0-9a-f]{40}$/)
+    .optional(),
   files: z.array(z.string()).optional(),
 })
 
@@ -96,7 +108,10 @@ function userTextOf(messages: unknown[]): string {
  */
 export function enrichChatAgentContext(payload: AiChatRequest, storage: AiRouteStorage): void {
   const saved = payload.chatId ? getChatStorage()?.getChatMeta(payload.chatId) : undefined
-  if (payload.chatId && (saved?.metadata?.externalAgent?.operationId || getChatStorage()?.coordinators?.owner(payload.chatId))) {
+  if (
+    payload.chatId &&
+    (saved?.metadata?.externalAgent?.operationId || getChatStorage()?.coordinators?.owner(payload.chatId))
+  ) {
     payload.workspaceId = saved?.workspaceId
     payload.agentContext = undefined
     payload.instructions = undefined
@@ -108,24 +123,41 @@ export function enrichChatAgentContext(payload: AiChatRequest, storage: AiRouteS
   payload.agentContext = workspaceChatAgentContext(storage, { ...payload, workspaceId })
 }
 
-export function aiRoutes(storage: AiRouteStorage, scheduled?: import('../services/scheduled-messages.js').ScheduledMessages) {
+export function aiRoutes(
+  storage: AiRouteStorage,
+  scheduled?: import('../services/scheduled-messages.js').ScheduledMessages,
+) {
   const router = new Hono()
 
   if (scheduled) {
     router.post('/scheduled', async (c) => {
       const { sendAt, payload } = await c.req.json<{ sendAt: number; payload: AiChatRequest }>()
       const msg = payload?.messages?.[0]
-      if (!canScheduleAt(sendAt)) return c.json({ code: 'schedule_time_invalid', error: 'Choose a time within the next 12 hours.' }, 400)
-      if (!msg || payload.messages.length !== 1 ||
-          msg.role !== 'user' || !msg.id || !Array.isArray(msg.parts) || !msg.parts.length ||
-          !msg.parts.every(p => (p.type === 'text' && typeof p.text === 'string') || (p.type === 'file' && typeof p.url === 'string' && !p.url.startsWith('blob:')))) {
+      if (!canScheduleAt(sendAt))
+        return c.json({ code: 'schedule_time_invalid', error: 'Choose a time within the next 12 hours.' }, 400)
+      if (
+        !msg ||
+        payload.messages.length !== 1 ||
+        msg.role !== 'user' ||
+        !msg.id ||
+        !Array.isArray(msg.parts) ||
+        !msg.parts.length ||
+        !msg.parts.every(
+          (p) =>
+            (p.type === 'text' && typeof p.text === 'string') ||
+            (p.type === 'file' && typeof p.url === 'string' && !p.url.startsWith('blob:')),
+        )
+      ) {
         return c.json({ code: 'schedule_message_invalid', error: 'Choose a future time and enter a message.' }, 400)
       }
       return c.json(scheduled.enqueue(sendAt, payload))
     })
-    router.get('/scheduled/:chatId', c => c.json(scheduled.list(Number(c.req.param('chatId')))))
-    router.delete('/scheduled/:chatId/:id', c => scheduled.cancel(Number(c.req.param('chatId')), c.req.param('id'))
-      ? c.json({ success: true }) : c.json({ error: 'This message is no longer pending.' }, 409))
+    router.get('/scheduled/:chatId', (c) => c.json(scheduled.list(Number(c.req.param('chatId')))))
+    router.delete('/scheduled/:chatId/:id', (c) =>
+      scheduled.cancel(Number(c.req.param('chatId')), c.req.param('id'))
+        ? c.json({ success: true })
+        : c.json({ error: 'This message is no longer pending.' }, 409),
+    )
   }
 
   // POST /api/ai/chat - returns standard AI SDK UIMessageStream response
@@ -134,7 +166,7 @@ export function aiRoutes(storage: AiRouteStorage, scheduled?: import('../service
     // Diagnostic: count chat requests. Two lines with the same lastUserId for a
     // single send ⇒ the client double-fired /api/ai/chat (root of the dup user
     // message + double agent run).
-    if (payload?.chatId && storage.getChatScope?.(payload.chatId)) return c.json({error:'managed_chat'},409)
+    if (payload?.chatId && storage.getChatScope?.(payload.chatId)) return c.json({ error: 'managed_chat' }, 409)
     const msgs: Array<{ role?: string; id?: string }> = Array.isArray(payload?.messages) ? payload.messages : []
     const lastUser = [...msgs].reverse().find((m) => m?.role === 'user')
     console.log('[ai/chat] request', { chatId: payload?.chatId, lastUserId: lastUser?.id, msgCount: msgs.length })
@@ -149,8 +181,10 @@ export function aiRoutes(storage: AiRouteStorage, scheduled?: import('../service
     // /chat/stream/:chatId, and the requester itself can re-attach after a reload
     // or a tunnel blip. Only a deliberate POST /api/ai/abort ends a turn early.
     const latest = payload.messages?.at(-1)
-    const userText = latest?.role === 'user' && payload.chatId && getChatStorage()?.coordinators?.owner(payload.chatId)
-      ? userTextOf([latest]) : undefined
+    const userText =
+      latest?.role === 'user' && payload.chatId && getChatStorage()?.coordinators?.owner(payload.chatId)
+        ? userTextOf([latest])
+        : undefined
     const response = await aiService.handleChat(payload, undefined, { userText })
     return response
   })
@@ -205,19 +239,27 @@ export function aiRoutes(storage: AiRouteStorage, scheduled?: import('../service
       const unsubPending = aiService.subscribePendingInput((change) => {
         if (closed) return
         const pending = change.pending.map(aiService.summarizePendingInput)
-        stream.writeSSE({ data: JSON.stringify({ type: 'pending-input', ...withBotInput({ chatId: change.chatId, pending }) }) }).catch(close)
+        stream
+          .writeSSE({
+            data: JSON.stringify({ type: 'pending-input', ...withBotInput({ chatId: change.chatId, pending }) }),
+          })
+          .catch(close)
       })
       // Background sub-agents per chat (chat-background-tasks.ts), whole list per
       // frame like pending input.
       const unsubBackground = aiService.subscribeBackgroundTasks((change) => {
         if (closed) return
-        stream.writeSSE({ data: JSON.stringify({ type: 'background-tasks', chatId: change.chatId, tasks: change.tasks }) }).catch(close)
+        stream
+          .writeSSE({ data: JSON.stringify({ type: 'background-tasks', chatId: change.chatId, tasks: change.tasks }) })
+          .catch(close)
       })
       // Claude Code's next-prompt guess per chat (chat-prompt-suggestions.ts);
       // `text: null` clears it.
       const unsubSuggestions = aiService.subscribePromptSuggestions((change) => {
         if (closed) return
-        stream.writeSSE({ data: JSON.stringify({ type: 'prompt-suggestion', chatId: change.chatId, text: change.text }) }).catch(close)
+        stream
+          .writeSSE({ data: JSON.stringify({ type: 'prompt-suggestion', chatId: change.chatId, text: change.text }) })
+          .catch(close)
       })
 
       // Every chat with a turn. A chat missing from this list has none, which is
@@ -260,7 +302,7 @@ export function aiRoutes(storage: AiRouteStorage, scheduled?: import('../service
       return c.json({ success: false }, 400)
     }
     const { id, outcome, chatId } = body
-    if (chatId && storage.getChatScope?.(chatId)?.closedAt != null) return c.json({error:'chat_closed'},409)
+    if (chatId && storage.getChatScope?.(chatId)?.closedAt != null) return c.json({ error: 'chat_closed' }, 409)
     const result = aiService.handlePermissionResponse(id, outcome, chatId)
     return c.json({ success: result })
   })
@@ -293,7 +335,7 @@ export function aiRoutes(storage: AiRouteStorage, scheduled?: import('../service
       files?: string[]
       overwrite?: string[]
     }>()
-    if (storage.getChatScope?.(chatId)) return c.json({error:'managed_chat'},409)
+    if (storage.getChatScope?.(chatId)) return c.json({ error: 'managed_chat' }, 409)
     const result = await aiService.rewindToCheckpoint(chatId, messageUid, cwd, { force, files, overwrite })
     return c.json(result)
   })
@@ -449,7 +491,7 @@ export function aiRoutes(storage: AiRouteStorage, scheduled?: import('../service
       if (!store || owner?.kind !== 'project') {
         return c.json({ success: false, error: 'Only a project chat can move to another agent.' }, 409)
       }
-      if (!getProviders().some(provider => provider.id === providerId && provider.available)) {
+      if (!getProviders().some((provider) => provider.id === providerId && provider.available)) {
         return c.json({ success: false, error: 'That agent is not available on this machine.' }, 400)
       }
       if (isChatTurnBusy(chatId)) {
@@ -464,9 +506,17 @@ export function aiRoutes(storage: AiRouteStorage, scheduled?: import('../service
         // session state. Preserve the original owner before replacing it.
         const previous = parseSessionState(store.sessionState(chatId))
         if (meta.sessionId && meta.providerId && (!previous || previous === 'legacy')) {
-          store.saveSessionState(chatId, JSON.stringify(sessionState({
-            provider: meta.providerId, model: meta.model, cwd: coordinatorCwd(store, owner, meta.workspaceId), sections: {},
-          })))
+          store.saveSessionState(
+            chatId,
+            JSON.stringify(
+              sessionState({
+                provider: meta.providerId,
+                model: meta.model,
+                cwd: coordinatorCwd(store, owner, meta.workspaceId),
+                sections: {},
+              }),
+            ),
+          )
         }
         storage.switchChatAgent(chatId, providerId, modelId)
       })
@@ -483,7 +533,9 @@ export function aiRoutes(storage: AiRouteStorage, scheduled?: import('../service
       model: modelId,
       mode: modeId,
       effort: thinkingLevel,
-      ...('serviceTier' in payload ? { serviceTier: payload.serviceTier === 'fast' ? 'fast' as const : undefined } : {}),
+      ...('serviceTier' in payload
+        ? { serviceTier: payload.serviceTier === 'fast' ? ('fast' as const) : undefined }
+        : {}),
     })
     return c.json(result)
   })
@@ -526,9 +578,7 @@ export function aiRoutes(storage: AiRouteStorage, scheduled?: import('../service
       files?: FileUIPart[]
     }>()
     const normalizedTurnMessageId =
-      typeof turnMessageId === 'string' && turnMessageId.length > 0
-        ? turnMessageId
-        : undefined
+      typeof turnMessageId === 'string' && turnMessageId.length > 0 ? turnMessageId : undefined
     const normalizedMessageId =
       typeof messageId === 'string' && /^[\w-]{1,128}$/.test(messageId) ? messageId : undefined
     const result = await aiService.injectIntoChat(chatId, content, normalizedTurnMessageId, {
@@ -536,7 +586,10 @@ export function aiRoutes(storage: AiRouteStorage, scheduled?: import('../service
       userFacing: true,
       mode: mode === 'followup' ? 'followup' : 'steer',
       files: Array.isArray(files)
-        ? files.filter((file): file is FileUIPart => file?.type === 'file' && typeof file.url === 'string' && typeof file.mediaType === 'string')
+        ? files.filter(
+            (file): file is FileUIPart =>
+              file?.type === 'file' && typeof file.url === 'string' && typeof file.mediaType === 'string',
+          )
         : undefined,
     })
     return c.json(result, result.success ? 200 : 400)

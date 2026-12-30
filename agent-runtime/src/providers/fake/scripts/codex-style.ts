@@ -117,7 +117,11 @@ export const codexPermission: FakeScript = async function* ({ session }) {
     providerExecuted: true,
     dynamic: false,
   } as RuntimeStreamPart
-  yield { type: 'tool-input-delta', id: toolId, delta: '{"patch":"*** Begin Patch\\n...\\n*** End Patch"}' } as RuntimeStreamPart
+  yield {
+    type: 'tool-input-delta',
+    id: toolId,
+    delta: '{"patch":"*** Begin Patch\\n...\\n*** End Patch"}',
+  } as RuntimeStreamPart
   yield { type: 'tool-input-end', id: toolId } as RuntimeStreamPart
 
   yield {

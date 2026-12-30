@@ -44,9 +44,7 @@ function parseObjectImage(
   fallbackMimeType?: string,
 ): SDKUserContentPart | undefined {
   const data = typeof imageObj.data === 'string' ? imageObj.data : undefined
-  const mimeType = extractMimeType(
-    imageObj.mimeType ?? imageObj.mediaType ?? imageObj.media_type ?? fallbackMimeType,
-  )
+  const mimeType = extractMimeType(imageObj.mimeType ?? imageObj.mediaType ?? imageObj.media_type ?? fallbackMimeType)
   if (!data || !mimeType) return undefined
   return createImageContent(mimeType, data)
 }
@@ -129,10 +127,7 @@ function parseFilePart(part: FileLikePart): { content?: SDKUserContentPart; warn
   const data = unwrapFileData(part.data)
   if (typeof data === 'string') return parseStringImage(data, mimeType)
 
-  if (
-    data instanceof Uint8Array ||
-    (typeof ArrayBuffer !== 'undefined' && data instanceof ArrayBuffer)
-  ) {
+  if (data instanceof Uint8Array || (typeof ArrayBuffer !== 'undefined' && data instanceof ArrayBuffer)) {
     const base64 = convertBinaryToBase64(data)
     if (!base64) return { warning: IMAGE_CONVERSION_WARNING }
     const content = createImageContent(mimeType, base64)
@@ -196,9 +191,7 @@ export function convertToClaudeMessages(fullPrompt: readonly ModelMessage[]): Cl
             .map((part) => part.text)
             .join('\n')
 
-          const segmentIndex = addSegment(
-            textParts ? (shouldUseRolePrefixes ? `Human: ${textParts}` : textParts) : '',
-          )
+          const segmentIndex = addSegment(textParts ? (shouldUseRolePrefixes ? `Human: ${textParts}` : textParts) : '')
           if (textParts) messages.push(textParts)
 
           for (const part of message.content) {

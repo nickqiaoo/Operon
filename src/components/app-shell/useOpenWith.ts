@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
-import type { OpenWithApp } from "@/types/open-with"
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { OpenWithApp } from '@/types/open-with'
 
 /** Persisted id of the app the user last opened with — drives every trigger icon. */
-const PREFERRED_KEY = "operon-open-with-preferred"
+const PREFERRED_KEY = 'operon-open-with-preferred'
 /** Same-window sync channel (the native `storage` event only fires cross-window). */
-const CHANGED_EVENT = "operon-open-with-changed"
+const CHANGED_EVENT = 'operon-open-with-changed'
 
 const readPreferred = (): string | null => {
   try {
@@ -25,8 +25,7 @@ const readPreferred = (): string | null => {
  * macOS / Electron only — `available` is false elsewhere; callers should hide.
  */
 export function useOpenWith() {
-  const available =
-    typeof window !== "undefined" && Boolean(window.electronAPI?.listOpenWith)
+  const available = typeof window !== 'undefined' && Boolean(window.electronAPI?.listOpenWith)
   const [apps, setApps] = useState<OpenWithApp[] | null>(null)
   const [preferredId, setPreferredId] = useState<string | null>(readPreferred)
 
@@ -50,10 +49,10 @@ export function useOpenWith() {
   // Keep the preferred id in sync across every hook instance.
   useEffect(() => {
     const sync = () => setPreferredId(readPreferred())
-    window.addEventListener("storage", sync)
+    window.addEventListener('storage', sync)
     window.addEventListener(CHANGED_EVENT, sync)
     return () => {
-      window.removeEventListener("storage", sync)
+      window.removeEventListener('storage', sync)
       window.removeEventListener(CHANGED_EVENT, sync)
     }
   }, [])
@@ -90,10 +89,10 @@ export function useOpenWith() {
         kind: target.kind,
       })
       if (result && !result.success) {
-        console.error("[OpenWith] Failed:", result.error)
+        console.error('[OpenWith] Failed:', result.error)
       }
     },
-    [preferredApp, setPreferred]
+    [preferredApp, setPreferred],
   )
 
   return { available, apps, preferredApp, preferredId, setPreferred, open }

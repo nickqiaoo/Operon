@@ -88,8 +88,7 @@ export function gitRoutes(storage?: WorkspaceNamingStorage) {
       projectId?: number
       name?: string
     }>()
-    const worktreePath =
-      projectId != null && name ? worktreePathFor(projectId, repoPath, name) : path
+    const worktreePath = projectId != null && name ? worktreePathFor(projectId, repoPath, name) : path
     if (!worktreePath) {
       return c.json({ success: false, error: 'worktree path required' }, 400)
     }

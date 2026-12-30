@@ -15,10 +15,17 @@ import { relayPush } from './push-relay.js'
  * Record (or coalesce) a notification and broadcast it to all connected inbox
  * streams. Same sourceKey → updates the existing live row and re-unreads it.
  */
-export function notify(storage: NotificationStorageAdapter & { getAgent?(id: number): NotificationBot | null }, input: NotifyInput): void {
+export function notify(
+  storage: NotificationStorageAdapter & { getAgent?(id: number): NotificationBot | null },
+  input: NotifyInput,
+): void {
   // A turn that finished in front of the user is not news. Skipped rather than
   // written as read: otherwise every conversation still piles into the list.
-  if ((input.kind === 'bot_message' || input.kind === 'chat_complete' || input.kind === 'task_reply') && input.chatId != null && isChatBeingViewed(input.chatId)) {
+  if (
+    (input.kind === 'bot_message' || input.kind === 'chat_complete' || input.kind === 'task_reply') &&
+    input.chatId != null &&
+    isChatBeingViewed(input.chatId)
+  ) {
     return
   }
   try {
@@ -27,24 +34,35 @@ export function notify(storage: NotificationStorageAdapter & { getAgent?(id: num
     emitCounts(storage)
     // Callers can update Focus without a push, for example during quiet hours.
     if (input.push !== false) {
-      relayPush({
-        severity: notification.severity,
-        sourceKey: notification.sourceKey,
-        title: notification.title,
-        icon: input.icon ?? (input.agentId != null ? notificationIcon(storage.getAgent?.(input.agentId) ?? undefined) : undefined),
-        body: notification.body ?? undefined,
-        chatId: notification.chatId ?? undefined,
-        taskId: notification.taskId ?? undefined,
-        projectId: notification.projectId ?? undefined,
-        workspaceId: notification.workspaceId ?? undefined,
-        kind: notification.kind,
-      }, () => {
-        // Held while the user was at the desktop: still worth a push only if
-        // nobody has read, archived, or superseded the row since (an answered
-        // approval marks it read; a finished turn turns it into chat_complete).
-        const row = storage.notificationGet(notification.id)
-        return row != null && row.readAt == null && row.archivedAt == null && row.kind === notification.kind && row.updatedAt === notification.updatedAt
-      })
+      relayPush(
+        {
+          severity: notification.severity,
+          sourceKey: notification.sourceKey,
+          title: notification.title,
+          icon:
+            input.icon ??
+            (input.agentId != null ? notificationIcon(storage.getAgent?.(input.agentId) ?? undefined) : undefined),
+          body: notification.body ?? undefined,
+          chatId: notification.chatId ?? undefined,
+          taskId: notification.taskId ?? undefined,
+          projectId: notification.projectId ?? undefined,
+          workspaceId: notification.workspaceId ?? undefined,
+          kind: notification.kind,
+        },
+        () => {
+          // Held while the user was at the desktop: still worth a push only if
+          // nobody has read, archived, or superseded the row since (an answered
+          // approval marks it read; a finished turn turns it into chat_complete).
+          const row = storage.notificationGet(notification.id)
+          return (
+            row != null &&
+            row.readAt == null &&
+            row.archivedAt == null &&
+            row.kind === notification.kind &&
+            row.updatedAt === notification.updatedAt
+          )
+        },
+      )
     }
   } catch (err) {
     console.error('[Inbox] notify failed:', err)
