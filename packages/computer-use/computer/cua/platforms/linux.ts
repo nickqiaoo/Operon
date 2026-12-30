@@ -1,4 +1,6 @@
-import { fromBehind, givingBackFront, identifyByProcess, inFront, type CuaPlatform } from "./platform.ts";
+import {
+  driverRefusal, fromBehind, givingBackFront, identifyByProcess, inFront, needsForeground, type CuaPlatform,
+} from "./platform.ts";
 
 export const linux: CuaPlatform = {
   name: "linux",
@@ -19,7 +21,7 @@ export const linux: CuaPlatform = {
       // front.
       const heldKeys = /[^\x00-\x7f]/u.test(String(args.text ?? args.value ?? ""));
       return heldKeys ? givingBackFront(call, args.window_id, act) : act();
-    });
+    }, takesItInFront);
     const result = await send();
     // The driver sets a value by selecting what is in the field and typing over it.
     // A busy Chromium can select late, over the first letters typed. The driver
@@ -34,3 +36,15 @@ export const linux: CuaPlatform = {
     ? { click: { button: "left" } }
     : { refusal: `Only an element's main action can be invoked by name on Linux, not "${action}". For its menu, take a screenshot and click a point with mouseButton "right".` }),
 };
+
+/** Whether what the driver refused from behind is to be done in front. */
+function takesItInFront(error: unknown): boolean {
+  const details = driverRefusal(error);
+  // A shortcut of the desktop. The driver recommends the front for it too, and
+  // there it would be pressed for real: lock the screen, or switch windows.
+  if (details?.reason === "wm_chord_unavailable") return false;
+  // A field with no way to write to it, as in Chromium. In front the driver types
+  // the value, but it recommends that only in words.
+  if (details?.code === "set_value_unavailable" && details.effect === "refused") return true;
+  return needsForeground(error);
+}

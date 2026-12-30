@@ -18,9 +18,9 @@ import { getOperonHome } from "../../shared/operon-home.js";
  * `com.trycua.driver` identity. Embedded mode turns that off. Only the exact
  * value `1` enables it.
  *
- * **Telemetry and update checks are switched off.** The daemon sends product
- * telemetry by default and carries its own updater. Neither belongs in a binary
- * Operon ships inside its own bundle.
+ * **Telemetry is switched off.** The daemon sends product telemetry by default,
+ * which does not belong in a binary Operon ships inside its own bundle. It looks
+ * for updates only when its own CLI is told to.
  *
  * **stdin is held open as a liveness signal.** The daemon watches it; when this
  * process dies the pipe closes and it knows immediately, without polling.
@@ -173,8 +173,7 @@ export class CuaDriverService {
         CUA_DRIVER_EMBEDDED: "1",
         CUA_DRIVER_HOST_BUNDLE_ID: this.hostBundleId,
         CUA_DRIVER_PERMISSION_MODE: this.permissionMode,
-        // Operon ships this binary; it does not update or phone home on its own.
-        CUA_DRIVER_RS_UPDATE_CHECK: "0",
+        // Operon ships this binary; it does not phone home on its own.
         CUA_DRIVER_RS_TELEMETRY_ENABLED: "0",
         CUA_TELEMETRY_ENABLED: "0",
       },

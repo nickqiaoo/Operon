@@ -92,27 +92,36 @@ export const inFront = (args: ToolArgs): ToolArgs => ({ ...args, delivery_mode: 
  * On Windows and Linux it often does: a Chromium window, which is most desktop
  * apps, takes no typing, keys, scrolling or clicks at a point unless it is in
  * front. The driver says so before it sends anything, so nothing happens twice.
+ * `refused` tells that from other errors.
  */
 export async function fromBehind(
   call: CallDriver,
   action: string,
   args: ToolArgs,
   otherwise: () => Promise<CuaToolResult> = () => call(action, inFront(args)),
+  refused: (error: unknown) => boolean = needsForeground,
 ): Promise<CuaToolResult> {
   try {
     return await call(action, args);
   } catch (error) {
-    if (args.delivery_mode != null || !needsForeground(error)) throw error;
+    if (args.delivery_mode != null || !refused(error)) throw error;
     return await otherwise();
   }
+}
+
+/** Why the driver did not do an action: `code` is one of a fixed list, and
+ *  `reason` the finer cause. Undefined for an error that is not the driver's. */
+export function driverRefusal(error: unknown): Record<string, unknown> | undefined {
+  return error instanceof SkyComputerUseError ? error.details : undefined;
 }
 
 /** The driver sent nothing, because only a window in front takes this action.
  *  Part of an action may have been sent under any other `effect`, and an app
  *  that runs with more rights than the driver takes no input in front either. */
-function needsForeground(error: unknown): boolean {
-  if (!(error instanceof SkyComputerUseError) || error.details == null) return false;
-  const { code, effect, escalation } = error.details;
+export function needsForeground(error: unknown): boolean {
+  const details = driverRefusal(error);
+  if (details == null) return false;
+  const { code, effect, escalation } = details;
   return (effect === "refused" || effect === "none")
     && code !== "background_uipi_blocked"
     && (escalation as { recommended?: unknown } | null | undefined)?.recommended === "foreground";

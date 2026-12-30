@@ -129,10 +129,14 @@ reaches a window is in `computer/cua/platforms/`, one file for each system;
   (`effect: "unverifiable"`), nor when the app runs with more rights than the
   driver (`background_uipi_blocked`), and never on macOS. A click on an element
   goes through accessibility and works in the background. So does `setValue`,
-  except on Linux in a field that has no way to write to it, as in Chromium.
+  except on Linux in a field that has no way to write to it, as in Chromium: there
+  the driver answers `set_value_unavailable` without the recommendation, and
+  `linux.ts` sends it in front all the same. The other way round, it recommends the
+  front for a shortcut of the desktop (`reason: "wm_chord_unavailable"`), which
+  `linux.ts` does not press.
 - **Covered windows on Windows.** A Chromium window drops scrolling at a point where
   another window is on top, without a word from the driver. When other windows hide
-  all of it, the driver refuses to scroll or to set a value (`background_occluded`).
+  all of it, the driver refuses to scroll or to set a value (`target_occluded`).
   `windows.ts` brings the window to the front, acts, and gives the user's window
   back. It does so by way of the user's window: a window that was clicked while all
   covered still takes itself for hidden the first time it is in front. And it waits
