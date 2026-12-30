@@ -1,5 +1,7 @@
+import type { CuaToolResult } from "../daemon.ts";
 import {
-  driverRefusal, fromBehind, givingBackFront, identifyByProcess, inFront, needsForeground, type CuaPlatform,
+  bringToFront, driverRefusal, fromBehind, givingBackFront, identifyByProcess, inFront, needsForeground,
+  type CallDriver, type CuaPlatform, type ToolArgs,
 } from "./platform.ts";
 
 export const linux: CuaPlatform = {
@@ -22,7 +24,16 @@ export const linux: CuaPlatform = {
       const heldKeys = /[^\x00-\x7f]/u.test(String(args.text ?? args.value ?? ""));
       return heldKeys ? givingBackFront(call, args.window_id, act) : act();
     }, takesItInFront);
-    const result = await send();
+    let result: CuaToolResult;
+    try {
+      result = await send();
+    } catch (error) {
+      // The driver types the first letter and waits to read it in the field. In
+      // Chromium it often reads the old text for longer than it waits, says that
+      // no key arrived, and leaves the field with that one letter.
+      if (action !== "set_value" || driverRefusal(error)?.reason !== "keys_not_received") throw error;
+      return await typeOver(call, args);
+    }
     // The driver sets a value by selecting what is in the field and typing over it.
     // A busy Chromium can select late, over the first letters typed. The driver
     // reads the field back and says when that is not the value; writing it again
@@ -36,6 +47,21 @@ export const linux: CuaPlatform = {
     ? { click: { button: "left" } }
     : { refusal: `Only an element's main action can be invoked by name on Linux, not "${action}". For its menu, take a screenshot and click a point with mouseButton "right".` }),
 };
+
+/** Set the value of a text field the way a user does, without reading it back. */
+async function typeOver(call: CallDriver, { pid, window_id, element_token, value }: ToolArgs): Promise<CuaToolResult> {
+  const window = { pid, window_id };
+  const press = (keys: ToolArgs) => call("press_key", inFront({ ...window, ...keys }));
+  return await givingBackFront(call, window_id, async () => {
+    // Once, instead of there and back for every key.
+    await bringToFront(call, window);
+    await press({ element_token, key: "a", modifiers: ["ctrl"] });
+    if (value === "") await press({ key: "Delete" });
+    else await call("type_text", inFront({ ...window, text: value }));
+    // Leaving the field is what makes many pages take the value.
+    return await press({ key: "Tab" });
+  });
+}
 
 /** Whether what the driver refused from behind is to be done in front. */
 function takesItInFront(error: unknown): boolean {

@@ -220,6 +220,15 @@ describe.runIf(RUN)("input into a Chromium window behind the user's", () => {
     await soon(() => target.state?.searchValue, "all at once");
   }, 30_000);
 
+  // Several times: a driver that reads the old value for too long does not every time.
+  it("sets a value over what is in the field", async () => {
+    for (const value of ["wörld", "something longer than before", "x1", "", "all at once", "again"]) {
+      await computer.setValue({ app, elementIndex: await element("Fixture Search"), value });
+      await soon(() => target.state?.searchValue, value);
+      await soon(() => user.state?.windowFocused, true);
+    }
+  }, 60_000);
+
   it("clicks a point: once, twice, and with a key held", async () => {
     await screenshot();
     const point = middle("fixture-coordinate");

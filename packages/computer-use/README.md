@@ -154,11 +154,14 @@ reaches a window is in `computer/cua/platforms/`, one file for each system;
 - **Arguments.** Some exist only in the macOS driver (`post_action_wait`,
   `screenshot_format`), and the others refuse a call that has one they do not
   know. Check a new argument against all three.
-- **Two faults of the Linux driver** that `linux.ts` works around. It
+- **Three faults of the Linux driver** that `linux.ts` works around. It
   takes the end of a slow drag for the user's own mouse and keeps the window in
   front, so a drag is sent in 2 ms steps. And `setValue` in Chromium can, rarely,
   lose the first letters, so a value that reads back without them is written once
-  more.
+  more. Since 0.88 it also gives up in about a third of the cases when a Chromium
+  field already holds something: it types one letter, reads the old text back for
+  too long, and answers `keys_not_received`. Then `linux.ts` selects all and types
+  the value itself.
 - **Key names.** Each driver has its own, and the Windows one presses the first
   letter of a name it does not know. `keys.ts` spells every key per platform and
   refuses the rest.

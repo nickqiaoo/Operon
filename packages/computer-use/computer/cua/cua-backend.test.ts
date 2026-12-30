@@ -658,6 +658,25 @@ describe("CuaDriverBackend on Windows and Linux", () => {
     expect(calls.filter((c) => c.name === "set_value").map((c) => c.args.delivery_mode)).toEqual([undefined, "foreground"]);
   });
 
+  it.each([
+    ["x", ["press_key a", "type_text", "press_key Tab"]],
+    ["", ["press_key a", "press_key Delete", "press_key Tab"]],
+  ])("types the value %j itself when the Linux driver stops after the first letter", async (value, expected) => {
+    const failed = new Refused("The typed keys never showed in the field.", {
+      code: "operation_failed", reason: "keys_not_received", effect: "none", status: "failed",
+    });
+    const { backend, calls } = backendWith(
+      (name) => (name === "set_value" ? failed : withSnapshot(name)), undefined, { platform: "linux" },
+    );
+    await backend.getAppState({ app: "Calculator" });
+    await backend.setValue({ app: "Calculator", elementIndex: 1, value });
+    expect(calls.filter((c) => c.name === "set_value")).toHaveLength(1);
+    const typed = calls.filter((c) => c.name === "press_key" || c.name === "type_text");
+    expect(typed.map((c) => (c.name === "press_key" ? `press_key ${String(c.args.key)}` : c.name))).toEqual(expected);
+    expect(typed[0]?.args).toMatchObject({ element_token: "s00000001:1", modifiers: ["ctrl"] });
+    for (const { args } of typed) expect(args.delivery_mode).toBe("foreground");
+  });
+
   it("does not press a shortcut of the Linux desktop in front, though the driver recommends it", async () => {
     const refused = new Refused("background_unavailable: the window manager handles this chord", {
       code: "background_unavailable", reason: "wm_chord_unavailable", effect: "refused", escalation: { recommended: "foreground" },
