@@ -156,7 +156,7 @@ export function useDesktopFocus(local: ActiveEntry[]) {
     for (const entry of entries) {
       let botId = entry.botId
       if (entry.chatId != null) {
-        botId ??= working.get(entry.chatId)?.botId ?? byChat.get(entry.chatId)?.[0]?.bot?.id
+        if (botId == null) botId = working.get(entry.chatId)?.botId ?? byChat.get(entry.chatId)?.[0]?.bot?.id
         byChat.delete(entry.chatId)
         working.delete(entry.chatId)
       }

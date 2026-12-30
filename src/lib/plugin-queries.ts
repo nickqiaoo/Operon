@@ -7,6 +7,7 @@ import { queryClient } from './query-client'
 import { providerKeys } from './provider-queries'
 import { settingsKeys } from './settings-queries'
 import { skillKeys } from './skill-queries'
+import { unwrap } from '@/lib/unwrap'
 
 /**
  * TanStack Query layer for the plugin marketplace page: the installed store, the
@@ -35,12 +36,6 @@ export const pluginKeys = {
 
 /** Where a skill's SKILL.md is read from: an installed plugin's store, or a marketplace entry's cached repo. */
 export type SkillOrigin = { kind: 'installed'; pluginId: string } | { kind: 'marketplace'; source: string }
-
-/** The API answers errors in the body; turn them into query errors. */
-function unwrap<T extends { error?: string }>(res: T): T {
-  if (res.error) throw new Error(res.error)
-  return res
-}
 
 const DETAILS_CHUNK = 24
 // Registry entries and their decoration change rarely; refresh is explicit.

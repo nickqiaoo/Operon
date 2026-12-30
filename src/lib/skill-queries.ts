@@ -8,6 +8,7 @@ import { requestVia, transportFor } from './api-client'
 import { queryClient } from './query-client'
 import { useChatRef } from './chat-api-context'
 import { chatKey, type ChatRef } from './chat-ref'
+import { unwrap } from '@/lib/unwrap'
 
 /**
  * TanStack Query layer for Settings → Skills. Installed lists are keyed by
@@ -25,12 +26,6 @@ export const skillKeys = {
   detailAll: () => ['skills', 'detail'] as const,
   detail: (name: string, source: string, scope: SkillScope, workspacePath: string | undefined, installed: boolean) =>
     ['skills', 'detail', name, source, scope, workspacePath ?? '', installed] as const,
-}
-
-/** The API answers errors in the body; turn them into query errors. */
-function unwrap<T extends { error?: string }>(res: T): T {
-  if (res.error) throw new Error(res.error)
-  return res
 }
 
 export const installedSkillsOn = (nodeId?: string, workspacePath?: string | null) =>

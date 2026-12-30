@@ -1,5 +1,5 @@
 import { taskSubtreeIds } from '@shared/task-tree'
-import { create } from 'zustand'
+import { create, useStore } from 'zustand'
 import { createContext, useContext } from 'react'
 import { replaceEqualDeep } from '@tanstack/react-query'
 import { api as localApi, apiFor } from '@/lib/api'
@@ -341,6 +341,5 @@ export const useTaskStore = createTaskStore()
 export const TaskStoreContext = createContext(useTaskStore)
 
 export function useScopedTaskStore<T>(select: (store: TaskStore) => T) {
-  const useStore = useContext(TaskStoreContext)
-  return useStore(select)
+  return useStore(useContext(TaskStoreContext), select)
 }

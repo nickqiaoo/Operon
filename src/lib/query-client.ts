@@ -5,7 +5,7 @@ import { QueryClient } from '@tanstack/react-query'
  * this machine, so a request is always tried; only its retries wait. On a phone
  * they don't either: Wi-Fi without Internet can still reach a native LAN transport.
  */
-const networkMode = __APP_NATIVE__ ? 'always' : 'offlineFirst'
+export const networkMode = __APP_NATIVE__ ? 'always' : 'offlineFirst'
 
 /**
  * Single app-wide QueryClient. Defaults mirror Codex's client: only a bounded

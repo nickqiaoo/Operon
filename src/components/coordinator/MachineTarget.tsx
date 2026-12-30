@@ -6,6 +6,7 @@ import { ResponsiveDialog } from '@/components/mobile/ResponsiveDialog'
 import { DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { LOCAL_NODE, nodeIdOf, nodeKeyOf } from '@/lib/chat-ref'
+import { networkMode } from '@/lib/query-client'
 import { ChatApiProvider } from '@/lib/chat-api-context'
 import { useDirectoryMachines } from './Directory'
 
@@ -83,7 +84,9 @@ export function MachineScope({ nodeId, children }: { nodeId?: string; children: 
 }
 
 function RemoteScope({ nodeId, children }: { nodeId: string; children: ReactNode }) {
-  const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }))
+  const [client] = useState(
+    () => new QueryClient({ defaultOptions: { queries: { networkMode, retry: false }, mutations: { networkMode } } }),
+  )
   return (
     <ChatApiProvider nodeId={nodeId}>
       <QueryClientProvider client={client}>{children}</QueryClientProvider>

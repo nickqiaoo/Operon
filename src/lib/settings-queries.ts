@@ -21,6 +21,7 @@ export const settingsKeys = {
   autoReview: () => ['settings', 'auto-review'] as const,
   memoryMaintenance: () => ['settings', 'memory-maintenance'] as const,
   memoryMaintenanceRuns: () => ['settings', 'memory-maintenance', 'runs'] as const,
+  memoryMaintenanceRunLog: (runId: number | null) => ['settings', 'memory-maintenance', 'run-log', runId] as const,
   env: () => ['settings', 'env'] as const,
   mcpServers: () => ['settings', 'mcp', 'servers'] as const,
   /** MCP servers enabled plugins contribute — changes when a plugin is toggled. */
@@ -58,6 +59,8 @@ export const settingsKeys = {
   githubCli: () => ['settings', 'github-cli'] as const,
   saasStatus: () => ['settings', 'saas-status'] as const,
   remoteDevices: () => ['settings', 'remote-devices'] as const,
+  /** The pairing whose QR code is on screen. */
+  remotePairing: (pairingId?: string) => ['settings', 'remote-pairing', pairingId] as const,
   teams: () => ['settings', 'teams'] as const,
 }
 
@@ -192,11 +195,12 @@ export function useIntegrationStatus() {
 }
 
 /** Which of this machine's repositories the GitHub App reaches. */
-export function useGithubCoverage() {
+export function useGithubCoverage(enabled = true) {
   const api = useChatApi()
   return useQuery({
     queryKey: settingsKeys.githubCoverage(),
     queryFn: async () => (await api.integrationGithubCoverage()).projects,
+    enabled,
     refetchOnWindowFocus: false,
   })
 }
@@ -364,6 +368,16 @@ export function useMemoryMaintenanceRuns() {
       const list = await api.memoryMaintenanceListRuns(20)
       return Array.isArray(list) ? list : []
     },
+  })
+}
+
+/** What one maintenance run printed. A run without a log file answers with an `error` instead. */
+export function useMemoryMaintenanceRunLog(runId: number | null) {
+  const api = useChatApi()
+  return useQuery({
+    queryKey: settingsKeys.memoryMaintenanceRunLog(runId),
+    queryFn: () => api.memoryMaintenanceGetRunLog(runId!),
+    enabled: runId !== null,
   })
 }
 

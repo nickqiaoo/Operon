@@ -1,4 +1,4 @@
-import { create } from 'zustand'
+import { create, useStore } from 'zustand'
 import { createContext, useContext } from 'react'
 import { apiOn } from '@/lib/chat-api-context'
 import { queryClient } from '@/lib/query-client'
@@ -171,6 +171,5 @@ export const useChannelStore = createChannelStore()
 export const ChannelStoreContext = createContext(useChannelStore)
 
 export function useScopedChannelStore<T>(select: (state: ChannelStore) => T) {
-  const useStore = useContext(ChannelStoreContext)
-  return useStore(select)
+  return useStore(useContext(ChannelStoreContext), select)
 }

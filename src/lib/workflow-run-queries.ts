@@ -10,6 +10,7 @@ import {
   reduceAgentChunk,
   type AgentStreamState,
 } from '@/components/editor/components/agent-stream'
+import { useLatest } from '@/hooks/useLatest'
 
 /**
  * TanStack Query layer for a workflow run's detail panel: the script it was
@@ -98,6 +99,50 @@ export function useWorkflowAgentTranscript(
 
 const RETRY_MS = 1500
 
+/** Reads a chat's running turn to its end, and again from the start each time the connection drops. */
+async function followTurn(
+  chatId: number,
+  transport: ReturnType<typeof useChatTransport>,
+  signal: AbortSignal,
+  isCurrent: () => boolean,
+  onChunks: (chunks: unknown[]) => void,
+) {
+  while (isCurrent()) {
+    try {
+      const response = await fetch(`${await transport.baseUrl()}/ai/chat/stream/${chatId}`, {
+        headers: transport.authHeaders(),
+        signal,
+      })
+      // 204: the turn is already over; its end arrives on the status stream.
+      if (response.status === 204 || !response.ok || !response.body) return
+      const received: unknown[] = []
+      onChunks([])
+      const reader = response.body.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ''
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) return
+        buffer += decoder.decode(value, { stream: true })
+        const lines = buffer.split('\n')
+        buffer = lines.pop() ?? ''
+        let changed = false
+        for (const line of lines) {
+          const chunk = parseStreamChunk(line)
+          if (!chunk) continue
+          received.push(chunk)
+          changed = true
+        }
+        if (changed && !signal.aborted) onChunks(received.slice())
+      }
+    } catch {
+      if (signal.aborted) return
+    }
+    // Dropped mid-turn: the stream replays the reply from the start.
+    await new Promise((resolve) => setTimeout(resolve, RETRY_MS))
+  }
+}
+
 /**
  * The chunks of the turn a chat is running now, from its turn stream; empty
  * while it runs none. The stream opens with the reply so far, so reattaching
@@ -118,9 +163,8 @@ function useLiveTurnChunks(
   },
 ): unknown[] {
   const [chunks, setChunks] = useState<unknown[]>([])
-  // Read through a ref-like holder so a new callback identity does not reopen the stream.
-  const [callbacks] = useState(() => ({ onTurnEnded }))
-  callbacks.onTurnEnded = onTurnEnded
+  // Read through a ref so a new callback identity does not reopen the stream.
+  const turnEnded = useLatest(onTurnEnded)
 
   useEffect(() => {
     if (!enabled || chatId == null) return
@@ -128,58 +172,26 @@ function useLiveTurnChunks(
     let turnId: string | null = null
     let attached: AbortController | null = null
 
-    const attach = async (turn: string) => {
+    const attach = (turn: string) => {
       attached?.abort()
       const controller = new AbortController()
       attached = controller
-      while (!disposed && turnId === turn && !controller.signal.aborted) {
-        try {
-          const response = await fetch(`${await transport.baseUrl()}/ai/chat/stream/${chatId}`, {
-            headers: transport.authHeaders(),
-            signal: controller.signal,
-          })
-          // 204: the turn is already over; its end arrives on the status stream.
-          if (response.status === 204 || !response.ok || !response.body) return
-          const received: unknown[] = []
-          setChunks([])
-          const reader = response.body.getReader()
-          const decoder = new TextDecoder()
-          let buffer = ''
-          for (;;) {
-            const { done, value } = await reader.read()
-            if (done) return
-            buffer += decoder.decode(value, { stream: true })
-            const lines = buffer.split('\n')
-            buffer = lines.pop() ?? ''
-            let changed = false
-            for (const line of lines) {
-              const chunk = parseStreamChunk(line)
-              if (!chunk) continue
-              received.push(chunk)
-              changed = true
-            }
-            if (changed && !controller.signal.aborted) setChunks(received.slice())
-          }
-        } catch {
-          if (controller.signal.aborted) return
-        }
-        // Dropped mid-turn: the stream replays the reply from the start.
-        await new Promise((resolve) => setTimeout(resolve, RETRY_MS))
-      }
+      const isCurrent = () => !disposed && turnId === turn && !controller.signal.aborted
+      void followTurn(chatId, transport, controller.signal, isCurrent, setChunks)
     }
 
     const unsubscribe = subscribeChatTurnStatus(nodeId ? { nodeId, chatId } : { chatId }, {
       onStatus: (status) => {
         if (status.active && status.turnId && status.turnId !== turnId) {
           turnId = status.turnId
-          void attach(status.turnId)
+          attach(status.turnId)
           return
         }
         if (status.active || turnId == null) return
         turnId = null
         attached?.abort()
         attached = null
-        void callbacks.onTurnEnded().finally(() => {
+        void turnEnded.current().finally(() => {
           // A newer turn may have started meanwhile; its chunks are not ours to drop.
           if (!disposed && turnId == null) setChunks([])
         })
@@ -192,7 +204,7 @@ function useLiveTurnChunks(
       attached?.abort()
       setChunks([])
     }
-  }, [enabled, chatId, nodeId, transport, callbacks])
+  }, [enabled, chatId, nodeId, transport, turnEnded])
 
   return chunks
 }
