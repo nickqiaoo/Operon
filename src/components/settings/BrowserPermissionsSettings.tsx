@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import { AlertCircle, Loader2, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { Button } from '@/components/ui/button'
@@ -7,8 +7,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch'
 import { SettingsSection } from './SettingsSection'
 import { api } from '@/lib/api'
+import { settingsKeys, useBrowserApprovals, useSettingsAction } from '@/lib/settings-queries'
 
-type Approvals = Awaited<ReturnType<typeof api.browserUseGetApprovals>>
 type Resource = 'origins' | 'downloads' | 'uploads'
 type Mode = 'ask' | 'never_ask'
 
@@ -145,41 +145,17 @@ function RuleSection({
 
 export function BrowserPermissionsSettings() {
   const intl = useIntl()
-  const [data, setData] = useState<Approvals | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const { data, isPending, error: loadError, refetch } = useBrowserApprovals()
+  const action = useSettingsAction(settingsKeys.browserApprovals())
+  const busy = action.isPending
+  const error = (action.error ?? loadError)?.message
+  const mutate = (request: () => Promise<unknown>): Promise<boolean> =>
+    action.mutateAsync(request).then(
+      () => true,
+      () => false,
+    )
 
-  const load = useCallback(async () => {
-    try {
-      setData(await api.browserUseGetApprovals())
-      setError(null)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    void load()
-  }, [load])
-
-  const mutate = async (action: () => Promise<unknown>): Promise<boolean> => {
-    setBusy(true)
-    try {
-      await action()
-      await load()
-      return true
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-      return false
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  if (loading)
+  if (isPending)
     return (
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
         <Loader2 className="size-4 animate-spin" />
@@ -201,7 +177,16 @@ export function BrowserPermissionsSettings() {
             />
           </p>
         </div>
-        <Button size="sm" variant="ghost" className="h-8 gap-1.5 text-xs" disabled={busy} onClick={() => void load()}>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="h-8 gap-1.5 text-xs"
+          disabled={busy}
+          onClick={() => {
+            action.reset()
+            void refetch()
+          }}
+        >
           <RefreshCw className="size-3.5" />
           <FormattedMessage id="common.refresh" defaultMessage="Refresh" />
         </Button>

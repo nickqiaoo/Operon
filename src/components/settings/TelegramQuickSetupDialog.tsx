@@ -1,6 +1,6 @@
 import { MessagingIcon } from '@/components/icons/MessagingIcon'
 import { useChatApi } from '@/lib/chat-api-context'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { AlertCircle, CheckCircle2, ExternalLink, Eye, EyeOff, Loader2, XIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -52,19 +52,23 @@ export function TelegramQuickSetupDialog({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    if (!open) return
-    setStep('token')
-    setToken('')
-    setShowToken(false)
-    setValidated(null)
-    setDisplayName('')
-    setDescription('')
-    setCreatedInfo(null)
-    setApplyWarning(null)
-    setError(null)
-    setBusy(false)
-  }, [open])
+  // Opening it starts over.
+  const [wasOpen, setWasOpen] = useState(open)
+  if (wasOpen !== open) {
+    setWasOpen(open)
+    if (open) {
+      setStep('token')
+      setToken('')
+      setShowToken(false)
+      setValidated(null)
+      setDisplayName('')
+      setDescription('')
+      setCreatedInfo(null)
+      setApplyWarning(null)
+      setError(null)
+      setBusy(false)
+    }
+  }
 
   async function handleValidate() {
     const t = token.trim()

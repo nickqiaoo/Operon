@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useChatApi, useChatNodeId } from '@/lib/chat-api-context'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useIntl } from 'react-intl'
 import { AlertTriangle, ArrowLeft, Check, ChevronRight, Loader2, RefreshCw } from 'lucide-react'
 import type { InstalledSkill, SkillInfo, SkillScope } from '@/types/skill'
@@ -77,9 +77,7 @@ export function SkillsSettings({
 
   // Losing the project (closed, switched away) must not strand the page on a scope it
   // can no longer load.
-  useEffect(() => {
-    if (scope === 'project' && !projectPath) setScope('global')
-  }, [scope, projectPath])
+  if (scope === 'project' && !projectPath) setScope('global')
 
   // Install / update / uninstall change every scope's shadow flags and the previews.
   const loadInstalled = () => invalidateInstalledSkills(queryClient)

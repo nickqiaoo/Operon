@@ -1,7 +1,7 @@
 import { LoadFailed, SettingsSkeleton } from '@/components/ui/load-state'
 import { useQueryClient } from '@tanstack/react-query'
 import { useChatApi } from '@/lib/chat-api-context'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Switch } from '@/components/ui/switch'
 import { invalidateProviderQueries, useProviderConfigs } from '@/lib/provider-queries'
 import { Button } from '@/components/ui/button'
@@ -124,7 +124,20 @@ function ProviderPanel({
 
   const savedManualModels = saved?.manualModels ?? []
 
-  useEffect(() => {
+  // Another provider, or this one saved with other values: the form starts over from them.
+  const savedKey = JSON.stringify([
+    provider.id,
+    provider.custom?.name,
+    provider.custom?.api,
+    saved?.apiKey,
+    saved?.baseUrl,
+    saved?.manualModels,
+    saved?.authMethod,
+    saved?.env,
+  ])
+  const [shownKey, setShownKey] = useState(savedKey)
+  if (shownKey !== savedKey) {
+    setShownKey(savedKey)
     setApiKey(saved?.apiKey ?? '')
     setBaseUrl(saved?.baseUrl ?? '')
     setAuthMethod(saved?.authMethod)
@@ -136,16 +149,7 @@ function ProviderPanel({
     setModelError('')
     setName(provider.custom?.name ?? '')
     setCustomApi(provider.custom?.api ?? 'openai-completions')
-  }, [
-    provider.id,
-    provider.custom?.name,
-    provider.custom?.api,
-    saved?.apiKey,
-    saved?.baseUrl,
-    saved?.manualModels,
-    saved?.authMethod,
-    saved?.env,
-  ])
+  }
 
   // A custom endpoint is reachable with just its address; a key is optional there.
   const cloud = isCustom ? undefined : cloudProvider(provider.id)

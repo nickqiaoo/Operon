@@ -187,25 +187,28 @@ function SortableAccount({
   sortable: boolean
   children: ReactNode
 }) {
-  const drag = useSortable({ id, disabled: !sortable })
+  const { setNodeRef, setActivatorNodeRef, attributes, listeners, transform, transition, isDragging } = useSortable({
+    id,
+    disabled: !sortable,
+  })
   return (
     <div
-      ref={drag.setNodeRef}
+      ref={setNodeRef}
       style={{
-        transform: CSS.Translate.toString(drag.transform && { ...drag.transform, x: 0 }),
-        transition: drag.transition,
+        transform: CSS.Translate.toString(transform && { ...transform, x: 0 }),
+        transition,
       }}
       className={
         'flex gap-1.5 border-t border-border/40 py-3 last:pb-0 dark:border-border/35' +
-        (drag.isDragging ? ' relative z-10 rounded-xl border-transparent bg-background shadow-float' : '')
+        (isDragging ? ' relative z-10 rounded-xl border-transparent bg-background shadow-float' : '')
       }
     >
       {sortable && (
         <button
           type="button"
-          ref={drag.setActivatorNodeRef}
-          {...drag.attributes}
-          {...drag.listeners}
+          ref={setActivatorNodeRef}
+          {...attributes}
+          {...listeners}
           title={label}
           aria-label={label}
           className="-ml-1.5 flex h-5 w-5 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground hover:text-foreground active:cursor-grabbing"

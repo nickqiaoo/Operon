@@ -1,12 +1,12 @@
 import { useChatApi } from '@/lib/chat-api-context'
-import { useCallback, useEffect, useState } from 'react'
-import { FormattedMessage, useIntl } from 'react-intl'
+import { useState } from 'react'
+import { FormattedMessage } from 'react-intl'
 import { Loader2, CheckCircle2, Trash2, Link2, ExternalLink, XCircle, Download } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { runIntegrationFlow } from '@/lib/integration-flow'
 import { isMacPlatform } from '@/lib/shortcuts/accelerator'
 import { openExternalUrl } from '@/lib/open-external'
-import type { GithubCoverageProject, IntegrationAppStatus } from '@/types/integrations'
+import { useGithubCli, useGithubCoverage, useIntegrationStatus } from '@/lib/settings-queries'
 import { FIELD_LABEL } from '@/components/ui/form-styles'
 import { cn } from '@/lib/utils'
 
@@ -25,33 +25,12 @@ export function GithubSettings() {
 // the broker, this machine only borrows one-hour repo-scoped tokens.
 function GithubAppCard() {
   const api = useChatApi()
-  const intl = useIntl()
-  const [status, setStatus] = useState<IntegrationAppStatus | null>(null)
-  const [coverage, setCoverage] = useState<GithubCoverageProject[]>([])
-  const [loading, setLoading] = useState(true)
+  const { data: status, isPending, error: loadError, refetch: refetchStatus } = useIntegrationStatus()
+  const { data: coverage = [], error: coverageError, refetch: refetchCoverage } = useGithubCoverage()
   const [busy, setBusy] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
-  const refresh = useCallback(async () => {
-    try {
-      const [s, c] = await Promise.all([api.integrationAppStatus(), api.integrationGithubCoverage()])
-      setStatus(s)
-      setCoverage(c.projects)
-      setError(s.brokerError ?? null)
-    } catch (e) {
-      setError(
-        e instanceof Error
-          ? e.message
-          : intl.formatMessage({ id: 'settings.loadFailed', defaultMessage: 'Failed to load' }),
-      )
-    } finally {
-      setLoading(false)
-    }
-  }, [api, intl])
-
-  useEffect(() => {
-    void refresh()
-  }, [refresh])
+  const [actionError, setError] = useState<string | null>(null)
+  const error = actionError ?? (loadError ?? coverageError)?.message ?? status?.brokerError
+  const refresh = () => Promise.all([refetchStatus(), refetchCoverage()])
 
   const runFlow = async (kind: 'github/install' | 'github/link') => {
     setBusy(kind)
@@ -109,7 +88,7 @@ function GithubAppCard() {
         )}
       </div>
 
-      {loading ? (
+      {isPending ? (
         <div className="flex items-center gap-2 text-muted-foreground text-sm">
           <Loader2 className="h-4 w-4 animate-spin" />
           <FormattedMessage id="common.loading" defaultMessage="Loading…" />
@@ -264,31 +243,7 @@ function GithubAppCard() {
  * that replaced it: why is "Create Pull Request" greyed out?
  */
 function GithubCliCard() {
-  const api = useChatApi()
-  const intl = useIntl()
-  const [loading, setLoading] = useState(true)
-  const [status, setStatus] = useState<{ isInstalled: boolean; isAuthenticated: boolean } | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
-  const load = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      setStatus(await api.integrationGithubCliStatus())
-    } catch (e) {
-      setError(
-        e instanceof Error
-          ? e.message
-          : intl.formatMessage({ id: 'settings.loadFailed', defaultMessage: 'Failed to load' }),
-      )
-    } finally {
-      setLoading(false)
-    }
-  }, [api, intl])
-
-  useEffect(() => {
-    void load()
-  }, [load])
+  const { data: status, isPending, isFetching, error, refetch } = useGithubCli()
 
   return (
     <section className="space-y-4 settings-section">
@@ -306,13 +261,13 @@ function GithubCliCard() {
         </div>
       </div>
 
-      {loading ? (
+      {isPending ? (
         <div className="flex items-center gap-2 text-muted-foreground text-sm">
           <Loader2 className="h-4 w-4 animate-spin" />
           <FormattedMessage id="common.loading" defaultMessage="Loading…" />
         </div>
       ) : error ? (
-        <div className="flex items-center gap-2 text-xs text-destructive">{error}</div>
+        <div className="flex items-center gap-2 text-xs text-destructive">{error.message}</div>
       ) : (
         <>
           {status?.isAuthenticated ? (
@@ -348,7 +303,13 @@ function GithubCliCard() {
             </div>
           )}
           <div className="-ml-2.5 flex items-center gap-2">
-            <Button size="sm" variant="ghost" onClick={() => void load()} className="h-7 gap-1.5 text-xs">
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={isFetching}
+              onClick={() => void refetch()}
+              className="h-7 gap-1.5 text-xs"
+            >
               <FormattedMessage id="common.refresh" defaultMessage="Refresh" />
             </Button>
             <Button

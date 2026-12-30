@@ -1,12 +1,13 @@
 import { useChatApi } from '@/lib/chat-api-context'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { FormattedMessage } from 'react-intl'
 import { AlertTriangle, Loader2, RefreshCw, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DisbandConfirmDialog } from '@/components/editor/agent/DisbandConfirmDialog'
 import { cn } from '@/lib/utils'
+import { useTeamsRoster } from '@/lib/settings-queries'
 import { useEditorStore } from '@/stores/editor-store'
-import type { PeerMemberStatus, PeersRosterDTO, PeersStatsDTO, PeerTeamDTO } from '@/types/peers'
+import type { PeerMemberStatus, PeersStatsDTO, PeerTeamDTO } from '@/types/peers'
 import { EmptyState } from '@/components/ui/empty-state'
 
 /**
@@ -18,25 +19,8 @@ import { EmptyState } from '@/components/ui/empty-state'
 export function TeamsRosterPanel() {
   const api = useChatApi()
   const [error, setError] = useState<string | null>(null)
-  const [roster, setRoster] = useState<PeersRosterDTO | null>(null)
-  const [rosterLoading, setRosterLoading] = useState(false)
-
-  const loadRoster = useCallback(async () => {
-    setRosterLoading(true)
-    try {
-      const res = await api.peersRoster()
-      if (res.error) throw new Error(res.error)
-      setRoster(res)
-    } catch {
-      setRoster(null)
-    } finally {
-      setRosterLoading(false)
-    }
-  }, [api])
-
-  useEffect(() => {
-    void loadRoster()
-  }, [loadRoster])
+  const { data, isError, isFetching: rosterLoading, refetch: loadRoster } = useTeamsRoster()
+  const roster = isError ? undefined : data
 
   // Disband = take the members off the roster (freeing their names) and close their sessions.
   const [disbanding, setDisbanding] = useState<string | null>(null)
@@ -239,7 +223,7 @@ function StatusDot({ status }: { status: PeerMemberStatus }) {
   return <span className={cn('inline-block h-1.5 w-1.5 shrink-0 rounded-full', STATUS_DOT[status])} title={status} />
 }
 
-/** Open a chat row as an editor tab (the same path the history popover takes). */
+/** Open a chat row as an editor tab. */
 export function openChat(chatId: number, title: string): void {
   const tabId = `chat:${chatId}`
   const store = useEditorStore.getState()

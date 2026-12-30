@@ -1,21 +1,19 @@
-import { useCallback, useEffect, useState } from 'react'
 import { AlertCircle, CheckCircle2, ExternalLink, Loader2, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { SettingsSection } from './SettingsSection'
 import { api } from '@/lib/api'
+import {
+  settingsKeys,
+  useComputerUseEnabled,
+  useComputerUsePermissions,
+  useSettingsAction,
+} from '@/lib/settings-queries'
 import { alertMissingComputerUsePermissions } from '@/hooks/useComputerUsePermissionAlert'
 import { ComputerUseAppPermissions } from './ComputerUseAppPermissions'
 import { FormattedMessage, useIntl } from 'react-intl'
 
 type PermissionKind = 'accessibility' | 'screenRecording'
-
-interface PermissionState {
-  platform?: string
-  running: boolean
-  accessibility: boolean
-  screenRecording: boolean
-}
 
 const PERMISSION_ROWS: Array<{
   kind: PermissionKind
@@ -40,81 +38,23 @@ const PERMISSION_ROWS: Array<{
  */
 export function ComputerUseSettings() {
   const intl = useIntl()
-  const [enabled, setEnabled] = useState<boolean | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [permissions, setPermissions] = useState<PermissionState | null>(null)
-  const [permissionsBusy, setPermissionsBusy] = useState(false)
+  const { data: enabled, isPending, error: loadError } = useComputerUseEnabled()
+  const permissionsQuery = useComputerUsePermissions(enabled ?? false)
+  const permissions = permissionsQuery.data
+  const permissionsBusy = permissionsQuery.isFetching
+  const action = useSettingsAction(settingsKeys.computerUse())
+  const error = (action.error ?? loadError ?? permissionsQuery.error)?.message
 
-  const load = useCallback(async () => {
-    setError(null)
-    try {
-      setEnabled((await api.computerUseGetSettings()).enabled)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    }
-  }, [])
-
-  /**
-   * Grants belong to the native engine process, so this asks it rather than
-   * guessing from the browser — and starts it if Computer Use is on but idle.
-   */
-  const loadPermissions = useCallback(async () => {
-    setPermissionsBusy(true)
-    try {
-      const next = await api.computerUseGetPermissions()
-      setPermissions(
-        next.enabled
-          ? {
-              platform: next.platform,
-              running: next.running,
-              accessibility: next.accessibility,
-              screenRecording: next.screenRecording,
-            }
-          : null,
-      )
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setPermissionsBusy(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    void load()
-  }, [load])
-
-  useEffect(() => {
-    if (enabled) void loadPermissions()
-    else setPermissions(null)
-  }, [enabled, loadPermissions])
-
-  const toggle = async (next: boolean) => {
-    setBusy(true)
-    setError(null)
-    try {
+  const toggle = (next: boolean) =>
+    action.mutate(async () => {
       await api.computerUseSetEnabled(next)
-      setEnabled(next)
       // First-run nudge: don't wait for the user to notice the red rows below —
       // if enabling left a grant missing, surface it (the engine starts on the
       // permission read). Screenshots/AX silently no-op without these.
       if (next) void alertMissingComputerUsePermissions()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setBusy(false)
-    }
-  }
+    })
 
-  const openPermission = async (permission: PermissionKind) => {
-    try {
-      await api.computerUseOpenPermissionSettings(permission)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    }
-  }
-
-  if (enabled === null && error === null) {
+  if (isPending) {
     return (
       <div className="flex items-center gap-2 text-muted-foreground text-sm">
         <Loader2 className="h-4 w-4 animate-spin" />
@@ -140,7 +80,7 @@ export function ComputerUseSettings() {
             defaultMessage="Let agents read windows, click, type, scroll and press keys in desktop apps. Enabling Computer Use installs the skill and starts the native engine. Disabling it removes the skill and stops the engine."
           />
         }
-        action={<Switch checked={enabled ?? false} disabled={busy} onCheckedChange={(v) => void toggle(v)} />}
+        action={<Switch checked={enabled ?? false} disabled={action.isPending} onCheckedChange={toggle} />}
       >
         {enabled ? (
           <div className="py-3 text-xs text-muted-foreground">
@@ -186,7 +126,7 @@ export function ComputerUseSettings() {
               variant="ghost"
               className="h-7 gap-1.5 text-xs"
               disabled={permissionsBusy}
-              onClick={() => void loadPermissions()}
+              onClick={() => void permissionsQuery.refetch()}
             >
               {permissionsBusy ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -232,7 +172,7 @@ export function ComputerUseSettings() {
                         size="sm"
                         variant="secondary"
                         className="h-8 gap-1.5"
-                        onClick={() => void openPermission(row.kind)}
+                        onClick={() => action.mutate(() => api.computerUseOpenPermissionSettings(row.kind))}
                       >
                         <ExternalLink className="h-3.5 w-3.5" />
                         <FormattedMessage id="settings.computerUse.permissions.open" defaultMessage="Open settings" />

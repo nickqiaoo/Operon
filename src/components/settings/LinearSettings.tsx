@@ -1,11 +1,12 @@
 import { useChatApi } from '@/lib/chat-api-context'
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { CheckCircle2, Copy, Link2, Loader2, RefreshCw, Trash2, Unlink } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { ApiError } from '@/lib/api-client'
+import { useQueryClient } from '@tanstack/react-query'
+import { isMissingFeature, settingsKeys, useIntegrationStatus } from '@/lib/settings-queries'
 import { runIntegrationFlow } from '@/lib/integration-flow'
 import type { Agent } from '@/types/channel'
 import type {
@@ -27,37 +28,13 @@ const NONE = '__none__'
 export function LinearSettings() {
   const api = useChatApi()
   const intl = useIntl()
-  const [status, setStatus] = useState<IntegrationAppStatus | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const client = useQueryClient()
+  const { data: status, isPending, error: loadError, refetch } = useIntegrationStatus()
+  const setStatus = (next: IntegrationAppStatus) => client.setQueryData(settingsKeys.integrationStatus(), next)
+  const [actionError, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
-  const [unavailable, setUnavailable] = useState(false)
-
-  const refresh = useCallback(async () => {
-    setUnavailable(false)
-    try {
-      const res = await api.integrationAppStatus()
-      setStatus(res)
-      setError(res.brokerError ?? null)
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 404) {
-        setUnavailable(true)
-        setError(null)
-      } else {
-        setError(
-          e instanceof Error
-            ? e.message
-            : intl.formatMessage({ id: 'settings.loadFailed', defaultMessage: 'Failed to load' }),
-        )
-      }
-    } finally {
-      setLoading(false)
-    }
-  }, [api, intl])
-
-  useEffect(() => {
-    void refresh()
-  }, [refresh])
+  const unavailable = isMissingFeature(loadError)
+  const error = actionError ?? (unavailable ? undefined : loadError?.message) ?? status?.brokerError
 
   const runFlow = async (kind: 'linear/install' | 'linear/link') => {
     setBusy(kind)
@@ -69,7 +46,6 @@ export function LinearSettings() {
         api,
       )
       setStatus(next)
-      setError(next.brokerError ?? null)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Authorization failed')
     } finally {
@@ -83,7 +59,7 @@ export function LinearSettings() {
     try {
       const res = await api.integrationLinearUnlink(orgId)
       if (res.error) setError(res.error)
-      await refresh()
+      await refetch()
     } finally {
       setBusy(null)
     }
@@ -95,13 +71,13 @@ export function LinearSettings() {
     try {
       const res = await api.integrationLinearUninstall(orgId)
       if (res.error) setError(res.error)
-      await refresh()
+      await refetch()
     } finally {
       setBusy(null)
     }
   }
 
-  if (loading) {
+  if (isPending) {
     return (
       <div className="flex items-center gap-2 text-muted-foreground text-sm">
         <Loader2 className="h-4 w-4 animate-spin" />
@@ -310,7 +286,7 @@ export function LinearSettings() {
       <DelegationCard
         enabled={saasConnected && !!local}
         config={status?.delegation ?? { defaultAgentId: null }}
-        onChanged={(delegation) => setStatus((s) => (s ? { ...s, delegation } : s))}
+        onChanged={(delegation) => status && setStatus({ ...status, delegation })}
       />
     </div>
   )

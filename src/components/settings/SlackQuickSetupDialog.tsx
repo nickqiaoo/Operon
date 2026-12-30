@@ -54,18 +54,22 @@ export function SlackQuickSetupDialog({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    if (!open) return
-    setError(null)
-    setBusy(false)
-    setStep('name')
-    setDisplayName('')
-    setManifest('')
-    setBotToken('')
-    setAppToken('')
-    setShowBot(false)
-    setShowApp(false)
-  }, [open])
+  // Opening it starts over.
+  const [wasOpen, setWasOpen] = useState(open)
+  if (wasOpen !== open) {
+    setWasOpen(open)
+    if (open) {
+      setError(null)
+      setBusy(false)
+      setStep('name')
+      setDisplayName('')
+      setManifest('')
+      setBotToken('')
+      setAppToken('')
+      setShowBot(false)
+      setShowApp(false)
+    }
+  }
 
   async function handleBuildManifest() {
     const name = displayName.trim()

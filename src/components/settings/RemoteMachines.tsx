@@ -60,7 +60,6 @@ export function RemoteMachines() {
       setJustPaired(peer)
       setEntering(false)
       setCode('')
-      invalidatePairing(queryClient)
     },
   })
   const revoke = useMutation({
@@ -70,12 +69,13 @@ export function RemoteMachines() {
 
   // The other machine entered the code shown here.
   const pairedPeer = shown && status.data?.status === 'paired' ? status.data.peer : undefined
-  useEffect(() => {
-    if (!pairedPeer) return
+  if (pairedPeer) {
     setJustPaired(pairedPeer)
     setShown(null)
-    invalidatePairing(queryClient)
-  }, [pairedPeer, queryClient])
+  }
+  useEffect(() => {
+    if (justPaired) invalidatePairing(queryClient)
+  }, [justPaired, queryClient])
 
   const expired = shown !== null && (status.data?.status === 'expired' || shown.expiresAt <= now)
   const cancelCode = () => {

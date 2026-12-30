@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useId, useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { toast } from 'sonner'
 import { Copy, Import, RotateCcw } from 'lucide-react'
@@ -22,14 +22,14 @@ import { formatSharedTheme, parseSharedTheme } from '@/lib/theme-share'
 import { darkThemes, getThemeById, lightThemes } from '@/lib/ui-themes'
 import { useThemeStore } from '@/stores/theme-store'
 import { SettingsRow, SettingsSection } from './SettingsSection'
+import { useSyncedState } from '@/hooks/useSyncedState'
 
 /** The preset and the user's own colors for one mode at a time. */
 export function ThemeColorsSection() {
   const intl = useIntl()
   const activeMode = useResolvedMode()
-  const [mode, setMode] = useState<ThemeMode>(activeMode)
   // Switching the app's mode above brings its theme along.
-  useEffect(() => setMode(activeMode), [activeMode])
+  const [mode, setMode] = useSyncedState<ThemeMode>(activeMode)
 
   const presetId = useThemeStore((s) => (mode === 'dark' ? s.darkUITheme : s.lightUITheme))
   const custom = useThemeStore((s) => (mode === 'dark' ? s.darkCustom : s.lightCustom))

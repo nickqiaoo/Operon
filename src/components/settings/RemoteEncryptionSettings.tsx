@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import QRCode from 'qrcode'
 import { Check, Copy, KeyRound, Loader2, RefreshCw, ShieldCheck, Trash2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { api } from '@/lib/api'
+import { useRemoteDevices } from '@/lib/settings-queries'
 import type { MobilePairingSummary } from '@/types/mobile'
 import type { RemotePairingQrPayload } from '@shared/e2ee/protocol'
 import { useTransientFlag } from '@/hooks/useTransientFlag'
@@ -15,22 +16,13 @@ interface PairingSession {
 
 export function RemoteEncryptionSettings() {
   const intl = useIntl()
-  const [devices, setDevices] = useState<MobilePairingSummary[]>([])
+  const { data: devices = [], refetch: loadDevices } = useRemoteDevices()
   const [session, setSession] = useState<PairingSession | null>(null)
   const [pairStatus, setPairStatus] = useState<'waiting' | 'pending' | 'expired'>('waiting')
   const [pendingDevice, setPendingDevice] = useState<MobilePairingSummary | null>(null)
   const [busy, setBusy] = useState(false)
   const [copied, flashCopied, clearCopied] = useTransientFlag(2000)
   const [error, setError] = useState<string | null>(null)
-
-  const loadDevices = useCallback(async () => {
-    const result = await api.remoteE2eeDevices()
-    setDevices(result.devices.filter((device) => device.status === 'confirmed'))
-  }, [])
-
-  useEffect(() => {
-    void loadDevices().catch(() => undefined)
-  }, [loadDevices])
 
   useEffect(() => {
     if (!session) return

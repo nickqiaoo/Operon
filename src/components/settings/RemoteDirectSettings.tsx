@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react'
 import { FormattedMessage, defineMessages, useIntl, type IntlShape } from 'react-intl'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Loader2, Monitor, Smartphone } from 'lucide-react'
@@ -17,6 +16,7 @@ import type {
   DirectRouteMode,
   TailscaleInfo,
 } from '@shared/delegations'
+import { useSyncedState } from '@/hooks/useSyncedState'
 
 /** Where a tailnet admin turns on MagicDNS and HTTPS certificates. */
 const TAILSCALE_DNS_ADMIN_URL = 'https://login.tailscale.com/admin/dns'
@@ -39,12 +39,8 @@ export function RemoteDirectSettings() {
   const queryClient = useQueryClient()
   const status = useDirectLinkStatus()
   const peers = useMachinePeers()
-  const [port, setPort] = useState('')
   const data = status.data
-  const savedPort = data?.port
-  useEffect(() => {
-    if (savedPort !== undefined) setPort(String(savedPort))
-  }, [savedPort])
+  const [port, setPort] = useSyncedState(data ? String(data.port) : '')
 
   const save = (next: DirectLinkStatus) => queryClient.setQueryData(directLinkKeys.status(), next)
   const update = useMutation({

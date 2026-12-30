@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState } from 'react'
 import { AlertCircle, CheckCircle2, CircleDashed, ExternalLink, Loader2, RefreshCw, XCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { SettingsSection } from './SettingsSection'
 import { api, type ChromeUseFailure } from '@/lib/api'
+import { settingsKeys, useChromeUse, useSettingsAction } from '@/lib/settings-queries'
 import { openExternalUrl } from '@/lib/open-external'
 import { FormattedMessage } from 'react-intl'
 
@@ -39,59 +39,21 @@ const CHROME_WEB_STORE_URL = 'https://chromewebstore.google.com/detail/annipikgo
  * be turning one row of this checklist from a dash into a tick. Show the dash.
  */
 export function ChromeUseSettings() {
-  const [settings, setSettings] = useState<Settings | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-
-  const load = useCallback(async () => {
-    setError(null)
-    try {
-      setSettings(await api.chromeUseGetSettings())
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    }
-  }, [])
-
-  useEffect(() => {
-    void load()
-  }, [load])
+  const { data: settings, isPending, error: loadError, refetch } = useChromeUse()
+  // Read again rather than patched in place: turning it on installs the native
+  // host, so the checks below are stale the moment the switch moves.
+  const action = useSettingsAction(settingsKeys.chromeUse())
+  const busy = action.isPending
+  const error = (action.error ?? loadError)?.message
 
   /** Every failure reads the same way here: one line of text, no remedy invented. */
-  const report = (result: { ok: true } | ChromeUseFailure) => {
-    if ('error' in result) setError(result.error)
-  }
+  const run = (request: () => Promise<{ ok: true } | ChromeUseFailure>) =>
+    action.mutate(async () => {
+      const result = await request()
+      if ('error' in result) throw new Error(result.error)
+    })
 
-  const toggle = async (next: boolean) => {
-    setBusy(true)
-    setError(null)
-    try {
-      report(await api.chromeUseSetEnabled(next))
-      // Refetch rather than patch `enabled` in place: turning on installs the native
-      // host, so the checks below are stale the moment the switch moves. Refetch on
-      // failure too — the switch is left untouched by the server, and this is what
-      // walks it back in the UI.
-      await load()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const reinstallHost = async () => {
-    setBusy(true)
-    setError(null)
-    try {
-      report(await api.chromeUseReinstallHost())
-      await load()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  if (settings === null && error === null) {
+  if (isPending) {
     return (
       <div className="flex items-center gap-2 text-muted-foreground text-sm">
         <Loader2 className="h-4 w-4 animate-spin" />
@@ -117,7 +79,13 @@ export function ChromeUseSettings() {
             defaultMessage="Let agents drive your own Chrome — your tabs, your logins, your history. Turning this on installs the Chrome skill for your agents and registers the native host Chrome needs to reach Operon; turning it off removes both."
           />
         }
-        action={<Switch checked={settings?.enabled ?? false} disabled={busy} onCheckedChange={(v) => void toggle(v)} />}
+        action={
+          <Switch
+            checked={settings?.enabled ?? false}
+            disabled={busy}
+            onCheckedChange={(next) => run(() => api.chromeUseSetEnabled(next))}
+          />
+        }
       >
         {settings?.enabled ? (
           <div className="py-3 text-xs text-muted-foreground">
@@ -140,8 +108,11 @@ export function ChromeUseSettings() {
         <ChromeStatus
           settings={settings}
           busy={busy}
-          onReinstall={() => void reinstallHost()}
-          onRefresh={() => void load()}
+          onReinstall={() => run(() => api.chromeUseReinstallHost())}
+          onRefresh={() => {
+            action.reset()
+            void refetch()
+          }}
         />
       )}
     </div>

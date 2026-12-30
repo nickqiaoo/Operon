@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import { FormattedMessage, useIntl, type IntlShape } from 'react-intl'
 import { AlertCircle, Github, Loader2, LogOut } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { api } from '@/lib/api'
-import { syncAnalyticsIdentity } from '@/lib/analytics'
+import { useSaasStatus } from '@/lib/settings-queries'
 import { RemoteEncryptionSettings } from './RemoteEncryptionSettings'
 import { RemoteDelegationSettings } from './RemoteDelegationSettings'
 import { RemoteMachines } from './RemoteMachines'
@@ -16,14 +16,6 @@ import { RemoteDirectSettings } from './RemoteDirectSettings'
 // Users flip the switch; the machine name defaults to the OS hostname
 // server-side. A node token the broker refuses is dropped there too, so this
 // page just goes back to reading "Not connected".
-interface SaasStatus {
-  connected: boolean
-  userId?: string
-  nodeId?: string
-  label?: string
-  loginError?: SaasLoginError
-}
-
 interface SaasLoginError {
   code?: string
   message: string
@@ -75,62 +67,39 @@ function getLoginErrorCopy(err: SaasLoginError, intl: IntlShape): { title: strin
 
 export function SaasSettings() {
   const intl = useIntl()
-  const [status, setStatus] = useState<SaasStatus | null>(null)
-  const [loading, setLoading] = useState(true)
+  // Waiting for the browser sign-in to complete.
   const [connecting, setConnecting] = useState(false)
+  const { data: status, isPending, error: loadError, refetch } = useSaasStatus(connecting)
   // Which account to sign in with is asked here, not in the browser: the broker
   // hands the request straight to the provider, so a still-valid GitHub session
   // would authorize silently and there would never be a page to choose on.
   const [choosing, setChoosing] = useState(false)
-  const [err, setErr] = useState<SaasLoginError | null>(null)
+  const [signInError, setErr] = useState<SaasLoginError | null>(null)
 
-  const refresh = useCallback(async () => {
-    try {
-      const next = await api.saasGetStatus()
-      setStatus(next)
-      // Signing in or out here changes who this desktop client is; without
-      // this the identity would stay stale until the next app launch.
-      syncAnalyticsIdentity(next.connected ? (next.userId ?? null) : null)
-    } catch (e) {
-      setErr(
-        normalizeLoginError(
-          e,
-          intl.formatMessage({
-            id: 'settings.saas.error.loadStatus',
-            defaultMessage: 'Failed to load status',
-          }),
-        ),
-      )
-    } finally {
-      setLoading(false)
-    }
-  }, [intl])
-
-  useEffect(() => {
-    void refresh()
-  }, [refresh])
-
-  // Poll while waiting for the browser sign-in to complete.
-  useEffect(() => {
-    if (!connecting) return
-    const id = setInterval(() => void refresh(), 2000)
-    return () => clearInterval(id)
-  }, [connecting, refresh])
-
-  useEffect(() => {
-    if (connecting && status?.connected) {
-      setConnecting(false)
-      setErr(null)
-    }
-  }, [connecting, status?.connected])
+  if (connecting && status?.connected) {
+    setConnecting(false)
+    setErr(null)
+  }
 
   // By its text: each poll brings the same error in a new object, and that must not end a new attempt.
-  const { code: loginErrorCode, message: loginErrorMessage } = status?.loginError ?? {}
-  useEffect(() => {
-    if (loginErrorMessage == null) return
-    setErr({ code: loginErrorCode, message: loginErrorMessage })
-    setConnecting(false)
-  }, [loginErrorCode, loginErrorMessage])
+  const loginError = status?.loginError
+  const loginErrorText = loginError && `${loginError.code ?? ''}:${loginError.message}`
+  const [seenLoginError, setSeenLoginError] = useState<string>()
+  if (seenLoginError !== loginErrorText) {
+    setSeenLoginError(loginErrorText)
+    if (loginError) {
+      setErr(loginError)
+      setConnecting(false)
+    }
+  }
+
+  const err =
+    signInError ??
+    (loadError &&
+      normalizeLoginError(
+        loadError,
+        intl.formatMessage({ id: 'settings.saas.error.loadStatus', defaultMessage: 'Failed to load status' }),
+      ))
 
   async function connect(provider: SaasAuthProvider) {
     setErr(null)
@@ -160,7 +129,7 @@ export function SaasSettings() {
     await api.saasLogout().catch(() => undefined)
     setConnecting(false)
     setChoosing(false)
-    await refresh()
+    await refetch()
   }
 
   const connected = status?.connected === true
@@ -175,7 +144,7 @@ export function SaasSettings() {
         />
       </p>
 
-      {loading ? (
+      {isPending ? (
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" />{' '}
           <FormattedMessage id="settings.saas.loading" defaultMessage="Loading…" />

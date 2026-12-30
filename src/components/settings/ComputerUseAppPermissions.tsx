@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useState } from 'react'
 import { AlertCircle, Ban, Check, ChevronsUpDown, Loader2, RefreshCw, Trash2 } from 'lucide-react'
 import { defineMessages, FormattedMessage, useIntl, type MessageDescriptor } from 'react-intl'
 import { Button } from '@/components/ui/button'
@@ -6,9 +6,9 @@ import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Switch } from '@/components/ui/switch'
 import { api, type ComputerUseAppRef, type ComputerUseCapability } from '@/lib/api'
+import { settingsKeys, useComputerUseApprovals, useInstalledApps, useSettingsAction } from '@/lib/settings-queries'
 import { cn } from '@/lib/utils'
 
-type Approvals = Awaited<ReturnType<typeof api.computerUseGetApprovals>>
 type InstalledApp = Awaited<ReturnType<typeof api.computerUseListApps>>['apps'][number]
 
 const capabilityMessages = defineMessages({
@@ -141,52 +141,25 @@ function AppPicker({
  */
 export function ComputerUseAppPermissions() {
   const intl = useIntl()
-  const [data, setData] = useState<Approvals | null>(null)
-  const [installed, setInstalled] = useState<InstalledApp[]>([])
+  const { data, isPending, error: loadError, refetch } = useComputerUseApprovals()
+  const installed = useInstalledApps()
+  const pickable = installed.data ?? []
   const [picked, setPicked] = useState<InstalledApp | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  const load = useCallback(async () => {
-    try {
-      const [approvals, apps] = await Promise.all([api.computerUseGetApprovals(), api.computerUseListApps()])
-      setData(approvals)
-      setInstalled(apps.apps)
-      setError(null)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    void load()
-  }, [load])
-
-  const mutate = async (action: () => Promise<unknown>): Promise<boolean> => {
-    setBusy(true)
-    try {
-      await action()
-      await load()
-      return true
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-      return false
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const pickable = useMemo(() => [...installed].sort((a, b) => a.name.localeCompare(b.name)), [installed])
+  const action = useSettingsAction(settingsKeys.computerUseApprovals())
+  const busy = action.isPending
+  const error = (action.error ?? loadError ?? installed.error)?.message
+  const mutate = (request: () => Promise<unknown>): Promise<boolean> =>
+    action.mutateAsync(request).then(
+      () => true,
+      () => false,
+    )
 
   const addRule = async (rule: 'allow' | 'block') => {
     if (picked == null) return
     if (await mutate(() => api.computerUseSetAppRule(picked.bundleId, rule))) setPicked(null)
   }
 
-  if (loading) {
+  if (isPending) {
     return (
       <div className="flex items-center gap-2 text-muted-foreground text-sm">
         <Loader2 className="h-4 w-4 animate-spin" />
@@ -230,7 +203,11 @@ export function ComputerUseAppPermissions() {
               variant="ghost"
               className="h-7 gap-1.5 text-xs"
               disabled={busy}
-              onClick={() => void load()}
+              onClick={() => {
+                action.reset()
+                void refetch()
+                void installed.refetch()
+              }}
             >
               <RefreshCw className="h-3.5 w-3.5" />
               <FormattedMessage id="settings.computerUse.apps.refresh" defaultMessage="Refresh" />

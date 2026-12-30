@@ -75,6 +75,8 @@ export function PluginDetail({
     if (isInstalled) await invalidatePluginInfo(id, queryClient)
   }, [id, isInstalled, queryClient])
 
+  const connectCancelled = useRef(false)
+
   const run = async (
     key: string,
     fn: () => Promise<{ error?: string }>,
@@ -98,7 +100,6 @@ export function PluginDetail({
   // ── MCP OAuth: open the provider login in the browser, then poll until authorized ──
   const [connecting, setConnecting] = useState<string | null>(null)
   const [connectError, setConnectError] = useState<string | null>(null)
-  const connectCancelled = useRef(false)
   useEffect(() => {
     connectCancelled.current = false
     return () => {

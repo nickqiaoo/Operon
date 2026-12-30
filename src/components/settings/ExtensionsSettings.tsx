@@ -1,5 +1,5 @@
 import { useChatApi } from '@/lib/chat-api-context'
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useRef, useState, type ReactNode } from 'react'
 import { FormattedMessage, useIntl, type IntlShape } from 'react-intl'
 import {
   AlertTriangle,
@@ -28,7 +28,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { ApiError } from '@/lib/api-client'
 import { cn } from '@/lib/utils'
 import type {
   ExtensionMarketplaceEntryDTO,
@@ -37,6 +36,7 @@ import type {
   OperonExtensionState,
 } from '@/types/extension'
 import { ExtensionSettingsForm } from './ExtensionSettingsForm'
+import { isMissingFeature, useExtensionMarketplace, useExtensions } from '@/lib/settings-queries'
 import { TeamsRosterPanel } from './TeamsRosterPanel'
 import { EmptyState } from '@/components/ui/empty-state'
 import { StatusBadge, type StatusTone } from '@/components/ui/status-badge'
@@ -66,13 +66,12 @@ function extensionCompatibility(intl: IntlShape, entry: ExtensionMarketplaceEntr
 export function ExtensionsSettings() {
   const api = useChatApi()
   const intl = useIntl()
-  const [items, setItems] = useState<OperonExtensionDTO[]>([])
-  const [marketplace, setMarketplace] = useState<ExtensionMarketplaceEntryDTO[]>([])
-  const [loading, setLoading] = useState(true)
-  const [unavailable, setUnavailable] = useState(false)
-  const [marketUnavailable, setMarketUnavailable] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [marketError, setMarketError] = useState<string | null>(null)
+  const installed = useExtensions()
+  const market = useExtensionMarketplace()
+  const items = installed.data ?? []
+  const marketplace = market.data ?? []
+  const loading = installed.isFetching || market.isFetching
+  const unavailable = isMissingFeature(installed.error)
   const [busy, setBusy] = useState<string | null>(null)
   const [marketBusy, setMarketBusy] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -86,41 +85,9 @@ export function ExtensionsSettings() {
   const [confirmLoad, setConfirmLoad] = useState<OperonExtensionDTO | null>(null)
   const [configuring, setConfiguring] = useState<string | null>(null)
 
-  const reload = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-    setMarketError(null)
-    setUnavailable(false)
-    setMarketUnavailable(false)
-    const [installedResult, marketResult] = await Promise.all([
-      api.extensionsList().catch((reason: unknown) => {
-        const missing = reason instanceof ApiError && reason.status === 404
-        setUnavailable(missing)
-        return {
-          extensions: [],
-          error: missing ? undefined : reason instanceof Error ? reason.message : String(reason),
-        }
-      }),
-      api.extensionsMarketplace().catch((reason: unknown) => {
-        const missing = reason instanceof ApiError && reason.status === 404
-        setMarketUnavailable(missing)
-        return {
-          generatedAt: '',
-          extensions: [],
-          error: missing ? undefined : reason instanceof Error ? reason.message : String(reason),
-        }
-      }),
-    ])
-    if (installedResult.error) setError(installedResult.error)
-    else setItems(installedResult.extensions ?? [])
-    if (marketResult.error) setMarketError(marketResult.error)
-    else setMarketplace(marketResult.extensions ?? [])
-    setLoading(false)
-  }, [api])
-
-  useEffect(() => {
-    void reload()
-  }, [reload])
+  const { refetch: reloadInstalled } = installed
+  const { refetch: reloadMarket } = market
+  const reload = useCallback(() => Promise.all([reloadInstalled(), reloadMarket()]), [reloadInstalled, reloadMarket])
 
   const run = useCallback(
     async (id: string, fn: () => Promise<{ ok?: true; error?: string }>) => {
@@ -223,7 +190,7 @@ export function ExtensionsSettings() {
     else void run(extension.id, () => api.extensionsLoad(extension.id))
   }
 
-  if (unavailable && !loading) {
+  if (unavailable) {
     return (
       <EmptyState
         className="py-7"
@@ -291,7 +258,7 @@ export function ExtensionsSettings() {
         </div>
         {actionError ? <InlineMessage tone="error" message={actionError} /> : null}
         {notice ? <InlineMessage tone="success" message={notice} /> : null}
-        {marketUnavailable ? (
+        {isMissingFeature(market.error) ? (
           <EmptyState
             className="py-7"
             title={intl.formatMessage({
@@ -299,11 +266,11 @@ export function ExtensionsSettings() {
               defaultMessage: 'The extension marketplace is currently unavailable on this machine.',
             })}
           />
-        ) : marketError ? (
+        ) : market.error ? (
           <div className="rounded-xl border border-status-error/15 bg-status-error/5 p-4">
-            <InlineMessage tone="error" message={marketError} />
+            <InlineMessage tone="error" message={market.error.message} />
           </div>
-        ) : loading && marketplace.length === 0 ? (
+        ) : market.isPending ? (
           <LoadingBlock />
         ) : marketplace.length === 0 ? (
           <EmptyState
@@ -344,11 +311,11 @@ export function ExtensionsSettings() {
             </p>
           </div>
         </div>
-        {error ? (
+        {installed.error ? (
           <div className="rounded-xl border border-status-error/15 bg-status-error/5 p-4">
-            <InlineMessage tone="error" message={error} />
+            <InlineMessage tone="error" message={installed.error.message} />
           </div>
-        ) : loading && items.length === 0 ? (
+        ) : installed.isPending ? (
           <LoadingBlock />
         ) : items.length === 0 ? (
           <EmptyState

@@ -1,5 +1,5 @@
 import { useChatApi } from '@/lib/chat-api-context'
-import { useCallback, useEffect, useMemo, useId, useState } from 'react'
+import { useMemo, useId, useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import {
   AlertTriangle,
@@ -19,10 +19,16 @@ import { ControlLabelContext } from '@/components/ui/control-label'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { settingsKeys, useExtensionSettings } from '@/lib/settings-queries'
 import { useProviderModelOptions, useProviderModels } from '@/lib/provider-queries'
 import { cn } from '@/lib/utils'
-import type { ExtensionSettingsDTO, ExtensionSettingsIssue, ExtensionSettingsSchema } from '@/types/extension'
+import type { ExtensionSettingsIssue, ExtensionSettingsSchema } from '@/types/extension'
 import { ModelCombobox } from './ModelCombobox'
+import { useSyncedState } from '@/hooks/useSyncedState'
+
+const NO_SETTINGS: Record<string, unknown> = {}
+const NO_ISSUES: ExtensionSettingsIssue[] = []
 
 /**
  * One form for any extension's settings, rendered from the schema its manifest declares — no
@@ -32,60 +38,32 @@ import { ModelCombobox } from './ModelCombobox'
  */
 export function ExtensionSettingsForm({ extensionId, onSaved }: { extensionId: string; onSaved?: () => void }) {
   const api = useChatApi()
-  const [view, setView] = useState<ExtensionSettingsDTO | null>(null)
-  const [draft, setDraft] = useState<Record<string, unknown>>({})
-  const [loading, setLoading] = useState(false)
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [saveIssues, setSaveIssues] = useState<ExtensionSettingsIssue[]>([])
+  const client = useQueryClient()
+  const { data: view, isPending, error: loadError } = useExtensionSettings(extensionId)
+  const [draft, setDraft] = useSyncedState(view?.value ?? NO_SETTINGS)
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      const res = await api.extensionSettings(extensionId)
-      if (res.error || !res.schema) throw new Error(res.error ?? 'No settings')
-      const next = { schema: res.schema, value: res.value ?? {}, issues: res.issues ?? [] }
-      setView(next)
-      setDraft(next.value)
-      setSaveIssues([])
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setLoading(false)
-    }
-  }, [api, extensionId])
+  const save = useMutation({
+    mutationFn: async () => {
+      const { schema, value = {}, issues = [], error } = await api.extensionSettingsSave(extensionId, draft)
+      if (issues.length) return { rejected: issues }
+      if (error || !schema) throw new Error(error ?? 'Save failed')
+      return { saved: { schema, value, issues } }
+    },
+    onSuccess: ({ saved }) => {
+      if (!saved) return
+      client.setQueryData(settingsKeys.extension(extensionId), saved)
+      setDraft(saved.value)
+      onSaved?.()
+    },
+  })
+  const saving = save.isPending
+  const saveIssues = save.data?.rejected ?? NO_ISSUES
+  const error = (save.error ?? loadError)?.message
 
-  useEffect(() => {
-    void load()
-  }, [load])
-
-  const dirty = useMemo(() => view !== null && JSON.stringify(draft) !== JSON.stringify(view.value), [draft, view])
+  const dirty = useMemo(() => view !== undefined && JSON.stringify(draft) !== JSON.stringify(view.value), [draft, view])
   const issuesByPath = useMemo(() => groupIssues(saveIssues), [saveIssues])
 
-  const save = useCallback(async () => {
-    setSaving(true)
-    setError(null)
-    setSaveIssues([])
-    try {
-      const res = await api.extensionSettingsSave(extensionId, draft)
-      if (res.issues?.length) {
-        setSaveIssues(res.issues)
-        return
-      }
-      if (res.error || !res.schema) throw new Error(res.error ?? 'Save failed')
-      const next = { schema: res.schema, value: res.value ?? {}, issues: res.issues ?? [] }
-      setView(next)
-      setDraft(next.value)
-      onSaved?.()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setSaving(false)
-    }
-  }, [api, draft, extensionId, onSaved])
-
-  if (loading && !view) {
+  if (isPending) {
     return (
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
         <Loader2 className="h-4 w-4 animate-spin" />
@@ -147,7 +125,7 @@ export function ExtensionSettingsForm({ extensionId, onSaved }: { extensionId: s
               variant="secondary"
               className="h-8 gap-1.5"
               disabled={!dirty || saving}
-              onClick={() => void save()}
+              onClick={() => save.mutate()}
             >
               {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
               <FormattedMessage id="settings.extensionSettings.save" defaultMessage="Save" />
@@ -159,7 +137,7 @@ export function ExtensionSettingsForm({ extensionId, onSaved }: { extensionId: s
               disabled={!dirty || saving}
               onClick={() => {
                 setDraft(view.value)
-                setSaveIssues([])
+                save.reset()
               }}
             >
               <RotateCcw className="h-3.5 w-3.5" />
