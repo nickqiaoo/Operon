@@ -1,30 +1,13 @@
 import { fileCitationsToText } from '@/lib/file-citation'
-import {
-  Bot,
-  CircleAlert,
-  CornerDownRight,
-  History,
-  LayoutDashboard,
-  Loader2,
-  Plus,
-  SquareTerminal,
-  Users,
-  X,
-} from 'lucide-react'
+import { Bot, CircleAlert, CornerDownRight, Loader2, Plus, SquareTerminal, X } from 'lucide-react'
 import { LogoImage } from '@/components/icons/LogoImage'
 import { endpointLogo, providerLogo } from '@/lib/provider-logos'
 import { PANEL_TAB_BUTTON_CLASS, PANEL_TAB_CLOSE_CLASS, panelTabClass } from '@/components/app-shell/tabs/tab-styles'
 import { cn } from '@/lib/utils'
 import type { EditorTab } from '@/types/editor'
-import { useEditorStore } from '@/stores/editor-store'
 import { useStreamingStore } from '@/stores/streaming-store'
 import { useChatPendingInputStore } from '@/stores/chat-pending-input-store'
-import { Button } from '@/components/ui/button'
-import { Skeleton } from '@/components/ui/skeleton'
-import { useChatHistoryList } from '@/lib/chat-queries'
 import { useProviders, type ProviderSummary } from '@/lib/provider-queries'
-
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -37,9 +20,7 @@ import {
 import { TERMINAL_CLI_LAUNCH } from '@/lib/terminal-clis'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
-import { useRelativeTime } from '@/hooks/useRelativeTime'
-import { chatKey, chatRefOfTab, chatTabId, type ChatRef } from '@/lib/chat-ref'
-import { StatusBadge } from '@/components/ui/status-badge'
+import { chatKey, chatRefOfTab, type ChatRef } from '@/lib/chat-ref'
 
 const NO_PROVIDERS: ProviderSummary[] = []
 
@@ -51,14 +32,6 @@ interface EditorTabsProps {
   onNewChat: (providerId: string) => void
   onNewTerminal: (providerId: string, label: string) => void
 }
-
-/**
- * Conversations fetched per request. A workspace can accumulate hundreds of
- * chats; fetching and mounting them all made opening the popover a full table
- * scan plus a few hundred rows of DOM. One page fills the 60vh panel with room
- * to spare, and scrolling to the bottom pulls the next one.
- */
-const HISTORY_PAGE_SIZE = 40
 
 /**
  * A subagent's icon: the provider's logo, so you can tell who is doing the work,
@@ -316,156 +289,6 @@ export function EditorTabs({ tabs, activeTabId, onSelectTab, onCloseTab, onNewCh
           </DropdownMenuContent>
         </DropdownMenu>
       )}
-    </div>
-  )
-}
-
-/**
- * The workspace's conversation history. Lives in the titlebar row, not the tab
- * strip: it is about the whole workspace, and the strip is empty (no buttons)
- * until a tab is open.
- */
-export function ChatHistoryButton({
-  onOpenChat,
-  className,
-}: {
-  onOpenChat: (
-    chatId: string,
-    title?: string,
-    options?: EditorTab['options'],
-    providerId?: string,
-    isSubAgent?: boolean,
-  ) => void
-  className?: string
-}) {
-  const intl = useIntl()
-  const relativeTime = useRelativeTime()
-  const [historyOpen, setHistoryOpen] = useState(false)
-  const currentWorkspaceId = useEditorStore((state) => state.currentWorkspaceId)
-
-  const nodeId = useEditorStore((state) => state.currentNodeId ?? undefined)
-
-  // Cached per workspace, so opening this right after a switch can only ever
-  // show this workspace's conversations or a skeleton — never the ones from the
-  // workspace we just left.
-  const {
-    items: historyItems,
-    hasMore: historyHasMore,
-    isInitialLoading: historyLoading,
-    isLoadingMore: historyLoadingMore,
-    loadMore: loadMoreHistory,
-  } = useChatHistoryList({
-    workspaceId: currentWorkspaceId,
-    nodeId,
-    pageSize: HISTORY_PAGE_SIZE,
-    enabled: historyOpen,
-  })
-
-  const handleHistoryScroll = (e: React.UIEvent<HTMLDivElement>) => {
-    if (!historyHasMore || historyLoadingMore) return
-    const el = e.currentTarget
-    if (el.scrollHeight - el.scrollTop - el.clientHeight < 120) {
-      loadMoreHistory()
-    }
-  }
-
-  return (
-    <div className={cn('no-drag flex shrink-0 items-center', className)}>
-      <Popover open={historyOpen} onOpenChange={setHistoryOpen}>
-        <PopoverTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            data-testid="chat-history-button"
-            title={intl.formatMessage({ id: 'editor.tabs.chatHistory', defaultMessage: 'Chat history' })}
-            aria-label={intl.formatMessage({ id: 'editor.tabs.chatHistory', defaultMessage: 'Chat history' })}
-            // Same 24px / 14px icon as the titlebar buttons beside it.
-            className="size-6 rounded-md text-muted-foreground hover:text-foreground"
-          >
-            <History className="h-3.5 w-3.5" />
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent align="end" sideOffset={6} className="w-80 p-0 border-border/40 shadow-float">
-          <div className="px-3 py-2 border-b border-border/40">
-            <span className="text-sm font-medium text-foreground">
-              <FormattedMessage id="editor.tabs.chatHistory" defaultMessage="Chat history" />
-            </span>
-          </div>
-          <div className="max-h-[60vh] overflow-auto code-scrollbar" onScroll={handleHistoryScroll}>
-            {historyLoading ? (
-              <div className="flex flex-col gap-1 py-1">
-                {Array.from({ length: 6 }, (_, i) => (
-                  <div key={i} className="flex items-center gap-2 px-3 py-2">
-                    <Skeleton className="size-4 shrink-0 rounded" />
-                    <Skeleton className="h-3.5 flex-1" style={{ opacity: 1 - i * 0.12 }} />
-                    <Skeleton className="h-3 w-8 shrink-0" style={{ opacity: 1 - i * 0.12 }} />
-                  </div>
-                ))}
-              </div>
-            ) : historyItems.length === 0 ? (
-              <div className="text-sm text-muted-foreground py-6 text-center">
-                <FormattedMessage id="editor.history.empty" defaultMessage="No conversations yet." />
-              </div>
-            ) : (
-              <div className="flex flex-col py-1">
-                {historyItems.map((item) => {
-                  const tabId = chatTabId({ nodeId, chatId: item.id })
-                  const isCanvas = item.tp === 'canvas'
-                  const isSubAgent = item.tp === 'subagent' || item.tp === 'workflow-agent'
-                  const isTeammate = item.tp === 'teammate'
-                  const logo = providerLogo(item.providerId)
-                  return (
-                    <button
-                      key={item.id}
-                      className="flex items-center gap-2 px-3 py-2 text-left text-sm hover:bg-row-hover transition-colors"
-                      onClick={() => {
-                        onOpenChat(tabId, item.title, undefined, item.providerId, isSubAgent || undefined)
-                        setHistoryOpen(false)
-                      }}
-                    >
-                      {isSubAgent ? (
-                        <SubAgentIcon providerId={item.providerId} className="size-4 shrink-0" />
-                      ) : isTeammate ? (
-                        <Users className="size-4 shrink-0 text-status-info" />
-                      ) : isCanvas ? (
-                        <LayoutDashboard className="size-4 shrink-0 text-brand" />
-                      ) : logo ? (
-                        <LogoImage logo={logo} alt="model" className="size-4 shrink-0" />
-                      ) : (
-                        <div className="size-4 shrink-0" aria-hidden />
-                      )}
-                      <span className="font-medium truncate min-w-0 flex-1">{item.title}</span>
-                      {isSubAgent && (
-                        <StatusBadge tone="info">
-                          <FormattedMessage id="editor.history.subagent" defaultMessage="Subagent" />
-                        </StatusBadge>
-                      )}
-                      {isCanvas && (
-                        <StatusBadge tone="info">
-                          <FormattedMessage id="editor.history.workflow" defaultMessage="Workflow" />
-                        </StatusBadge>
-                      )}
-                      {isTeammate && (
-                        <StatusBadge tone="info">
-                          <FormattedMessage id="editor.history.teammate" defaultMessage="Teammate" />
-                        </StatusBadge>
-                      )}
-                      <span className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
-                        {relativeTime(item.updatedAt)}
-                      </span>
-                    </button>
-                  )
-                })}
-                {historyLoadingMore && (
-                  <div className="py-2 text-center text-xs text-muted-foreground">
-                    <FormattedMessage id="editor.history.loadingMore" defaultMessage="Loading more…" />
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        </PopoverContent>
-      </Popover>
     </div>
   )
 }

@@ -75,14 +75,15 @@ async function installCreatedTask(page: Page) {
   return task
 }
 
-/** A saved conversation opens from the tab bar's history menu. */
+/** The conversation under its workspace in the sidebar tree (the Recent list shows the same title). */
+const chatRow = (page: Page) => page.getByTestId(/^workspace-chats-/).getByRole('button', { name: CHAT_TITLE })
+
 async function openChat(page: Page) {
   const project = page.getByRole('button', { name: new RegExp(`^(Expand|Collapse) ${PROJECT_NAME}$`) })
   await expect(project).toBeVisible()
   if ((await project.getAttribute('aria-expanded')) === 'false') await project.click()
   await page.getByRole('button', { name: 'repo-main', exact: true }).click()
-  await page.getByRole('button', { name: 'Chat history' }).click()
-  await page.getByText(CHAT_TITLE).first().click()
+  await chatRow(page).click()
 }
 
 const readTask = async (page: Page, id: number) =>
@@ -125,8 +126,9 @@ test('a task created in chat is dispatched from its card', async ({ page }, test
   await page.screenshot({ path: testInfo.outputPath('3-dispatched.png') })
 
   // Dispatched is the task's state, so reopening the conversation doesn't bring the button back.
+  // The sidebar keeps the workspace unfolded across a reload; clicking it again would fold it.
   await page.reload()
-  await openChat(page)
+  await chatRow(page).click()
   await expect(page.getByText(`#${task.number} · @builder`)).toBeVisible()
   await expect(dispatch).toBeHidden()
 })

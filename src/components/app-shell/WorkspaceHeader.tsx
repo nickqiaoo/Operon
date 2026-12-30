@@ -3,7 +3,7 @@ import { CornerUpLeft, Trash2 } from 'lucide-react'
 import { TitlebarRow } from '@/components/app-shell/TitlebarRow'
 import { SessionPanelToggle } from '@/components/app-shell/TopBarControls'
 import { TopBarControlsReserve } from '@/components/app-shell/TopBarControlsReserve'
-import { ChatHistoryButton, EditorTabs } from '@/components/editor/EditorTabs'
+import { EditorTabs } from '@/components/editor/EditorTabs'
 import { WorkspaceTaskButton } from '@/components/editor/WorkspaceTaskButton'
 import { DeleteWorktreeDialog } from '@/components/project/DeleteWorktreeDialog'
 import { Button } from '@/components/ui/button'
@@ -37,7 +37,6 @@ export const WorkspaceHeader = memo(function WorkspaceHeader() {
   const closeTab = useEditorStore((state) => state.closeTab)
   const createChatTab = useEditorStore((state) => state.createChatTab)
   const createTerminalTab = useEditorStore((state) => state.createTerminalTab)
-  const openChatTab = useEditorStore((state) => state.openChatTab)
 
   const activeWorkspaceInfo = useActiveWorkspace()
 
@@ -165,7 +164,6 @@ export const WorkspaceHeader = memo(function WorkspaceHeader() {
             </Button>
           )}
           <WorkspaceTaskButton />
-          <ChatHistoryButton onOpenChat={openChatTab} />
         </div>
         <SessionPanelToggle className="mr-0.5" />
         <TopBarControlsReserve closed={58} open={6} />

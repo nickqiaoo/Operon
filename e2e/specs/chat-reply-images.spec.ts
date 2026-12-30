@@ -69,8 +69,7 @@ test('a finished reply shows the local images it mentions under its text', async
   const workspaceRow = page.getByText('repo-main').first()
   if (!(await workspaceRow.isVisible())) await page.getByText(PROJECT_NAME).first().click()
   await workspaceRow.click()
-  await page.getByRole('button', { name: 'Chat history' }).click()
-  await page.getByText(CHAT_TITLE).first().click()
+  await page.getByTestId(`workspace-chats-${workspace.id}`).getByRole('button', { name: CHAT_TITLE }).click()
 
   const gallery = page.getByTestId('reply-image-gallery')
   // Reading order, and the missing file drops out of the gallery.

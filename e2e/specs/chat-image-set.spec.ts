@@ -71,8 +71,7 @@ test('the viewer steps through every image of the conversation, whatever row the
   const workspaceRow = page.getByText('repo-main').first()
   if (!(await workspaceRow.isVisible())) await page.getByText('Image Repo').first().click()
   await workspaceRow.click()
-  await page.getByRole('button', { name: 'Chat history' }).click()
-  await page.getByText('Image set').first().click()
+  await page.getByTestId(`workspace-chats-${workspace.id}`).getByRole('button', { name: 'Image set' }).click()
 
   const trigger = page.getByTestId('reply-image-gallery').getByRole('button', { name: 'Preview second.png' })
   await trigger.click()

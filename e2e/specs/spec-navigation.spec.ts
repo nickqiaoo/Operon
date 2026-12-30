@@ -317,10 +317,12 @@ test('phone completed Spec keeps conversations available without execution workt
 test('Spec conversations share the original chat, files and terminal workbench', async ({ page }, testInfo) => {
   fakeOnly()
   const { main, spec, implementer, implementerWorkspace } = await installSpec(page)
-  await page.getByRole('button', { name: 'Chat history', exact: true }).click()
-  // Scope to the history popover: the sidebar's Active list shows the same chat title.
-  await page
-    .getByRole('dialog')
+  const tree = page.getByTestId('project-tree')
+  await tree.getByRole('button', { name: 'Expand Test Project', exact: true }).click()
+  await tree.getByRole('button', { name: 'main', exact: true }).click()
+  // Scope to the workspace's rows: the sidebar's Recent list shows the same chat title.
+  await tree
+    .getByTestId(`workspace-chats-${main.id}`)
     .getByRole('button', { name: /Plan post navigation/ })
     .click()
   const draft = page.getByRole('textbox', { name: /Ask anything/ })
@@ -333,12 +335,10 @@ test('Spec conversations share the original chat, files and terminal workbench',
     .toBe('workspace-browser')
   const originalFilesId = await page.evaluate(() => window.__operon?.panels?.().right.tabs[0]?.tabId)
 
-  await page.getByTestId('project-tree').getByRole('button', { name: 'Expand Test Project', exact: true }).click()
   await page.getByTestId('sidebar-spec-100').click()
   const task = page.getByTestId('spec-page')
   await expect(task).toBeVisible()
   await expect(page.getByTestId('sidebar-spec-100')).toHaveAttribute('aria-current', 'page')
-  await expect(task.getByRole('button', { name: 'Chat history', exact: true })).toHaveCount(0)
   await task.getByRole('tab', { name: 'discussion', exact: true }).click()
   await expect(draft).toHaveValue('Keep the original discussion draft')
   expect(await page.evaluate(() => window.__operon?.activeTabId())).toBe(originalTabId)
