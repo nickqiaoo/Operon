@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { keepPreviousData, useQueries, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ChatStatus } from 'ai'
 import type { SubagentTranscript } from '@shared/background-tasks'
@@ -9,8 +9,8 @@ import { chatKey, type ChatRef } from './chat-ref'
 import type { AcpAccountUsage } from '@/components/editor/utils/chatMetadata'
 
 /**
- * TanStack Query layer for the per-workspace conversation lists (the desktop
- * history popover and the mobile Chats screen).
+ * TanStack Query layer for the conversation lists (the desktop sidebar and
+ * blank page, and the mobile Chats screen).
  *
  * The point of moving these off `useState` is the cache key. Both surfaces used
  * to hold their rows in component state and refetch on workspace change, which
@@ -136,12 +136,12 @@ interface UseChatHistoryListOptions {
   pageSize: number
   /** Request the latest text excerpt for two-line conversation rows. */
   preview?: boolean
-  /** Skip fetching while the surface is hidden (popover closed, conversation open). */
+  /** Skip fetching while the surface is hidden (dialog closed, conversation open). */
   enabled?: boolean
   /**
    * How long a fetched page counts as fresh. 0 refetches every time the surface
    * re-enables, which is what a list you keep navigating back to wants; a few
-   * seconds is enough for a popover the user toggles repeatedly.
+   * seconds is enough for a dialog the user opens repeatedly.
    */
   staleTime?: number
 }
@@ -292,14 +292,15 @@ export function useSubagentTranscript(
   })
   // A failed read (placeholder data isn't shown on error) keeps the last steps on screen.
   const identity = `${chatId}:${toolUseId}`
-  const last = useRef<{ identity: string; transcript: SubagentTranscript } | null>(null)
-  if (data) last.current = { identity, transcript: data }
-  return data ?? (last.current?.identity === identity ? last.current.transcript : undefined)
+  const [last, setLast] = useState<{ identity: string; transcript: SubagentTranscript } | null>(null)
+  if (data && (last?.identity !== identity || last.transcript !== data)) setLast({ identity, transcript: data })
+  return data ?? (last?.identity === identity ? last.transcript : undefined)
 }
 
 export const turnDiffKeys = {
   all: ['turn-diffs'] as const,
   detail: (chatId: number | undefined, cwd: string | null) => ['turn-diffs', chatId ?? null, cwd] as const,
+  files: (chatId: number, cwd: string, messageUid: string) => ['turn-diffs', chatId, cwd, 'files', messageUid] as const,
 }
 
 export function turnDiffsEnabled(
@@ -330,6 +331,16 @@ export function useTurnDiffs(
     refetchOnWindowFocus: false,
   })
   return chatId === undefined || !cwd ? null : (data ?? null)
+}
+
+/** The patches of one turn, for the phone's review sheet. */
+export function useTurnFileDiffs(chatId: number, cwd: string, messageUid: string) {
+  return useQuery({
+    queryKey: turnDiffKeys.files(chatId, cwd, messageUid),
+    queryFn: () => api.aiGetTurnFileDiffs(chatId, cwd, messageUid),
+    retry: 1,
+    refetchOnWindowFocus: false,
+  })
 }
 
 /** Whether a turn changed files of its own, not only ones that are likely another chat's. */

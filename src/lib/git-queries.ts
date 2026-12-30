@@ -39,6 +39,8 @@ export const gitKeys = {
   commitFiles: (root: string, sha: string) => ['git', root, 'commit-files', sha] as const,
   // The working tree's +N/-N against HEAD (sidebar rows, the Session panel).
   diffStat: (root: string) => ['git', root, 'diff-stat'] as const,
+  // How far the checked-out branch is ahead of its upstream, and whether it has one.
+  pushStatus: (root: string) => ['git', root, 'push-status'] as const,
 }
 
 export type WorkspaceDiffStat = { additions: number; deletions: number }
@@ -118,6 +120,17 @@ export function useGitStatus(root: string, options?: { enabled?: boolean; refetc
     staleTime: FIVE_SECONDS,
     enabled: options?.enabled,
     refetchInterval: options?.refetchInterval,
+  })
+}
+
+/** What a push from `root` would send: commits ahead, the upstream if any, the branch. */
+export function useGitPushStatus(root: string, options?: { enabled?: boolean }) {
+  const nodeId = useChatNodeId()
+  return useQuery({
+    queryKey: onNode(gitKeys.pushStatus(root), nodeId),
+    queryFn: () => apiOn(nodeId).gitPushStatus(root),
+    staleTime: 0,
+    enabled: options?.enabled,
   })
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useEffectEvent, useState, useSyncExternalStore } from 'react'
 import { App as CapacitorApp } from '@capacitor/app'
 import { NativeShell, nativePlatform } from '@/lib/native'
 
@@ -35,8 +35,7 @@ export function useBackHandler(
   },
 ): void {
   const { preview, fallback } = options ?? {}
-  const ref = useRef(handler)
-  ref.current = handler
+  const back = useEffectEvent(handler)
   const id = preview?.id
   const hasPreview = !!preview
 
@@ -46,7 +45,7 @@ export function useBackHandler(
     if (!active) return
     const entry: BackEntry = {
       id: id ?? `page:${++sequence}`,
-      back: () => ref.current(),
+      back: () => back(),
       // Cleanup must restore the page that began this drag even if its ID changes.
       preview: currentShow(),
     }
@@ -169,14 +168,13 @@ function listenForEdgeSwipe(entry: BackEntry) {
 
 /** The shell fallback runs after every screen and overlay has had its turn. */
 export function useAndroidBackButton(onFallback?: () => boolean): void {
-  const fallback = useRef(onFallback)
-  fallback.current = onFallback
+  const fallBack = useEffectEvent(() => onFallback?.())
 
   useEffect(() => {
     if (nativePlatform() !== 'android') return
     const handle = CapacitorApp.addListener('backButton', () => {
       if (dispatchBack()) return
-      if (fallback.current?.()) return
+      if (fallBack()) return
       void CapacitorApp.exitApp()
     })
     return () => {

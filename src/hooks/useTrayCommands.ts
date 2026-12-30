@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useEffectEvent } from 'react'
 
 import { reviewBotInput } from '@/lib/bot-input'
 import { startNewChat } from '@/lib/new-chat'
@@ -15,8 +15,7 @@ interface TrayCommandHandlers {
 
 /** Runs what the macOS menu-bar (tray) menu asks of the window. */
 export function useTrayCommands(handlers: TrayCommandHandlers): void {
-  const handlersRef = useRef(handlers)
-  handlersRef.current = handlers
+  const openNotification = useEffectEvent(handlers.openNotification)
 
   useEffect(() => {
     const api = window.electronAPI
@@ -33,7 +32,7 @@ export function useTrayCommands(handlers: TrayCommandHandlers): void {
         case 'open-notification': {
           const n = command.notification
           if (n.readAt == null) void useInboxStore.getState().markRead([n.id])
-          handlersRef.current.openNotification(n)
+          openNotification(n)
           break
         }
         case 'open-inbox': {

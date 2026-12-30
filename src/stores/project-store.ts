@@ -242,18 +242,26 @@ export function projectsOn(
   return nodeId ? (state.remoteProjects[nodeId]?.projects ?? NO_PROJECTS) : state.projects
 }
 
+/** A workspace by id, with the repository it belongs to. */
+export function findWorkspaceIn(
+  projects: Project[],
+  workspaceId: number | null | undefined,
+): { project: Project; workspace: Workspace } | null {
+  if (workspaceId == null) return null
+  for (const project of projects) {
+    const workspace = project.workspaces.find((w) => w.id === workspaceId)
+    if (workspace) return { project, workspace }
+  }
+  return null
+}
+
 /** A workspace by id on one machine's tree. */
 export function findWorkspaceOn(
   state: Pick<ProjectStore, 'projects' | 'remoteProjects'>,
   nodeId: string | null | undefined,
   workspaceId: number | null | undefined,
 ): Workspace | undefined {
-  if (workspaceId == null) return undefined
-  for (const project of projectsOn(state, nodeId)) {
-    const workspace = project.workspaces.find((w) => w.id === workspaceId)
-    if (workspace) return workspace
-  }
-  return undefined
+  return findWorkspaceIn(projectsOn(state, nodeId), workspaceId)?.workspace
 }
 
 export const useProjectStore = create<ProjectStore>()(

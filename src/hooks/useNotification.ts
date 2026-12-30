@@ -8,6 +8,7 @@ import {
   type NotificationIcon,
 } from '@shared/notification-sender'
 import type { UIMessage } from 'ai'
+import { useLatest } from '@/hooks/useLatest'
 
 type ChatStatus = 'submitted' | 'streaming' | 'ready' | 'error'
 
@@ -41,8 +42,7 @@ export function useChatNotifications(status: ChatStatus, messages: UIMessage[], 
   const notifyOnApproval = useNotificationStore((s) => s.notifyOnApproval)
   const prevStatusRef = useRef<ChatStatus>(status)
   const notifiedApprovalIdsRef = useRef<Set<string>>(new Set())
-  const contextRef = useRef(context)
-  contextRef.current = context
+  const contextRef = useLatest(context)
 
   // Notify when LLM response completes
   useEffect(() => {
@@ -69,7 +69,7 @@ export function useChatNotifications(status: ChatStatus, messages: UIMessage[], 
         notificationIcon(undefined, ctx?.providerId),
       )
     }
-  }, [status, messages, enabled, notifyOnComplete])
+  }, [status, messages, enabled, notifyOnComplete, contextRef])
 
   // Notify when approval is requested
   // Include `status` in deps so the effect re-runs when streaming state changes,
@@ -120,5 +120,5 @@ export function useChatNotifications(status: ChatStatus, messages: UIMessage[], 
         void sendNotification(title, body, notificationIcon(undefined, ctx?.providerId))
       }
     }
-  }, [messages, status, enabled, notifyOnApproval])
+  }, [messages, status, enabled, notifyOnApproval, contextRef])
 }

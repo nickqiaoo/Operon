@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import * as agent from '@/components/editor/agent/agentControl'
 import { useInstalledPlugins } from './plugin-queries'
@@ -25,6 +25,7 @@ export const agentSessionKeys = {
     ['agent-session', providerId ?? 'none', chatKey(chat), section] as const,
   taskOutput: (providerId: string | undefined, chat: ChatRef, taskId: string) =>
     ['agent-session', providerId ?? 'none', chatKey(chat), 'task-output', taskId] as const,
+  mcpTools: (chat: ChatRef, server: string) => ['agent-session-mcp-tools', chatKey(chat), server] as const,
 }
 
 /** A placeholder for disabled queries (no chat yet): never fetched. */
@@ -51,6 +52,27 @@ export function useTaskOutput(
     enabled,
     refetchInterval: live ? TASK_OUTPUT_POLL_MS : false,
     refetchIntervalInBackground: false,
+    retry: false,
+  })
+}
+
+/**
+ * One MCP server's tools, read the first time its row is opened.
+ *
+ * Not part of `mcp.list`: listing tools is a round trip to each server, and the panel
+ * polls its list every few seconds — paying for six servers' tool lists on every tick,
+ * to render something nobody has asked to see, is the kind of cost that makes a panel
+ * feel heavy. Asked for once, then kept while the row is there.
+ */
+export function useMcpTools(chatId: number, server: string, enabled: boolean) {
+  // The session runs on the machine this tab's chat lives on.
+  const chat = useChatRef(chatId)
+  return useQuery({
+    queryKey: agentSessionKeys.mcpTools(chat ?? NO_CHAT, server),
+    queryFn: async () => (await agent.mcpTools(chat!, server)).tools,
+    enabled: enabled && !!chat,
+    staleTime: Infinity,
+    gcTime: 0,
     retry: false,
   })
 }
@@ -147,9 +169,9 @@ export function foldResourceState(
 function useResource<T>(query: UseQueryResult<T>, enabled: boolean): SessionResource<T> {
   const [reloading, setReloading] = useState(false)
   const { refetch } = query
-  const lastError = useRef<string | null>(null)
-  const state = foldResourceState(query, lastError.current, reloading)
-  lastError.current = state.error
+  const [lastError, setLastError] = useState<string | null>(null)
+  const state = foldResourceState(query, lastError, reloading)
+  if (state.error !== lastError) setLastError(state.error)
   return {
     data: query.data ?? null,
     ...state,

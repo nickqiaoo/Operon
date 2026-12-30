@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, useLayoutEffect } from 'react'
 import { useQueries, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useIntl } from 'react-intl'
 import { useChatPendingInputStore } from '@/stores/chat-pending-input-store'
@@ -77,7 +77,9 @@ function startWatch(client: QueryClient, nodeId: string) {
 const PAGE_SIZE = 30
 export function useDesktopFocus(local: ActiveEntry[]) {
   const [pages, setPages] = useState(1)
+  // What each machine last had while it was reachable, and, of those that no longer are, on screen.
   const snapshots = useRef(new Map<string, ActiveEntry[]>())
+  const [lastRows, setLastRows] = useState<ReadonlyMap<string, ActiveEntry[]>>(() => new Map())
   const intl = useIntl()
   const client = useQueryClient()
   const { data, isError, isPending } = useQuery({ ...delegationMachinesQuery(), refetchInterval: 30_000 })
@@ -198,12 +200,14 @@ export function useDesktopFocus(local: ActiveEntry[]) {
     }
   }
   add(local, host)
+  const offlineIds: string[] = []
   peers.forEach((peer, i) => {
     const { nodeId, label } = peer
     const history = recent.slice(i * pages, (i + 1) * pages)
     const offline = !peer.online || isError || unread[i].isError || history[0].isError
     if (offline) {
-      const snapshot = snapshots.current.get(nodeId)
+      offlineIds.push(nodeId)
+      const snapshot = lastRows.get(nodeId)
       if (snapshot) {
         rows.push(...snapshot.map((row) => ({ ...row, offline: true })))
         return
@@ -224,14 +228,19 @@ export function useDesktopFocus(local: ActiveEntry[]) {
     })
     add(entries, label, nodeId, offline, unread[i].dataUpdatedAt)
   })
+  const offlineKey = offlineIds.join()
+  useLayoutEffect(() => {
+    if (offlineKey) setLastRows(new Map(snapshots.current))
+  }, [offlineKey])
   useEffect(() => {
     const live = new Set(peers.map((p) => p.nodeId))
     for (const id of snapshots.current.keys()) if (!live.has(id)) snapshots.current.delete(id)
-    for (const peer of peers) {
-      const entries = rows.filter((row) => row.nodeId === peer.nodeId)
-      if (peer.online && !isError && !entries.some((entry) => entry.offline))
-        snapshots.current.set(peer.nodeId, entries)
-    }
+    for (const { nodeId } of peers)
+      if (!offlineIds.includes(nodeId))
+        snapshots.current.set(
+          nodeId,
+          rows.filter((row) => row.nodeId === nodeId),
+        )
   })
   return {
     rows,

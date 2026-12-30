@@ -5,6 +5,7 @@ import { applyThreadUpdate, applyWaitingSessions, applyWorkingAgents, channelKey
 import { subscribeSse } from '@/lib/sse'
 import { ChannelStoreContext } from '@/stores/channel-store'
 import type { ChannelAttachment, ChannelMessage, ChannelEvent, ThreadRootActivity } from '@/types/channel'
+import { useLatest } from '@/hooks/useLatest'
 
 interface UseChannelOptions {
   channelId: number | null
@@ -87,9 +88,18 @@ export function useChannel({ channelId }: UseChannelOptions) {
   const [messages, setMessages] = useState<ChannelMessage[]>([])
   const [threadMessages, setThreadMessages] = useState<ChannelMessage[]>([])
   const [typingAgentIds, setTypingAgentIds] = useState<Set<number>>(new Set())
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(!!channelId)
   const [loadingMore, setLoadingMore] = useState(false)
   const [hasMore, setHasMore] = useState(false)
+  // A new channel starts empty.
+  const [shownChannel, setShownChannel] = useState(channelId)
+  if (shownChannel !== channelId) {
+    setShownChannel(channelId)
+    setMessages([])
+    setHasMore(false)
+    setLoading(!!channelId)
+    if (!channelId) setThreadMessages([])
+  }
   const typingTimers = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map())
   const api = useChatApi()
   const useChannelStore = useContext(ChannelStoreContext)
@@ -136,17 +146,9 @@ export function useChannel({ channelId }: UseChannelOptions) {
   useEffect(() => {
     threadActivity.current.clear()
     legacyReplies.current.clear()
-    if (!channelId) {
-      setMessages([])
-      setHasMore(false)
-      setLoading(false)
-      return
-    }
-    // A new channel starts empty, and a late answer for the previous one is dropped.
+    if (!channelId) return
+    // A late answer for the previous channel is dropped.
     let cancelled = false
-    setMessages([])
-    setHasMore(false)
-    setLoading(true)
     api
       .channelMessageList(channelId, { limit: PAGE_SIZE })
       .then((res) => {
@@ -175,13 +177,10 @@ export function useChannel({ channelId }: UseChannelOptions) {
   // handler, and taking `messages`/`loadingMore` as deps rebuilt that handler on
   // every single incoming message.
   const oldestIdRef = useRef<number | null>(null)
-  const currentChannelRef = useRef(channelId)
-  currentChannelRef.current = channelId
+  const currentChannelRef = useLatest(channelId)
   // Read by retrySend, so its identity doesn't change with every message.
-  const messagesRef = useRef(messages)
-  messagesRef.current = messages
-  const threadMessagesRef = useRef(threadMessages)
-  threadMessagesRef.current = threadMessages
+  const messagesRef = useLatest(messages)
+  const threadMessagesRef = useLatest(threadMessages)
   const hasMoreRef = useRef(false)
   const loadingMoreRef = useRef(false)
   useEffect(() => {
@@ -211,7 +210,7 @@ export function useChannel({ channelId }: UseChannelOptions) {
       loadingMoreRef.current = false
       setLoadingMore(false)
     }
-  }, [api, applyThreadActivity, channelId])
+  }, [api, applyThreadActivity, channelId, currentChannelRef])
 
   // Sync thread roots to store for sidebar display
   useEffect(() => {
@@ -220,16 +219,16 @@ export function useChannel({ channelId }: UseChannelOptions) {
   }, [messages, setThreadRoots])
 
   // Load thread replies when threadRootId changes
+  // Closing keeps the replies: the panel still shows them while it slides away.
+  // Opening another thread drops them.
+  const [shownThread, setShownThread] = useState(threadRootId)
+  if (threadRootId && shownThread !== threadRootId) {
+    setShownThread(threadRootId)
+    setThreadMessages(threadMessages.filter((m) => m.threadRootId === threadRootId))
+  }
   useEffect(() => {
-    if (!channelId) {
-      setThreadMessages([])
-      return
-    }
-    // Closing keeps the replies: the panel still shows them while it slides
-    // away. Opening another thread filters them out below.
-    if (!threadRootId) return
+    if (!channelId || !threadRootId) return
     let cancelled = false
-    setThreadMessages((prev) => prev.filter((m) => m.threadRootId === threadRootId))
     api
       .channelThreadReplies(channelId, threadRootId)
       .then(({ replies }) => {
@@ -378,7 +377,7 @@ export function useChannel({ channelId }: UseChannelOptions) {
         if (currentChannelRef.current === channel) setList((prev) => setLocalState(prev, local.id, 'failed'))
       }
     },
-    [api, updateReplyCount],
+    [api, currentChannelRef, updateReplyCount],
   )
 
   const sendMessage = useCallback(
@@ -412,7 +411,7 @@ export function useChannel({ channelId }: UseChannelOptions) {
       setList((prev) => setLocalState(prev, localId, 'sending'))
       void postMessage(local)
     },
-    [postMessage],
+    [messagesRef, postMessage, threadMessagesRef],
   )
 
   const discardSend = useCallback((localId: number) => {

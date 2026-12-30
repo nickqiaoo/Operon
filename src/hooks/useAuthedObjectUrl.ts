@@ -21,10 +21,7 @@ export function useAuthedObjectUrl(url: string | null): string | null {
   const [objectUrl, setObjectUrl] = useState<string | null>(() => (url ? (peek(url) ?? null) : null))
 
   useEffect(() => {
-    if (!url) {
-      setObjectUrl(null)
-      return
-    }
+    if (!url) return
     let active = true
     const entry = acquire(url)
     void entry.promise.then((resolved) => {
@@ -33,6 +30,8 @@ export function useAuthedObjectUrl(url: string | null): string | null {
     return () => {
       active = false
       release(url)
+      // Revoked with the last use of it.
+      setObjectUrl(null)
     }
   }, [url])
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useEffectEvent } from 'react'
 import { PushNotifications } from '@capacitor/push-notifications'
 import { Capacitor } from '@capacitor/core'
 import { isNativeApp } from '@/lib/native'
@@ -34,8 +34,7 @@ export interface PushTarget {
 export function useNativePushNotifications(onOpen: (target: PushTarget) => void): void {
   // The listener is installed once, but must always call the newest handler —
   // `onOpen` closes over React state that changes as the app runs.
-  const handler = useRef(onOpen)
-  handler.current = onOpen
+  const open = useEffectEvent(onOpen)
 
   useEffect(() => {
     if (!isNativeApp() || !BROKER) return
@@ -70,7 +69,7 @@ export function useNativePushNotifications(onOpen: (target: PushTarget) => void)
       removers.push(() => void failure.remove())
 
       const tapped = await PushNotifications.addListener('pushNotificationActionPerformed', (action) => {
-        handler.current(targetFromPayload(action.notification.data))
+        open(targetFromPayload(action.notification.data))
       })
       removers.push(() => void tapped.remove())
 
