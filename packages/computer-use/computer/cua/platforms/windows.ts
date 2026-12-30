@@ -1,7 +1,6 @@
-import { SkyComputerUseError } from "../../wire.ts";
 import type { CuaToolResult } from "../daemon.ts";
 import {
-  bringToFront, fromBehind, givingBackFront, identifyByProcess, inFront, listWindows,
+  bringToFront, driverRefusal, fromBehind, givingBackFront, identifyByProcess, inFront, listWindows,
   type CallDriver, type CuaPlatform, type CuaWindow, type ToolArgs,
 } from "./platform.ts";
 
@@ -85,9 +84,9 @@ function isOverlapped(all: CuaWindow[], id: unknown): boolean {
     && over.y < under.y + under.height && under.y < over.y + over.height);
 }
 
-/** The driver sent nothing, because Chromium ignores it in a window that other
- *  windows cover. */
+/** The driver sent nothing, because other windows cover the window, where Chromium
+ *  ignores it, or the point, where a click in front would reach another app. */
 function isRefusedAsCovered(error: unknown): boolean {
-  return error instanceof SkyComputerUseError
-    && error.details?.code === "background_occluded" && error.details.effect === "refused";
+  const details = driverRefusal(error);
+  return details?.code === "target_occluded" && details.effect === "refused";
 }

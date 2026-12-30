@@ -644,9 +644,9 @@ describe("CuaDriverBackend on Windows and Linux", () => {
   });
 
   it("sets a value in front when the field takes none from behind", async () => {
-    // Linux words this one differently, with the same meaning: nothing was done.
-    const refused = new Refused("set_value: no accessibility write route", {
-      code: "set_value_unavailable", effect: "none", escalation: { recommended: "foreground" },
+    // Linux recommends the front for this one only in words.
+    const refused = new Refused("set_value_unavailable: typing it needs delivery_mode:\"foreground\"", {
+      code: "set_value_unavailable", effect: "refused", status: "refused",
     });
     const { backend, calls } = backendWith(
       (name, args) => (name === "set_value" && args.delivery_mode !== "foreground" ? refused : withSnapshot(name)),
@@ -656,6 +656,36 @@ describe("CuaDriverBackend on Windows and Linux", () => {
     await backend.getAppState({ app: "Calculator" });
     await backend.setValue({ app: "Calculator", elementIndex: 1, value: "x" });
     expect(calls.filter((c) => c.name === "set_value").map((c) => c.args.delivery_mode)).toEqual([undefined, "foreground"]);
+  });
+
+  it.each([
+    ["x", ["press_key a", "type_text", "press_key Tab"]],
+    ["", ["press_key a", "press_key Delete", "press_key Tab"]],
+  ])("types the value %j itself when the Linux driver stops after the first letter", async (value, expected) => {
+    const failed = new Refused("The typed keys never showed in the field.", {
+      code: "operation_failed", reason: "keys_not_received", effect: "none", status: "failed",
+    });
+    const { backend, calls } = backendWith(
+      (name) => (name === "set_value" ? failed : withSnapshot(name)), undefined, { platform: "linux" },
+    );
+    await backend.getAppState({ app: "Calculator" });
+    await backend.setValue({ app: "Calculator", elementIndex: 1, value });
+    expect(calls.filter((c) => c.name === "set_value")).toHaveLength(1);
+    const typed = calls.filter((c) => c.name === "press_key" || c.name === "type_text");
+    expect(typed.map((c) => (c.name === "press_key" ? `press_key ${String(c.args.key)}` : c.name))).toEqual(expected);
+    expect(typed[0]?.args).toMatchObject({ element_token: "s00000001:1", modifiers: ["ctrl"] });
+    for (const { args } of typed) expect(args.delivery_mode).toBe("foreground");
+  });
+
+  it("does not press a shortcut of the Linux desktop in front, though the driver recommends it", async () => {
+    const refused = new Refused("background_unavailable: the window manager handles this chord", {
+      code: "background_unavailable", reason: "wm_chord_unavailable", effect: "refused", escalation: { recommended: "foreground" },
+    });
+    const { backend, calls } = backendWith(
+      (name) => (name === "press_key" ? refused : withSnapshot(name)), undefined, { platform: "linux" },
+    );
+    await expect(backend.pressKey({ app: "Calculator", key: "ctrl+alt+l" })).rejects.toThrow(/belongs to the desktop/);
+    expect(calls.filter((c) => c.name === "press_key")).toHaveLength(1);
   });
 
   it.each([
@@ -767,11 +797,23 @@ describe("CuaDriverBackend on Windows and Linux", () => {
   });
 
   it("sets a value in front when the driver says the window is covered", async () => {
-    const refused = new Refused("covered", { code: "background_occluded", effect: "refused" });
+    const refused = new Refused("covered", { code: "target_occluded", effect: "refused" });
     const { backend, steps } = behind([0, 0, 900, 900], (name) => (name === "set_value" ? refused : withSnapshot(name)));
     await backend.getAppState({ app: "Calculator" });
     await backend.setValue({ app: "Calculator", elementIndex: 1, value: "5" });
     expect(steps("set_value")).toEqual(["behind", 7, 9, 7, "behind", 9]);
+  });
+
+  it("raises the window when a click in front finds another one over the point", async () => {
+    // The first says to try in front, and in front there is nothing left to try.
+    const covered = (escalation?: { recommended: string }) =>
+      new Refused("covers the click point", { code: "target_occluded", effect: "refused", ...(escalation ? { escalation } : {}) });
+    const { backend, steps } = behind([0, 0, 900, 900], (name, args) => {
+      if (name !== "click") return withSnapshot(name);
+      return covered(args.delivery_mode === "foreground" ? undefined : { recommended: "foreground" });
+    });
+    await backend.click({ app: "Calculator", x: 1, y: 1 });
+    expect(steps("click")).toEqual(["behind", "foreground", 7, 9, 7, "behind", 9]);
   });
 
   it.each([["linux", 200], ["win32", undefined], ["darwin", undefined]] as const)(
@@ -858,9 +900,9 @@ describe("CuaDriverBackend on Windows and Linux", () => {
   });
 
   it("says why a refused key or app cannot be reached", () => {
-    expect(translateDriverMessage("Refused super+c on pid 4: super+c is a window-manager binding", {
-      code: "wm_chord_unavailable", effect: "refused", chord: "super+c",
-    })).toMatch(/^super\+c belongs to the desktop.*ctrl\+c/);
+    expect(translateDriverMessage("background_unavailable: the window manager handles this chord", {
+      code: "background_unavailable", reason: "wm_chord_unavailable", effect: "refused",
+    })).toMatch(/belongs to the desktop.*ctrl\+c/);
     expect(translateDriverMessage("Background delivery is not available: UIPI", {
       code: "background_uipi_blocked", effect: "refused",
     })).toMatch(/administrator.*ask the user/);
@@ -874,10 +916,13 @@ describe("driver messages", () => {
     ["No screenshot frame for window 2892: call get_window_state(pid:1, window_id:2)", /getScreenshot\(\) first/],
     ["No screenshot of window 634 in this session: it has not been read yet. Call get_window_state(pid:20930, window_id:634)", /getScreenshot\(\) first/],
     ["the page ignored it. retry with delivery_mode:\"foreground\" if allowed\nNext: do something", /^the page ignored it\. retry with bringToFront\(\) first if allowed$/],
+    ["window_not_found: window 7 does not exist. Nothing was done. Call list_windows for a current pid and window_id.", /^window_not_found: window 7 does not exist\. Nothing was done\.$/],
+    ["window_minimized: it is in the Dock. Nothing was done. Restore the window with bring_to_front if the user allows it.", /Restore the window with bringToFront\(\) if the user allows it\.$/],
+    ["The page may not know. Use the browser tools, starting with get_browser_state.", /^The page may not know\.$/],
     ["plain failure", /^plain failure$/],
   ])("%s", (message, expected) => {
     expect(translateDriverMessage(message)).toMatch(expected);
-    expect(translateDriverMessage(message)).not.toMatch(/get_window_state|element_token|delivery_mode/);
+    expect(translateDriverMessage(message)).not.toMatch(/get_window_state|element_token|delivery_mode|list_windows|bring_to_front|get_browser_state/);
   });
 });
 
@@ -965,7 +1010,7 @@ describe("CuaDriverBackend reads", () => {
       if (name === "list_windows") return windows;
       if (name === "press_key" && args.window_id === 7) {
         windows = { windows: [{ ...WINDOWS.windows[0]!, window_id: 8 }] };
-        return new Error("Background input refused (window_not_found): WindowServer has no record of window 7");
+        return new Refused("window_not_found: WindowServer has no record of window 7", { code: "window_not_found", effect: "refused" });
       }
       return {};
     });
@@ -1013,7 +1058,7 @@ describe("CuaDriverBackend reads", () => {
     expect(full).toMatchObject({ max_image_dimension: 0 });
   });
 
-  it("looks again when the window it resolved is gone", async () => {
+  it.each(["window_not_found", "window_pid_mismatch"])("looks again when the window it resolved is gone (%s)", async (code) => {
     let windows = WINDOWS;
     let failed = false;
     const { backend } = backendWith((name, args) => {
@@ -1022,7 +1067,7 @@ describe("CuaDriverBackend reads", () => {
       if (name === "get_window_state" && args.window_id === 7) {
         failed = true;
         windows = { windows: [{ ...WINDOWS.windows[0]!, window_id: 8 }] };
-        return new Error("window_id 7 has no matching AXWindow");
+        return new Refused(`${code}: window 7`, { code, effect: "refused" });
       }
       return { snapshot_id: "s00000001", tree_markdown: "- [0] AXWindow", elements: [] };
     });

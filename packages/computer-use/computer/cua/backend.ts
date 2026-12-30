@@ -36,7 +36,7 @@ import type { UserInput } from "../../ipc.ts";
 import { CuaDaemonTransport, type CuaToolResult } from "./daemon.ts";
 import { parseKey, parseModifiers } from "./keys.ts";
 import { cuaPlatform } from "./platforms/index.ts";
-import { pickWindow, type CuaApp, type CuaPlatform, type CuaWindow } from "./platforms/platform.ts";
+import { driverRefusal, pickWindow, type CuaApp, type CuaPlatform, type CuaWindow } from "./platforms/platform.ts";
 import { diffTrees } from "./tree-diff.ts";
 
 /** How long a resolved (app -> pid, window) mapping is trusted. */
@@ -1002,11 +1002,11 @@ function refusal(requestType: string, message: string, request: unknown): SkyCom
   return new SkyComputerUseError({ code: -32_000, message, request, requestType });
 }
 
-/** The driver says the window it was given is not there (any more). */
+/** The driver says the window it was given is not there (any more), or that its
+ *  id is another app's by now. */
 function isMissingWindow(error: unknown): boolean {
-  return error instanceof Error
-    && /window_id_not_found|window_not_found|not a live window|no record of window|no matching AXWindow|window_owner_pid_mismatch/iu
-      .test(error.message);
+  const code = driverRefusal(error)?.code;
+  return code === "window_not_found" || code === "window_pid_mismatch";
 }
 
 /**
@@ -1026,17 +1026,20 @@ export function translateDriverMessage(message: string, details?: Record<string,
   if (details?.code === "background_uipi_blocked" && details.effect === "refused") {
     return "This app runs as administrator, and Windows lets no input from here reach it. Nothing was done; ask the user to do this step.";
   }
-  if (details?.code === "wm_chord_unavailable") {
-    return `${String(details.chord)} belongs to the desktop, not to the app, so it was not pressed. Shortcuts of an app mostly use ctrl here, for example ctrl+c.`;
+  if (details?.reason === "wm_chord_unavailable") {
+    return "This shortcut belongs to the desktop, not to the app, so it was not pressed. Shortcuts of an app mostly use ctrl here, for example ctrl+c.";
   }
   return message
     .split("\n")
     .filter((line) => !/^\s*Next:/u.test(line))
     .join("\n")
+    // Before the names in them are replaced: advice there is no equivalent of.
+    .replace(/\s*Call list_windows for a current pid and window_id\./gu, "")
+    .replace(/\s*Use the browser tools, starting with get_browser_state\./gu, "")
     .replace(/\b(?:re-?)?call (?:`)?get_window_state(?:`)?(?:\([^)]*\))?/giu, "call getAXState()")
     .replace(/`?get_window_state`?(?:\([^)]*\))?/gu, "getAXState()")
-    .replace(/`?delivery_mode:?\s*"?foreground"?`?/gu, "bringToFront() first")
-    .replace(/\s*Call list_windows for current window_ids\./gu, "")
+    .replace(/`?delivery_mode[:=]?\s*["']?foreground["']?`?/gu, "bringToFront() first")
+    .replace(/`?\bbring_to_front\b`?/gu, "bringToFront()")
     .trim();
 }
 

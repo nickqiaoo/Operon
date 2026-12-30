@@ -129,10 +129,14 @@ reaches a window is in `computer/cua/platforms/`, one file for each system;
   (`effect: "unverifiable"`), nor when the app runs with more rights than the
   driver (`background_uipi_blocked`), and never on macOS. A click on an element
   goes through accessibility and works in the background. So does `setValue`,
-  except on Linux in a field that has no way to write to it, as in Chromium.
+  except on Linux in a field that has no way to write to it, as in Chromium: there
+  the driver answers `set_value_unavailable` without the recommendation, and
+  `linux.ts` sends it in front all the same. The other way round, it recommends the
+  front for a shortcut of the desktop (`reason: "wm_chord_unavailable"`), which
+  `linux.ts` does not press.
 - **Covered windows on Windows.** A Chromium window drops scrolling at a point where
   another window is on top, without a word from the driver. When other windows hide
-  all of it, the driver refuses to scroll or to set a value (`background_occluded`).
+  all of it, the driver refuses to scroll or to set a value (`target_occluded`).
   `windows.ts` brings the window to the front, acts, and gives the user's window
   back. It does so by way of the user's window: a window that was clicked while all
   covered still takes itself for hidden the first time it is in front. And it waits
@@ -150,11 +154,14 @@ reaches a window is in `computer/cua/platforms/`, one file for each system;
 - **Arguments.** Some exist only in the macOS driver (`post_action_wait`,
   `screenshot_format`), and the others refuse a call that has one they do not
   know. Check a new argument against all three.
-- **Two faults of the Linux driver** that `linux.ts` works around. It
+- **Three faults of the Linux driver** that `linux.ts` works around. It
   takes the end of a slow drag for the user's own mouse and keeps the window in
   front, so a drag is sent in 2 ms steps. And `setValue` in Chromium can, rarely,
   lose the first letters, so a value that reads back without them is written once
-  more.
+  more. Since 0.88 it also gives up in about a third of the cases when a Chromium
+  field already holds something: it types one letter, reads the old text back for
+  too long, and answers `keys_not_received`. Then `linux.ts` selects all and types
+  the value itself.
 - **Key names.** Each driver has its own, and the Windows one presses the first
   letter of a name it does not know. `keys.ts` spells every key per platform and
   refuses the rest.

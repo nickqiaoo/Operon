@@ -31,23 +31,23 @@ import { fileURLToPath } from "node:url";
 
 /** Pinned deliberately: an engine that drives the desktop is not something to
  *  float on "latest". Update the version, asset ID and checksum together. */
-const VERSION = "0.87.0";
+const VERSION = "0.88.2";
 const platform = process.platform;
 const requestedArch = process.env.TARGET_ARCH ?? process.env.npm_config_arch ?? process.arch;
 const arch = ({ arm64: "arm64", aarch64: "arm64", x64: "x86_64", x86_64: "x86_64" })[requestedArch];
 const slice = platform === "darwin" ? "darwin-universal" : (platform === "win32" ? "windows" : platform) + "-" + arch;
 const ARCHIVE_SHA256 = {
-  "darwin-universal": "e76bb4bda0a75246a23b89bf8145975d622545f9a0c79b6e00ef2eba7d34a24d",
-  "linux-x86_64": "80206d5a4573f9f8ed033dcadb5b2ceb35fc0b74bfd3074756f609b5c8bed131",
-  "linux-arm64": "3891e5b76ecb86f8247401942aecf3a82b31945206a0191abf8e8754fc104003",
-  "windows-x86_64": "5a0ceb799f8d7660f9479e47ade86c0c8b255886147d075bcec2581b87d63f78",
-  "windows-arm64": "eb7b1fbc833bce6b3f945f1b87991db46761fc86867047ee725ef019e38ffcad",
+  "darwin-universal": "f94000123a2002e1cd52bacfd0197b2966c22f2b7e32ff584e8f85e99b96573b",
+  "linux-x86_64": "de63f4a5a759a54870fc08ac8d5c2d3636982cad648e3a1a30b8f1bcabcea71d",
+  "linux-arm64": "8f34760d822792353bfa3ae6a0afc172915fe0225bbe0b444252f76848de8595",
+  "windows-x86_64": "e272d0aa91465354887c0b9c6091b972224910341482427486fff2c07d53895b",
+  "windows-arm64": "035ddf056b37a33769961a69f1762fbb94d4d0b5cb8a7d1a505bd8ce391deaff",
 }[slice];
 if (!arch || !ARCHIVE_SHA256) throw new Error(`cua-driver: unsupported ${platform}-${requestedArch}`);
 const windows = platform === "win32";
 const ASSET = `cua-driver-rs-${VERSION}-${slice}-binary.${windows ? "zip" : "tar.gz"}`;
 const URL = `https://github.com/trycua/cua/releases/download/cua-driver-rs-v${VERSION}/${ASSET}`;
-const ASSET_API_URL = platform === "darwin" ? "https://api.github.com/repos/trycua/cua/releases/assets/950947790" : URL;
+const ASSET_API_URL = platform === "darwin" ? "https://api.github.com/repos/trycua/cua/releases/assets/966204472" : URL;
 const binaries = windows ? ["cua-driver.exe", "cua-driver-uia.exe"] : ["cua-driver"];
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");

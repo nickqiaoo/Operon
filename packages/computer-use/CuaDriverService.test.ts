@@ -25,7 +25,6 @@ fs.writeFileSync(process.env.FAKE_DRIVER_REPORT, JSON.stringify({
     CUA_DRIVER_EMBEDDED: process.env.CUA_DRIVER_EMBEDDED ?? null,
     CUA_DRIVER_HOST_BUNDLE_ID: process.env.CUA_DRIVER_HOST_BUNDLE_ID ?? null,
     CUA_DRIVER_PERMISSION_MODE: process.env.CUA_DRIVER_PERMISSION_MODE ?? null,
-    CUA_DRIVER_RS_UPDATE_CHECK: process.env.CUA_DRIVER_RS_UPDATE_CHECK ?? null,
     CUA_DRIVER_RS_TELEMETRY_ENABLED: process.env.CUA_DRIVER_RS_TELEMETRY_ENABLED ?? null,
   },
   stdinIsPipe: !process.stdin.isTTY,
@@ -84,14 +83,13 @@ describe("CuaDriverService", () => {
     expect(report.env.CUA_DRIVER_PERMISSION_MODE).toBe("standard");
   });
 
-  it("switches off the driver's own telemetry and update check", async () => {
+  it("switches off the driver's own telemetry", async () => {
     const { service, reportPath } = await makeService();
     await service.start();
     const report = JSON.parse(await readFile(reportPath, "utf8"));
-    // The daemon phones home and self-updates by default. Neither belongs in a
-    // binary Operon ships inside its own bundle.
+    // The daemon phones home by default, which does not belong in a binary Operon
+    // ships inside its own bundle.
     expect(report.env.CUA_DRIVER_RS_TELEMETRY_ENABLED).toBe("0");
-    expect(report.env.CUA_DRIVER_RS_UPDATE_CHECK).toBe("0");
   });
 
   it("keeps stdin open as the daemon's liveness signal", async () => {
