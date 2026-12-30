@@ -77,7 +77,7 @@ export function ProjectThread({
   // Keep the worker mounted while UIKit slides its snapshot over the list.
   // A thread entered from a PR returns to a different, unmounted panel.
   useBackHandler(!!phone, onBack, {
-    preview: phone && backToList ? { id: tabId, show: phone.setPreviewingThreads } : undefined,
+    preview: phone && backToList ? { id: tabId, show: phone.setPreviewingThreads } : 'blank',
   })
   const tab = useMemo<EditorTab>(
     () => ({

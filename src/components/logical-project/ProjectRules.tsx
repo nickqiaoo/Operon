@@ -43,7 +43,7 @@ export function ProjectRules({
   const close = () => {
     if (!saving) setEditing(null)
   }
-  const { shown, active } = useDrawer(editing, close)
+  const { shown, active, hidden } = useDrawer(editing, close)
   const title = intl.formatMessage({ id: 'project.rules.title', defaultMessage: 'Rules' })
 
   function save(text: string) {
@@ -77,7 +77,7 @@ export function ProjectRules({
       </ContextAction>
       {query.isLoadingError && <LoadFailed retry={query.refetch} />}
       {shown && (
-        <DrawerShell active={active} className="w-full max-w-full border-0 shadow-none">
+        <DrawerShell active={active} hidden={hidden} className="w-full max-w-full border-0 shadow-none">
           <div role="dialog" aria-label={title} className="flex h-full min-h-0 flex-col">
             {error && (
               <div role="alert" className="px-4 pt-3 text-xs text-destructive">

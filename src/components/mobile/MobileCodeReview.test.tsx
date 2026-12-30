@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, useState } from 'react'
+import { act, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { IntlProvider } from 'react-intl'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -121,6 +121,7 @@ const title = () => {
 }
 const onBack = vi.fn()
 const onPreviewUnder = vi.fn()
+let change: (open: OpenPulls) => void
 
 beforeEach(() => {
   review.machines = [{ key: 'local', label: 'Studio', online: true, state: 'signed-in' }]
@@ -177,6 +178,9 @@ async function render(first: OpenPulls, features: { floatingControls?: boolean }
   }
   const Shell = () => {
     const [open, setOpen] = useState(first)
+    useEffect(() => {
+      change = setOpen
+    }, [])
     useMobileSwipeBack()
     return (
       <MobileCodeReview
@@ -240,8 +244,34 @@ it('shows the page underneath while a swipe back is under way', async () => {
 it('goes from a link straight back to where the link was', async () => {
   await render({ list: false, urls: [url] })
   expect(title()).toBe('#412')
+  await swipe('begin')
+  expect(onPreviewUnder).toHaveBeenLastCalledWith(true)
+  await swipe('cancel')
+  expect(onPreviewUnder).toHaveBeenLastCalledWith(false)
   await back()
   expect(onBack).toHaveBeenCalledOnce()
+})
+
+it('keeps a pull request as it was under one opened from it', async () => {
+  const next = 'https://github.com/acme/operon/pull/413'
+  await render({ list: false, urls: [url] })
+  await press('Changes')
+  await press('a.ts')
+  await act(async () => change({ list: false, urls: [url, next] }))
+  await settle()
+  expect(title()).toBe('#413')
+  await swipe('begin')
+  expect(title()).toBe('a.ts')
+  await swipe('cancel')
+  expect(title()).toBe('#413')
+  await swipe('begin')
+  await swipe('commit')
+  await settle()
+  expect(title()).toBe('a.ts')
+  await back()
+  expect(title()).toBe('#412')
+  expect(onPreviewUnder).not.toHaveBeenCalled()
+  expect(onBack).not.toHaveBeenCalled()
 })
 
 it('says what is missing on which machine, and still leads to GitHub', async () => {

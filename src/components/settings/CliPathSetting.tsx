@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Check, Loader2, AlertCircle } from 'lucide-react'
 import { useTransientFlag } from '@/hooks/useTransientFlag'
 import { Input } from '@/components/ui/input'
+import { useResettableState } from '@/hooks/useResettableState'
 
 interface CliPathSettingProps {
   adapterId: string
@@ -29,11 +30,11 @@ export function CliPathSetting({ adapterId, label, description, placeholder }: C
   const originalPath = config?.path ?? ''
   // The draft is seeded from the saved value and reseeded whenever that changes
   // (a save, or the agent list re-detecting) — never written back until Save.
-  const [path, setPath] = useState(originalPath)
+  const [path, setPath, resetPath] = useResettableState(originalPath)
   const [seededFrom, setSeededFrom] = useState(originalPath)
   if (seededFrom !== originalPath) {
     setSeededFrom(originalPath)
-    setPath(originalPath)
+    resetPath(originalPath)
   }
   const { data: installs } = useQuery({
     queryKey: [...settingsKeys.cliPaths(), 'installations', adapterId],

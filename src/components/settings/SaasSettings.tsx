@@ -9,6 +9,7 @@ import { RemoteEncryptionSettings } from './RemoteEncryptionSettings'
 import { RemoteDelegationSettings } from './RemoteDelegationSettings'
 import { RemoteMachines } from './RemoteMachines'
 import { RemoteDirectSettings } from './RemoteDirectSettings'
+import { useResettableState } from '@/hooks/useResettableState'
 
 // Which broker this build talks to is decided in the main process
 // (server/src/gateway/saas/broker.ts) and never surfaces here — it is not a
@@ -68,17 +69,17 @@ function getLoginErrorCopy(err: SaasLoginError, intl: IntlShape): { title: strin
 export function SaasSettings() {
   const intl = useIntl()
   // Waiting for the browser sign-in to complete.
-  const [connecting, setConnecting] = useState(false)
+  const [connecting, setConnecting, resetConnecting] = useResettableState(false)
   const { data: status, isPending, error: loadError, refetch } = useSaasStatus(connecting)
   // Which account to sign in with is asked here, not in the browser: the broker
   // hands the request straight to the provider, so a still-valid GitHub session
   // would authorize silently and there would never be a page to choose on.
   const [choosing, setChoosing] = useState(false)
-  const [signInError, setErr] = useState<SaasLoginError | null>(null)
+  const [signInError, setErr, resetErr] = useResettableState<SaasLoginError | null>(null)
 
   if (connecting && status?.connected) {
-    setConnecting(false)
-    setErr(null)
+    resetConnecting(false)
+    resetErr(null)
   }
 
   // By its text: each poll brings the same error in a new object, and that must not end a new attempt.
@@ -88,8 +89,8 @@ export function SaasSettings() {
   if (seenLoginError !== loginErrorText) {
     setSeenLoginError(loginErrorText)
     if (loginError) {
-      setErr(loginError)
-      setConnecting(false)
+      resetErr(loginError)
+      resetConnecting(false)
     }
   }
 

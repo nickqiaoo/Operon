@@ -32,6 +32,7 @@ import {
   ModelSelectorShortcut,
   ModelSelectorTrigger,
 } from '@/components/ai-elements/model-selector'
+import { useResettableState } from '@/hooks/useResettableState'
 import { useModelManagement } from '@/components/editor/hooks/useModelManagement'
 import { useScopedChannelStore } from '@/stores/channel-store'
 import { useChatNodeId } from '@/lib/chat-api-context'
@@ -111,6 +112,20 @@ function RuntimeRow({
   )
 }
 
+const formOf = (agent: Agent): AgentFormState => ({
+  avatarId: agent.avatarId,
+  name: agent.name,
+  provider: agent.provider,
+  model: agent.model,
+  instructions: agent.instructions ?? '',
+  workerModel: agent.workerModel ?? '',
+  backgroundModel: agent.backgroundModel ?? '',
+  canDelegate: agent.canDelegate,
+  permissionMode: agent.permissionMode || '',
+  thinkingLevel: agent.thinkingLevel || '',
+  env: agent.env ?? [],
+})
+
 export function AgentManageDialog({
   open,
   onClose,
@@ -132,9 +147,9 @@ export function AgentManageDialog({
   const createAgent = useScopedChannelStore((s) => s.createAgent)
   const updateAgent = useScopedChannelStore((s) => s.updateAgent)
   const deleteAgent = useScopedChannelStore((s) => s.deleteAgent)
-  const [editing, setEditing] = useState<Agent | null>(null)
-  const [formOpen, setFormOpen] = useState(false)
-  const [form, setForm] = useState<AgentFormState>(EMPTY_FORM)
+  const [editing, setEditing, resetEditing] = useResettableState<Agent | null>(null)
+  const [formOpen, setFormOpen, resetFormOpen] = useResettableState(false)
+  const [form, setForm, resetForm] = useResettableState<AgentFormState>(EMPTY_FORM)
   const delegationId = useId()
   const envKeys = useRowKeys(form.env.length)
   const [expandedAgentId, setExpandedAgentId] = useState<number | null>(null)
@@ -162,6 +177,7 @@ export function AgentManageDialog({
   const {
     model,
     setModel,
+    resetModel,
     availableModels,
     selectedModel,
     modeOptions,
@@ -183,30 +199,22 @@ export function AgentManageDialog({
   const effortKnown = !thinkingEffortValues || thinkingEffortValues.includes(form.thinkingLevel)
   const effortValue = effortKnown ? form.thinkingLevel : ''
 
-  const openCreate = () => {
-    setEditing(null)
+  const newBotForm = (): AgentFormState => {
     const known = directForm ? (queryClient.getQueryData(botsOn(nodeId).queryKey) ?? agents) : agents
     const used = new Set(known.map((bot) => botAvatarParts(botAvatarId(bot)).shell))
     const avatarId = BOT_AVATAR_IDS.find((id) => !used.has(id)) ?? BOT_AVATAR_IDS[known.length % BOT_AVATAR_IDS.length]
-    setForm({ ...EMPTY_FORM, avatarId })
+    return { ...EMPTY_FORM, avatarId }
+  }
+
+  const openCreate = () => {
+    setEditing(null)
+    setForm(newBotForm())
     setFormOpen(true)
   }
 
   const openEdit = (agent: Agent) => {
     setEditing(agent)
-    setForm({
-      avatarId: agent.avatarId,
-      name: agent.name,
-      provider: agent.provider,
-      model: agent.model,
-      instructions: agent.instructions ?? '',
-      workerModel: agent.workerModel ?? '',
-      backgroundModel: agent.backgroundModel ?? '',
-      canDelegate: agent.canDelegate,
-      permissionMode: agent.permissionMode || '',
-      thinkingLevel: agent.thinkingLevel || '',
-      env: agent.env ?? [],
-    })
+    setForm(formOf(agent))
     setModel(agent.model)
     setFormOpen(true)
   }
@@ -217,8 +225,12 @@ export function AgentManageDialog({
   const [filledFor, setFilledFor] = useState<string | null>(null)
   if (directKey !== filledFor) {
     setFilledFor(directKey)
-    if (directAgent && directKey) openEdit(directAgent)
-    else if (directKey) openCreate()
+    if (directKey) {
+      resetEditing(directAgent)
+      resetForm(directAgent ? formOf(directAgent) : newBotForm())
+      if (directAgent) resetModel(directAgent.model)
+      resetFormOpen(true)
+    }
   }
 
   const handleFormClose = () => {

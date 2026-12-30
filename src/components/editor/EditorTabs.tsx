@@ -158,8 +158,9 @@ export function EditorTabs({ tabs, activeTabId, onSelectTab, onCloseTab, onNewCh
   return (
     // No bottom line: the titlebar above has none either, and a lone line
     // under the tabs read as a stray cut. Content below fades at its top
-    // edge instead (Conversation's scroll fade).
-    <div data-testid="editor-tab-strip" className="h-10 flex items-center bg-background px-2 gap-1">
+    // edge instead (Conversation's scroll fade). No space below the tabs, so the
+    // fade starts right at them rather than under a blank band.
+    <div data-testid="editor-tab-strip" className="flex h-8.5 items-center gap-1 bg-background px-2 pt-1.5">
       <div
         ref={scrollRef}
         role="tablist"

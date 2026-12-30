@@ -17,12 +17,13 @@ export function machineUnreachable(online: boolean | undefined, tree: RemoteProj
 /** The account's other machine `nodeId` as the UI shows it: name, and whether it can be reached. */
 export function useRemoteMachine(nodeId: string | undefined): {
   label?: string
+  shortName?: string
   online?: boolean
   unreachable: boolean
 } {
-  const { label, online } = useMachineStatus(nodeId)
+  const { label, shortName, online } = useMachineStatus(nodeId)
   const tree = useProjectStore((s) => (nodeId ? s.remoteProjects[nodeId] : undefined))
-  return { label, online, unreachable: nodeId != null && machineUnreachable(online, tree) }
+  return { label, shortName, online, unreachable: nodeId != null && machineUnreachable(online, tree) }
 }
 
 /** `useRemoteMachine` outside React (a click handler). */

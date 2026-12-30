@@ -65,6 +65,7 @@ import { cleanRunTitle, DEFAULT_DAYS, describeSchedule, formatDateTime, WEEKDAYS
 import { EmptyState } from '@/components/ui/empty-state'
 import { LaunchTile } from '@/components/ui/launch-tile'
 import { STATUS_TONE, StatusBadge, type StatusTone } from '@/components/ui/status-badge'
+import { useResettableState } from '@/hooks/useResettableState'
 
 const titles = defineMessages({
   summary: { id: 'schedule.summary', defaultMessage: 'Morning repository summary' },
@@ -183,15 +184,15 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
   const workspace = project?.workspaces.find((w) => w.id === workspaceId)
   const provider = job?.taskType === 'chat' ? providers.find((p) => p.id === job.providerId) : undefined
 
-  const [promptExpanded, setPromptExpanded] = useState(false)
-  const [copiedPrompt, setCopiedPrompt] = useState(false)
+  const [promptExpanded, setPromptExpanded, resetPromptExpanded] = useResettableState(false)
+  const [copiedPrompt, setCopiedPrompt, resetCopiedPrompt] = useResettableState(false)
 
   const pageKey = `${nodeId ?? ''}:${id}`
   const [shownPage, setShownPage] = useState(pageKey)
   if (shownPage !== pageKey) {
     setShownPage(pageKey)
-    setPromptExpanded(false)
-    setCopiedPrompt(false)
+    resetPromptExpanded(false)
+    resetCopiedPrompt(false)
   }
 
   useEffect(() => {

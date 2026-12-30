@@ -38,7 +38,7 @@ export function BotProfileFiles({ chatId, name }: { chatId: number; name: string
   const close = () => {
     if (!saving) setEditing(null)
   }
-  const { shown, active } = useDrawer(editing, close)
+  const { shown, active, hidden } = useDrawer(editing, close)
 
   return (
     <section className="py-3">
@@ -65,7 +65,7 @@ export function BotProfileFiles({ chatId, name }: { chatId: number; name: string
         </div>
       )}
       {shown && (
-        <DrawerShell active={active} className="w-full max-w-full border-0 shadow-none">
+        <DrawerShell active={active} hidden={hidden} className="w-full max-w-full border-0 shadow-none">
           {saveError && (
             <div role="alert" className="px-4 pt-3 text-xs text-destructive">
               {coordinatorErrorMessage(intl, saveError)}

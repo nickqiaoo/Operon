@@ -17,6 +17,12 @@ import { chatKey } from '@/lib/chat-ref'
 /** A Bot usually ends its turn right after its last message; longer than this and it is still at work. */
 const STILL_WORKING_MS = 3000
 
+/**
+ * The line is about the whole turn, not one more step of it: with the list's own gap it
+ * stands 12px clear of the last step, where steps are 8px apart.
+ */
+const STATUS_LINE = 'mt-2 text-xs'
+
 // Use the visible transcript so internal tool calls don't interrupt the dots.
 export function BotTypingIndicator({ active, lastMessage }: { active: boolean; lastMessage?: DisplayMessage }) {
   const lastId = lastMessage?.id
@@ -114,7 +120,7 @@ export function ChatWaitingIndicator({
   if (!active) return null
   if (needsInput) {
     return (
-      <Marker role="status" className="text-xs">
+      <Marker role="status" className={STATUS_LINE}>
         <MarkerIcon>
           <MessageCircleQuestionIcon />
         </MarkerIcon>
@@ -128,8 +134,9 @@ export function ChatWaitingIndicator({
 
   // shadcn's live-status Marker: a spinner and shimmering text while the agent works.
   return (
-    <Marker role="status" className="text-xs" title={retry?.reason}>
-      <MarkerIcon className="size-3.5">
+    <Marker role="status" className={STATUS_LINE} title={retry?.reason}>
+      {/* As wide as a step's icon, so the text starts where theirs does. */}
+      <MarkerIcon className="grid place-items-center">
         <Spinner className="size-3.5" />
       </MarkerIcon>
       <MarkerContent className="shimmer">

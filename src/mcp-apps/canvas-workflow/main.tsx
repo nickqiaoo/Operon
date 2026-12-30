@@ -2,7 +2,15 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type
 import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider, useMutation, useQuery } from '@tanstack/react-query'
 import { IntlProvider } from 'react-intl'
-import { ReactFlowProvider, useNodesState, useEdgesState, type ReactFlowInstance, type Edge } from '@xyflow/react'
+import {
+  ReactFlowProvider,
+  applyEdgeChanges,
+  applyNodeChanges,
+  type Edge,
+  type EdgeChange,
+  type NodeChange,
+  type ReactFlowInstance,
+} from '@xyflow/react'
 import { CanvasEditor } from '@/components/canvas-workflow/CanvasEditor'
 import { NodeConfigPanel } from '@/components/canvas-workflow/NodeConfigPanel'
 import { RunResultPanel } from '@/components/canvas-workflow/RunResultPanel'
@@ -40,6 +48,7 @@ import '@/styles/globals.css'
 import './theme.css'
 import '@xyflow/react/dist/style.css'
 import { useLatest } from '@/hooks/useLatest'
+import { useResettableState } from '@/hooks/useResettableState'
 
 // Operon answers these on this machine, with or without a network.
 const queries = new QueryClient({
@@ -102,8 +111,16 @@ function Workspace() {
   const [ctx, setContext] = useState(app.getHostContext()),
     [error, setError] = useState(''),
     [booted, setBooted] = useState(false)
-  const [nodes, setNodes, rawOnNodesChange] = useNodesState<CanvasNode>([])
-  const [edges, setEdges, rawOnEdgesChange] = useEdgesState<Edge>([])
+  const [nodes, setNodes, resetNodes] = useResettableState<CanvasNode[]>([])
+  const [edges, setEdges, resetEdges] = useResettableState<Edge[]>([])
+  const rawOnNodesChange = useCallback(
+    (changes: NodeChange<CanvasNode>[]) => setNodes((current) => applyNodeChanges(changes, current)),
+    [setNodes],
+  )
+  const rawOnEdgesChange = useCallback(
+    (changes: EdgeChange[]) => setEdges((current) => applyEdgeChanges(changes, current)),
+    [setEdges],
+  )
   const [dirty, setDirty] = useState(false)
   const [agentEditing, setAgentEditing] = useState(false)
   const [stream, setStream] = useState<StreamPreview | null>(null)
@@ -140,20 +157,23 @@ function Workspace() {
     flowContainerRef,
   })
   const edgeOps = useCanvasEdgeOperations({ edgesRef, setEdges, rawOnEdgesChange, setDirty: markDirty })
-  const [version, setVersion] = useState<number>(),
-    [runPanel, setRunPanel] = useState(false)
+  const [version, setVersion, resetVersion] = useResettableState<number>(),
+    [runPanel, setRunPanel, resetRunPanel] = useResettableState(false)
   const versionRef = useLatest(version)
   const inflightSaveRef = useRef<Promise<unknown> | null>(null)
 
-  const select = useCallback((nextId: number, node?: string, run?: number) => {
-    setId(nextId)
-    setNode(node)
-    setRun(run)
-    setRunPanel(!!run)
-    setDirty(false)
-    setVersion(undefined)
-    setRenaming(false)
-  }, [])
+  const select = useCallback(
+    (nextId: number, node?: string, run?: number) => {
+      setId(nextId)
+      setNode(node)
+      setRun(run)
+      setRunPanel(!!run)
+      setDirty(false)
+      setVersion(undefined)
+      setRenaming(false)
+    },
+    [setRunPanel, setVersion],
+  )
 
   const save = useMutation({
     mutationFn: (vars: { name?: string } = {}) => {
@@ -250,7 +270,7 @@ function Workspace() {
   const [wasFullscreen, setWasFullscreen] = useState(false)
   if (wasFullscreen !== fullscreen) {
     setWasFullscreen(fullscreen)
-    if (fullscreen) setRunPanel(false)
+    if (fullscreen) resetRunPanel(false)
   }
 
   useEffect(() => {
@@ -308,9 +328,9 @@ function Workspace() {
   if (shownGraph !== saved) {
     setShownGraph(saved)
     if (saved) {
-      setNodes(toReactFlowNodes(saved.nodes))
-      setEdges(toReactFlowEdges(saved.edges, saved.nodes))
-      setVersion(saved.updatedAt)
+      resetNodes(toReactFlowNodes(saved.nodes))
+      resetEdges(toReactFlowEdges(saved.edges, saved.nodes))
+      resetVersion(saved.updatedAt)
     }
   }
 
@@ -533,7 +553,7 @@ function Workspace() {
       cleanupWebMcp?.()
       void app.close()
     }
-  }, [streamRef])
+  }, [setRunPanel, streamRef])
 
   // Read, not waited for: a save that failed is tried again with the next edit, not by itself.
   const isSaving = useEffectEvent(() => save.isPending)

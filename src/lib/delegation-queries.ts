@@ -4,6 +4,7 @@ import { hasDocumentNode } from './web-auth'
 import { webDirectory } from './web-machines'
 import { api } from './api'
 import { getBaseUrlSync } from './api-client'
+import { machineShortNames } from './machine-device'
 import { apiOn, onNode, useChatNodeId } from './chat-api-context'
 
 /** Other machines of the account, and what this one accepts from them (Remote settings). */
@@ -42,10 +43,17 @@ export function useDelegationMachines(options?: { enabled?: boolean; refetchInte
  * — the chat's own machine is the one that may not be answering. Empty for this
  * machine (`nodeId` undefined) or before the list loads.
  */
-export function useMachineStatus(nodeId: string | undefined): { label?: string; online?: boolean } {
+export function useMachineStatus(nodeId: string | undefined): {
+  label?: string
+  /** `label` cut to what tells the account's machines apart. */
+  shortName?: string
+  online?: boolean
+} {
   const { data } = useQuery({ ...delegationMachinesQuery(undefined), enabled: !!nodeId, refetchInterval: 30_000 })
   const machine = nodeId ? data?.machines.find((m) => m.nodeId === nodeId) : undefined
-  return machine ? { label: machine.label, online: machine.online } : {}
+  if (!data || !machine) return {}
+  const shortName = machineShortNames(data.machines.map((m) => m.label))[data.machines.indexOf(machine)]
+  return { label: machine.label, shortName, online: machine.online }
 }
 
 /**

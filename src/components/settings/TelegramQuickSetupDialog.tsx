@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { FIELD_LABEL } from '@/components/ui/form-styles'
 import { useMutation } from '@tanstack/react-query'
+import { useResettableState } from '@/hooks/useResettableState'
 
 type Step = 'token' | 'configure' | 'done'
 
@@ -34,38 +35,38 @@ export function TelegramQuickSetupDialog({
 }) {
   const api = useChatApi()
   const intl = useIntl()
-  const [step, setStep] = useState<Step>('token')
+  const [step, setStep, resetStep] = useResettableState<Step>('token')
 
-  const [token, setToken] = useState('')
-  const [showToken, setShowToken] = useState(false)
-  const [validated, setValidated] = useState<ValidatedBot | null>(null)
+  const [token, setToken, resetToken] = useResettableState('')
+  const [showToken, setShowToken, resetShowToken] = useResettableState(false)
+  const [validated, setValidated, resetValidated] = useResettableState<ValidatedBot | null>(null)
 
-  const [displayName, setDisplayName] = useState('')
-  const [description, setDescription] = useState('')
+  const [displayName, setDisplayName, resetDisplayName] = useResettableState('')
+  const [description, setDescription, resetDescription] = useResettableState('')
 
-  const [createdInfo, setCreatedInfo] = useState<{
+  const [createdInfo, setCreatedInfo, resetCreatedInfo] = useResettableState<{
     providerId: number
     username: string | null
     canReadAllGroupMessages: boolean
   } | null>(null)
-  const [applyWarning, setApplyWarning] = useState<string | null>(null)
+  const [applyWarning, setApplyWarning, resetApplyWarning] = useResettableState<string | null>(null)
 
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError, resetError] = useResettableState<string | null>(null)
 
   // Opening it starts over.
   const [wasOpen, setWasOpen] = useState(open)
   if (wasOpen !== open) {
     setWasOpen(open)
     if (open) {
-      setStep('token')
-      setToken('')
-      setShowToken(false)
-      setValidated(null)
-      setDisplayName('')
-      setDescription('')
-      setCreatedInfo(null)
-      setApplyWarning(null)
-      setError(null)
+      resetStep('token')
+      resetToken('')
+      resetShowToken(false)
+      resetValidated(null)
+      resetDisplayName('')
+      resetDescription('')
+      resetCreatedInfo(null)
+      resetApplyWarning(null)
+      resetError(null)
     }
   }
 

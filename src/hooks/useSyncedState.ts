@@ -1,4 +1,5 @@
 import { useState, type Dispatch, type SetStateAction } from 'react'
+import { useResettableState } from './useResettableState'
 
 /**
  * State that starts over from `source` each time `source` changes: the draft of a
@@ -11,11 +12,11 @@ import { useState, type Dispatch, type SetStateAction } from 'react'
 export function useSyncedState<T extends string | number | boolean | object | null | undefined>(
   source: T,
 ): [T, Dispatch<SetStateAction<T>>] {
-  const [value, setValue] = useState<T>(source)
+  const [value, setValue, resetValue] = useResettableState<T>(source)
   const [seen, setSeen] = useState<T>(source)
   if (!Object.is(seen, source)) {
     setSeen(source)
-    setValue(source)
+    resetValue(source)
   }
   return [value, setValue]
 }

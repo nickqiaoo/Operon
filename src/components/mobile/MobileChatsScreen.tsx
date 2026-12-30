@@ -145,6 +145,7 @@ export function MobileChatsScreen(props: MobileChatsScreenProps) {
         openId={current?.tabId ?? null}
         setOpenId={setOpenId}
         backToChat={backToChat}
+        previousId={previous?.workspaceId === workspaceId && previous.nodeId === nodeId ? previous.tabId : undefined}
       />
     </AgentChatNavigation>
   )
@@ -157,6 +158,7 @@ function WorkspaceChats({
   openId,
   setOpenId,
   backToChat,
+  previousId,
   openChatId,
   openChatTitle,
   openChatSubAgent,
@@ -168,6 +170,8 @@ function WorkspaceChats({
   openId: string | null
   setOpenId: (id: string | null) => void
   backToChat?: () => void
+  /** The conversation `backToChat` returns to, unless that one is in another workspace. */
+  previousId?: string
 }) {
   const intl = useIntl()
   const sessionPanelOffered = useSessionPanelStore((s) => s.owner != null && !s.open)
@@ -213,6 +217,9 @@ function WorkspaceChats({
 
   const chatTabs = useMemo(() => tabs.filter((t) => t.type === 'chat'), [tabs])
   const openTab = useMemo(() => chatTabs.find((t) => t.id === openId) ?? null, [chatTabs, openId])
+  // Stays mounted under the open one, as it was left, for a swipe back to show.
+  const previousTab = ios && openTab ? chatTabs.find((t) => t.id === previousId) : undefined
+  const swiping = !!openTab && previewId === openTab.id
 
   // Persisted conversations for the active workspace, cached per workspace so a
   // switch can't leave the previous workspace's chats on screen while the new
@@ -233,7 +240,7 @@ function WorkspaceChats({
     tp: currentWorkspaceId == null ? 'chat' : undefined,
     pageSize: CHATS_PAGE_SIZE,
     preview: true,
-    enabled: specId == null && (openId === null || (!onPreviewFocus && previewId === openId)),
+    enabled: specId == null && (openId === null || (!onPreviewFocus && !backToChat && swiping)),
     staleTime: 0,
   })
 
@@ -289,8 +296,8 @@ function WorkspaceChats({
   // Tell the shell to go chrome-less while a conversation is open, and to come
   // back when we leave it — including via unmount (switching bottom tabs).
   const pageVisible = usePageVisible()
-  const immersive = openTab !== null && previewId !== openTab.id
-  const previewingFocus = !!onPreviewFocus && !!openTab && previewId === openTab.id
+  const immersive = !!openTab && (!swiping || !!backToChat)
+  const previewingFocus = !!onPreviewFocus && swiping && !backToChat
   useLayoutEffect(() => {
     if (!previewingFocus || !onPreviewFocus) return
     onPreviewFocus(true)
@@ -330,11 +337,12 @@ function WorkspaceChats({
   const onLeave = useEffectEvent(leaveOpenChat)
   useEffect(() => () => onLeave(), [])
 
-  // A nested chat returns to the previous conversation. Use the native edge
-  // arrow there, reserving the list/Focus preview for the root conversation.
+  // A nested chat returns to the previous conversation, the first one to the list or Focus.
   useBackHandler(!!openTab, handleChatBack, {
     preview:
-      openTab && !backToChat ? { id: openTab.id, show: (show) => setPreviewId(show ? openTab.id : null) } : undefined,
+      openTab && (!backToChat || previousTab)
+        ? { id: openTab.id, show: (show) => setPreviewId(show ? openTab.id : null) }
+        : 'blank',
   })
 
   // Inbox deep-link: open the target chat's conversation directly (mirrors
@@ -546,8 +554,8 @@ function WorkspaceChats({
 
   const floatingButton =
     'absolute z-30 grid size-11 place-items-center rounded-full border border-border/50 bg-background/70 text-muted-foreground active:bg-accent-active'
-  const conversation = openTab && (
-    <div className={cn('absolute inset-0 flex flex-col bg-background', !immersive && 'invisible')} inert={!immersive}>
+  const conversation = (tab: EditorTab, shown: boolean) => (
+    <div className={cn('absolute inset-0 flex flex-col bg-background', !shown && 'invisible')} inert={!shown}>
       {/* The transcript scrolls under the clock and the floating buttons, as every page does. */}
       <TopScrollEdge height="calc(env(safe-area-inset-top) + 4.5rem)" />
       {/* In the packaged apps the back button is the native top bar's (see
@@ -603,9 +611,9 @@ function WorkspaceChats({
             Reused, it kept the old chat's state and never restored the
             last-used mode / effort, which is read once, on mount. */}
         <ChatPanel
-          key={openTab.mountRev ? `${openTab.id}#${openTab.mountRev}` : openTab.id}
-          chatId={openTab.id}
-          providerId={openTab.providerId}
+          key={tab.mountRev ? `${tab.id}#${tab.mountRev}` : tab.id}
+          chatId={tab.id}
+          providerId={tab.providerId}
           mobileKeyboardOpen={keyboardOpen}
         />
       </div>
@@ -696,7 +704,15 @@ function WorkspaceChats({
   return (
     <div className="relative h-full" hidden={previewingFocus}>
       {list}
-      <PageVisibleContext value={pageVisible && immersive}>{conversation}</PageVisibleContext>
+      {[previousTab, openTab].map((tab) => {
+        if (!tab) return null
+        const shown = swiping === (tab !== openTab)
+        return (
+          <PageVisibleContext key={tab.id} value={pageVisible && shown}>
+            {conversation(tab, shown)}
+          </PageVisibleContext>
+        )
+      })}
       {pickerSheet}
     </div>
   )

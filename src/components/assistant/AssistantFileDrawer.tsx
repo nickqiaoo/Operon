@@ -38,10 +38,10 @@ interface AssistantFileDrawerProps {
 
 /** A file the assistant wrote, read beside the thread: rendered markdown, source, or the image. */
 export function AssistantFileDrawer({ file, onClose }: AssistantFileDrawerProps) {
-  const { shown, active } = useDrawer(file, onClose)
+  const { shown, active, hidden } = useDrawer(file, onClose)
   if (!shown) return null
   return (
-    <DrawerShell active={active} className="w-[720px]">
+    <DrawerShell active={active} hidden={hidden} className="w-[720px]">
       <AssistantFileView key={shown.nonce} file={shown} onClose={onClose} />
     </DrawerShell>
   )

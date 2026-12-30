@@ -133,7 +133,7 @@ export function BotHeartbeatEditor({
   const close = () => {
     if (!saving) setEditing(null)
   }
-  const { shown, active } = useDrawer(editing, close)
+  const { shown, active, hidden } = useDrawer(editing, close)
   const query = useQuery({
     queryKey: key,
     queryFn: () => api.botHeartbeat(chatId),
@@ -382,7 +382,7 @@ export function BotHeartbeatEditor({
         )}
       </form>
       {shown && (
-        <DrawerShell active={active} className="w-full max-w-full border-0 shadow-none">
+        <DrawerShell active={active} hidden={hidden} className="w-full max-w-full border-0 shadow-none">
           {error && (
             <div role="alert" className="px-5 pt-3 text-xs text-destructive">
               {error}

@@ -23,6 +23,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { FIELD_LABEL } from '@/components/ui/form-styles'
 import { useMutation } from '@tanstack/react-query'
+import { useResettableState } from '@/hooks/useResettableState'
 
 type Step = 'name' | 'manifest' | 'install'
 
@@ -42,31 +43,31 @@ export function SlackQuickSetupDialog({
 }) {
   const api = useChatApi()
   const intl = useIntl()
-  const [step, setStep] = useState<Step>('name')
+  const [step, setStep, resetStep] = useResettableState<Step>('name')
 
-  const [displayName, setDisplayName] = useState('')
+  const [displayName, setDisplayName, resetDisplayName] = useResettableState('')
 
-  const [manifest, setManifest] = useState('')
-  const [botToken, setBotToken] = useState('')
-  const [appToken, setAppToken] = useState('')
-  const [showBot, setShowBot] = useState(false)
-  const [showApp, setShowApp] = useState(false)
+  const [manifest, setManifest, resetManifest] = useResettableState('')
+  const [botToken, setBotToken, resetBotToken] = useResettableState('')
+  const [appToken, setAppToken, resetAppToken] = useResettableState('')
+  const [showBot, setShowBot, resetShowBot] = useResettableState(false)
+  const [showApp, setShowApp, resetShowApp] = useResettableState(false)
 
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError, resetError] = useResettableState<string | null>(null)
 
   // Opening it starts over.
   const [wasOpen, setWasOpen] = useState(open)
   if (wasOpen !== open) {
     setWasOpen(open)
     if (open) {
-      setError(null)
-      setStep('name')
-      setDisplayName('')
-      setManifest('')
-      setBotToken('')
-      setAppToken('')
-      setShowBot(false)
-      setShowApp(false)
+      resetError(null)
+      resetStep('name')
+      resetDisplayName('')
+      resetManifest('')
+      resetBotToken('')
+      resetAppToken('')
+      resetShowBot(false)
+      resetShowApp(false)
     }
   }
 

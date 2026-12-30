@@ -30,6 +30,7 @@ import { NewThreadDialog } from './NewThreadDialog'
 import { ProjectThreads, useThreadSelection } from './project-thread-context'
 import { ProjectOverview } from './ProjectOverview'
 import { ProjectContext } from './ProjectContext'
+import { useResettableState } from '@/hooks/useResettableState'
 
 /**
  * A Project: its main chat in the middle, Overview and Context on the right.
@@ -105,13 +106,13 @@ function ProjectView({
     })
     selectCoordinatorTab('overview')
   }
-  const [newThreadOpen, setNewThreadOpen] = useState(false)
+  const [newThreadOpen, setNewThreadOpen, resetNewThreadOpen] = useResettableState(false)
   const openNewThread = () => setNewThreadOpen(true)
   const pageKey = `${remoteHost ?? ''}:${chatId}:${active}`
   const [shownPage, setShownPage] = useState(pageKey)
   if (shownPage !== pageKey) {
     setShownPage(pageKey)
-    setNewThreadOpen(false)
+    resetNewThreadOpen(false)
   }
   const [target, setTarget] = useState<DeliveryTarget>()
   const [pullTarget, setPullTarget] = useState<DeliveryTarget>()

@@ -8,6 +8,7 @@ import type { ProfileFile, ProfileFileName } from './types'
 import { useRelativeTime } from '@/hooks/useRelativeTime'
 import { DrawerShell, useDrawer } from './Drawer'
 import { PROFILE_FILE_META } from './profile-file-meta'
+import { useResettableState } from '@/hooks/useResettableState'
 
 interface ProfileFileDrawerProps {
   /** The file to edit, or null when closed. */
@@ -19,10 +20,10 @@ interface ProfileFileDrawerProps {
 
 /** One definition file opened for editing, as raw markdown. */
 export function ProfileFileDrawer({ file, assistantName, onClose, onSave }: ProfileFileDrawerProps) {
-  const { shown, active } = useDrawer(file, onClose)
+  const { shown, active, hidden } = useDrawer(file, onClose)
   if (!shown) return null
   return (
-    <DrawerShell active={active}>
+    <DrawerShell active={active} hidden={hidden}>
       <ProfileFileEditor file={shown} assistantName={assistantName} onClose={onClose} onSave={onSave} />
     </DrawerShell>
   )
@@ -65,14 +66,14 @@ export function ProfileFileEditor({
 }: ProfileFileEditorProps) {
   const intl = useIntl()
   const relativeTime = useRelativeTime()
-  const [draft, setDraft] = useState(file.content)
+  const [draft, setDraft, resetDraft] = useResettableState(file.content)
   const [preview, setPreview] = useState(false)
 
   // Opening another file — or the assistant rewriting this one — resets the draft.
   const [loaded, setLoaded] = useState({ name: file.name, content: file.content })
   if (loaded.name !== file.name || loaded.content !== file.content) {
     setLoaded({ name: file.name, content: file.content })
-    setDraft(file.content)
+    resetDraft(file.content)
   }
 
   const meta = PROFILE_FILE_META[file.name]

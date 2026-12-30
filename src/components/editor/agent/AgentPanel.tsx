@@ -23,6 +23,7 @@ import { TeamSection, memberNeedsAttention } from './TeamSection'
 import { Stat } from './section-state'
 import { ClaudeTasksSection, TasksSection } from './TasksSection'
 import { CronSection, ExtensionsSection, PluginsSection, SkillsSection, SubagentsSection } from './OperonSections'
+import { useResettableState } from '@/hooks/useResettableState'
 
 interface AgentPanelProps {
   open: boolean
@@ -125,11 +126,11 @@ export const AgentPanel = memo(function AgentPanel({
   //            time to play before we remove it from the DOM;
   //   `active` drives the on-screen position — it flips on one frame AFTER mount
   //            (so the browser animates from off-screen) and off the moment we close.
-  const [render, setRender] = useState(open)
+  const [render, setRender, resetRender] = useResettableState(open)
   // Mounted already open (a tab first shown with the panel up): no slide-in.
-  const [active, setActive] = useState(open)
+  const [active, setActive, resetActive] = useResettableState(open)
   /** The panel's second layer: a skill read out in full. `null` = the list. */
-  const [skillDetail, setSkillDetail] = useState<OperonSkillDTO | null>(null)
+  const [skillDetail, setSkillDetail, resetSkillDetail] = useResettableState<OperonSkillDTO | null>(null)
   const overlay = variant === 'overlay'
   const sheet = overlay && nativePlatform() === 'ios'
   // On the phone the native back button (iOS bar, Android key) steps out of a
@@ -142,10 +143,10 @@ export const AgentPanel = memo(function AgentPanel({
   if (seenOpen !== open) {
     setSeenOpen(open)
     if (open) {
-      setRender(true)
+      resetRender(true)
     } else {
-      setSkillDetail(null)
-      setActive(false)
+      resetSkillDetail(null)
+      resetActive(false)
     }
   }
 
@@ -154,14 +155,14 @@ export const AgentPanel = memo(function AgentPanel({
     if (open) return
     const id = setTimeout(() => setRender(false), PANEL_TRANSITION_MS)
     return () => clearTimeout(id)
-  }, [open])
+  }, [open, setRender])
 
   // Slide to on-screen one frame after mounting.
   useEffect(() => {
     if (sheet || !open) return
     const id = requestAnimationFrame(() => setActive(true))
     return () => cancelAnimationFrame(id)
-  }, [open, sheet])
+  }, [open, setActive, sheet])
 
   // Close on Escape while open.
   useEffect(() => {

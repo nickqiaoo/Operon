@@ -190,40 +190,30 @@ public class NativeShellPlugin: CAPPlugin, CAPBridgedPlugin, UIGestureRecognizer
             let id = UUID().uuidString
             let shield = UIView(frame: host.bounds)
             shield.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-            if hasSwipePreview {
-                guard let snapshot = host.snapshotView(afterScreenUpdates: false) else { return }
-                snapshot.frame = shield.bounds
-                shield.addSubview(snapshot)
-                foreground = snapshot
-                host.endEditing(true)
-            } else {
-                // The previous page may be unmounted. Give live edge feedback
-                // without changing navigation, focus or a draft until commit.
-                let arrow = UIImageView(image: UIImage(systemName: "chevron.left"))
-                arrow.contentMode = .center
-                arrow.backgroundColor = .secondarySystemBackground
-                arrow.tintColor = .label
-                arrow.layer.cornerRadius = 20
-                arrow.frame = CGRect(x: -40, y: pan.location(in: host).y - 20, width: 40, height: 40)
-                shield.addSubview(arrow)
-                foreground = arrow
+            guard let snapshot = host.snapshotView(afterScreenUpdates: false) else { return }
+            snapshot.frame = shield.bounds
+            // The previous page is not there until the web goes back to it.
+            // Its plain background stands in, not the page being left.
+            if !hasSwipePreview {
+                shield.backgroundColor = bridge?.webView?.underPageBackgroundColor ?? .systemBackground
             }
+            shield.addSubview(snapshot)
+            foreground = snapshot
+            host.endEditing(true)
             host.addSubview(shield)
             cover = shield
             swipeID = id
             notifyListeners("chatSwipe", data: ["id": target, "gesture": id, "phase": "begin"])
         case .changed:
-            let offset = hasSwipePreview ? distance : min(60, distance * 0.75)
-            foreground?.transform = CGAffineTransform(translationX: offset, y: 0)
+            foreground?.transform = CGAffineTransform(translationX: distance, y: 0)
         case .ended, .cancelled, .failed:
             guard let moving = foreground, let id = swipeID else { return }
             let velocity = pan.velocity(in: host).x
             let commit = pan.state == .ended && velocity > -250 &&
                 (distance > width * 0.5 || (distance > 20 && velocity > 550))
-            let destination = commit && hasSwipePreview ? width : 0
-            UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : (hasSwipePreview ? 0.2 : 0.1),
+            UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.2,
                            delay: 0, options: [.curveEaseOut, .beginFromCurrentState]) {
-                moving.transform = CGAffineTransform(translationX: destination, y: 0)
+                moving.transform = CGAffineTransform(translationX: commit ? width : 0, y: 0)
             } completion: { [weak self] _ in
                 guard let self, self.swipeID == id else { return }
                 self.notifyListeners("chatSwipe", data: ["id": target, "gesture": id, "phase": commit ? "commit" : "cancel"])

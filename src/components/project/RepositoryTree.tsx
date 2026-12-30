@@ -53,6 +53,7 @@ import { useStreamingStore } from '@/stores/streaming-store'
 import { ChatMenu, RepositoryMenu, WorkspaceMenu } from './sidebar-menus'
 import { revealSidebarRow } from './SidebarSplit'
 import { projectSidebarEntries } from './workspace-groups'
+import { useResettableState } from '@/hooks/useResettableState'
 
 interface ProjectItemProps {
   project: Project
@@ -327,13 +328,13 @@ function DispatchedWorkspacesGroup({
   onDeleteWorktree: ProjectItemProps['onDeleteWorktree']
 }) {
   const containsActive = workspaces.some((w) => w.id === activeWorkspaceId)
-  const [expanded, setExpanded] = useState(containsActive)
+  const [expanded, setExpanded, resetExpanded] = useResettableState(containsActive)
   const groupId = useId()
 
   const [containedActive, setContainedActive] = useState(containsActive)
   if (containedActive !== containsActive) {
     setContainedActive(containsActive)
-    if (containsActive) setExpanded(true)
+    if (containsActive) resetExpanded(true)
   }
 
   return (

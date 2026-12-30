@@ -3,15 +3,19 @@ import { App as CapacitorApp } from '@capacitor/app'
 import { NativeShell, nativePlatform } from '@/lib/native'
 
 type BackHandler = () => void
+type ShowPrevious = (active: boolean) => void
 type BackEntry = {
   id: string
   back: BackHandler
-  preview?: (active: boolean) => void
+  /** Unset for a sheet or a dialog: on iOS those are not swiped away from the side. */
+  preview?: ShowPrevious | 'blank'
 }
 
 // The native header, edge gestures and Android system back all pop the same layer.
 const stack: BackEntry[] = []
 const top = () => stack.at(-1)
+/** The page under the finger. What it uncovers goes below it, or that would take over the drag. */
+let dragged: BackEntry | undefined
 const listeners = new Set<() => void>()
 function subscribe(listener: () => void) {
   listeners.add(listener)
@@ -26,21 +30,27 @@ function notify() {
 let sequence = 0
 const nextPageId = () => `page:${++sequence}`
 
-/** Keep the entry's position across renders, even when its callback changes. */
+/**
+ * Keep the entry's position across renders, even when its callback changes.
+ *
+ * A whole page passes `preview`, and iOS slides it off with the finger: `show` puts the page
+ * before it on screen underneath. `'blank'` is for where that page is gone until Back brings it
+ * back; the plain background shows instead.
+ */
 export function useBackHandler(
   active: boolean,
   handler: BackHandler,
   options?: {
     fallback?: boolean
-    preview?: { id?: string; show: (active: boolean) => void }
+    preview?: { id?: string; show: ShowPrevious } | 'blank'
   },
 ): void {
   const { preview, fallback } = options ?? {}
   const back = useEffectEvent(handler)
-  const id = preview?.id
-  const hasPreview = !!preview
+  const id = typeof preview === 'object' ? preview.id : undefined
+  const kind = typeof preview === 'object' ? 'shown' : preview
 
-  const currentShow = useEffectEvent(() => preview?.show)
+  const currentPreview = useEffectEvent(() => (typeof preview === 'object' ? preview.show : preview))
 
   useEffect(() => {
     if (!active) return
@@ -48,18 +58,20 @@ export function useBackHandler(
       id: id ?? nextPageId(),
       back: () => back(),
       // Cleanup must restore the page that began this drag even if its ID changes.
-      preview: currentShow(),
+      preview: currentPreview(),
     }
     // Child effects run first. A shell fallback must stay below a detail
     // opened in the same render (e.g. a project board deep link).
+    const under = dragged ? stack.indexOf(dragged) : -1
     if (fallback) stack.unshift(entry)
+    else if (under >= 0) stack.splice(under, 0, entry)
     else stack.push(entry)
     notify()
     return () => {
       stack.splice(stack.indexOf(entry), 1)
       notify()
     }
-  }, [active, id, fallback, hasPreview])
+  }, [active, id, fallback, kind])
 }
 
 /** Keep the current page mounted, but show its parent under the iOS snapshot. */
@@ -87,16 +99,21 @@ export function useMobileSwipeBack() {
     if (platform === 'android') return
     if (platform === 'web') return listenForEdgeSwipe(entry)
 
+    const { preview } = entry
+    if (!preview) return
+    const show = preview === 'blank' ? undefined : preview
     let active = true
     let gesture: string | undefined
     const listener = NativeShell.addListener('chatSwipe', (event) => {
       if (!active || top() !== entry || event.id !== entry.id) return
       if (event.phase === 'begin') {
         gesture = event.gesture
-        entry.preview?.(true)
+        dragged = entry
+        show?.(true)
       } else if (gesture === event.gesture) {
         gesture = undefined
-        entry.preview?.(false)
+        dragged = undefined
+        show?.(false)
         if (event.phase === 'commit') entry.back()
         // Allow WebKit to paint before UIKit removes its snapshot.
         requestAnimationFrame(() =>
@@ -108,12 +125,13 @@ export function useMobileSwipeBack() {
     })
     void listener
       .then(() => {
-        if (active) return NativeShell.setChatSwipeTarget({ id: entry.id, preview: !!entry.preview })
+        if (active) return NativeShell.setChatSwipeTarget({ id: entry.id, preview: !!show })
       })
       .catch(() => {})
     return () => {
       active = false
-      if (gesture) entry.preview?.(false)
+      if (dragged === entry) dragged = undefined
+      if (gesture) show?.(false)
       void NativeShell.setChatSwipeTarget({ id: null }).catch(() => {})
       void listener.then((handle) => handle.remove()).catch(() => {})
     }

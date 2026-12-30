@@ -22,6 +22,22 @@
   font-display: swap;
 }
 
+/* PingFang with every weight up to medium drawn as Medium, for Chinese characters only.
+   Installed on every Mac; elsewhere local() finds nothing and the next font is used. */
+@font-face {
+  font-family: 'Operon PingFang';
+  src: local('PingFangSC-Medium');
+  font-weight: 100 500;
+  unicode-range: U+3000-303F, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00-FFEF, U+20000-2FA1F;
+}
+
+@font-face {
+  font-family: 'Operon PingFang';
+  src: local('PingFangSC-Semibold');
+  font-weight: 600 900;
+  unicode-range: U+3000-303F, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00-FFEF, U+20000-2FA1F;
+}
+
 .logo {
   font-family: 'General Sans', sans-serif;
   font-weight: 600;
@@ -101,6 +117,9 @@
   --color-foreground: #1a1b23;
   --color-muted: #edf0f5;
   --color-muted-foreground: #687084;
+  /* The step lines of a conversation (TraceLine): a shade under muted, so a reply's
+     own words stand out from the work between them. */
+  --color-step: color-mix(in srgb, var(--color-muted-foreground) 80%, var(--color-background));
   --color-accent: #eef1f7;
   --color-accent-foreground: #111827;
   --color-border: #dfe3eb;
@@ -273,6 +292,7 @@
   --color-foreground: #f0f0f2;
   --color-muted: #1b1b1f;
   --color-muted-foreground: #aaaab2;
+  --color-step: color-mix(in srgb, var(--color-muted-foreground) 80%, var(--color-background));
   --color-accent: #202024;
   --color-accent-foreground: #f0f0f2;
   --color-border: #2b2b31;
@@ -745,6 +765,19 @@ body {
   color: var(--color-foreground);
 }
 
+/* Chinese interface on a Mac: PingFang's regular strokes read thin and grey next to SF
+   at 14px, so Chinese is drawn one cut heavier (the faces at the top of this file) and
+   smoothed like the rest of macOS. Phones keep the system's regular, and so does a font
+   picked in Settings, which writes --font-sans inline. */
+html:lang(zh):not(.mobile-shell, [style*='--font-sans']) {
+  --font-sans:
+    'Operon PingFang', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, 'PingFang SC', 'Microsoft YaHei',
+    sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji';
+  --font-weight-normal: 430;
+  font-weight: 430;
+  -webkit-font-smoothing: antialiased;
+}
+
 .ios-workbench-frame {
   position: fixed;
   inset: env(safe-area-inset-top) env(safe-area-inset-right)
@@ -785,6 +818,11 @@ pre,
 kbd,
 samp {
   font-family: var(--font-code);
+}
+
+/* Code keeps its regular cut: the 430 above would pull SF Mono up to Medium. */
+:where(code, pre, kbd, samp, .font-mono, .pierre-diff-file-view) {
+  font-weight: 400;
 }
 
 .drag-region {

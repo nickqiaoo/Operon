@@ -648,7 +648,7 @@ export default function App() {
                             )
                           })}
                           {activeTab?.type === 'terminal' && activeTab.terminalId && (
-                            <div className="absolute inset-0 z-10 bg-background">
+                            <div className="absolute inset-0 z-10 bg-background pt-1.5">
                               <TerminalTab
                                 terminalId={activeTab.terminalId}
                                 cwd={activeTab.cwd ?? ''}

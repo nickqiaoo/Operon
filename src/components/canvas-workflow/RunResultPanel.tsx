@@ -22,6 +22,7 @@ import { cn } from '@/lib/utils'
 import { formatDuration } from '@/lib/format'
 import { useRelativeTime } from '@/hooks/useRelativeTime'
 import { useMutation } from '@tanstack/react-query'
+import { useResettableState } from '@/hooks/useResettableState'
 
 interface RunResultPanelProps {
   run: CanvasWorkflowRun | null
@@ -194,8 +195,8 @@ function ApprovalActions({ runId, nodeId }: { runId: number; nodeId: string }) {
 function ChildRuns({ run }: { run: CanvasWorkflowRun }) {
   const intl = useIntl()
   const [open, setOpen] = useState(false)
-  const [children, setChildren] = useState<CanvasWorkflowRun[] | null>(null)
-  const [expanded, setExpanded] = useState<number | null>(null)
+  const [children, setChildren, resetChildren] = useResettableState<CanvasWorkflowRun[] | null>(null)
+  const [expanded, setExpanded, resetExpanded] = useResettableState<number | null>(null)
   const now = useNow(open && !!children?.some((child) => !child.finishedAt))
 
   // Another run, or this one moving on, makes the rounds read so far out of date.
@@ -203,8 +204,8 @@ function ChildRuns({ run }: { run: CanvasWorkflowRun }) {
   const [readFor, setReadFor] = useState(version)
   if (readFor !== version) {
     setReadFor(version)
-    setChildren(null)
-    setExpanded(null)
+    resetChildren(null)
+    resetExpanded(null)
   }
 
   useEffect(() => {
@@ -221,7 +222,7 @@ function ChildRuns({ run }: { run: CanvasWorkflowRun }) {
     return () => {
       cancelled = true
     }
-  }, [open, children, run.id])
+  }, [open, children, run.id, setChildren])
 
   const hasGroups = run.nodeResults.some((r) => r.output?.match(/^\d+\/\d+ done$|^round \d+\/\d+$/) || false)
   if (!open && !hasGroups && run.status === 'running') return null

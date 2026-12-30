@@ -11,6 +11,7 @@ import { machinePeerKeys, useMachinePairingCodeStatus, useMachinePeers } from '@
 import { useNow } from '@/hooks/useNow'
 import { useTransientFlag } from '@/hooks/useTransientFlag'
 import type { MachinePairingCode, MachinePeer } from '@shared/delegations'
+import { useResettableState } from '@/hooks/useResettableState'
 
 interface MachineRow {
   nodeId: string
@@ -33,10 +34,12 @@ export function RemoteMachines() {
   const peers = useMachinePeers()
   // `server`: the code is for `operon node join` on a headless server, which also
   // signs that server in; it pairs through the same code this machine shows.
-  const [shown, setShown] = useState<(MachinePairingCode & { kind: 'pair' | 'server' }) | null>(null)
+  const [shown, setShown, resetShown] = useResettableState<(MachinePairingCode & { kind: 'pair' | 'server' }) | null>(
+    null,
+  )
   const [entering, setEntering] = useState(false)
   const [code, setCode] = useState('')
-  const [justPaired, setJustPaired] = useState<MachinePeer | null>(null)
+  const [justPaired, setJustPaired, resetJustPaired] = useResettableState<MachinePeer | null>(null)
   const [copied, flashCopied, clearCopied] = useTransientFlag(2000)
   const status = useMachinePairingCodeStatus(shown !== null)
   const now = useNow(shown !== null)
@@ -70,8 +73,8 @@ export function RemoteMachines() {
   // The other machine entered the code shown here.
   const pairedPeer = shown && status.data?.status === 'paired' ? status.data.peer : undefined
   if (pairedPeer) {
-    setJustPaired(pairedPeer)
-    setShown(null)
+    resetJustPaired(pairedPeer)
+    resetShown(null)
   }
   useEffect(() => {
     if (justPaired) invalidatePairing(queryClient)

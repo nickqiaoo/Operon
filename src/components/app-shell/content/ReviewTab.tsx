@@ -38,6 +38,7 @@ import { BulkActionPill, RevertAllConfirmDialog } from './review/BulkActionPill'
 import { ReviewEmptyState } from './review/ReviewEmptyState'
 import { ReviewExtrasContext, lineOffset, type ReviewExtras, type ReviewJump } from './review/review-extras'
 import { Button } from '@/components/ui/button'
+import { useResettableState } from '@/hooks/useResettableState'
 
 interface ReviewTabProps {
   tabId: string
@@ -46,11 +47,18 @@ interface ReviewTabProps {
   workspaceId?: number
 }
 
+function withCollapsed(paths: Set<string>, path: string, collapsed: boolean): Set<string> {
+  const next = new Set(paths)
+  if (collapsed) next.add(path)
+  else next.delete(path)
+  return next
+}
+
 export function ReviewTab({ tabId, rootPath, initialScope = 'unstaged', workspaceId }: ReviewTabProps) {
   const nodeId = useChatNodeId()
   const api = useChatApi()
   const intl = useIntl()
-  const [scope, setScope] = useState<DiffScope>(initialScope)
+  const [scope, setScope, resetScope] = useResettableState<DiffScope>(initialScope)
   // Set by the chat panel's "Review" action: which chat's latest turn to show.
   const turnTarget = useReviewTurnStore((s) => s.byRoot[rootPath])
   const turnChatId = turnTarget?.chatId ?? null
@@ -60,7 +68,7 @@ export function ReviewTab({ tabId, rootPath, initialScope = 'unstaged', workspac
   const [shownTarget, setShownTarget] = useState<typeof turnTarget>()
   if (shownTarget !== turnTarget) {
     setShownTarget(turnTarget)
-    if (turnTarget) setScope('lastTurn')
+    if (turnTarget) resetScope('lastTurn')
   }
   // Range-scope selections: base branch for `branch`, commit sha for `commit`.
   const [baseBranch, setBaseBranch] = useState<string | null>(null)
@@ -514,15 +522,17 @@ export function ReviewSurface({
   // Last-turn diffs come from the sidecar repo (not the project git), so the
   // expand-unchanged loader (which reads project git refs) can't resolve them.
   const loadFullFilesEnabled = scope !== 'lastTurn'
-  const [activePath, setActivePath] = useState<string | null>(null)
-  const [collapsedFilePaths, setCollapsedFilePaths] = useState<Set<string>>(() => new Set())
+  const [activePath, setActivePath, resetActivePath] = useResettableState<string | null>(null)
+  const [collapsedFilePaths, setCollapsedFilePaths, resetCollapsedFilePaths] = useResettableState<Set<string>>(
+    () => new Set(),
+  )
   const [fileTreeWidth, setFileTreeWidth] = useState(SIDE_FILE_TREE_DEFAULT_WIDTH)
   const diffScrollRef = useRef<HTMLDivElement | null>(null)
   const fileTreeRef = useRef<HTMLElement | null>(null)
   const pendingScrollPathRef = useRef<string | null>(null)
 
   // Null until the user says: then open where a diff shows one file at a time.
-  const [localTree, setLocalTree] = useState<boolean | null>(null)
+  const [localTree, setLocalTree, resetLocalTree] = useResettableState<boolean | null>(null)
   const container = useRef<HTMLDivElement>(null)
   const [narrow, setNarrow] = useState(false)
   useEffect(() => {
@@ -629,17 +639,10 @@ export function ReviewSurface({
     setActivePath(path)
   }
 
-  const setFileCollapsed = useCallback((path: string, collapsed: boolean) => {
-    setCollapsedFilePaths((prev) => {
-      const next = new Set(prev)
-      if (collapsed) {
-        next.add(path)
-      } else {
-        next.delete(path)
-      }
-      return next
-    })
-  }, [])
+  const setFileCollapsed = useCallback(
+    (path: string, collapsed: boolean) => setCollapsedFilePaths((prev) => withCollapsed(prev, path, collapsed)),
+    [setCollapsedFilePaths],
+  )
 
   const expandAllDiffs = () => setCollapsedFilePaths(new Set())
 
@@ -661,14 +664,14 @@ export function ReviewSurface({
   // Default the active path to the first file once we have data; keep the
   // user's selection valid across reloads.
   const validPath = files?.some((f) => f.path === activePath) ? activePath : (files?.[0]?.path ?? null)
-  if (validPath !== activePath) setActivePath(validPath)
+  if (validPath !== activePath) resetActivePath(validPath)
 
   // A file that is gone from the list is not collapsed if it comes back.
   const [prunedFor, setPrunedFor] = useState(files)
   if (prunedFor !== files) {
     setPrunedFor(files)
     const validPaths = new Set(files?.map((file) => file.path))
-    setCollapsedFilePaths((prev) => {
+    resetCollapsedFilePaths((prev) => {
       const next = new Set([...prev].filter((path) => validPaths.has(path)))
       return next.size === prev.size ? prev : next
     })
@@ -699,8 +702,10 @@ export function ReviewSurface({
   const loaded = files != null
   if (folded && loaded && wasFolded !== folded) {
     setWasFolded(folded)
-    for (const path of folded) if (!wasFolded.has(path)) setFileCollapsed(path, true)
-    for (const path of wasFolded) if (!folded.has(path)) setFileCollapsed(path, false)
+    for (const path of folded)
+      if (!wasFolded.has(path)) resetCollapsedFilePaths((prev) => withCollapsed(prev, path, true))
+    for (const path of wasFolded)
+      if (!folded.has(path)) resetCollapsedFilePaths((prev) => withCollapsed(prev, path, false))
   }
 
   // Once per request: later changes to the files must not take the reader back there.
@@ -710,9 +715,9 @@ export function ReviewSurface({
     setJumpedTo(jumpNonce)
     const file = files?.find((f) => f.path === jump?.path)
     if (jump && file) {
-      setActivePath(file.path)
-      setFileCollapsed(file.path, false)
-      if (narrow) setLocalTree(false)
+      resetActivePath(file.path)
+      resetCollapsedFilePaths((prev) => withCollapsed(prev, file.path, false))
+      if (narrow) resetLocalTree(false)
     }
   }
   // The line is only drawn once it is near the screen, so go to about where it

@@ -259,7 +259,8 @@ export const ChatNavigator = memo(
         if (!entry) return
         // An instant jump is held where it lands while the rows around it settle
         // from estimated content-visibility heights, until the reader scrolls.
-        scrollToMessage(entry.id, { scrollMargin: 12, behavior: 'instant' })
+        // The margin lands it below the transcript's 64px top fade.
+        scrollToMessage(entry.id, { scrollMargin: 48, behavior: 'instant' })
       },
       [entriesRef, scrollToMessage],
     )

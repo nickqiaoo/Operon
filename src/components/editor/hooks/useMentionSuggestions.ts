@@ -10,6 +10,7 @@ import { projectsOn, useProjectStore } from '@/stores/project-store'
 import { sameNode } from '@/lib/chat-ref'
 import { useChatNodeId } from '@/lib/chat-api-context'
 import type { SlashCommandItem } from '../hooks/useModelManagement'
+import { useResettableState } from '@/hooks/useResettableState'
 
 export interface ComposerAction {
   id: 'goal' | 'plan'
@@ -155,7 +156,7 @@ export function useMentionSuggestions(
     activeScope = null,
     onExitScope,
   } = options
-  const [selectedIndex, setSelectedIndex] = useState(0)
+  const [selectedIndex, setSelectedIndex, resetSelectedIndex] = useResettableState(0)
   const [dismissedMatchKey, setDismissedMatchKey] = useState<string | null>(null)
 
   // Subscribe reactively to project store so we get the path after persistence loads
@@ -211,7 +212,7 @@ export function useMentionSuggestions(
   const [shownListKey, setShownListKey] = useState<string | null>(null)
   if (shownListKey !== listKey) {
     setShownListKey(listKey)
-    if (listKey !== null) setSelectedIndex(0)
+    if (listKey !== null) resetSelectedIndex(0)
   }
 
   // Mode 1: top-level @ (Plugins, Skills on non-empty query, Workspace files)
@@ -367,7 +368,7 @@ export function useMentionSuggestions(
   }, [activeScope, scopedSearch.data, actions, trimmedQuery, pluginEntries, skillEntries, paths])
 
   const lastIndex = Math.max(0, suggestions.length - 1)
-  if (selectedIndex > lastIndex) setSelectedIndex(lastIndex)
+  if (selectedIndex > lastIndex) resetSelectedIndex(lastIndex)
 
   const isOpen = enabled && (!!activeScope || mentionState.isOpen)
   const loading = activeScope

@@ -122,7 +122,7 @@ export function MobileSpecScreen({
     else onExit()
   }
   useBackHandler(true, back, {
-    preview: conversation ? { id: `spec:${taskId}:${conversation.chatId}`, show: setPreviewList } : undefined,
+    preview: conversation ? { id: `spec:${taskId}:${conversation.chatId}`, show: setPreviewList } : 'blank',
   })
 
   const title = section === 'Discussion' ? 'Discussion' : sessions.find((row) => row.chat.chatId === sessionId)?.label

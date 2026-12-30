@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { Textarea } from '@/components/ui/textarea'
 import { useSyncedState } from '@/hooks/useSyncedState'
+import { useResettableState } from '@/hooks/useResettableState'
 
 type LineCommentCardProps = {
   /** Human line label, e.g. "R16" or "R16-R18". */
@@ -38,11 +39,11 @@ export function LineCommentCard({
   className,
 }: LineCommentCardProps) {
   const intl = useIntl()
-  const [editing, setEditing] = useState(startEditing)
+  const [editing, setEditing, resetEditing] = useResettableState(startEditing)
   const [askedToEdit, setAskedToEdit] = useState(startEditing)
   if (askedToEdit !== startEditing) {
     setAskedToEdit(startEditing)
-    if (startEditing) setEditing(true)
+    if (startEditing) resetEditing(true)
   }
   const [text, setText] = useSyncedState(initialText)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -56,13 +57,13 @@ export function LineCommentCard({
     if (!trimmed) return
     onSubmit(trimmed)
     setEditing(false)
-  }, [text, onSubmit])
+  }, [text, onSubmit, setEditing])
 
   const cancel = useCallback(() => {
     setText(initialText)
     setEditing(false)
     onCancel()
-  }, [initialText, onCancel, setText])
+  }, [initialText, onCancel, setEditing, setText])
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === 'Escape') {
