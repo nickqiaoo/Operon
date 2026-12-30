@@ -11,6 +11,7 @@ import { AlertCircle, Clock3, LoaderCircle, X } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ApiError, requestVia } from '@/lib/api-client'
+import { useNow } from '@/hooks/useNow'
 import { useChatTransport } from '@/lib/chat-api-context'
 import { useIntl } from 'react-intl'
 import { displaySendTime, scheduleText } from './schedule-messages'
@@ -40,6 +41,7 @@ export function ScheduledTray({ chatId, busy, visible }: { chatId: number; busy:
       return Math.max(1500, Math.min(60_000, next - Date.now()))
     },
   })
+  const now = useNow(busy && !!query.data?.length)
   async function cancel(id: string) {
     try {
       await requestVia(transport, path + '/' + encodeURIComponent(id), { method: 'DELETE' })
@@ -61,7 +63,7 @@ export function ScheduledTray({ chatId, busy, visible }: { chatId: number; busy:
       ? intl.formatMessage(scheduleText.failed)
       : sending
         ? intl.formatMessage(scheduleText.sending)
-        : busy && item.sendAt <= Date.now()
+        : busy && item.sendAt <= now
           ? intl.formatMessage(scheduleText.waiting)
           : time
     return (

@@ -320,11 +320,6 @@
       "count": 1
     }
   },
-  "src/components/editor/components/ScheduledTray.tsx": {
-    "react-hooks/purity": {
-      "count": 1
-    }
-  },
   "src/components/editor/components/SlashCommandPopup.tsx": {
     "react-hooks/refs": {
       "count": 3
