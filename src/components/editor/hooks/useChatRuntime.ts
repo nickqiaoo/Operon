@@ -1,5 +1,5 @@
 import type { VoiceDraft } from '@shared/voice'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useInsertionEffect } from 'react'
 import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses, type UIMessage } from 'ai'
 import { useChat } from '@ai-sdk/react'
 import { useChatApi, useChatTransport } from '@/lib/chat-api-context'
@@ -11,6 +11,7 @@ import { normalizeHistoryMessages } from './useChatHistory'
 import { trackEvent } from '@/lib/analytics'
 import { pickEffort } from '@/lib/effort-levels'
 import { turnSettingsSaved } from '@/lib/turn-settings-saves'
+import { useLatest } from '@/hooks/useLatest'
 
 /** Upper bound on how long a Stop may hold back transcript reconciliation. */
 const ABORT_SETTLE_TIMEOUT_MS = 8000
@@ -98,6 +99,135 @@ const withoutStaleCopy = (messages: UIMessage[], messageId: string): UIMessage[]
   return messages.filter((message) => message.id !== messageId)
 }
 
+/** What the requests of a chat need from it. */
+interface TurnRequestContext {
+  /** The tab's id for the chat, not the database's. */
+  chatId: string
+  backend: ReturnType<typeof useChatTransport>
+  isSubAgent?: boolean
+  draftLocalDir?: string
+  draftSshEnvironmentId?: string
+  draftAdditionalSshEnvironmentIds?: string[]
+  /** Model, mode and the like, sent with every message. */
+  body: () => object
+  /** The chat's database id; undefined until its first message has been sent. */
+  dbChatId: () => number | undefined
+  onChatId: (id: number) => void
+  /** The turn the stream just opened belongs to. */
+  onTurnId: (turnId: string) => void
+  /** Asked for the running turn; there is none. */
+  onNothingRunning: () => void
+  /** The reply about to be rebuilt from the running turn's stream. */
+  onReplayedReply: (messageId: string) => void
+}
+
+/**
+ * The transport of one chat. `useChat` keeps the same one for as long as the panel
+ * is mounted, so what changes is handed over through `follow`. A request takes what
+ * it needs as it starts, before any `await`.
+ */
+function createTurnTransport() {
+  let context: TurnRequestContext
+  const transport = new DefaultChatTransport({
+    api: '/api/ai/chat',
+    fetch: async (input, init) => {
+      const { backend, dbChatId, onChatId, onTurnId, onNothingRunning, onReplayedReply } = context
+      // Desktop target talks to the local server directly and must present the
+      // startup token; on web these headers are empty (the tunnel agent stamps
+      // the token on the desktop side).
+      const headers = new Headers(init?.headers)
+      for (const [key, value] of Object.entries(backend.authHeaders())) headers.set(key, value)
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      const attaching = url.includes('/ai/chat/stream/')
+      const response = attaching
+        ? await fetchWithHeadersTimeout(input, { ...init, headers }, RESUME_HEADERS_TIMEOUT_MS)
+        : await fetch(input, { ...init, headers })
+      const chatIdHeader = response.headers.get('X-Chat-Id')
+      if (chatIdHeader && dbChatId() === undefined) {
+        const newChatId = Number.parseInt(chatIdHeader, 10)
+        if (!Number.isNaN(newChatId) && newChatId > 0) onChatId(newChatId)
+      }
+      // Both the send POST and the turn-stream GET carry the turn they belong to.
+      // Recording it here — one place, whichever request got us the stream — is
+      // what makes "is this announced turn my own?" answerable by identity
+      // instead of by guessing from status.
+      const turnId = response.headers.get('X-Turn-Id')
+      if (turnId) onTurnId(turnId)
+      if (attaching) {
+        if (response.status === 204) onNothingRunning()
+        const messageId = response.headers.get('X-Message-Id')
+        if (response.ok && messageId) onReplayedReply(messageId)
+      }
+      return response
+    },
+    // Point the SDK's reconnect at the node's turn-stream endpoint (keyed by the
+    // node-assigned chat id) instead of the default `${api}/${id}/stream`, which
+    // the node does not implement. The node serves every turn there, including
+    // turns *this* surface did not start, so the same path covers a dropped
+    // tunnel AND attaching to a turn the desktop (or the phone) kicked off. On
+    // web this resolves through the broker tunnel to the same node endpoint.
+    prepareReconnectToStreamRequest: async () => {
+      const { backend, dbChatId } = context
+      const baseUrl = await backend.baseUrl()
+      return { api: `${baseUrl}/ai/chat/stream/${dbChatId()}` }
+    },
+    prepareSendMessagesRequest: async ({ messages, body }) => {
+      const { chatId, backend, isSubAgent, dbChatId } = context
+      // A model / mode pick made just before sending is saved on the server
+      // first: an agent's chat runs on what is saved there.
+      const savedChatId = dbChatId()
+      if (savedChatId !== undefined) await turnSettingsSaved({ nodeId: backend.nodeId, chatId: savedChatId })
+      const baseUrl = await backend.baseUrl()
+      const { body: chatBody, draftLocalDir, draftSshEnvironmentId, draftAdditionalSshEnvironmentIds } = context
+      const isNew = dbChatId() === undefined
+      // Send only the current turn (from the last user message onward), not the
+      // whole history. The server is the source of truth: it persists each turn and
+      // reconstructs context itself — every provider (Operon's own "custom" agent
+      // included) keeps its own session history and only reads the latest user
+      // message. So resending the full array just wastes bandwidth (acutely over the mobile/
+      // web broker tunnel). We keep messages from the last user message onward (not
+      // strictly the last) so persistence still sees the user message and a
+      // tool-approval continuation (assistant-last) still carries its turn.
+      // NOTE: this assumes no provider needs the full transcript per turn — true
+      // today (codex's full-history `stateless` threadMode is never enabled). If
+      // that changes, source the transcript from dbHistory on the server instead.
+      let turnStart = 0
+      for (let i = messages.length - 1; i >= 0; i--) {
+        if (messages[i].role === 'user') {
+          turnStart = i
+          break
+        }
+      }
+      const outboundMessages = messages
+        .slice(turnStart)
+        .map((message) => normalizeOutboundMessagePaths(message as UIMessage))
+        .filter(Boolean) as UIMessage[]
+
+      return {
+        api: `${baseUrl}/ai/chat`,
+        body: {
+          ...chatBody(),
+          // Per-call body (e.g. { asGoal: true }) overrides session defaults.
+          ...(body ?? {}),
+          chatId: dbChatId(),
+          sshEnvironmentId: isNew ? draftSshEnvironmentId : undefined,
+          localEnvironmentCwd: isNew ? draftLocalDir : undefined,
+          additionalSshEnvironmentIds: isNew ? draftAdditionalSshEnvironmentIds : undefined,
+          frontendChatId: chatId,
+          messages: outboundMessages,
+          tp: isSubAgent ? 'subagent' : undefined,
+        },
+      }
+    },
+  })
+  return {
+    transport,
+    follow: (next: TurnRequestContext) => {
+      context = next
+    },
+  }
+}
+
 export function useChatRuntime({
   chatId,
   refreshOnForeground = false,
@@ -162,7 +292,8 @@ export function useChatRuntime({
   const nodeId = backend.nodeId
   const [historyDbChatId, setHistoryDbChatId] = useState(dbChatId)
   const dbChatIdRef = useRef<number | undefined>(dbChatId)
-  const chatBodyRef = useRef<Partial<VoiceDraft> & { skipSnapshot?: boolean; planMode?: boolean }>({})
+  /** The id a new chat was just given, until the tab reports it as `dbChatId`. */
+  const [assignedChatId, setAssignedChatId] = useState<number>()
 
   // Turn bookkeeping, used by the attach rule further down.
   /** The turn whose stream this surface holds, from X-Turn-Id on the POST or GET that brought it. */
@@ -179,8 +310,8 @@ export function useChatRuntime({
   const historyFreshRef = useRef(false)
   /** The last turn-stream GET answered 204: nothing is running. */
   const emptyAttachRef = useRef(false)
-  /** `setMessages`, for the transport (built before `useChat` returns it). */
-  const setMessagesRef = useRef<((update: (messages: UIMessage[]) => UIMessage[]) => void) | null>(null)
+  /** `reconcile` below, for what is defined before it. */
+  const reconcileRef = useRef(() => {})
 
   /**
    * Does the *node* have a turn running for this chat? `null` until the status stream
@@ -193,9 +324,14 @@ export function useChatRuntime({
    */
   const [nodeTurnActive, setNodeTurnActive] = useState<boolean | null>(null)
 
-  useEffect(() => {
-    setHistoryDbChatId((current) => (dbChatId === undefined || current !== undefined ? dbChatId : current))
-  }, [dbChatId])
+  const [shownDbChatId, setShownDbChatId] = useState(dbChatId)
+  if (shownDbChatId !== dbChatId) {
+    setShownDbChatId(dbChatId)
+    setAssignedChatId(undefined)
+    setNodeTurnActive(null)
+    // Not for the id a new chat gets with its first message: there is no history to load.
+    if (dbChatId === undefined || historyDbChatId !== undefined) setHistoryDbChatId(dbChatId)
+  }
 
   useEffect(() => {
     dbChatIdRef.current = dbChatId
@@ -221,7 +357,7 @@ export function useChatRuntime({
     return pickEffort(thinkingEffortValues, thinkingEffort, defaultThinkingEffort)
   })()
 
-  chatBodyRef.current = {
+  const chatBodyRef = useLatest<Partial<VoiceDraft> & { skipSnapshot?: boolean; planMode?: boolean }>({
     providerId: selectedModelProviderId ?? providerId,
     modelId: model || undefined,
     modeId: forcedModeId || currentMode || undefined,
@@ -230,109 +366,19 @@ export function useChatRuntime({
     thinkingLevel: normalizedThinkingLevel,
     workspaceId: currentWorkspaceId ?? undefined,
     ...(autoRun ? { skipSnapshot: true } : {}),
-  }
-  const localDirRef = useRef(draftLocalDir)
-  localDirRef.current = draftLocalDir
-  const additionalIdsRef = useRef(draftAdditionalSshEnvironmentIds)
-  additionalIdsRef.current = draftAdditionalSshEnvironmentIds
-  const draftSshEnvironmentIdRef = useRef(draftSshEnvironmentId)
-  draftSshEnvironmentIdRef.current = draftSshEnvironmentId
+  })
 
-  const transport = useMemo(
-    () =>
-      new DefaultChatTransport({
-        api: '/api/ai/chat',
-        fetch: async (input, init) => {
-          // Desktop target talks to the local server directly and must present the
-          // startup token; on web these headers are empty (the tunnel agent stamps
-          // the token on the desktop side).
-          const headers = new Headers(init?.headers)
-          for (const [key, value] of Object.entries(backend.authHeaders())) headers.set(key, value)
-          const requestUrl = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
-          const response = requestUrl.includes('/ai/chat/stream/')
-            ? await fetchWithHeadersTimeout(input, { ...init, headers }, RESUME_HEADERS_TIMEOUT_MS)
-            : await fetch(input, { ...init, headers })
-          const chatIdHeader = response.headers.get('X-Chat-Id')
-          if (chatIdHeader && dbChatIdRef.current === undefined) {
-            const newChatId = Number.parseInt(chatIdHeader, 10)
-            if (!Number.isNaN(newChatId) && newChatId > 0) {
-              dbChatIdRef.current = newChatId
-              setTabChatId(chatId, newChatId)
-            }
-          }
-          // Both the send POST and the turn-stream GET carry the turn they belong to.
-          // Recording it here — one place, whichever request got us the stream — is
-          // what makes "is this announced turn my own?" answerable by identity
-          // instead of by guessing from status.
-          const turnIdHeader = response.headers.get('X-Turn-Id')
-          if (turnIdHeader) heldTurnRef.current = turnIdHeader
-          const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
-          if (url.includes('/ai/chat/stream/')) {
-            if (response.status === 204) emptyAttachRef.current = true
-            const messageId = response.headers.get('X-Message-Id')
-            if (response.ok && messageId) setMessagesRef.current?.((messages) => withoutStaleCopy(messages, messageId))
-          }
-          return response
-        },
-        // Point the SDK's reconnect at the node's turn-stream endpoint (keyed by the
-        // node-assigned chat id) instead of the default `${api}/${id}/stream`, which
-        // the node does not implement. The node serves every turn there, including
-        // turns *this* surface did not start, so the same path covers a dropped
-        // tunnel AND attaching to a turn the desktop (or the phone) kicked off. On
-        // web this resolves through the broker tunnel to the same node endpoint.
-        prepareReconnectToStreamRequest: async () => {
-          const baseUrl = await backend.baseUrl()
-          return { api: `${baseUrl}/ai/chat/stream/${dbChatIdRef.current}` }
-        },
-        prepareSendMessagesRequest: async ({ messages, body }) => {
-          // A model / mode pick made just before sending is saved on the server
-          // first: an agent's chat runs on what is saved there.
-          if (dbChatIdRef.current !== undefined)
-            await turnSettingsSaved({ nodeId: backend.nodeId, chatId: dbChatIdRef.current })
-          const sshEnvironmentId = dbChatIdRef.current === undefined ? draftSshEnvironmentIdRef.current : undefined
-          const baseUrl = await backend.baseUrl()
-          // Send only the current turn (from the last user message onward), not the
-          // whole history. The server is the source of truth: it persists each turn and
-          // reconstructs context itself — every provider (Operon's own "custom" agent
-          // included) keeps its own session history and only reads the latest user
-          // message. So resending the full array just wastes bandwidth (acutely over the mobile/
-          // web broker tunnel). We keep messages from the last user message onward (not
-          // strictly the last) so persistence still sees the user message and a
-          // tool-approval continuation (assistant-last) still carries its turn.
-          // NOTE: this assumes no provider needs the full transcript per turn — true
-          // today (codex's full-history `stateless` threadMode is never enabled). If
-          // that changes, source the transcript from dbHistory on the server instead.
-          let turnStart = 0
-          for (let i = messages.length - 1; i >= 0; i--) {
-            if (messages[i].role === 'user') {
-              turnStart = i
-              break
-            }
-          }
-          const outboundMessages = messages
-            .slice(turnStart)
-            .map((message) => normalizeOutboundMessagePaths(message as UIMessage))
-            .filter(Boolean) as UIMessage[]
-
-          return {
-            api: `${baseUrl}/ai/chat`,
-            body: {
-              ...chatBodyRef.current,
-              // Per-call body (e.g. { asGoal: true }) overrides session defaults.
-              ...(body ?? {}),
-              chatId: dbChatIdRef.current,
-              sshEnvironmentId,
-              localEnvironmentCwd: dbChatIdRef.current === undefined ? localDirRef.current : undefined,
-              additionalSshEnvironmentIds: dbChatIdRef.current === undefined ? additionalIdsRef.current : undefined,
-              frontendChatId: chatId,
-              messages: outboundMessages,
-              tp: isSubAgent ? 'subagent' : undefined,
-            },
-          }
-        },
-      }),
-    [chatId, setTabChatId, backend, isSubAgent],
+  /** Gives a new chat its id: from the reply to its first message, a call, or a message left for later. */
+  const assignChatId = useCallback(
+    (id: number) => {
+      dbChatIdRef.current = id
+      setAssignedChatId(id)
+      setTabChatId(chatId, id)
+    },
+    [chatId, setTabChatId],
   )
+
+  const [{ transport, follow }] = useState(createTurnTransport)
 
   /**
    * When the turn currently on screen started, or null if none is ours to time.
@@ -399,7 +445,26 @@ export function useChatRuntime({
       }
     },
   })
-  setMessagesRef.current = setMessages
+  useInsertionEffect(() => {
+    follow({
+      chatId,
+      backend,
+      isSubAgent,
+      draftLocalDir,
+      draftSshEnvironmentId,
+      draftAdditionalSshEnvironmentIds,
+      body: () => chatBodyRef.current,
+      dbChatId: () => dbChatIdRef.current,
+      onChatId: assignChatId,
+      onTurnId: (turnId) => {
+        heldTurnRef.current = turnId
+      },
+      onNothingRunning: () => {
+        emptyAttachRef.current = true
+      },
+      onReplayedReply: (messageId) => setMessages((messages) => withoutStaleCopy(messages, messageId)),
+    })
+  })
 
   // Start the clock when a turn we own begins. `submitted` is the first status
   // after send; a turn joined mid-stream never passes through it.
@@ -409,10 +474,8 @@ export function useChatRuntime({
     }
   }, [status])
 
-  const statusRef = useRef(status)
-  statusRef.current = status
-  const messagesRef = useRef(messages)
-  messagesRef.current = messages
+  const statusRef = useLatest(status)
+  const messagesRef = useLatest(messages)
 
   /** True from a Stop click until the node confirms the turn is fully persisted. */
   const [turnSettling, setTurnSettling] = useState(false)
@@ -444,7 +507,7 @@ export function useChatRuntime({
       ]).finally(() => setTurnSettling(false))
     }
     return rawStop()
-  }, [rawStop, trackTurnFinished]) // dbChatIdRef is a stable ref
+  }, [api, rawStop, trackTurnFinished])
 
   // ---- Following the chat's turn on the node ----
   //
@@ -523,7 +586,7 @@ export function useChatRuntime({
       reconcileRef.current()
     },
     [resumeStream, reloadHistoryFromServer],
-  ) // refs are stable
+  )
 
   /** Apply the rule above to where things stand now. Safe to call any time. */
   const reconcile = useCallback(() => {
@@ -543,9 +606,10 @@ export function useChatRuntime({
       return
     }
     if (lostTurnRef.current && !unreachable()) void attach({ refreshHistory: false })
-  }, [attach]) // refs are stable
-  const reconcileRef = useRef(reconcile)
-  reconcileRef.current = reconcile
+  }, [attach, statusRef])
+  useInsertionEffect(() => {
+    reconcileRef.current = reconcile
+  })
 
   // Our own stream settling is when a turn noticed meanwhile can be decided.
   useEffect(() => {
@@ -564,12 +628,11 @@ export function useChatRuntime({
     // the status stream has not reported yet. Asking costs one request (204 if not).
     if (messagesRef.current.at(-1)?.role === 'user') lostTurnRef.current = true
     reconcileRef.current()
-  }, []) // refs are stable
+  }, [messagesRef])
 
   useEffect(() => {
     const id = dbChatId
     if (id === undefined || id <= 0) return
-    setNodeTurnActive(null)
     turnStatusRef.current = null
     // Every chat's status arrives on ONE shared stream — this used to open an
     // SSE connection per conversation, and those are what exhausted the
@@ -587,7 +650,7 @@ export function useChatRuntime({
       onError: () => setNodeTurnActive((prev) => (prev === null ? false : prev)),
     })
     return unsubscribe
-  }, [dbChatId]) // refs are stable
+  }, [dbChatId, nodeId])
 
   // A dropped stream shows as a network error. Retry with a short backoff (the
   // network is often not usable in the first second after a wake), bounded per
@@ -624,8 +687,7 @@ export function useChatRuntime({
     return () => clearTimeout(timer)
   }, [networkDropped, chatError, requestFailures, attach])
 
-  const networkDroppedRef = useRef(networkDropped)
-  networkDroppedRef.current = networkDropped
+  const networkDroppedRef = useLatest(networkDropped)
   /** Bumped on every wake, to restart the banner's clock below. */
   const [wakeCount, setWakeCount] = useState(0)
 
@@ -686,7 +748,17 @@ export function useChatRuntime({
       if (__APP_NATIVE__) window.removeEventListener('operon:network-change', onWake)
       if (!refreshOnForeground) document.removeEventListener('visibilitychange', onWake)
     }
-  }, [attach, dbChatId, rawStop, refreshOnForeground, reloadHistoryFromServer, turnSettling])
+  }, [
+    attach,
+    dbChatId,
+    messagesRef,
+    networkDroppedRef,
+    rawStop,
+    refreshOnForeground,
+    reloadHistoryFromServer,
+    statusRef,
+    turnSettling,
+  ])
 
   /** A network drop we are still trying to recover from. */
   const reconnecting = networkDropped && reconnectGaveUpOn !== chatError
@@ -696,8 +768,7 @@ export function useChatRuntime({
   // However it gets stuck, "Reconnecting…" ends: past the limit the panel offers
   // Retry. The clock runs only in front (restarted on each wake), since timers
   // held over a suspension can fire the moment the app comes back.
-  const chatErrorRef = useRef(chatError)
-  chatErrorRef.current = chatError
+  const chatErrorRef = useLatest(chatError)
   useEffect(() => {
     if (!reconnecting || unreachable()) return
     const timer = setTimeout(() => {
@@ -712,7 +783,7 @@ export function useChatRuntime({
       clearTimeout(timer)
       document.removeEventListener('visibilitychange', onHide)
     }
-  }, [reconnecting, wakeCount])
+  }, [chatErrorRef, reconnecting, wakeCount])
 
   /** Manual retry after the automatic attempts gave up. */
   const retryReconnect = useCallback(() => {
@@ -735,6 +806,9 @@ export function useChatRuntime({
   return {
     historyDbChatId,
     dbChatIdRef,
+    /** The saved chat's id, known from the moment the first send is answered. */
+    liveChatId: dbChatId ?? assignedChatId,
+    assignChatId,
     chatBodyRef,
     messages,
     status,

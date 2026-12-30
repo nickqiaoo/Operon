@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import { useState, useCallback, useMemo } from 'react'
 import { effortOptionsForModel } from '@/lib/effort-levels'
 import { useQueryClient } from '@tanstack/react-query'
 import { apiOn, useChatNodeId } from '@/lib/chat-api-context'
@@ -231,9 +231,8 @@ export function useModelManagement(initialModel: string, providerId?: string, in
   // provider or saved options change; otherwise only fills a provider that has
   // no selection yet (the list was still warming up), so a background refetch
   // never overwrites what the user picked.
-  const seededFor = useRef<string | null>(null)
-  useEffect(() => {
-    if (!providerId || !catalog || catalogPending) return
+  const [seededFor, setSeededFor] = useState<string | null>(null)
+  if (providerId && catalog && !catalogPending) {
     const initialMode = initialOptions?.modeId
     const initialServiceTier = initialOptions?.serviceTier
     const { modes, defaultMode, serviceTiers, defaultServiceTier } = catalog.config
@@ -244,25 +243,25 @@ export function useModelManagement(initialModel: string, providerId?: string, in
         : defaultServiceTier
 
     const key = `${providerId}\u0000${initialMode ?? ''}\u0000${initialServiceTier ?? ''}`
-    const reseed = seededFor.current !== key
-    seededFor.current = key
-    const seed = (resolved: string) => (prev: Record<string, string>) => {
-      if (reseed) return resolved ? { [providerId]: resolved } : {}
-      return providerId in prev || !resolved ? prev : { ...prev, [providerId]: resolved }
+    if (seededFor !== key) {
+      setSeededFor(key)
+      setCurrentModes(resolvedMode ? { [providerId]: resolvedMode } : {})
+      setCurrentServiceTiers(resolvedServiceTier ? { [providerId]: resolvedServiceTier } : {})
+    } else {
+      if (resolvedMode && !(providerId in currentModes))
+        setCurrentModes({ ...currentModes, [providerId]: resolvedMode })
+      if (resolvedServiceTier && !(providerId in currentServiceTiers))
+        setCurrentServiceTiers({ ...currentServiceTiers, [providerId]: resolvedServiceTier })
     }
-    setCurrentModes(seed(resolvedMode))
-    setCurrentServiceTiers(seed(resolvedServiceTier))
-  }, [providerId, catalog, catalogPending, initialOptions?.modeId, initialOptions?.serviceTier])
+  }
 
   // Auto-select first available model when the list changes
-  useEffect(() => {
-    if (
-      availableModels.length > 0 &&
-      (!model || (!catalogPending && !initialOptions?.preserveModel && !availableModels.find((m) => m.id === model)))
-    ) {
-      setModelState(availableModels[0].id)
-    }
-  }, [availableModels, model, initialOptions?.preserveModel, catalogPending])
+  if (
+    availableModels.length > 0 &&
+    (!model || (!catalogPending && !initialOptions?.preserveModel && !availableModels.find((m) => m.id === model)))
+  ) {
+    setModelState(availableModels[0].id)
+  }
 
   // A server-owned chat may use a valid model absent from a short UI catalog.
   // Keep its actual model visible instead of labeling it as the first entry.
@@ -291,19 +290,16 @@ export function useModelManagement(initialModel: string, providerId?: string, in
 
   // When the selected model doesn't support 'auto' / fast mode, drop those
   // selections so we never send an unsupported config (e.g. switching to Haiku).
-  useEffect(() => {
-    if (!currentProviderId) return
-    if (selectedModel?.supportsAutoMode === false && currentModes[currentProviderId] === 'auto') {
-      setCurrentModes((prev) => ({ ...prev, [currentProviderId]: 'default' }))
-    }
-  }, [currentProviderId, selectedModel?.supportsAutoMode, currentModes])
-
-  useEffect(() => {
-    if (!currentProviderId) return
-    if (selectedModel?.supportsFastMode === false && currentServiceTiers[currentProviderId] === 'fast') {
-      setCurrentServiceTiers((prev) => ({ ...prev, [currentProviderId]: '' }))
-    }
-  }, [currentProviderId, selectedModel?.supportsFastMode, currentServiceTiers])
+  if (currentProviderId && selectedModel?.supportsAutoMode === false && currentModes[currentProviderId] === 'auto') {
+    setCurrentModes({ ...currentModes, [currentProviderId]: 'default' })
+  }
+  if (
+    currentProviderId &&
+    selectedModel?.supportsFastMode === false &&
+    currentServiceTiers[currentProviderId] === 'fast'
+  ) {
+    setCurrentServiceTiers({ ...currentServiceTiers, [currentProviderId]: '' })
+  }
   const currentProviderConfig = currentProviderId ? providerConfigs[currentProviderId] : undefined
   const modeOptions = useMemo(() => {
     const all = currentProviderConfig?.modes ?? []

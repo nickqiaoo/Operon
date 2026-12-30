@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, type RefObject } from 'react'
-import type { FileUIPart, UIMessage } from 'ai'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
+import type { FileUIPart } from 'ai'
 import { useIntl } from 'react-intl'
 import { toast } from 'sonner'
 import { usePromptInputActions } from '@/components/ai-elements/prompt-input'
@@ -23,6 +23,7 @@ import { mergeServerTail, TAIL_SYNC_SIZE } from '../utils/merge-server-tail'
 import { collectPendingContext } from './pending-context'
 import { useChatSession, useChatSessionStore, type ChatSessionState, type ChatSessionStore } from './session-store'
 import type { ChatIdentity } from './useChatIdentity'
+import { useLatest } from '@/hooks/useLatest'
 
 type Runtime = Pick<
   ReturnType<typeof useChatRuntime>,
@@ -66,7 +67,8 @@ export function useSteerQueue(chat: ChatIdentity, runtime: Runtime, runsElsewher
   const { setInput, getInput, attachments } = usePromptInputActions()
   const { messages, dbChatIdRef, isGenerating, sendMessage, setMessages } = runtime
   const savedId = chat.tab?.chatId
-  const messagesRef = useLatestMessages(messages)
+  // For callbacks that must not change with every streamed word.
+  const messagesRef = useLatest(messages)
 
   const deliver = useCallback(
     async (item: LiveSteerItem) => {
@@ -273,13 +275,6 @@ function forgetAnswer(session: ChatSessionStore, questionKey: string) {
     const { [questionKey]: _forgotten, ...questionAnswers } = state.questionAnswers
     return { questionAnswers }
   })
-}
-
-/** The messages as of the last render, for callbacks that must not change with every streamed word. */
-function useLatestMessages(messages: UIMessage[]): RefObject<UIMessage[]> {
-  const ref = useRef(messages)
-  ref.current = messages
-  return ref
 }
 
 /**

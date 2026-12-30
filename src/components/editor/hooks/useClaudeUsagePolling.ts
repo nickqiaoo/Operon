@@ -44,7 +44,6 @@ export function useClaudeUsagePolling({
 } {
   const api = useChatApi()
   const node = useChatNodeId()
-  const claudeUsageQueryKey = aiUsageKeys.claude(node)
   const hasContextSession = supportsContextUsage && chatId !== undefined
   const shouldPollContext = hasContextSession && isActive
 
@@ -81,8 +80,8 @@ export function useClaudeUsagePolling({
   const queryClient = useQueryClient()
   useEffect(() => {
     if (!pushedRateLimits) return
-    queryClient.setQueryData(claudeUsageQueryKey, pushedRateLimits)
-  }, [pushedRateLimits, queryClient])
+    queryClient.setQueryData(aiUsageKeys.claude(node), pushedRateLimits)
+  }, [pushedRateLimits, queryClient, node])
 
   // Both numbers are refreshed the moment a turn ends rather than on the next
   // tick. Context usage because it is computed locally and is accurate straight

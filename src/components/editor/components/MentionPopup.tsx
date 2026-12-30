@@ -8,6 +8,7 @@ import { getFileIcon } from '@/components/FileIcon'
 import { AppIcon } from '@/components/mcp-apps/AppIcon'
 import type { FileEntry, MentionEntryKind, MentionSearchScope } from '../hooks/useMentionSuggestions'
 import { useEffect, useRef } from 'react'
+import { useAnchorAbove } from './useAnchorAbove'
 
 interface MentionPopupProps {
   isOpen: boolean
@@ -94,15 +95,9 @@ export function MentionPopup({
     return () => document.removeEventListener('mousedown', handler)
   }, [isOpen, anchorRef, onDismiss])
 
-  if (!isOpen || (!activeScope && !loading && suggestions.length === 0)) return null
-
-  const anchor = anchorRef.current
-  if (!anchor) return null
-
-  const rect = anchor.getBoundingClientRect()
-  if (rect.width === 0 && rect.height === 0) return null
-  const bottom = window.innerHeight - rect.top + 4
-  const left = rect.left
+  const position = useAnchorAbove(anchorRef, isOpen && (!!activeScope || loading || suggestions.length > 0))
+  if (!position?.shown) return null
+  const { left, bottom } = position
 
   return createPortal(
     <div

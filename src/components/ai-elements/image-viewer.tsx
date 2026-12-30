@@ -30,6 +30,7 @@ import {
 } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { toast } from 'sonner'
+import { useLatest } from '@/hooks/useLatest'
 
 type View = { scale: number; x: number; y: number }
 type Point = { x: number; y: number }
@@ -111,8 +112,7 @@ function ImageViewerContent({
   const lastTap = useRef<(Point & { time: number }) | null>(null)
   const tapTimer = useRef<number | undefined>(undefined)
   const [view, setView] = useState<View>({ scale: 1, x: 0, y: 0 })
-  const viewRef = useRef(view)
-  viewRef.current = view
+  const viewRef = useLatest(view)
   const [dimensions, setDimensions] = useState<{ width: number; height: number } | null>(null)
   const [failed, setFailed] = useState(false)
   const [gesturePhase, setGesturePhase] = useState<'initial' | 'active' | 'released'>('initial')

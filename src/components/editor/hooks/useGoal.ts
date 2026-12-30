@@ -3,6 +3,7 @@ import type { UIMessage } from 'ai'
 import { toast } from 'sonner'
 import { useChatApi } from '@/lib/chat-api-context'
 import type { CodexGoal } from '@/types/goal'
+import { useLatest } from '@/hooks/useLatest'
 
 /** Undefined means no update; null is an explicit goal/cleared snapshot. */
 export function goalFromLastAssistant(messages: UIMessage[], fromIndex: number): CodexGoal | null | undefined {
@@ -27,17 +28,22 @@ export function useGoal({ dbChatId, messages, supported, isGenerating, sendGoalM
   const api = useChatApi()
   const [goal, setGoal] = useState<CodexGoal | null>(null)
   const [pending, setPending] = useState(false)
-  const goalRef = useRef(goal)
-  goalRef.current = goal
-  const chatRef = useRef(dbChatId)
-  chatRef.current = dbChatId
+  const goalRef = useLatest(goal)
+  const chatRef = useLatest(dbChatId)
   const previousChatRef = useRef(dbChatId)
-  const messagesLenRef = useRef(messages.length)
-  messagesLenRef.current = messages.length
+  const messagesLenRef = useLatest(messages.length)
   const pursuitStartIndexRef = useRef(0)
   const controlPendingRef = useRef(false)
   const revisionRef = useRef(0)
   const wasGeneratingRef = useRef(isGenerating)
+
+  const [shown, setShown] = useState({ dbChatId, supported })
+  if (shown.dbChatId !== dbChatId || shown.supported !== supported) {
+    setShown({ dbChatId, supported })
+    // A goal set in a new chat stays when that chat is saved and gets its id.
+    const justPersisted = shown.dbChatId === undefined && dbChatId !== undefined && goal !== null
+    if (!supported || (shown.dbChatId !== dbChatId && !justPersisted)) setGoal(null)
+  }
 
   // Rehydrate on opening a chat and reconcile when a stream settles, including
   // failures. In-flight reads must not overwrite newer streamed/user updates.
@@ -46,15 +52,10 @@ export function useGoal({ dbChatId, messages, supported, isGenerating, sendGoalM
     previousChatRef.current = dbChatId
     const justPersisted = previous === undefined && dbChatId !== undefined && goalRef.current !== null
     if (previous !== dbChatId && !justPersisted) {
-      setGoal(null)
       pursuitStartIndexRef.current = messagesLenRef.current
       revisionRef.current += 1
     }
-    if (!supported) {
-      setGoal(null)
-      return
-    }
-    if (!dbChatId || isGenerating) return
+    if (!supported || !dbChatId || isGenerating) return
     let cancelled = false
     const revision = revisionRef.current
     void api
@@ -67,7 +68,7 @@ export function useGoal({ dbChatId, messages, supported, isGenerating, sendGoalM
     return () => {
       cancelled = true
     }
-  }, [dbChatId, supported, isGenerating])
+  }, [api, dbChatId, goalRef, messagesLenRef, supported, isGenerating])
 
   // Also consume the final metadata flush after isGenerating becomes false.
   useEffect(() => {
@@ -103,7 +104,7 @@ export function useGoal({ dbChatId, messages, supported, isGenerating, sendGoalM
       })
       return true
     },
-    [dbChatId, isGenerating, sendGoalMessage, supported],
+    [chatRef, dbChatId, isGenerating, messagesLenRef, sendGoalMessage, supported],
   )
 
   const controlGoal = useCallback(
@@ -128,7 +129,7 @@ export function useGoal({ dbChatId, messages, supported, isGenerating, sendGoalM
         setPending(false)
       }
     },
-    [dbChatId, stop],
+    [api, chatRef, dbChatId, messagesLenRef, stop],
   )
 
   const clearGoal = useCallback(() => {
@@ -139,7 +140,7 @@ export function useGoal({ dbChatId, messages, supported, isGenerating, sendGoalM
   }, [controlGoal])
   const resumeGoal = useCallback(() => {
     if (goalRef.current) startGoal(goalRef.current.objective)
-  }, [startGoal])
+  }, [goalRef, startGoal])
 
   return { goal, pending, goalActive: goal != null, startGoal, clearGoal, pauseGoal, resumeGoal }
 }

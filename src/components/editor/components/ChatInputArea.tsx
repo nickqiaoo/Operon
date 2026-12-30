@@ -7,7 +7,6 @@ import { isMacPlatform } from '@/lib/shortcuts/accelerator'
 import {
   useCallback,
   useEffect,
-  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -493,15 +492,16 @@ export function ChatInputArea({
   })
 
   // Dismiss open popups and transient scope state whenever the tab hides
-  const dismissPopups = useEffectEvent(() => {
-    mention.dismiss()
-    setActiveScope(null)
-    setPendingTabScope(null)
-    slashCommand.dismiss()
-  })
-  useEffect(() => {
-    if (!visible) dismissPopups()
-  }, [visible])
+  const [wasVisible, setWasVisible] = useState(true)
+  if (wasVisible !== visible) {
+    setWasVisible(visible)
+    if (!visible) {
+      mention.dismiss()
+      setActiveScope(null)
+      setPendingTabScope(null)
+      slashCommand.dismiss()
+    }
+  }
 
   const activatePendingScope = useCallback(() => {
     if (!pendingTabScope) return
@@ -875,9 +875,7 @@ export function ChatInputArea({
     return () => composer.removeEventListener('touchstart', handleTouchStart, true)
   }, [compactWhenIdle, mobileKeyboardOpen, textareaContainerRef])
 
-  useEffect(() => {
-    if (mobileKeyboardOpen) setMobileActionExpanded(false)
-  }, [mobileKeyboardOpen])
+  if (mobileKeyboardOpen && mobileActionExpanded) setMobileActionExpanded(false)
 
   useEffect(() => {
     if (!compactWhenIdle || !mobileActionExpanded) return

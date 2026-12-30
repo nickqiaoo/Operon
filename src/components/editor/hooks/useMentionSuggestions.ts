@@ -118,9 +118,19 @@ export function parseMentionSearchItems(
   })
 }
 
-/** Closed already: the same object, so nothing renders again. */
-const closeMention = (state: MentionState): MentionState =>
-  state.isOpen ? { isOpen: false, query: '', triggerIndex: -1 } : state
+const MENTION_CLOSED: MentionState = { isOpen: false, query: '', triggerIndex: -1 }
+
+/** The @ being typed at the cursor, if any. `key` tells one state of it from the next. */
+function mentionAt(input: string, cursorPos: number): { query: string; triggerIndex: number; key: string } | null {
+  const triggerIndex = input.slice(0, cursorPos).lastIndexOf('@')
+  if (triggerIndex === -1) return null
+  // @ must be at start or preceded by whitespace
+  if (triggerIndex > 0 && !/\s/.test(input[triggerIndex - 1])) return null
+  // Everything between @ and the cursor. With a space in it, the mention is done.
+  const query = input.slice(triggerIndex + 1, cursorPos)
+  if (/\s/.test(query)) return null
+  return { query, triggerIndex, key: `${triggerIndex}:${cursorPos}:${query}` }
+}
 
 export interface UseMentionSuggestionsOptions {
   actions?: ComposerAction[]
@@ -145,11 +155,6 @@ export function useMentionSuggestions(
     activeScope = null,
     onExitScope,
   } = options
-  const [mentionState, setMentionState] = useState<MentionState>({
-    isOpen: false,
-    query: '',
-    triggerIndex: -1,
-  })
   const [selectedIndex, setSelectedIndex] = useState(0)
   const [dismissedMatchKey, setDismissedMatchKey] = useState<string | null>(null)
 
@@ -181,58 +186,33 @@ export function useMentionSuggestions(
     }
   }, [activeScope, cursorPos, input, onExitScope])
 
-  // Detect @ trigger in input based on cursor position (disabled while in scoped resource search)
-  useEffect(() => {
-    if (!enabled || activeScope) {
-      setMentionState(closeMention)
-      return
-    }
-    const textBeforeCursor = input.slice(0, cursorPos)
-    const lastAtIndex = textBeforeCursor.lastIndexOf('@')
+  // The @ trigger at the cursor (disabled while in scoped resource search). One that was
+  // dismissed stays closed until the text or the cursor moves on.
+  const match = mentionAt(input, cursorPos)
+  const matchKey = match?.key ?? null
+  const detecting = enabled && !activeScope
+  if (detecting && dismissedMatchKey !== null && dismissedMatchKey !== matchKey) setDismissedMatchKey(null)
+  const mentionState: MentionState =
+    detecting && match && match.key !== dismissedMatchKey
+      ? { isOpen: true, query: match.query, triggerIndex: match.triggerIndex }
+      : MENTION_CLOSED
 
-    if (lastAtIndex === -1) {
-      if (dismissedMatchKey !== null) setDismissedMatchKey(null)
-      setMentionState(closeMention)
-      return
-    }
-
-    // @ must be at start or preceded by whitespace
-    if (lastAtIndex > 0 && !/\s/.test(input[lastAtIndex - 1])) {
-      if (dismissedMatchKey !== null) setDismissedMatchKey(null)
-      setMentionState(closeMention)
-      return
-    }
-
-    // Extract query: everything between @ and cursor
-    const query = input.slice(lastAtIndex + 1, cursorPos)
-
-    // If query contains a space, the mention is done
-    if (/\s/.test(query)) {
-      if (dismissedMatchKey !== null) setDismissedMatchKey(null)
-      setMentionState(closeMention)
-      return
-    }
-
-    const matchKey = `${lastAtIndex}:${cursorPos}:${query}`
-    if (dismissedMatchKey === matchKey) {
-      setMentionState(closeMention)
-      return
-    }
-    if (dismissedMatchKey !== null) setDismissedMatchKey(null)
-
-    setMentionState({ isOpen: true, query, triggerIndex: lastAtIndex })
-    setSelectedIndex(0)
-  }, [input, cursorPos, enabled, activeScope, dismissedMatchKey])
-
-  // Reset highlight index whenever entering/leaving scoped search or changing scoped query
   const scopedRawQuery =
     activeScope && cursorPos >= activeScope.startPos ? input.slice(activeScope.startPos, cursorPos) : ''
   const scopedTrimmed = scopedRawQuery.trim()
   const scopedQuery = useDebouncedValue(scopedTrimmed, scopedTrimmed.length > 0 ? MENTION_SEARCH_DEBOUNCE_MS : 0)
 
-  useEffect(() => {
-    if (activeScope) setSelectedIndex(0)
-  }, [activeScope, scopedRawQuery])
+  // Another query is another list: highlight its first entry.
+  const listKey = activeScope
+    ? `${activeScope.chipPath}:${activeScope.startPos}:${scopedRawQuery}`
+    : mentionState.isOpen
+      ? matchKey
+      : null
+  const [shownListKey, setShownListKey] = useState<string | null>(null)
+  if (shownListKey !== listKey) {
+    setShownListKey(listKey)
+    if (listKey !== null) setSelectedIndex(0)
+  }
 
   // Mode 1: top-level @ (Plugins, Skills on non-empty query, Workspace files)
   const trimmedQuery = mentionState.query.trim()
@@ -386,11 +366,8 @@ export function useMentionSuggestions(
     return [...shortcuts, ...pluginEntries, ...skillEntries, ...paths]
   }, [activeScope, scopedSearch.data, actions, trimmedQuery, pluginEntries, skillEntries, paths])
 
-  useEffect(() => {
-    if (selectedIndex >= suggestions.length) {
-      setSelectedIndex(Math.max(0, suggestions.length - 1))
-    }
-  }, [suggestions.length, selectedIndex])
+  const lastIndex = Math.max(0, suggestions.length - 1)
+  if (selectedIndex > lastIndex) setSelectedIndex(lastIndex)
 
   const isOpen = enabled && (!!activeScope || mentionState.isOpen)
   const loading = activeScope
@@ -403,11 +380,8 @@ export function useMentionSuggestions(
       onExitScope?.()
       return
     }
-    if (mentionState.triggerIndex >= 0) {
-      setDismissedMatchKey(`${mentionState.triggerIndex}:${cursorPos}:${mentionState.query}`)
-    }
-    setMentionState({ isOpen: false, query: '', triggerIndex: -1 })
-  }, [activeScope, onExitScope, mentionState.triggerIndex, mentionState.query, cursorPos])
+    if (matchKey !== null) setDismissedMatchKey(matchKey)
+  }, [activeScope, onExitScope, matchKey])
 
   const moveUp = useCallback(() => {
     setSelectedIndex((prev) => (prev <= 0 ? Math.max(0, suggestions.length - 1) : prev - 1))

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { UIMessage } from 'ai'
 import {
   createEmptyRecentDerivedState,
@@ -16,6 +16,7 @@ import {
 } from '../utils/chat-derived'
 import { extractCompacted, extractContextUsage } from '../utils/chatMetadata'
 import type { DetailedContextUsage } from '@/types/context-usage'
+import { createDerivedStore } from './derived-store'
 
 type ContextUsageView = {
   usage: NonNullable<ReturnType<typeof extractContextUsage>>['usage']
@@ -68,6 +69,190 @@ const sameRenderedState = (a: RecentDerivedState, b: RecentDerivedState) =>
   a.latestCodexMetadata === b.latestCodexMetadata &&
   sameTodos(a.latestTodos, b.latestTodos)
 
+const createRecentDerivedStore = () =>
+  createDerivedStore<RecentDerivedState, RecentDerivedSources>(() => ({
+    state: createEmptyRecentDerivedState(),
+    sources: createEmptyRecentDerivedSources(),
+  }))
+
+type MessagePart = UIMessage['parts'][number]
+
+/** Reads the messages that are new or changed since the last call. */
+function deriveFromMessages(
+  store: ReturnType<typeof createRecentDerivedStore>,
+  chatId: string,
+  messages: UIMessage[],
+  isTodoToolPart: (part: MessagePart) => boolean,
+  extractTodos: (part: MessagePart) => Array<{ id?: string; content: string; activeForm?: string; status: string }>,
+) {
+  const entry = store.open(chatId)
+  const lastMessage = messages[messages.length - 1]
+  const lastMessageSignature = getRecentDerivedMessageSignature(lastMessage)
+  const sources = entry.sources
+
+  const resetState = () => {
+    const nextState = createEmptyRecentDerivedState()
+    const alreadyEmpty =
+      sources.initialized &&
+      sources.processedCount === 0 &&
+      entry.state.firstUserTitle === null &&
+      entry.state.lastAssistant === undefined &&
+      entry.state.compactedInfo === null &&
+      entry.state.latestContextMetadata === null &&
+      entry.state.latestCodexMetadata === null &&
+      entry.state.latestTodos.length === 0
+
+    entry.sources = {
+      ...createEmptyRecentDerivedSources(),
+      initialized: true,
+      processedCount: messages.length,
+      lastMessageId: lastMessage?.id,
+      lastMessageSignature,
+    }
+    entry.state = nextState
+    if (!alreadyEmpty) {
+      store.show(nextState)
+    }
+  }
+
+  if (messages.length === 0) {
+    resetState()
+    return
+  }
+
+  const shouldRebuild =
+    !sources.initialized ||
+    sources.processedCount > messages.length ||
+    (sources.processedCount > 0 &&
+      messages[Math.min(sources.processedCount - 1, messages.length - 1)]?.id !== sources.lastMessageId)
+
+  if (shouldRebuild) {
+    const rebuilt = buildRecentDerivedState(messages, isTodoToolPart, extractTodos)
+    rebuilt.sources.lastMessageSignature = lastMessageSignature
+    entry.sources = rebuilt.sources
+    entry.state = rebuilt.state
+    store.show(rebuilt.state)
+    return
+  }
+
+  let nextState = entry.state
+  let changed = false
+
+  const updateState = (updater: (draft: RecentDerivedState) => void) => {
+    if (!changed) {
+      nextState = {
+        ...nextState,
+        latestTodos: [...nextState.latestTodos],
+      }
+      changed = true
+    }
+    updater(nextState)
+  }
+
+  for (let index = sources.processedCount; index < messages.length; index += 1) {
+    const message = messages[index]
+    const title = getFirstUserTitleFromMessage(message)
+    if (!nextState.firstUserTitle && title) {
+      updateState((draft) => {
+        draft.firstUserTitle = title
+      })
+    }
+
+    if (message.role !== 'assistant') continue
+
+    const metadata = extractContextUsage(message)
+    const todoReduction = reduceTodosFromMessage(nextState.latestTodos, message, isTodoToolPart, extractTodos)
+    const compacted = extractCompacted(message)
+
+    updateState((draft) => {
+      draft.lastAssistant = message
+      draft.compactedInfo = compacted
+      if (metadata?.usage || metadata?.contextUsage || metadata?.detailedContextUsage) {
+        const prev = draft.latestContextMetadata
+        draft.latestContextMetadata = {
+          ...metadata,
+          usage: metadata.usage ?? prev?.usage,
+          contextUsage: metadata.contextUsage ?? prev?.contextUsage,
+          detailedContextUsage: metadata.detailedContextUsage ?? prev?.detailedContextUsage,
+        }
+        sources.contextMessageId = message.id
+      }
+      if (metadata?.codexAccount || metadata?.codexRateLimits) {
+        draft.latestCodexMetadata = metadata
+        sources.codexMessageId = message.id
+      }
+      if (todoReduction.changed) {
+        draft.latestTodos = todoReduction.todos
+        sources.todoMessageId = message.id
+      }
+    })
+  }
+
+  const lastMessageChanged =
+    sources.lastMessageId === lastMessage?.id && sources.lastMessageSignature !== lastMessageSignature
+
+  if (lastMessageChanged && lastMessage?.role === 'assistant') {
+    const metadata = extractContextUsage(lastMessage)
+    const todoState = buildTodosState(messages, messages.length - 1, isTodoToolPart, extractTodos)
+    const compacted = extractCompacted(lastMessage)
+
+    updateState((draft) => {
+      draft.lastAssistant = lastMessage
+      draft.compactedInfo = compacted
+
+      if (metadata?.usage || metadata?.contextUsage || metadata?.detailedContextUsage) {
+        const prev = draft.latestContextMetadata
+        draft.latestContextMetadata = {
+          ...metadata,
+          usage: metadata.usage ?? prev?.usage,
+          contextUsage: metadata.contextUsage ?? prev?.contextUsage,
+          detailedContextUsage: metadata.detailedContextUsage ?? prev?.detailedContextUsage,
+        }
+        sources.contextMessageId = lastMessage.id
+      } else if (sources.contextMessageId === lastMessage.id) {
+        const fallback = findLatestContextMetadataBefore(messages, messages.length - 2)
+        draft.latestContextMetadata = fallback.metadata
+        sources.contextMessageId = fallback.messageId
+      }
+
+      if (metadata?.codexAccount || metadata?.codexRateLimits) {
+        draft.latestCodexMetadata = metadata
+        sources.codexMessageId = lastMessage.id
+      } else if (sources.codexMessageId === lastMessage.id) {
+        const fallback = findLatestCodexMetadataBefore(messages, messages.length - 2)
+        draft.latestCodexMetadata = fallback.metadata
+        sources.codexMessageId = fallback.messageId
+      }
+
+      draft.latestTodos = todoState.todos
+      sources.todoMessageId = todoState.messageId
+    })
+  }
+
+  sources.initialized = true
+  sources.processedCount = messages.length
+  sources.lastMessageId = lastMessage?.id
+  sources.lastMessageSignature = lastMessageSignature
+
+  if (changed) {
+    const previous = entry.state
+    // Keep the previous metadata objects when nothing in them changed, so the
+    // usage views derived from them (and the Session panel's cards) stay put.
+    if (sameMetadata(previous.latestContextMetadata, nextState.latestContextMetadata)) {
+      nextState.latestContextMetadata = previous.latestContextMetadata
+    }
+    if (sameMetadata(previous.latestCodexMetadata, nextState.latestCodexMetadata)) {
+      nextState.latestCodexMetadata = previous.latestCodexMetadata
+    }
+    entry.state = nextState
+    // This runs in a layout effect, so every setState here re-renders the whole
+    // chat panel a second time — once per streamed chunk, since each one
+    // rewrites lastAssistant and rebuilds the todo list. Only re-render when
+    // something that is shown actually changed.
+    if (!sameRenderedState(previous, nextState)) store.show(nextState)
+  }
+}
+
 export function useRecentDerivedState<TTodoPart>({
   chatId,
   messages,
@@ -83,16 +268,8 @@ export function useRecentDerivedState<TTodoPart>({
     part: TTodoPart,
   ) => Array<{ id?: string; content: string; activeForm?: string; status: string }>
 }) {
-  const recentDerivedByChatRef = useRef(
-    new Map<
-      string,
-      {
-        state: RecentDerivedState
-        sources: RecentDerivedSources
-      }
-    >(),
-  )
-  const [recentDerivedState, setRecentDerivedState] = useState<RecentDerivedState>(createEmptyRecentDerivedState)
+  const [store] = useState(createRecentDerivedStore)
+  const recentDerivedState = useSyncExternalStore(store.subscribe, store.getState)
   const isTodoToolPart = useCallback(
     (part: UIMessage['parts'][number]) => isTodoWriteTool(part as TTodoPart),
     [isTodoWriteTool],
@@ -102,192 +279,10 @@ export function useRecentDerivedState<TTodoPart>({
     [extractTodosFromPart],
   )
 
-  const getRecentDerivedEntry = useCallback((targetChatId: string) => {
-    const existing = recentDerivedByChatRef.current.get(targetChatId)
-    if (existing) return existing
-
-    const created = {
-      state: createEmptyRecentDerivedState(),
-      sources: createEmptyRecentDerivedSources(),
-    }
-    recentDerivedByChatRef.current.set(targetChatId, created)
-    return created
-  }, [])
-
-  useEffect(() => {
-    setRecentDerivedState(getRecentDerivedEntry(chatId).state)
-  }, [chatId, getRecentDerivedEntry])
-
   useLayoutEffect(() => {
-    if (!historyLoaded) return
-
-    const lastMessage = messages[messages.length - 1]
-    const lastMessageSignature = getRecentDerivedMessageSignature(lastMessage)
-    const entry = getRecentDerivedEntry(chatId)
-    const sources = entry.sources
-
-    const resetState = () => {
-      const nextState = createEmptyRecentDerivedState()
-      const alreadyEmpty =
-        sources.initialized &&
-        sources.processedCount === 0 &&
-        entry.state.firstUserTitle === null &&
-        entry.state.lastAssistant === undefined &&
-        entry.state.compactedInfo === null &&
-        entry.state.latestContextMetadata === null &&
-        entry.state.latestCodexMetadata === null &&
-        entry.state.latestTodos.length === 0
-
-      entry.sources = {
-        ...createEmptyRecentDerivedSources(),
-        initialized: true,
-        processedCount: messages.length,
-        lastMessageId: lastMessage?.id,
-        lastMessageSignature,
-      }
-      entry.state = nextState
-      if (!alreadyEmpty) {
-        setRecentDerivedState(nextState)
-      }
-    }
-
-    if (messages.length === 0) {
-      resetState()
-      return
-    }
-
-    const shouldRebuild =
-      !sources.initialized ||
-      sources.processedCount > messages.length ||
-      (sources.processedCount > 0 &&
-        messages[Math.min(sources.processedCount - 1, messages.length - 1)]?.id !== sources.lastMessageId)
-
-    if (shouldRebuild) {
-      const rebuilt = buildRecentDerivedState(messages, isTodoToolPart, extractTodos)
-      rebuilt.sources.lastMessageSignature = lastMessageSignature
-      entry.sources = rebuilt.sources
-      entry.state = rebuilt.state
-      setRecentDerivedState(rebuilt.state)
-      return
-    }
-
-    let nextState = entry.state
-    let changed = false
-
-    const updateState = (updater: (draft: RecentDerivedState) => void) => {
-      if (!changed) {
-        nextState = {
-          ...nextState,
-          latestTodos: [...nextState.latestTodos],
-        }
-        changed = true
-      }
-      updater(nextState)
-    }
-
-    for (let index = sources.processedCount; index < messages.length; index += 1) {
-      const message = messages[index]
-      const title = getFirstUserTitleFromMessage(message)
-      if (!nextState.firstUserTitle && title) {
-        updateState((draft) => {
-          draft.firstUserTitle = title
-        })
-      }
-
-      if (message.role !== 'assistant') continue
-
-      const metadata = extractContextUsage(message)
-      const todoReduction = reduceTodosFromMessage(nextState.latestTodos, message, isTodoToolPart, extractTodos)
-      const compacted = extractCompacted(message)
-
-      updateState((draft) => {
-        draft.lastAssistant = message
-        draft.compactedInfo = compacted
-        if (metadata?.usage || metadata?.contextUsage || metadata?.detailedContextUsage) {
-          const prev = draft.latestContextMetadata
-          draft.latestContextMetadata = {
-            ...metadata,
-            usage: metadata.usage ?? prev?.usage,
-            contextUsage: metadata.contextUsage ?? prev?.contextUsage,
-            detailedContextUsage: metadata.detailedContextUsage ?? prev?.detailedContextUsage,
-          }
-          sources.contextMessageId = message.id
-        }
-        if (metadata?.codexAccount || metadata?.codexRateLimits) {
-          draft.latestCodexMetadata = metadata
-          sources.codexMessageId = message.id
-        }
-        if (todoReduction.changed) {
-          draft.latestTodos = todoReduction.todos
-          sources.todoMessageId = message.id
-        }
-      })
-    }
-
-    const lastMessageChanged =
-      sources.lastMessageId === lastMessage?.id && sources.lastMessageSignature !== lastMessageSignature
-
-    if (lastMessageChanged && lastMessage?.role === 'assistant') {
-      const metadata = extractContextUsage(lastMessage)
-      const todoState = buildTodosState(messages, messages.length - 1, isTodoToolPart, extractTodos)
-      const compacted = extractCompacted(lastMessage)
-
-      updateState((draft) => {
-        draft.lastAssistant = lastMessage
-        draft.compactedInfo = compacted
-
-        if (metadata?.usage || metadata?.contextUsage || metadata?.detailedContextUsage) {
-          const prev = draft.latestContextMetadata
-          draft.latestContextMetadata = {
-            ...metadata,
-            usage: metadata.usage ?? prev?.usage,
-            contextUsage: metadata.contextUsage ?? prev?.contextUsage,
-            detailedContextUsage: metadata.detailedContextUsage ?? prev?.detailedContextUsage,
-          }
-          sources.contextMessageId = lastMessage.id
-        } else if (sources.contextMessageId === lastMessage.id) {
-          const fallback = findLatestContextMetadataBefore(messages, messages.length - 2)
-          draft.latestContextMetadata = fallback.metadata
-          sources.contextMessageId = fallback.messageId
-        }
-
-        if (metadata?.codexAccount || metadata?.codexRateLimits) {
-          draft.latestCodexMetadata = metadata
-          sources.codexMessageId = lastMessage.id
-        } else if (sources.codexMessageId === lastMessage.id) {
-          const fallback = findLatestCodexMetadataBefore(messages, messages.length - 2)
-          draft.latestCodexMetadata = fallback.metadata
-          sources.codexMessageId = fallback.messageId
-        }
-
-        draft.latestTodos = todoState.todos
-        sources.todoMessageId = todoState.messageId
-      })
-    }
-
-    sources.initialized = true
-    sources.processedCount = messages.length
-    sources.lastMessageId = lastMessage?.id
-    sources.lastMessageSignature = lastMessageSignature
-
-    if (changed) {
-      const previous = entry.state
-      // Keep the previous metadata objects when nothing in them changed, so the
-      // usage views derived from them (and the Session panel's cards) stay put.
-      if (sameMetadata(previous.latestContextMetadata, nextState.latestContextMetadata)) {
-        nextState.latestContextMetadata = previous.latestContextMetadata
-      }
-      if (sameMetadata(previous.latestCodexMetadata, nextState.latestCodexMetadata)) {
-        nextState.latestCodexMetadata = previous.latestCodexMetadata
-      }
-      entry.state = nextState
-      // This runs in a layout effect, so every setState here re-renders the whole
-      // chat panel a second time — once per streamed chunk, since each one
-      // rewrites lastAssistant and rebuilds the todo list. Only re-render when
-      // something that is shown actually changed.
-      if (!sameRenderedState(previous, nextState)) setRecentDerivedState(nextState)
-    }
-  }, [chatId, extractTodos, getRecentDerivedEntry, historyLoaded, isTodoToolPart, messages])
+    if (historyLoaded) deriveFromMessages(store, chatId, messages, isTodoToolPart, extractTodos)
+    else store.open(chatId)
+  }, [store, chatId, extractTodos, historyLoaded, isTodoToolPart, messages])
 
   // Memoized so the panels these feed (Session usage cards) can skip re-rendering.
   const latestContextMetadata = recentDerivedState.latestContextMetadata

@@ -18,15 +18,13 @@ import type { PrepareWorktree } from './useDraftWorktree'
 export function useVoiceBinding({
   chat,
   runtime,
-  setTabChatId,
   prepareWorktree,
   setSlot,
   allowed,
   isDraft,
 }: {
   chat: ChatIdentity
-  runtime: Pick<ReturnType<typeof useChatRuntime>, 'dbChatIdRef' | 'chatBodyRef'>
-  setTabChatId: (tabId: string, id: number) => void
+  runtime: Pick<ReturnType<typeof useChatRuntime>, 'assignChatId' | 'chatBodyRef'>
   prepareWorktree: PrepareWorktree
   setSlot: VoiceBinding['setSlot']
   allowed: boolean
@@ -38,7 +36,7 @@ export function useVoiceBinding({
   // Off in Settings → Voice by default. Turning it off mid-call ends the call.
   const enabled = useVoiceEnabled(__APP_TARGET__ !== 'web')
   const { chatId, tab, dbChatId, nodeId, isMobile } = chat
-  const { dbChatIdRef, chatBodyRef } = runtime
+  const { assignChatId, chatBodyRef } = runtime
 
   const draft = useMemo<VoiceDraftTarget>(
     () => ({
@@ -50,12 +48,11 @@ export function useVoiceBinding({
         return { ...options, providerId, workspaceId }
       },
       onBound(id) {
-        dbChatIdRef.current = id
-        setTabChatId(chatId, id)
+        assignChatId(id)
         void queryClient.invalidateQueries({ queryKey: chatHistoryKeys.allLists() })
       },
     }),
-    [chatBodyRef, dbChatIdRef, chatId, setTabChatId, prepareWorktree, session],
+    [assignChatId, chatBodyRef, chatId, prepareWorktree, session],
   )
 
   const available =

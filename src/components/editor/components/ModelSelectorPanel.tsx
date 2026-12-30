@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useIntl } from 'react-intl'
 import { CheckIcon, RefreshCwIcon } from 'lucide-react'
 
@@ -89,9 +89,7 @@ export function ModelSelectorPanel({
   const [modelSearch, setModelSearch] = useState('')
 
   // Reset search when panel closes
-  useEffect(() => {
-    if (!open) setModelSearch('')
-  }, [open])
+  if (!open && modelSearch) setModelSearch('')
 
   // Packaged apps: the picker is the native list sheet (PickerSheet.swift /
   // PickerSheet.kt); the web sheet stays for the browser and older shells.

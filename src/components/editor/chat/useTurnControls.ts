@@ -12,14 +12,14 @@ export type TurnControls = ReturnType<typeof useTurnControls>
 
 type Runtime = Pick<
   ReturnType<typeof useChatRuntime>,
-  'dbChatIdRef' | 'chatBodyRef' | 'canDynamicSwitch' | 'addToolApprovalResponse' | 'sendMessage'
+  'dbChatIdRef' | 'liveChatId' | 'chatBodyRef' | 'canDynamicSwitch' | 'addToolApprovalResponse' | 'sendMessage'
 >
 
 /** The setters behind the composer's pickers, and the answers to approvals. */
 export function useTurnControls(chat: ChatIdentity, settings: TurnSettings, runtime: Runtime) {
   const api = useChatApi()
   const { tab, nodeId } = chat
-  const { dbChatIdRef, chatBodyRef, canDynamicSwitch, addToolApprovalResponse, sendMessage } = runtime
+  const { dbChatIdRef, liveChatId, chatBodyRef, canDynamicSwitch, addToolApprovalResponse, sendMessage } = runtime
   const {
     modeOptions,
     currentMode,
@@ -58,7 +58,7 @@ export function useTurnControls(chat: ChatIdentity, settings: TurnSettings, runt
     exitPlan,
     addToolApprovalResponse,
     currentTabChatId: tab?.chatId,
-    currentDbChatId: dbChatIdRef.current,
+    currentDbChatId: liveChatId,
     setMode,
     sendMessage,
     chatBodyRef,

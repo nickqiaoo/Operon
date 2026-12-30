@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useIntl } from 'react-intl'
 import { useChatReadOnlyReason } from '@/lib/chat-read-only'
 import { findWorkspaceOn, useProjectStore } from '@/stores/project-store'
@@ -36,15 +36,14 @@ export function useHistoryStatus(
   const saved = historyDbChatId !== undefined
   const loading = saved && !historyLoaded
   const shownAtOnce = isMobile || nodeId != null
+  const waiting = loading && !shownAtOnce
   const [delayed, setDelayed] = useState(false)
+  if (delayed && !waiting) setDelayed(false)
   useEffect(() => {
-    if (!loading || shownAtOnce) {
-      setDelayed(false)
-      return
-    }
+    if (!waiting) return
     const timer = window.setTimeout(() => setDelayed(true), HISTORY_LOADING_DELAY_MS)
     return () => window.clearTimeout(timer)
-  }, [loading, shownAtOnce])
+  }, [waiting])
   // The first page did not load and there is nothing else to show: say why, in
   // place of an empty conversation (another machine's chat, its machine offline).
   const failed = saved && historyLoaded && loadError != null && isEmpty
@@ -82,12 +81,12 @@ export function useReadOnlyReason(
   // Track whether this chat's workspace has been seen live in the store so that
   // deleting the worktree while the tab is open flips it to read-only immediately,
   // without false-firing during initial tree sync for a brand-new workspace.
-  const seenRef = useRef<number | null>(null)
-  if (status === 'present' && loadedWorkspaceId != null) seenRef.current = loadedWorkspaceId
+  const [seenId, setSeenId] = useState<number | null>(null)
+  if (status === 'present' && loadedWorkspaceId !== seenId) setSeenId(loadedWorkspaceId)
   const removed =
     !runsElsewhere &&
     loadedWorkspaceId != null &&
-    (loadedWorkspaceRemoved || status === 'missing' || (status === 'absent' && seenRef.current === loadedWorkspaceId))
+    (loadedWorkspaceRemoved || status === 'missing' || (status === 'absent' && seenId === loadedWorkspaceId))
   if (contextReason != null) return contextReason
   return removed
     ? intl.formatMessage({

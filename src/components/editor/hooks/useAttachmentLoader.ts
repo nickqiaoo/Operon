@@ -23,5 +23,5 @@ export function useAttachmentLoader(
     // Convert to PromptInput attachment shape before adding
     attachmentsAdd([toAttachmentInput(inputAttachment)])
     clearTabInputAttachment(chatId)
-  }, [inputAttachment?.id, attachmentsAdd, clearTabInputAttachment, chatId])
+  }, [inputAttachment, attachmentsAdd, clearTabInputAttachment, chatId])
 }

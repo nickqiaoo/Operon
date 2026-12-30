@@ -159,6 +159,7 @@ export function ChatSession({
   const {
     historyDbChatId,
     dbChatIdRef,
+    liveChatId,
     messages,
     status,
     chatError,
@@ -174,8 +175,6 @@ export function ChatSession({
     turnSettling,
     canDynamicSwitch,
   } = runtime
-  // Set the moment the first send is answered, before the tab knows.
-  const liveChatId = dbChatId ?? dbChatIdRef.current
   useThreadAppResults(messages, dbChatId, nodeId)
   useStreamingFlag(chatId, isGenerating, visible)
   useTabInput(chat)
@@ -261,7 +260,6 @@ export function ChatSession({
     goal,
     runtime,
     submitMessage,
-    setTabChatId,
     runsElsewhere,
     isDraft,
     prepareWorktree,
@@ -275,7 +273,6 @@ export function ChatSession({
   const voice = useVoiceBinding({
     chat,
     runtime,
-    setTabChatId,
     prepareWorktree,
     setSlot: setVoiceSlot,
     allowed: !botManaged,

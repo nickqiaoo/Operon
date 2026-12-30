@@ -145,7 +145,7 @@ export function useChatActions(
         prepared.text.trim() ? { text: prepared.text, files: prepared.files } : { files: prepared.files },
       )
     },
-    [sendMessage],
+    [sendMessage, transport],
   )
 
   const handleSendTo = useCallback(
@@ -198,7 +198,7 @@ export function useChatActions(
         },
       })
     },
-    [openChatTab],
+    [api, openChatTab],
   )
 
   return {

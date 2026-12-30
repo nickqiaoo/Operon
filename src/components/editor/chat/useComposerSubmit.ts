@@ -39,10 +39,9 @@ interface ComposerSubmitOptions {
   chat: ChatIdentity
   settings: TurnSettings
   goal: GoalMode
-  runtime: Pick<ReturnType<typeof useChatRuntime>, 'dbChatIdRef' | 'chatBodyRef'>
+  runtime: Pick<ReturnType<typeof useChatRuntime>, 'assignChatId' | 'dbChatIdRef' | 'chatBodyRef'>
   submitMessage: ReturnType<typeof useChatActions>['handleSubmit']
   compact: () => Promise<void>
-  setTabChatId: (tabId: string, id: number) => void
   runsElsewhere: boolean
   /** Nothing sent yet, and the agent and workspace can still be chosen. */
   isDraft: boolean
@@ -72,7 +71,6 @@ export function useComposerSubmit({
   runtime,
   submitMessage,
   compact,
-  setTabChatId,
   runsElsewhere,
   isDraft,
   prepareWorktree,
@@ -86,7 +84,7 @@ export function useComposerSubmit({
   const { setInput, getInput, attachments } = usePromptInputActions()
   const { chatId, tab, workspaceId, composerScope, nodeId, isMobile } = chat
   const { model, activeProviderId, setIntent } = settings
-  const { dbChatIdRef, chatBodyRef } = runtime
+  const { assignChatId, dbChatIdRef, chatBodyRef } = runtime
 
   /** Leaves the message on the server, to be sent at `sendAt`. */
   const schedule = useCallback(
@@ -115,22 +113,18 @@ export function useComposerSubmit({
           },
         }),
       })
-      if (!dbChatIdRef.current) {
-        dbChatIdRef.current = id
-        setTabChatId(chatId, id)
-      }
+      if (!dbChatIdRef.current) assignChatId(id)
       void queryClient.invalidateQueries({ queryKey: scheduledKey(transport.nodeId, id) })
     },
     [
       transport,
+      assignChatId,
       dbChatIdRef,
       chatBodyRef,
       workspaceId,
       tab?.additionalSshEnvironments,
       tab?.sshEnvironment?.id,
       tab?.isSubAgent,
-      setTabChatId,
-      chatId,
     ],
   )
 

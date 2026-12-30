@@ -89,7 +89,7 @@ export function useChatSessionControls({
         return false
       }
     },
-    [addToolApprovalResponse, currentDbChatId, currentTabChatId, exitPlan, sendMessage],
+    [api, addToolApprovalResponse, currentDbChatId, currentTabChatId, exitPlan, sendMessage],
   )
 
   const handleSetModel = useCallback(

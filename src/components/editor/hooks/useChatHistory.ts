@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { UIMessage } from 'ai'
 import type { SshEnvironmentRef } from '@shared/ssh-environment'
 import { useChatParentStore, type ParentChatInfo } from '@/hooks/useChatChildren'
+import { useLatest } from '@/hooks/useLatest'
 
 /**
  * Deliberately small: a page is sized by bytes on the wire, not by what fits on
@@ -78,7 +79,8 @@ export function useChatHistory(
 ) {
   const api = useChatApi()
   const chatNodeId = useChatNodeId()
-  const [historyLoaded, setHistoryLoaded] = useState(false)
+  // A new chat has nothing to load.
+  const [historyLoaded, setHistoryLoaded] = useState(dbChatId === undefined)
   const [loadedModel, setLoadedModel] = useState<string | null>(null)
   const [loadedProviderId, setLoadedProviderId] = useState<string | null>(null)
   const [loadedThinkingLevel, setLoadedThinkingLevel] = useState<string | null>(null)
@@ -105,22 +107,20 @@ export function useChatHistory(
   const [loadingMore, setLoadingMore] = useState(false)
   /** Synchronous twin of `loadingMore`: two scroll / resize callbacks in one frame both saw the state false. */
   const loadingMoreRef = useRef(false)
-  const setMessagesRef = useRef(setMessages)
+  const setMessagesRef = useLatest(setMessages)
   const nextCursorRef = useRef<number | undefined>(undefined)
   const dbChatIdRef = useRef(dbChatId)
-
-  useEffect(() => {
-    setMessagesRef.current = setMessages
-  }, [setMessages])
 
   useEffect(() => {
     dbChatIdRef.current = dbChatId
   }, [dbChatId])
 
-  useEffect(() => {
-    let active = true
-    setHistoryLoaded(false)
-    setMessagesRef.current([])
+  // Another conversation, or this one read again: what was loaded no longer holds.
+  const request = [chatNodeId, dbChatId, timestamp, attempt].join(':')
+  const [requested, setRequested] = useState(request)
+  if (requested !== request) {
+    setRequested(request)
+    setHistoryLoaded(dbChatId === undefined)
     setHasMore(false)
     setLoadedUpdatedAt(null)
     setLoadedWorkspaceId(null)
@@ -130,12 +130,13 @@ export function useChatHistory(
     setLoadedSshEnvironment(undefined)
     setLoadedModeId(null)
     setLoadError(null)
-    nextCursorRef.current = undefined
+  }
 
-    if (dbChatId === undefined) {
-      setHistoryLoaded(true)
-      return
-    }
+  useEffect(() => {
+    let active = true
+    setMessagesRef.current([])
+    nextCursorRef.current = undefined
+    if (dbChatId === undefined) return
 
     // Until this returns ChatPanel shows its "Loading conversation…" state
     // (keyed off `historyLoaded`); on web it is a WAN round trip.
@@ -191,7 +192,7 @@ export function useChatHistory(
     return () => {
       active = false
     }
-  }, [dbChatId, timestamp, attempt])
+  }, [api, chatNodeId, dbChatId, setMessagesRef, timestamp, attempt])
 
   const retry = useCallback(() => setAttempt((n) => n + 1), [])
 
@@ -233,7 +234,7 @@ export function useChatHistory(
         setLoadingMore(false)
       }
     },
-    [hasMore],
+    [api, hasMore, setMessagesRef],
   )
 
   return {

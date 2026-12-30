@@ -25,7 +25,7 @@ import { cn } from '@/lib/utils'
 import { mainWorkspaceOf } from '@/lib/workspace-actions'
 import { useDraftChatStore } from '@/stores/draft-chat-store'
 import { useEditorStore } from '@/stores/editor-store'
-import { projectsOn, useProjectStore, type Project, type Workspace } from '@/stores/project-store'
+import { findWorkspaceIn, projectsOn, useProjectStore, type Project, type Workspace } from '@/stores/project-store'
 import { useOtherMachines, useThisMachineLabel } from '@/components/project/RemoteMachineTrees'
 import { machineDisplayName } from '@/lib/machine-device'
 import { EnvironmentPicker } from './EnvironmentPicker'
@@ -62,13 +62,7 @@ export const DraftChatBar = memo(function DraftChatBar({
   // The draft's machine: its projects are the ones it can run in.
   const nodeId = useChatNodeId()
   const projects = useProjectStore((s) => projectsOn(s, nodeId))
-  const current = useMemo(() => {
-    for (const project of projects) {
-      const workspace = project.workspaces.find((w) => w.id === workspaceId)
-      if (workspace) return { project, workspace }
-    }
-    return null
-  }, [projects, workspaceId])
+  const current = useMemo(() => findWorkspaceIn(projects, workspaceId), [projects, workspaceId])
   // The intent lives only as long as the draft does: once sent, the bar goes.
   const clearIntent = useDraftChatStore((s) => s.clear)
   useEffect(() => () => clearIntent(tabId), [clearIntent, tabId])

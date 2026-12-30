@@ -1,5 +1,6 @@
 import type { ComposerScope } from '@/stores/composer-scope'
-import { useCallback, useMemo, useRef, type ReactNode } from 'react'
+import { useCallback, useMemo, type ReactNode } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import type { SelectedLineRange } from '@pierre/diffs'
 import { useChatNodeId } from '@/lib/chat-api-context'
 import {
@@ -7,7 +8,6 @@ import {
   lineCommentsForFile,
   formatCommentLocation,
   type CommentSide,
-  type LineComment,
 } from '@/stores/line-comments-store'
 import { LineCommentCard } from './LineCommentCard'
 
@@ -69,7 +69,6 @@ interface UseLineCommentsResult {
 export function useLineComments({ workspaceId, path, mode }: UseLineCommentsArgs): UseLineCommentsResult {
   // The workspace's machine: diffs and previews render under its provider.
   const nodeId = useChatNodeId()
-  const items = useLineCommentsStore((s) => s.items)
   const add = useLineCommentsStore((s) => s.add)
   const updateText = useLineCommentsStore((s) => s.updateText)
   const remove = useLineCommentsStore((s) => s.remove)
@@ -78,14 +77,7 @@ export function useLineComments({ workspaceId, path, mode }: UseLineCommentsArgs
   // Keep this file's array (and the annotations built from it) when its own
   // comments didn't change: pierre rebuilds the whole file whenever it gets new
   // annotations, and store actions keep untouched comments by reference.
-  const savedRef = useRef<LineComment[]>([])
-  const saved = useMemo(() => {
-    const next = lineCommentsForFile(items, workspaceId, path, nodeId)
-    const prev = savedRef.current
-    if (next.length === prev.length && next.every((c, i) => c === prev[i])) return prev
-    savedRef.current = next
-    return next
-  }, [items, workspaceId, path, nodeId])
+  const saved = useLineCommentsStore(useShallow((s) => lineCommentsForFile(s.items, workspaceId, path, nodeId)))
 
   // Reads the comments at click time rather than closing over `saved`: this
   // goes into pierre's options, which are compared by reference, so a new

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef } from 'react'
+import { useLayoutEffect, useMemo, useState } from 'react'
 import type { UIMessage } from 'ai'
 import type { VoiceCallRecord, VoiceTranscript, VoiceTranscriptEvent } from '@shared/voice'
 import { getInjectedInput } from './steer-message'
@@ -161,6 +161,14 @@ export function voiceMessages(messages: UIMessage[], live: LiveTranscripts): Dis
   return result
 }
 
+/** The id of the message the user typed and sent since `old`, if that is what came next. */
+function addedByKeyboard(old: UIMessage[], messages: UIMessage[]): string | undefined {
+  if (old.length && messages[old.length - 1]?.id !== old.at(-1)?.id) return undefined
+  const added = messages[old.length]
+  const meta = added?.metadata as { voiceCallId?: string; steer?: boolean } | undefined
+  return added?.role === 'user' && !meta?.voiceCallId && !meta?.steer ? added.id : undefined
+}
+
 // A keyboard send can reach the SDK before the finished call reaches history.
 // Anchor the live rows immediately and retire them only once history takes over.
 export function useVoiceMessages(
@@ -168,12 +176,14 @@ export function useVoiceMessages(
   live: LiveTranscripts,
   dispatch: (event: VoiceTranscriptEvent) => void,
 ) {
-  const previous = useRef(messages)
-  const old = previous.current
-  const added =
-    live.size && (!old.length || messages[old.length - 1]?.id === old.at(-1)?.id) ? messages[old.length] : undefined
-  const meta = added?.metadata as { voiceCallId?: string; steer?: boolean } | undefined
-  const keyboardId = added?.role === 'user' && !meta?.voiceCallId && !meta?.steer ? added.id : undefined
+  // Followed only during a call: messages change with every streamed token.
+  const [seen, setSeen] = useState<{ messages: UIMessage[]; live: LiveTranscripts; keyboardId?: string }>()
+  if (live.size === 0) {
+    if (seen) setSeen(undefined)
+  } else if (seen?.messages !== messages || seen.live !== live) {
+    setSeen({ messages, live, keyboardId: seen && addedByKeyboard(seen.messages, messages) })
+  }
+  const keyboardId = seen?.keyboardId
 
   // Order the list on its first render. A temporary prepend would cause the
   // keyboard turn to mount as a deferred page of older history.
@@ -189,8 +199,7 @@ export function useVoiceMessages(
     return { display: voiceMessages(messages, events.reduce(updateTranscript, live)), events }
   }, [messages, live, keyboardId])
   useLayoutEffect(() => {
-    previous.current = messages
     events.forEach(dispatch)
-  }, [messages, events, dispatch])
+  }, [events, dispatch])
   return display
 }

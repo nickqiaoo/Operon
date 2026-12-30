@@ -209,9 +209,7 @@ export function ConversationItem({
   // the reader leaves a turn, history loading must not treat that old prompt as
   // a new jump target either; returning to the end never rearms it.
   const [canAnchor, setCanAnchor] = useState(() => isAtBottom)
-  useEffect(() => {
-    if (!isAtBottom) setCanAnchor(false)
-  }, [isAtBottom])
+  if (canAnchor && !isAtBottom) setCanAnchor(false)
   return <MessageScrollerPrimitive.Item {...props} scrollAnchor={scrollAnchor && canAnchor} />
 }
 

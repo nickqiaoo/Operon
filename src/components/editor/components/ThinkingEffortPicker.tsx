@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react'
 import { BrainIcon, Zap } from 'lucide-react'
 
 import { PromptInputButton } from '@/components/ai-elements/prompt-input'
@@ -8,6 +7,7 @@ import { Slider } from '@/components/ui/slider'
 import { useIsMobileShell } from '@/hooks/useIsMobile'
 import { cn } from '@/lib/utils'
 import { useIntl } from 'react-intl'
+import { useSyncedState } from '@/hooks/useSyncedState'
 
 interface EffortOption {
   value: string
@@ -56,8 +56,7 @@ export function ThinkingEffortPicker({
     options.findIndex((option) => option.value === value),
   )
   // While dragging, show the level under the thumb before it is committed.
-  const [draftIndex, setDraftIndex] = useState(committedIndex)
-  useEffect(() => setDraftIndex(committedIndex), [committedIndex])
+  const [draftIndex, setDraftIndex] = useSyncedState(committedIndex)
 
   const label = options[committedIndex]?.label ?? 'Fast'
   const intl = useIntl()

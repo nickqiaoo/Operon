@@ -16,7 +16,6 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -320,6 +319,7 @@ function ArchivedSteers({ messages }: { messages: readonly UIMessage[] }) {
 
 const NO_TOOL_IMAGES: ToolImage[] = []
 const NO_DETACHABLE: ReadonlySet<string> = new Set()
+const NO_IDS: ReadonlySet<string> = new Set()
 
 const MessageItem = memo(function MessageItem({
   message,
@@ -407,7 +407,7 @@ const MessageItem = memo(function MessageItem({
   const sortedParts: MessagePart[] = message.parts ?? []
   // Above the `!mounted` return: hooks may not be skipped on the render where a
   // deferred message mounts.
-  const approvalOptions = useMemo(() => approvalOptionsOf(sortedParts), [sortedParts])
+  const approvalOptions = useMemo(() => approvalOptionsOf(message.parts ?? []), [message.parts])
 
   if (!mounted) {
     // Keeps the ids the turn rail and the selection toolbar look for.
@@ -936,18 +936,18 @@ export const MessagesList = memo(function MessagesList({
   // loaded from older history: those mount deferred (see PENDING_MOUNT_STYLE). The
   // ids are kept rather than recomputed so the prop never flips back and
   // re-renders them once they have mounted.
-  const renderedFirstIdRef = useRef<string | undefined>(undefined)
-  const deferredMountIdsRef = useRef(new Set<string>())
-  const previousFirstIndex =
-    renderedFirstIdRef.current === undefined
-      ? -1
-      : messages.findIndex((message) => message.id === renderedFirstIdRef.current)
-  for (let index = 0; index < previousFirstIndex; index += 1) {
-    deferredMountIdsRef.current.add(messages[index].id)
+  const firstId = messages[0]?.id
+  const [history, setHistory] = useState({ firstId, deferredIds: NO_IDS })
+  if (history.firstId !== firstId) {
+    const loaded = messages.findIndex((message) => message.id === history.firstId)
+    setHistory({
+      firstId,
+      deferredIds:
+        loaded > 0
+          ? new Set([...history.deferredIds, ...messages.slice(0, loaded).map((message) => message.id)])
+          : history.deferredIds,
+    })
   }
-  useLayoutEffect(() => {
-    renderedFirstIdRef.current = messages[0]?.id
-  })
 
   // `inFold`: inside a BackgroundRunFold. Those rows mount at once and skip
   // `content-visibility`: the fold measures its content the moment it opens, and a row
@@ -967,7 +967,7 @@ export const MessagesList = memo(function MessagesList({
       railContinues={railContinuesAt(index)}
       deferOffscreen={!inFold && index < lastMessageIndex - LIVE_TAIL_SIZE}
       measureBeforeDefer={measurePage}
-      deferMount={!measurePage && !inFold && deferredMountIdsRef.current.has(message.id)}
+      deferMount={!measurePage && !inFold && history.deferredIds.has(message.id)}
       precedingUserMessageId={precedingUserMessageIds[index]}
       isRewindedCheckpoint={rewindedCheckpoint?.messageId === precedingUserMessageIds[index]}
       canRewindHere={

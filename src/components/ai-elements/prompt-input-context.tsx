@@ -13,6 +13,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { useLatest } from '@/hooks/useLatest'
 
 // ============================================================================
 // Types
@@ -146,16 +147,15 @@ export function PromptInputProvider({
   children,
 }: PromptInputProviderProps) {
   const [textInput, setTextInput] = useState(initialTextInput)
-  const inputRef = useRef(textInput)
-  inputRef.current = textInput
-  const getInput = useCallback(() => inputRef.current, [])
+  const inputRef = useLatest(textInput)
+  const getInput = useCallback(() => inputRef.current, [inputRef])
   const setInput = useCallback(
     (value: string) => {
       inputRef.current = value
       setTextInput(value)
       onInputChange?.(value)
     },
-    [onInputChange],
+    [inputRef, onInputChange],
   )
   const clearInput = useCallback(() => setInput(''), [setInput])
 
@@ -210,11 +210,9 @@ export function PromptInputProvider({
     })
   }, [])
 
-  const attachmentsRef = useRef(attachmentFiles)
-  attachmentsRef.current = attachmentFiles
+  const attachmentsRef = useLatest(attachmentFiles)
   const keepUrlsOnUnmount = onAttachmentsChange !== undefined
-  const keepUrlsOnUnmountRef = useRef(keepUrlsOnUnmount)
-  keepUrlsOnUnmountRef.current = keepUrlsOnUnmount
+  const keepUrlsOnUnmountRef = useLatest(keepUrlsOnUnmount)
 
   useEffect(() => {
     onAttachmentsChange?.(attachmentFiles)
@@ -227,7 +225,7 @@ export function PromptInputProvider({
         if (f.url) URL.revokeObjectURL(f.url)
       }
     },
-    [],
+    [attachmentsRef, keepUrlsOnUnmountRef],
   )
 
   const openFileDialog = useCallback(() => {

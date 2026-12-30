@@ -59,11 +59,7 @@ export function useSlashCommand({
     return `${rawSlashMatch.triggerIndex}:${cursorPos}:${rawSlashMatch.query}`
   }, [rawSlashMatch, cursorPos])
 
-  useEffect(() => {
-    if (dismissedMatchKey && dismissedMatchKey !== slashMatchKey) {
-      setDismissedMatchKey(null)
-    }
-  }, [dismissedMatchKey, slashMatchKey])
+  if (dismissedMatchKey && dismissedMatchKey !== slashMatchKey) setDismissedMatchKey(null)
 
   const slashMatch = useMemo(() => {
     if (!rawSlashMatch) return null
@@ -80,11 +76,8 @@ export function useSlashCommand({
     )
   }, [slashMatch, slashCommands, selectedSkills])
 
-  useEffect(() => {
-    if (selectedIndex >= suggestions.length) {
-      setSelectedIndex(Math.max(0, suggestions.length - 1))
-    }
-  }, [suggestions.length, selectedIndex])
+  const lastIndex = Math.max(0, suggestions.length - 1)
+  if (selectedIndex > lastIndex) setSelectedIndex(lastIndex)
 
   const isOpen = !!slashMatch && suggestions.length > 0
 

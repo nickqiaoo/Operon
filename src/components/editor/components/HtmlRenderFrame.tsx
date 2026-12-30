@@ -36,6 +36,7 @@ import { useHtmlRenderTheme } from '@/hooks/useHtmlRenderTheme'
 import { useIsMobileShell } from '@/hooks/useIsMobile'
 import { resultText, toolNameOf } from './TaskCreatedRenderer'
 import type { ToolPartLike } from './toolName'
+import { useLatest } from '@/hooks/useLatest'
 
 /** The page an `html_render` call published, or null while it streams or when it failed. */
 export function htmlRenderRefOf(toolPart: ToolPartLike): HtmlRenderRef | null {
@@ -206,8 +207,7 @@ function HtmlRenderDocument({
   // the frame. Theme changes are posted to it to preserve interaction state.
   const [initialTheme] = useState(theme)
   const srcDoc = useMemo(() => buildHtmlRenderDocument(page, initialTheme), [page, initialTheme])
-  const latest = useRef({ theme, zoom, onContentHeight, onOpenImage })
-  latest.current = { theme, zoom, onContentHeight, onOpenImage }
+  const latestRef = useLatest({ theme, zoom, onContentHeight, onOpenImage })
 
   const post = (message: unknown) => frameRef.current?.contentWindow?.postMessage(message, '*')
 
@@ -224,7 +224,7 @@ function HtmlRenderDocument({
       const frame = frameRef.current
       if (!frame || event.source !== frame.contentWindow) return
       const height = readHtmlRenderContentHeight(event.data)
-      if (height !== undefined) return latest.current.onContentHeight?.(height)
+      if (height !== undefined) return latestRef.current.onContentHeight?.(height)
       const link = readHtmlRenderLinkRequest(event.data)
       if (link) {
         if (!clickedInFrame(frame) || Date.now() - lastLinkOpenedAt < LINK_OPEN_INTERVAL_MS) return
@@ -232,11 +232,11 @@ function HtmlRenderDocument({
         return openExternalUrl(link)
       }
       const image = readHtmlRenderImageRequest(event.data)
-      if (image && clickedInFrame(frame)) return latest.current.onOpenImage(image)
+      if (image && clickedInFrame(frame)) return latestRef.current.onOpenImage(image)
     }
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
-  }, [])
+  }, [latestRef])
 
   return (
     <iframe
@@ -250,8 +250,8 @@ function HtmlRenderDocument({
       style={{ colorScheme: theme.appearance }}
       // The theme or zoom may have changed between building srcdoc and the load.
       onLoad={() => {
-        post(htmlRenderThemeMessage(latest.current.theme))
-        if (latest.current.zoom !== 1) post(htmlRenderZoomMessage(latest.current.zoom))
+        post(htmlRenderThemeMessage(latestRef.current.theme))
+        if (latestRef.current.zoom !== 1) post(htmlRenderZoomMessage(latestRef.current.zoom))
       }}
     />
   )

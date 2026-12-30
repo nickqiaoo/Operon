@@ -6,6 +6,7 @@ import { useFileOpenHandler } from '@/lib/file-open-context'
 import { useMissingFiles } from '@/lib/fs-queries'
 import { ImageSetViewer } from './ReadImages'
 import { conversationImageId, conversationImages, type ConversationImage } from './conversation-images'
+import { useLatest } from '@/hooks/useLatest'
 
 type OpenConversationImage = (messageId: string, key: string, opener: HTMLElement) => boolean
 
@@ -29,15 +30,14 @@ type ConversationImagesProps = {
  * doesn't shift under the person; an image made meanwhile is there next time.
  */
 export function ConversationImages({ children, ...source }: ConversationImagesProps) {
-  const latest = useRef(source)
-  latest.current = source
+  const latestRef = useLatest(source)
   const canReadFiles = !!useFileOpenHandler()
   const opener = useRef<HTMLElement | null>(null)
   const [shown, setShown] = useState<{ images: ConversationImage[]; id: string } | null>(null)
 
   const open = useCallback<OpenConversationImage>(
     (messageId, key, element) => {
-      const { messages, steerAttachments, galleryMessageIds } = latest.current
+      const { messages, steerAttachments, galleryMessageIds } = latestRef.current
       const images = conversationImages(messages, steerAttachments, galleryMessageIds).filter(
         (image) => canReadFiles || image.src !== undefined,
       )
@@ -47,7 +47,7 @@ export function ConversationImages({ children, ...source }: ConversationImagesPr
       setShown({ images, id })
       return true
     },
-    [canReadFiles],
+    [canReadFiles, latestRef],
   )
 
   return (

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { reviewMode, reviewModeAllowed } from '@shared/permission-modes'
 import { pickEffort } from '@/lib/effort-levels'
 import { useModelManagement } from '../hooks/useModelManagement'
@@ -64,10 +64,8 @@ export function useTurnSettings({ tab, providerId, isReviewChat }: ChatIdentity)
   const forcedPermission = isCodex && forcedMode === 'plan' ? undefined : forcedMode
 
   const defaultEffort = selectedModel?.defaultEffort
-  useEffect(() => {
-    const next = pickEffort(thinkingEffortValues ?? [], thinkingEffort, defaultEffort)
-    if (next && next !== thinkingEffort) setThinkingEffort(next)
-  }, [thinkingEffortValues, thinkingEffort, defaultEffort])
+  const offeredEffort = pickEffort(thinkingEffortValues ?? [], thinkingEffort, defaultEffort)
+  if (offeredEffort && offeredEffort !== thinkingEffort) setThinkingEffort(offeredEffort)
 
   return useMemo(
     () => ({

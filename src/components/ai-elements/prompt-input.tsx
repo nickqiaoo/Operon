@@ -29,6 +29,7 @@ import {
   useOptionalPromptInputController,
 } from './prompt-input-context'
 import { useIntl } from 'react-intl'
+import { useLatest } from '@/hooks/useLatest'
 
 // Re-export everything from sub-modules for backwards compatibility
 export * from './prompt-input-context'
@@ -112,8 +113,7 @@ export const PromptInput = ({
   const controller = useOptionalPromptInputController()
   // Attachments go to the machine the chat lives on.
   const transport = useChatTransport()
-  const controllerRef = useRef(controller)
-  controllerRef.current = controller
+  const controllerRef = useLatest(controller)
   const usingProvider = !!controller
 
   const inputRef = useRef<HTMLInputElement | null>(null)
@@ -130,8 +130,7 @@ export const PromptInput = ({
 
   const [referencedSources, setReferencedSources] = useState<(SourceDocumentUIPart & { id: string })[]>([])
 
-  const filesRef = useRef(files)
-  filesRef.current = files
+  const filesRef = useLatest(files)
 
   const [submitting, setSubmitting] = useState(false)
   // Ref as well as state: two clicks in the same frame both read the stale

@@ -13,6 +13,7 @@ import { VoiceOrb } from './VoiceOrb'
 import { VoiceCall, type VoiceDraftTarget } from '@/lib/voice'
 import { openSettingsTab } from '@/lib/open-settings'
 import { voiceSettingsQuery } from '@/lib/voice-queries'
+import { useLatest } from '@/hooks/useLatest'
 
 const deliveryLabels = defineMessages({
   started: { id: 'voice.started', defaultMessage: 'Task started' },
@@ -72,8 +73,7 @@ export function VoiceChat(
   const [speaker, setSpeaker] = useState<'user' | 'assistant'>()
   const call = useRef<VoiceCall | null>(null)
   const { textInput } = usePromptInputController()
-  const input = useRef(textInput)
-  input.current = textInput
+  const inputRef = useLatest(textInput)
   const intl = useIntl()
   const title = intl.formatMessage({ id: 'voice.start', defaultMessage: 'Start voice chat' })
 
@@ -117,7 +117,7 @@ export function VoiceChat(
         setSpeaker(undefined)
         setCaption(label)
         if (event.draft || event.status === 'unknown' || event.status === 'accepted') toast.warning(label)
-        if (event.draft) input.current.setInput([input.current.value, event.draft].filter(Boolean).join('\n'))
+        if (event.draft) inputRef.current.setInput([inputRef.current.value, event.draft].filter(Boolean).join('\n'))
       }
     })
     call.current = session

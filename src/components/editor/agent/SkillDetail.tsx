@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { ArrowLeft, CornerDownLeft, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { MarkdownRenderer } from '@/components/ui/markdown-renderer'
-import { api } from '@/lib/api'
+import { useSkillFile } from '@/lib/fs-queries'
 import type { OperonSkillDTO } from './agentControl'
 
 /**
@@ -49,32 +49,11 @@ export function SkillDetail({
   onUse: () => void
 }) {
   const intl = useIntl()
-  const [content, setContent] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const { data: content, error: readError } = useSkillFile(skill.path || null)
+  const error = skill.path
+    ? readError?.message
+    : intl.formatMessage({ id: 'editor.skill.noPath', defaultMessage: 'This skill does not report a file path.' })
   const parsed = useMemo(() => (content == null ? null : splitFrontMatter(content)), [content])
-
-  useEffect(() => {
-    if (!skill.path) {
-      setError(
-        intl.formatMessage({ id: 'editor.skill.noPath', defaultMessage: 'This skill does not report a file path.' }),
-      )
-      return
-    }
-    let cancelled = false
-    setContent(null)
-    setError(null)
-    api
-      .readFile(skill.path)
-      .then((text) => {
-        if (!cancelled) setContent(text)
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) setError(e instanceof Error ? e.message : String(e))
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [skill.path, intl])
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">

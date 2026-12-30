@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 /**
  * Anthropic prompt caches live 5 minutes by default and 1 hour with the extended
@@ -37,72 +37,50 @@ export function useCacheExpiryNotice({
 }: CacheExpiryNoticeOptions) {
   const enabled = isClaudeCode && messages.some((message) => message.role === 'assistant')
   const [lastTurnEndedAt, setLastTurnEndedAt] = useState<number | null>(null)
-  const [expired, setExpired] = useState(false)
   const [dismissed, setDismissed] = useState(false)
-  const wasGeneratingRef = useRef(isGenerating)
+  // This mount watched a turn: its end is timed below, not taken from history.
+  const [sawTurn, setSawTurn] = useState(isGenerating)
+  if (isGenerating && !sawTurn) setSawTurn(true)
 
+  if (!enabled || isGenerating) {
+    // A new turn refreshes the cache: drop the pending timer and any notice
+    // the previous idle stretch produced.
+    if (lastTurnEndedAt !== null) setLastTurnEndedAt(null)
+    if (dismissed) setDismissed(false)
+    if (!isGenerating && sawTurn) setSawTurn(false)
+  } else if (!sawTurn && lastTurnEndedAt === null && lastMessageAt != null) {
+    // Seed from history so reopening an old conversation still warns. Never
+    // for a turn this mount actually watched finish (that one is more precise),
+    // and it stays out of the way mid-turn — the cache is being written right
+    // now, and the fetched timestamp predates it anyway.
+    setLastTurnEndedAt(lastMessageAt)
+  }
+
+  const wasGeneratingRef = useRef(isGenerating)
   useEffect(() => {
     const wasGenerating = wasGeneratingRef.current
     wasGeneratingRef.current = isGenerating
-    if (!enabled) return
-
-    if (isGenerating && !wasGenerating) {
-      // A new turn refreshes the cache: drop the pending timer and any notice
-      // the previous idle stretch produced.
-      setLastTurnEndedAt(null)
-      setExpired(false)
-      setDismissed(false)
-      return
-    }
-    if (!isGenerating && wasGenerating) {
-      setLastTurnEndedAt(Date.now())
-    }
+    if (enabled && wasGenerating && !isGenerating) setLastTurnEndedAt(Date.now())
   }, [enabled, isGenerating])
 
-  useEffect(() => {
-    // Seed from history so reopening an old conversation still warns. Never
-    // overwrites a turn this mount actually watched finish (that one is more
-    // precise), and stays out of the way mid-turn — the cache is being written
-    // right now, and the fetched timestamp predates it anyway.
-    if (!enabled || isGenerating || lastMessageAt == null) return
-    setLastTurnEndedAt((current) => current ?? lastMessageAt)
-  }, [enabled, isGenerating, lastMessageAt])
-
-  useEffect(() => {
-    if (enabled) return
-    setLastTurnEndedAt(null)
-    setExpired(false)
-    setDismissed(false)
-  }, [enabled])
-
-  useEffect(() => {
-    if (!enabled || lastTurnEndedAt === null || expired) return
-
-    const expiresAt = lastTurnEndedAt + CLAUDE_CACHE_TTL_MS
-    const remaining = expiresAt - Date.now()
-    if (remaining <= 0) {
-      setExpired(true)
-      return
-    }
-
-    const timer = window.setTimeout(() => setExpired(true), remaining)
-    // Timers are throttled in background tabs and stop entirely across machine
-    // sleep, so re-read the wall clock whenever the window comes back.
-    const recheck = () => {
-      if (Date.now() >= expiresAt) setExpired(true)
-    }
-    const onVisibilityChange = () => {
-      if (document.visibilityState === 'visible') recheck()
-    }
-    document.addEventListener('visibilitychange', onVisibilityChange)
-    window.addEventListener('focus', recheck)
-
-    return () => {
-      window.clearTimeout(timer)
-      document.removeEventListener('visibilitychange', onVisibilityChange)
-      window.removeEventListener('focus', recheck)
-    }
-  }, [enabled, expired, lastTurnEndedAt])
+  const expiresAt = enabled && lastTurnEndedAt !== null ? lastTurnEndedAt + CLAUDE_CACHE_TTL_MS : null
+  const watchClock = useCallback(
+    (notify: () => void) => {
+      if (expiresAt === null) return () => {}
+      const timer = window.setTimeout(notify, Math.max(0, expiresAt - Date.now()))
+      // Timers are throttled in background tabs and stop entirely across machine
+      // sleep, so re-read the wall clock whenever the window comes back.
+      document.addEventListener('visibilitychange', notify)
+      window.addEventListener('focus', notify)
+      return () => {
+        window.clearTimeout(timer)
+        document.removeEventListener('visibilitychange', notify)
+        window.removeEventListener('focus', notify)
+      }
+    },
+    [expiresAt],
+  )
+  const expired = useSyncExternalStore(watchClock, () => expiresAt !== null && Date.now() >= expiresAt)
 
   const dismiss = useCallback(() => setDismissed(true), [])
 

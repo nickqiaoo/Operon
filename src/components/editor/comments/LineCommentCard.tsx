@@ -4,6 +4,7 @@ import { MessageSquare, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { Textarea } from '@/components/ui/textarea'
+import { useSyncedState } from '@/hooks/useSyncedState'
 
 type LineCommentCardProps = {
   /** Human line label, e.g. "R16" or "R16-R18". */
@@ -38,16 +39,13 @@ export function LineCommentCard({
 }: LineCommentCardProps) {
   const intl = useIntl()
   const [editing, setEditing] = useState(startEditing)
-  const [text, setText] = useState(initialText)
-  const textareaRef = useRef<HTMLTextAreaElement>(null)
-
-  useEffect(() => {
-    setText(initialText)
-  }, [initialText])
-
-  useEffect(() => {
+  const [askedToEdit, setAskedToEdit] = useState(startEditing)
+  if (askedToEdit !== startEditing) {
+    setAskedToEdit(startEditing)
     if (startEditing) setEditing(true)
-  }, [startEditing])
+  }
+  const [text, setText] = useSyncedState(initialText)
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
     if (editing) textareaRef.current?.focus()
@@ -64,7 +62,7 @@ export function LineCommentCard({
     setText(initialText)
     setEditing(false)
     onCancel()
-  }, [initialText, onCancel])
+  }, [initialText, onCancel, setText])
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === 'Escape') {

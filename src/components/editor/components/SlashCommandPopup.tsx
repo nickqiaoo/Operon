@@ -3,6 +3,7 @@ import { FormattedMessage, useIntl } from 'react-intl'
 import { cn } from '@/lib/utils'
 import type { SlashCommandItem } from '../hooks/useModelManagement'
 import { useEffect, useRef } from 'react'
+import { useAnchorAbove } from './useAnchorAbove'
 
 interface SlashCommandPopupProps {
   isOpen: boolean
@@ -46,14 +47,9 @@ export function SlashCommandPopup({
     return () => document.removeEventListener('mousedown', handler)
   }, [isOpen, anchorRef, onDismiss])
 
-  if (!isOpen || (!loading && suggestions.length === 0)) return null
-
-  const anchor = anchorRef.current
-  if (!anchor) return null
-
-  const rect = anchor.getBoundingClientRect()
-  const bottom = window.innerHeight - rect.top + 4
-  const left = rect.left
+  const position = useAnchorAbove(anchorRef, isOpen && (loading || suggestions.length > 0))
+  if (!position) return null
+  const { left, bottom } = position
 
   return createPortal(
     <div
