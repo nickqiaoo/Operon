@@ -195,10 +195,10 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
     setOpeningChat(false)
     setExtra("more")
   }
-  const openPulls = () => {
+  const openPulls = (url?: string) => {
     request.current++
     setOpeningChat(false)
-    setPulls({ list: true, urls: [] })
+    setPulls(url ? { list: false, urls: [url] } : { list: true, urls: [] })
   }
   const startFromFocus = useRef(false)
   const newFocusChat = () => {
@@ -882,7 +882,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
           <MobileFocus opening={openingChat} active={showFocus} focus={focus} onOpen={handleOpenFocusEntry}
             onAccount={() => void transitionPage("push", openAccount, features.pageTransition)}
             onBoard={() => void transitionPage("push", openBoard, features.pageTransition)}
-            onPulls={() => void transitionPage("push", openPulls, features.pageTransition)}
+            onPulls={(url) => void transitionPage("push", () => openPulls(url), features.pageTransition)}
             onNewChat={newFocusChat} />
         </div>
         {/* Preserve the directory's search and scroll position without running its effects while covered. */}

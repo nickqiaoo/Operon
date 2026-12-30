@@ -17,7 +17,7 @@ import { MobileConversationRow } from "./MobileConversationRow"
 import { MobileHeader, MobileHeaderContext, useMobileContentBottom, useMobileContentOffset, useMobileTopInset } from "./MobileHeader"
 import { PullToRefresh } from "./PullToRefresh"
 import { MobileListSkeleton } from "./MobileListSkeleton"
-import { MobileReviewRequests } from "./MobileReviewRequests"
+import { MobilePullReminder } from "./MobilePullReminder"
 import { MobileUsageStrip } from "./MobileUsageStrip"
 
 const groups = [
@@ -34,7 +34,8 @@ export function MobileFocus({ focus, onOpen, onAccount, onBoard, onPulls, onNewC
   onOpen: (entry: ActiveEntry) => void
   onAccount: () => void
   onBoard: () => void
-  onPulls: () => void
+  /** Their page, or with a URL that one at once. */
+  onPulls: (url?: string) => void
   onNewChat: () => void
 }) {
   const intl = useIntl()
@@ -73,7 +74,7 @@ export function MobileFocus({ focus, onOpen, onAccount, onBoard, onPulls, onNewC
   const actions = [
     {
       id: "pulls", label: intl.formatMessage({ id: "codeReview.title", defaultMessage: "Code Review" }), symbol: "GitPullRequest",
-      icon: <GitPullRequest className="size-[22px]" strokeWidth={1.6} />, onClick: onPulls,
+      icon: <GitPullRequest className="size-[22px]" strokeWidth={1.6} />, onClick: () => onPulls(),
     },
     {
       id: "board", label: intl.formatMessage({ id: "sidebar.board", defaultMessage: "Board" }), symbol: "square.grid.2x2",
@@ -96,7 +97,7 @@ export function MobileFocus({ focus, onOpen, onAccount, onBoard, onPulls, onNewC
     <PullToRefresh inert={opening} onRefresh={refresh} indicatorTop={native ? offset : undefined} className="px-5"
       style={{ paddingTop: native ? `calc(${offset} + 0.75rem)` : undefined, paddingBottom: `calc(${bottom} + 0.5rem)` }}>
       <MobileUsageStrip active={active} />
-      <MobileReviewRequests active={active} onOpen={onPulls} />
+      <MobilePullReminder active={active} onOpen={onPulls} />
       {groups.map(([group, label]) => {
         const entries = rows.filter(e => e.group === group)
         if (!entries.length) return null

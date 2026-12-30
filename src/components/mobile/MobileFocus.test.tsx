@@ -40,7 +40,7 @@ vi.mock("@/lib/chat-queries", () => ({ useChatHistoryList: history }))
 const refreshAccountUsage = vi.hoisted(() => vi.fn())
 vi.mock("@/components/app-shell/useAccountUsage", () => ({ refreshAccountUsage }))
 vi.mock("./MobileUsageStrip", () => ({ MobileUsageStrip: () => null }))
-vi.mock("./MobileReviewRequests", () => ({ MobileReviewRequests: () => null }))
+vi.mock("./MobilePullReminder", () => ({ MobilePullReminder: () => null }))
 
 it("keeps same-number chats separate, hides offline actions and deduplicates history on its own machine", async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })

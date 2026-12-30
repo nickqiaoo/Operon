@@ -30,6 +30,9 @@ export interface PullPerson {
   avatarUrl?: string
 }
 
+/** What the user has to do next on a pull request of their own. */
+export type AuthorTurn = 'conflicts' | 'changes-requested' | 'checks-failed' | 'ready'
+
 export interface PullListItem {
   url: string
   /** `owner/repo` */
@@ -45,6 +48,8 @@ export interface PullListItem {
   reviewDecision: string
   /** The head commit's checks as one word; absent when it has none. */
   checks?: CheckState
+  /** Only in the user's own open ones, and absent while it is others or the checks that are awaited. */
+  authorTurn?: AuthorTurn
 }
 
 export interface PullList {

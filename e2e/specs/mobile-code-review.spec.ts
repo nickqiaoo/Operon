@@ -52,7 +52,7 @@ test('a pull request is read, reviewed and merged on the phone', async ({ page }
 
   // Focus says what waits, and does not count it as something holding an agent up.
   await expect(page.getByRole('navigation').getByRole('button', { name: 'Focus' })).toHaveText('Focus')
-  await button(/2 pull requests to review/).click()
+  await button(/2 pull requests need you/).click()
   await expect(page.getByRole('heading', { name: 'Code Review' })).toBeVisible()
   await expect(page.getByRole('navigation')).toHaveCount(0)
   await button(/Keep the composer/).click()

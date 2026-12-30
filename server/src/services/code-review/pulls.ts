@@ -5,7 +5,7 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import {
   parsePullUrl, pullUrl,
-  type CheckState, type DiffSide, type MergeMethod, type PullActivity, type PullCheck, type PullFile, type PullFiles, type PullGroup,
+  type AuthorTurn, type CheckState, type DiffSide, type MergeMethod, type PullActivity, type PullCheck, type PullFile, type PullFiles, type PullGroup,
   type PullList, type PullListItem, type PullOverview, type PullPerson, type PullReviewer, type PullState, type PullThread, type PullWrite,
   type ReviewState,
 } from '@shared/code-review'
@@ -61,6 +61,8 @@ function toItem(raw: RawItem): PullListItem {
   }
 }
 
+const canMerge = (permission: string | null) => ['ADMIN', 'MAINTAIN', 'WRITE'].includes(permission ?? '')
+
 const OPEN = 'is:pr is:open archived:false sort:updated-desc'
 const MERGED = 'is:pr is:merged archived:false sort:updated-desc'
 /** Being assigned someone else's pull request is also being asked to look at it. */
@@ -71,12 +73,48 @@ const GROUP_QUERIES: Record<PullGroup, readonly string[]> = {
   merged: [`${MERGED} involves:@me`],
 }
 
-async function search(queries: readonly string[], limit: number): Promise<PullList> {
+/** Asked for the user's own only: GitHub works out `mergeable` for each. */
+const TURN_FIELDS = `
+  mergeable mergeStateStatus
+  autoMergeRequest { enabledAt }
+  repository { viewerPermission }
+  reviewRequests(first: 20) { nodes { requestedReviewer {
+    __typename
+    ... on User { login }
+    ... on Bot { login }
+    ... on Mannequin { login }
+    ... on Team { name slug }
+  } } }
+  latestOpinionatedReviews(first: 20) { nodes { id state author { login } } }`
+
+interface RawTurn {
+  mergeable: PullOverview['mergeable']
+  mergeStateStatus: string
+  autoMergeRequest: unknown
+  repository: { viewerPermission: string | null }
+  reviewRequests: { nodes: RawRequest[] } | null
+  latestOpinionatedReviews: { nodes: RawReview[] } | null
+}
+
+/** GitHub's `reviewDecision` is empty where no review is required, so the reviews themselves are read. */
+function authorTurn(raw: RawItem & RawTurn, checks: CheckState | undefined): AuthorTurn | undefined {
+  if (raw.isDraft) return undefined
+  if (raw.mergeable === 'CONFLICTING') return 'conflicts'
+  // Someone asked again after they wanted changes counts as still to answer.
+  const reviewers = toReviewers(raw.reviewRequests?.nodes ?? [], raw.latestOpinionatedReviews?.nodes ?? [], person(raw.author).login)
+  if (reviewers.some(({ state }) => state === 'CHANGES_REQUESTED')) return 'changes-requested'
+  if (checks === 'failed') return 'checks-failed'
+  const vouchedFor = checks === 'passed' || reviewers.some(({ state }) => state === 'APPROVED')
+  return vouchedFor && reviewers.every(({ state }) => state) && !raw.autoMergeRequest && canMerge(raw.repository.viewerPermission)
+    && raw.mergeable === 'MERGEABLE' && ['CLEAN', 'HAS_HOOKS'].includes(raw.mergeStateStatus) ? 'ready' : undefined
+}
+
+async function search(queries: readonly string[], limit: number, own = false): Promise<PullList> {
   type Found = { issueCount: number; nodes: (RawItem | Record<string, never> | null)[] }
   const variables = Object.fromEntries(queries.map((query, i) => [`q${i}`, query]))
   const data = await graphql<Record<string, Found>>(
     `query(${queries.map((_, i) => `$q${i}: String!`).join(', ')}, $first: Int!) {
-      ${queries.map((_, i) => `s${i}: search(query: $q${i}, type: ISSUE, first: $first) { issueCount nodes { ... on PullRequest { ${ITEM_FIELDS} } } }`).join('\n')}
+      ${queries.map((_, i) => `s${i}: search(query: $q${i}, type: ISSUE, first: $first) { issueCount nodes { ... on PullRequest { ${ITEM_FIELDS} ${own ? TURN_FIELDS : ''} } } }`).join('\n')}
     }`, { ...variables, first: limit }, (found) => Object.values(found).every(Boolean))
   const items = new Map<string, PullListItem>()
   let hidden = 0
@@ -84,13 +122,17 @@ async function search(queries: readonly string[], limit: number): Promise<PullLi
     // Null: a repository whose organization has not let this login in (SSO).
     const nodes = found.nodes.filter((node): node is RawItem => !!node && 'url' in node)
     hidden += Math.max(0, found.issueCount - found.nodes.length)
-    for (const node of nodes) items.set(node.url, toItem(node))
+    for (const node of nodes) {
+      const item = toItem(node)
+      const turn = own ? authorTurn(node as RawItem & RawTurn, item.checks) : undefined
+      items.set(node.url, { ...item, ...(turn && { authorTurn: turn }) })
+    }
   }
   const sorted = [...items.values()].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
   return { items: sorted, total: sorted.length + hidden }
 }
 
-export const listPulls = (group: PullGroup, limit: number): Promise<PullList> => search(GROUP_QUERIES[group], limit)
+export const listPulls = (group: PullGroup, limit: number): Promise<PullList> => search(GROUP_QUERIES[group], limit, group === 'authored')
 
 /** Pull requests the user has something to do with, open or not, matching some words. */
 export const searchPulls = (words: string, limit: number): Promise<PullList> =>
@@ -266,7 +308,7 @@ export async function readPull(url: string): Promise<PullOverview> {
     activityTruncated: pr.timelineItems.pageInfo.hasPreviousPage,
     viewer: {
       ...person(data.viewer), isAuthor: pr.viewerDidAuthor,
-      canMerge: ['ADMIN', 'MAINTAIN', 'WRITE'].includes(permission),
+      canMerge: canMerge(permission),
       canRequestReviews: pr.viewerDidAuthor || ['ADMIN', 'MAINTAIN', 'WRITE', 'TRIAGE'].includes(permission),
     },
     mergeMethods: allowed.filter(([, on]) => on).map(([method]) => method).sort((a, b) => Number(b === preferred) - Number(a === preferred)),

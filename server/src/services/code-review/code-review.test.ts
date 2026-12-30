@@ -70,6 +70,34 @@ describe('what GitHub says', () => {
     await listPulls('merged', 20)
     expect(gh.graphql.mock.calls[0][1].q0).toBe('is:pr is:merged archived:false sort:updated-desc involves:@me')
   })
+
+  it('says of the user\'s own pull requests when it is their turn', async () => {
+    const turn = async (over: object = {}, checks: string | null = 'SUCCESS') => {
+      gh.graphql.mockResolvedValue({ s0: { issueCount: 1, nodes: [{
+        url, number: 1, title: 'T', state: 'OPEN', isDraft: false, updatedAt: 't', additions: 1, deletions: 0, reviewDecision: null, author: { login: 'me' },
+        repository: { nameWithOwner: 'a/b', viewerPermission: 'ADMIN' }, commits: { nodes: [{ commit: { statusCheckRollup: checks && { state: checks } } }] },
+        mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', autoMergeRequest: null, reviewRequests: { nodes: [] }, latestOpinionatedReviews: { nodes: [] }, ...over,
+      }] } })
+      return (await listPulls('authored', 20)).items[0].authorTurn
+    }
+    const asked = { reviewRequests: { nodes: [{ requestedReviewer: { __typename: 'User', login: 'ann' } }] } }
+    const said = (state: string) => ({ latestOpinionatedReviews: { nodes: [{ id: 'r', state, author: { login: 'ann' } }] } })
+    expect(await turn()).toBe('ready')
+    expect(await turn(said('APPROVED'), null)).toBe('ready')
+    expect(await turn({ mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' })).toBe('conflicts')
+    expect(await turn(said('CHANGES_REQUESTED'))).toBe('changes-requested')
+    expect(await turn({ mergeStateStatus: 'UNSTABLE' }, 'FAILURE')).toBe('checks-failed')
+
+    expect(await turn({ mergeStateStatus: 'BLOCKED' }, 'PENDING')).toBeUndefined()
+    expect(await turn({ mergeStateStatus: 'BLOCKED' })).toBeUndefined()
+    expect(await turn(asked)).toBeUndefined()
+    expect(await turn({ ...said('CHANGES_REQUESTED'), ...asked })).toBeUndefined()
+    expect(await turn({}, null)).toBeUndefined()
+    expect(await turn({ isDraft: true }, 'FAILURE')).toBeUndefined()
+    expect(await turn({ mergeable: 'UNKNOWN', mergeStateStatus: 'UNKNOWN' })).toBeUndefined()
+    expect(await turn({ autoMergeRequest: { enabledAt: 't' } })).toBeUndefined()
+    expect(await turn({ repository: { nameWithOwner: 'a/b', viewerPermission: 'READ' } })).toBeUndefined()
+  })
 })
 
 describe('changes', () => {
