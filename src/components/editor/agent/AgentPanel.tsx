@@ -137,26 +137,31 @@ export const AgentPanel = memo(function AgentPanel({
   useBackHandler(open && live && overlay && !sheet, () => (skillDetail ? setSkillDetail(null) : onClose()))
   const overlayTop = useMobileBackBarOffset()
 
-  // Mount immediately on open; on close, defer the unmount until the exit finishes.
-  useEffect(() => {
+  // Mount immediately on open; slide off-screen as soon as we close.
+  const [seenOpen, setSeenOpen] = useState(open)
+  if (seenOpen !== open) {
+    setSeenOpen(open)
     if (open) {
       setRender(true)
-      return
+    } else {
+      setSkillDetail(null)
+      setActive(false)
     }
-    setSkillDetail(null)
+  }
+
+  // Unmount once the exit has finished.
+  useEffect(() => {
+    if (open) return
     const id = setTimeout(() => setRender(false), PANEL_TRANSITION_MS)
     return () => clearTimeout(id)
   }, [open])
 
-  // Slide to on-screen one frame after mounting; slide off-screen as soon as we close.
+  // Slide to on-screen one frame after mounting.
   useEffect(() => {
-    if (sheet) return
-    if (open && render) {
-      const id = requestAnimationFrame(() => setActive(true))
-      return () => cancelAnimationFrame(id)
-    }
-    if (!open) setActive(false)
-  }, [open, render, sheet])
+    if (sheet || !open) return
+    const id = requestAnimationFrame(() => setActive(true))
+    return () => cancelAnimationFrame(id)
+  }, [open, sheet])
 
   // Close on Escape while open.
   useEffect(() => {
@@ -181,8 +186,7 @@ export const AgentPanel = memo(function AgentPanel({
     }
     chat?.addEventListener('pointerdown', onPointerDown)
     return () => chat?.removeEventListener('pointerdown', onPointerDown)
-    // `render`: the column mounts a render after `open`.
-  }, [open, render, live, floating, onClose])
+  }, [open, live, floating, onClose])
 
   // Fetching lives up here rather than per-section so the summary strip, the
   // single refresh control and the no-session check all see the same data.

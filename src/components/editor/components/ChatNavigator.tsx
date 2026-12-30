@@ -3,6 +3,7 @@ import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { useIntl } from 'react-intl'
 import { useConversationScroll } from '@/components/ai-elements/conversation'
 import { stripContextBlocks, stripSystemReminders } from '@/lib/context-blocks'
+import { useLatest } from '@/hooks/useLatest'
 import { cn } from '@/lib/utils'
 import { isSteerUserMessage } from './steer-message'
 import { extractPeerMessage } from '../utils/chatMetadata'
@@ -129,8 +130,7 @@ export const ChatNavigator = memo(
     const railRef = useRef<HTMLDivElement>(null)
     /** Scroll offset of each entry inside the transcript, by entry index. */
     const offsetsRef = useRef<number[]>([])
-    const entriesRef = useRef(entries)
-    entriesRef.current = entries
+    const entriesRef = useLatest(entries)
     const [activeIndex, setActiveIndex] = useState(0)
     const [hover, setHover] = useState<HoverState | null>(null)
     /** Free space left of the reading column; the rail hides when it is too tight. */
@@ -180,7 +180,7 @@ export const ChatNavigator = memo(
         return anchor.getBoundingClientRect().top - scrollRect.top + scrollEl.scrollTop
       })
       updateActive()
-    }, [contentRef, scrollRef, updateActive])
+    }, [entriesRef, contentRef, scrollRef, updateActive])
 
     // Passive, not layout: the refs belong to ConversationContent, a sibling that
     // attaches them later in the same commit.
@@ -261,7 +261,7 @@ export const ChatNavigator = memo(
         // from estimated content-visibility heights, until the reader scrolls.
         scrollToMessage(entry.id, { scrollMargin: 12, behavior: 'instant' })
       },
-      [scrollToMessage],
+      [entriesRef, scrollToMessage],
     )
 
     const handleEnter = useCallback((index: number, tick: HTMLElement) => {

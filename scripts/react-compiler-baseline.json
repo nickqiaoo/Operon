@@ -46,7 +46,6 @@
   "src/components/editor/chat/useDraftWorktree.ts#useDraftWorktree",
   "src/components/editor/chat/useSteerQueue.ts#useSteerQueue",
   "src/components/editor/components/ChatInputArea.tsx#ChatInputArea",
-  "src/components/editor/components/ChatNavigator.tsx#ChatNavigator",
   "src/components/editor/components/ChildPendingInput.tsx#ChildPendingInput",
   "src/components/editor/components/DispatchConfirmRenderer.tsx#DispatchConfirm",
   "src/components/editor/components/DraftChatBar.tsx#MoreSettings",
