@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { digest, framework } from '../native/electron/runtime.mjs'
 import { macPrebuilds } from './mac-prebuilds.mjs'
+import { RERANKER_FILES } from './reranker-files.mjs'
 
 const electronBuilderArchNames = new Map([
   [1, 'x64'],
@@ -37,6 +38,7 @@ export default async function afterPack(context) {
   const pty = path.join(modules, '@lydell', `node-pty-darwin-${targetArch}`)
   const helper = path.join(pty, 'spawn-helper')
   fs.accessSync(path.join(modules, 'esbuild', 'lib', 'main.js'), fs.constants.R_OK)
+  for (const file of RERANKER_FILES) fs.accessSync(path.join(modules, file), fs.constants.R_OK)
 
   // Check the packaged files without executing any cross-built code. A
   // missing optional package must fail here, before signing and publishing.

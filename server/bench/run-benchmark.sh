@@ -105,7 +105,7 @@ cleanup() { [ -n "$ADAPTER_PID" ] && kill "$ADAPTER_PID" 2>/dev/null || true; }
 trap cleanup EXIT
 
 # Launch the adapter on $1=port with sandbox $2; block until /health, then
-# /warmup (first run downloads ~1.2GB of local Qwen3 models — allow up to 10m).
+# /warmup (first run downloads the ~310MB local embedding model — allow up to 10m).
 launch_adapter() {
   local port="$1" sbx="$2"
   OPERON_DATA_DIR="$sbx/data" OPERON_VECTOR_DIR="$sbx/vector" BENCH_ADAPTER_PORT="$port" \

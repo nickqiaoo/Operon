@@ -335,13 +335,20 @@ describe('the conversation about a pull request', () => {
     const text = (role: string, body: string) => ({ role, parts: [{ type: 'text', text: body }] })
     const block = (head: string) =>
       `Done.\n\n\`\`\`operon-review\n{"head":"${head}","summary":"s","findings":[]}\n\`\`\``
-    const fake = {
-      getChatEntry: () => ({
-        messages: [text('assistant', block('one')), text('user', block('user')), text('assistant', 'Because.')],
-      }),
-    }
-    expect(readReviewReport(fake as never, 1)?.head).toBe('one')
-    expect(readReviewReport({ getChatEntry: () => undefined } as never, 1)).toBeNull()
+    const chat = (...messages: ReturnType<typeof text>[]) =>
+      storage.createChat({
+        tp: 'review',
+        title: 'T',
+        updatedAt: 1,
+        messages: messages.map((message, i) => ({ id: `m${i}`, ...message })),
+      })
+    const found = [text('assistant', block('one')), text('user', block('user')), text('assistant', 'Because.')]
+    expect(readReviewReport(storage, chat(...found))?.head).toBe('one')
+    // Further back than the first few messages read.
+    const talk = Array.from({ length: 9 }, () => text('assistant', 'More.'))
+    expect(readReviewReport(storage, chat(...found, ...talk))?.head).toBe('one')
+    expect(readReviewReport(storage, chat(...talk))).toBeNull()
+    expect(readReviewReport(storage, 999_999)).toBeNull()
   })
 
   it('asks for a block the page can read', async () => {

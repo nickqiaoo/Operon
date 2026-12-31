@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { keepPreviousData, useQueries, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ChatStatus } from 'ai'
-import type { SubagentTranscript } from '@shared/background-tasks'
+import { lastSettledStep, withTranscriptUpdate, type SubagentTranscript } from '@shared/background-tasks'
 import { requestVia, transportFor } from './api-client'
 import { api } from './api'
 import { apiOn, onNode, useChatApi, useChatNodeId, useChatRef } from './chat-api-context'
@@ -35,6 +35,8 @@ export const chatHistoryKeys = {
   allLists: () => ['chat-history-list'] as const,
   /** The user's own conversations across every workspace, most recently active first. */
   recent: () => ['chat-history-recent'] as const,
+  /** Every revision of a sub-agent's steps. */
+  subagentTranscripts: (chat: ChatRef, toolUseId: string) => ['subagent-transcript', chatKey(chat), toolUseId] as const,
   /** `revision` is the caller's "something changed" marker (another call, finished). */
   subagentTranscript: (chat: ChatRef, toolUseId: string, revision: string) =>
     ['subagent-transcript', chatKey(chat), toolUseId, revision] as const,
@@ -267,6 +269,10 @@ export function useRecentChats() {
  * revision: a card that scrolls away and back (rows remount) reads it from
  * cache instead of refetching, and a new revision — the agent made another
  * call, or finished — fetches once while the previous steps stay on screen.
+ *
+ * A new revision asks only for the steps after the ones an earlier revision
+ * holds, and shares those with it: with all their output they are most of a
+ * long transcript, and would otherwise be read and sent again on every step.
  */
 export function useSubagentTranscript(
   chatId: number | undefined,
@@ -276,14 +282,21 @@ export function useSubagentTranscript(
 ): SubagentTranscript | undefined {
   // The transcript is on the machine of the tab asking.
   const chatApi = useChatApi()
+  const queryClient = useQueryClient()
   const chat = useChatRef(chatId) ?? { chatId: 0 }
   const { data } = useQuery({
     queryKey: chatHistoryKeys.subagentTranscript(chat, toolUseId ?? '', revision),
     queryFn: async (): Promise<SubagentTranscript> => {
-      const result = await chatApi.aiSubagentTranscript(chatId!, toolUseId!)
+      const [latest] = queryClient
+        .getQueryCache()
+        .findAll({ queryKey: chatHistoryKeys.subagentTranscripts(chat, toolUseId!) })
+        .map((query) => query.state as { data?: SubagentTranscript; dataUpdatedAt: number })
+        .sort((a, b) => b.dataUpdatedAt - a.dataUpdatedAt)
+      const known = latest?.data?.steps ?? []
+      const result = await chatApi.aiSubagentTranscript(chatId!, toolUseId!, lastSettledStep(known))
       // Not written yet: the next revision tries again.
       if (result.error) throw new Error(result.error)
-      return { steps: result.steps, finished: result.finished }
+      return withTranscriptUpdate(known, result)
     },
     enabled: enabled && chatId != null && !!toolUseId,
     staleTime: Infinity,

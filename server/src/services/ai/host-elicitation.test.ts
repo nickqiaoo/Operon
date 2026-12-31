@@ -1,12 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import { requestOperonElicitation, shouldAutoReviewBrowserOrigin } from './host-elicitation.js'
 
-const { getChatMeta, getChat } = vi.hoisted(() => ({
-  getChatMeta: vi.fn(),
-  getChat: vi.fn().mockReturnValue({ messages: [] }),
-}))
+const { getChatMeta, findLastChatMessage } = vi.hoisted(() => ({ getChatMeta: vi.fn(), findLastChatMessage: vi.fn() }))
 vi.mock('./state.js', () => ({
-  getChatHistoryService: () => ({ getChatMeta, getChat }),
+  getChatHistoryService: () => ({ getChatMeta }),
+  getChatStorage: () => ({ findLastChatMessage }),
 }))
 
 const request = {
@@ -20,7 +18,7 @@ const request = {
 describe('Browser Use auto review', () => {
   it('does not grant browser access from a generated schedule title without an approval stream', async () => {
     getChatMeta.mockReturnValueOnce({ metadata: { externalAgent: { worker: 'scheduled' } } })
-    getChat.mockReturnValue({ messages: [{ role: 'user', content: 'Scheduled task "Bilibili news"' }] })
+    findLastChatMessage.mockReturnValue({ role: 'user', content: 'Scheduled task "Bilibili news"' })
     await expect(requestOperonElicitation(15, request)).resolves.toEqual({ action: 'cancel' })
   })
 

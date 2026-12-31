@@ -35,11 +35,11 @@ export interface HeadlessRunResult {
   error?: string
 }
 
-// Providers name MCP tools differently — `mcp__memory__memory_upsert` (Claude),
-// `memory_memory_upsert` (OpenCode), bare `memory_upsert` — so match the suffix.
+// Providers name MCP tools differently — `mcp__memory__memory_write` (Claude),
+// `memory_memory_write` (OpenCode), bare `memory_write` — so match the suffix.
 // Only used to log the calls; writes are counted from the database by the
 // extractor (see countRunWrites), never inferred from the stream.
-const MEMORY_TOOL_PATTERN = /memory_(search|get|upsert|timeline)$/
+const MEMORY_TOOL_PATTERN = /memory_(search|history|write)$/
 
 function isMemoryTool(name: string | undefined): boolean {
   return !!name && MEMORY_TOOL_PATTERN.test(name)

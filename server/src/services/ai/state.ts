@@ -22,7 +22,7 @@ import { getCodexToggles } from '../codex-toggles.js'
 import { onChatTurnStatus } from './chat-turn-lifecycle.js'
 import { operonAgent } from '../operon-runtime/index.js'
 import { resolvePassiveApproval } from '../operon-runtime/passive-observer.js'
-import { withAgentPrompts } from './agent-prompts.js'
+import { withAgentPrompts } from './with-agent-prompts.js'
 import type { WorkspaceChatContextStorage } from '../workspace-assistant.js'
 import type { ChatStorageAdapter, NotificationStorageAdapter } from '../../storage/interface.js'
 

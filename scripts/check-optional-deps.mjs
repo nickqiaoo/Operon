@@ -1,7 +1,7 @@
 /**
  * Preflight for the Electron packaging chain.
  *
- * `sqlite-vec` and `node-llama-cpp` are optionalDependencies, so npm skips them
+ * The packages behind memory are optionalDependencies, so npm skips them
  * *silently* when their install fails — `npm install` still exits 0. Nothing
  * downstream notices either: electron-builder collects whatever is actually in
  * node_modules, and a missing optional package is simply absent from the
@@ -12,7 +12,7 @@
  * MODULE_NOT_FOUND on the user's machine. This turns that into a build-time
  * failure instead.
  *
- * Both packages split into a JS entry package plus a per-platform binary
+ * `sqlite-vec` and `node-llama-cpp` split into a JS entry package plus a per-platform binary
  * package, and both halves are required at runtime — the entry package is what
  * `sqlite-vec-store.ts` / `local-llm.ts` import, the platform package carries
  * the .dylib / .node they load. Check both.
@@ -76,7 +76,9 @@ const key = `${platform}-${arch}`
 // absence is unambiguously a broken install — hard failure.
 const entry = [
   { name: 'sqlite-vec', why: 'vector store entry point (getLoadablePath)' },
-  { name: 'node-llama-cpp', why: 'embedding + rerank runtime' },
+  { name: 'node-llama-cpp', why: 'embedding runtime' },
+  { name: 'onnxruntime-web', why: 'reranker runtime' },
+  { name: '@huggingface/tokenizers', why: 'reranker tokenizer' },
 ]
 
 // npm installs the host's binaries. Mac builds fetch target prebuilds in

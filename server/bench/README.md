@@ -2,7 +2,7 @@
 
 Runs the [mem0ai/memory-benchmarks](https://github.com/mem0ai/memory-benchmarks)
 suite (LOCOMO / LongMemEval / BEAM) against **xui's real memory stack** — the
-same engine, slug resolver, vector store, local Qwen3 embed/rerank, and hybrid
+same engine, vector store, local EmbeddingGemma 2 model, local reranker, and hybrid
 search the product uses — so you get scores directly comparable to mem0's.
 
 ## How it maps onto the benchmark
@@ -15,11 +15,11 @@ xui:
 |----------------|-----------------------|
 | `POST /memories` | Buffers the conversation turns (no write yet). |
 | `POST /search` (first one) | **Extracts** the whole buffered transcript into xui memory, then searches. |
-| `POST /search` (rest) | xui `memorySearch` (FTS + vector + RRF + Qwen3 rerank). |
+| `POST /search` (rest) | xui `memorySearch` (FTS + vector, fused by rank, then reranked). |
 
 **Extraction** runs through xui's **real agent runtime**: `extract.ts` drives
 `runHeadlessMemoryAgent` (the same driver the product's daily extractor uses) with
-xui's real extraction system prompt (`buildExtractSystemPrompt`) and the agent's
+xui's real extraction system prompt (`EXTRACTION_PROMPT`) and the agent's
 own memory_* tools (injected via the provider's normal session construction). Pick
 the agent with `BENCH_PROVIDER_ID` (e.g. `claude`); its CLI must be available and
 authed in this environment. Buffer-then-extract mirrors xui's real daily batch
@@ -35,14 +35,11 @@ sandbox — isolation needs no MCP-layer change.
 > **same** model (mem0 server `LLM_MODEL` / `BENCH_EXTRACT_MODEL`) rather than
 > citing mem0's published gpt-4o-mini numbers.
 
-> **Dedup happens at write time, not in a separate pass.** Duplicate pages are
-> reconciled inside `memory_upsert`: the engine probes for existing identities
-> and near-duplicates, then either creates a new page or returns `needs_reconcile`
-> to the extracting agent. The agent re-calls `memory_upsert` with
-> `decision.action="merge"` and a full merged truth, or `decision.action="create"`
-> for a genuinely new page. So the benchmark exercises the same write-time dedup
-> the product uses — there is no longer a Layer 2 "consolidate" pass to add as a
-> flush step (that layer was removed).
+> **Dedup happens at write time, not in a separate pass.** When memory already has a
+> fact close to the new one, `memory_write` writes nothing yet and shows it to the
+> extracting agent, which either replaces it (what it said becomes its history) or
+> says that the new one is true beside it. So the benchmark exercises the same
+> write-time dedup the product uses.
 
 ### Two numbers: product vs high-recall (`BENCH_EXTRACT_PROFILE`)
 
@@ -56,12 +53,12 @@ architecture *or* just a gated-out fact. So there are two distinct numbers:
 | `BENCH_EXTRACT_PROFILE` | What it measures | Compare to mem0? |
 |-------------------------|------------------|------------------|
 | `product` (default)     | xui's real, value-gated memory — the honest product number | apples-to-oranges (different coverage philosophy) |
-| `high-recall`           | xui's **architecture** (page/slug/truth/timeline model, slug resolver, hybrid retrieval, reranker) with the value gate lifted so coverage matches mem0 | yes — fair, coverage-neutralized |
+| `high-recall`           | xui's **architecture** (facts with their history, hybrid retrieval) with the value gate lifted so coverage matches mem0 | yes — fair, coverage-neutralized |
 
 Both profiles run through the **same real agent, model, tools and engine** — the
 **only** difference is the system prompt's value gate. `high-recall` is **not** a
 port of mem0's extractor; it just appends an override that suspends the gate (keeps
-slug-by-identity, search-before-upsert, reason, reconcile decisions, and old→new transitions).
+pages by subject, search before writing, reasons and dates, and replacing what is no longer true).
 The **delta** between the two numbers is exactly the recall cost of the value gate
 on this benchmark — a useful product signal in itself.
 
@@ -125,7 +122,7 @@ Override the default to judge with OpenAI instead:
 
   Your real `~/.operon` data is never touched either way.
 - The only shared, **read-only** artifact is the local model cache
-  (`~/.operon/models`, ~1.2 GB Qwen3 embed+rerank) — not benchmark data.
+  (`~/.operon/models`, about 500 MB: EmbeddingGemma 2 and hs-rerank-1) — not benchmark data.
 
 ## Requirements
 
@@ -140,7 +137,7 @@ Override the default to judge with OpenAI instead:
   model `deepseek-v4-flash`). See [Judge](#judge) for why the judge runs on a
   separate model. Set `JUDGE_PROVIDER=openai JUDGE_MODEL=gpt-4o` to instead judge
   with the OpenAI key.
-- The local Qwen3 models auto-download to `~/.operon/models` on first
+- The local embedding model and reranker auto-download to `~/.operon/models` on first
   `/warmup` (already present if you've used xui memory).
 - The benchmark repo cloned somewhere (`BENCH_DIR`), with its Python deps:
   `pip install -r requirements.txt` (plus `pip install datasets` for BEAM).

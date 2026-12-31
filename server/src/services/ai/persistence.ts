@@ -4,7 +4,8 @@ import type { ChatMeta, ChatMetadata } from '../../types/chat.js'
 import { getChatStorage, getChatHistoryService } from './state.js'
 import { findLatestUserMessage } from './helpers.js'
 import type { SshEnvironmentRef } from '../../../../shared/ssh-environment.js'
-import { isSupersededPart, stripSupersededParts } from '../../../../shared/superseded-part.js'
+import { isSettledPart } from '../../../../shared/settled-part.js'
+import { stripSupersededParts } from '../../../../shared/superseded-part.js'
 
 /**
  * Remember the permission mode the person last sent with. The composer holds it
@@ -183,40 +184,11 @@ export const removeInjectedUserMessage = (chatId: number, messageId: string): vo
   if (chatId > 0) getChatHistoryService()?.deleteMessage(chatId, messageId)
 }
 
-/**
- * A part that will not change again in this turn. Once one is stored it is not
- * written again: a long reply is mostly finished tool calls, and rewriting them
- * on every checkpoint is what made saving a reply cost its whole size each time.
- * Anything not known to be final (data parts, which can be replaced by id; an
- * open text block; a tool waiting on approval) is rewritten on every save.
- */
-export const isSettledPart = (part: UIMessage['parts'][number]): boolean => {
-  if (isSupersededPart(part)) return false
-  switch (part.type) {
-    case 'text':
-    case 'reasoning':
-      return part.state === 'done'
-    case 'step-start':
-    case 'source-url':
-    case 'source-document':
-    case 'file':
-      return true
-    case 'dynamic-tool':
-      break
-    default:
-      if (!part.type.startsWith('tool-')) return false
-  }
-  const tool = part as { state?: string; preliminary?: boolean }
-  return (
-    (tool.state === 'output-available' && tool.preliminary !== true) ||
-    tool.state === 'output-error' ||
-    tool.state === 'output-denied'
-  )
-}
-
 export interface ReplyWriter {
   /** Save the reply as it stands: its first save adds it, later ones update it in place. */
   save(message: UIMessage): { saved: true; bytes: number } | { saved: false }
+  /** Positions of the parts saved in their final form. Kept up to date by every save. */
+  readonly settled: ReadonlySet<number>
 }
 
 /**
@@ -235,6 +207,7 @@ export function createReplyWriter(params: {
   const stored = new Set<number>()
 
   return {
+    settled: stored,
     save(message) {
       const chatHistoryService = getChatHistoryService()
       if (!chatHistoryService || params.chatId <= 0) return { saved: false }

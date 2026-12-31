@@ -12,7 +12,7 @@ vi.mock('./state.js', () => ({
   getSessionManager: () => ({ get: mocks.session }),
   getChatStorage: () => ({
     getChatMeta: () => ({}),
-    getChatEntry: () => ({ messages: [{ id: 'owner', role: 'user', parts: [] }] }),
+    findLastChatMessage: () => ({ id: 'owner', role: 'user', parts: [] }),
   }),
 }))
 vi.mock('./chat-flow.js', () => ({ runChatTurn: mocks.chat, ChatBusyError: mocks.ChatBusyError }))

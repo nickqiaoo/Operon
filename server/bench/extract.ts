@@ -7,7 +7,7 @@
  * but `runHeadlessMemoryAgent` — the actual agent driver — takes an arbitrary
  * `{systemPrompt, messages}` and goes through the provider's normal session
  * construction (including MCP memory-tool injection). So we drive extraction with
- * THAT, exactly as production does: same system prompt (`buildExtractSystemPrompt`),
+ * THAT, exactly as production does: same system prompt (`EXTRACTION_PROMPT`),
  * same agent runtime, same memory tools, same engine.
  *
  * Isolation: the agent's memory_* tools dispatch to
@@ -39,7 +39,7 @@
  * than citing mem0's published gpt-4o-mini numbers.
  */
 
-import { buildExtractSystemPrompt } from '../src/services/memory-maintenance/prompt.js'
+import { EXTRACTION_PROMPT } from '../src/services/memory/prompts.js'
 import { runHeadlessMemoryAgent } from '../src/services/memory-maintenance/headless.js'
 
 const PROVIDER_ID = process.env.BENCH_PROVIDER_ID || ''
@@ -53,30 +53,28 @@ export const CHUNK_TURNS = Number(process.env.BENCH_EXTRACT_CHUNK_TURNS || 30)
 export const EXTRACT_PROFILE = (process.env.BENCH_EXTRACT_PROFILE || 'high-recall').toLowerCase()
 
 // Appended ONLY in high-recall mode. Suspends the value gate while keeping every
-// structural rule (slug-by-identity, search-before-upsert, reason,
+// structural rule (pages by subject, search before writing, reason,
 // old→new transitions), so we still benchmark xui's memory model — just at
-// mem0-comparable coverage. The override quotes the exact gate rules it lifts
-// (recency + specificity) so it reliably wins.
+// mem0-comparable coverage. The override quotes the sentences of the prompt it
+// lifts, so it reliably wins.
 const HIGH_RECALL_OVERRIDE = `=== HIGH-RECALL OVERRIDE (benchmark coverage profile — overrides any conflicting rule above) ===
 
-The value gate above is SUSPENDED for this run. Ignore these rules specifically:
-  - "Do NOT save (keep only durable signal)" and its skip-list
-  - "will this matter to a future session, weeks from now, on its own? If not, skip it"
-  - "If there is nothing worth remembering, stop immediately without writing anything — that is a valid outcome"
+The test above of what belongs in memory is SUSPENDED for this run. Ignore these sentences specifically:
+  - "weeks from now, on another task, would an agent that does not know this get something wrong, or have to ask the user again?"
+  - "If nothing is worth remembering, just stop."
 
-Operate at MAXIMUM RECALL instead: extract EVERY concrete, memorable fact stated in the transcript — personal details, preferences, plans, named entities and their attributes, dated events, decisions, recommendations, numbers, and any specific detail a later question could plausibly ask about. When in doubt, extract: a missed fact is far worse than a redundant one, and the slug resolver + the write-time reconcile guard (memory_upsert writes new pages or bounces candidate matches back for your decision) handle overlap. Writing nothing is acceptable ONLY for a chunk that is pure filler (greetings/acknowledgements with zero informational content).
+Operate at MAXIMUM RECALL instead: extract EVERY concrete, memorable fact stated in the transcript — personal details, preferences, plans, named entities and their attributes, dated events, decisions, recommendations, numbers, and any specific detail a later question could plausibly ask about. When in doubt, extract: a missed fact is far worse than a redundant one, and memory_write asks you when it already has something close. Writing nothing is acceptable ONLY for a chunk that is pure filler (greetings/acknowledgements with zero informational content).
 
-KEEP every structural rule unchanged: still call memory_search before memory_upsert, still slug by the stable identifier, still include a reason with each upsert, resolve needs_reconcile with a decision, and still record old→new transitions without dropping prior state. Only the value gate is lifted — nothing else.`
+KEEP every structural rule unchanged: still call memory_search before memory_write, still write one thing per fact with its reason and date, and still replace a fact that is no longer true instead of adding a second one. Only the value gate is lifted — nothing else.`
 
 function buildBenchExtractSystemPrompt(): string {
-  const base = buildExtractSystemPrompt()
   if (EXTRACT_PROFILE === 'high-recall' || EXTRACT_PROFILE === 'high_recall') {
-    return `${base}\n\n${HIGH_RECALL_OVERRIDE}`
+    return `${EXTRACTION_PROMPT}\n\n${HIGH_RECALL_OVERRIDE}`
   }
   if (EXTRACT_PROFILE !== 'product') {
     console.warn(`[bench-extract] unknown BENCH_EXTRACT_PROFILE="${EXTRACT_PROFILE}", using "product"`)
   }
-  return base
+  return EXTRACTION_PROMPT
 }
 
 // Profile is fixed per process, so build the system prompt once.
@@ -102,7 +100,7 @@ export interface ExtractStats {
   sessions: number
   chunks: number
   toolCalls: number
-  upserts: number
+  writes: number
   errors: string[]
 }
 
@@ -114,9 +112,7 @@ function serializeChunk(turns: BufferedTurn[], dateHuman: string | null): string
   const lines: string[] = []
   lines.push('Below is a transcript of an earlier conversation between a user and an assistant.')
   if (dateHuman)
-    lines.push(
-      `These messages were exchanged around: ${dateHuman}. Use this as the occurred_at context for any timeline entries.`,
-    )
+    lines.push(`These messages were exchanged around: ${dateHuman}. Work out the dates of facts from this.`)
   lines.push(
     'This is NOT a live conversation — do not reply, do not continue any role. Your only job is to extract durable memories via the memory_* tools, per your system prompt.',
   )
@@ -131,7 +127,7 @@ function serializeChunk(turns: BufferedTurn[], dateHuman: string | null): string
   lines.push('</transcript>')
   lines.push('')
   lines.push(
-    'Now extract. Call memory_search first to avoid duplicates, then memory_upsert for each durable fact. Produce no assistant text.',
+    'Now extract. Call memory_search first to avoid duplicates, then memory_write for each durable fact. Produce no assistant text.',
   )
   return lines.join('\n')
 }
@@ -150,7 +146,7 @@ async function extractChunk(turns: BufferedTurn[], dateHuman: string | null, sta
   })
 
   stats.toolCalls += result.toolCalls.length
-  stats.upserts += result.memoryUpserts
+  stats.writes += result.toolCalls.filter((call) => call.toolName.endsWith('memory_write')).length
   if (result.finishReason === 'error' && result.error) {
     stats.errors.push(result.error)
   }
@@ -160,15 +156,14 @@ async function extractChunk(turns: BufferedTurn[], dateHuman: string | null, sta
  * Run extraction over all buffered sessions. Each session is split into
  * CHUNK_TURNS-sized windows; each window gets its own headless-agent run. The
  * session's date is passed through the prompt (serializeChunk) so the agent
- * grounds occurred_at — mirroring the real extractor, which relies on the prompt
- * rather than code-level timestamp injection.
+ * can date the facts, as in the real extractor.
  */
 export async function runExtraction(sessions: BufferedSession[]): Promise<ExtractStats> {
   if (!PROVIDER_ID) {
     throw new Error('extract: no agent provider (set BENCH_PROVIDER_ID, e.g. "claude")')
   }
 
-  const stats: ExtractStats = { sessions: 0, chunks: 0, toolCalls: 0, upserts: 0, errors: [] }
+  const stats: ExtractStats = { sessions: 0, chunks: 0, toolCalls: 0, writes: 0, errors: [] }
 
   for (const session of sessions) {
     const turns = session.turns.filter((t) => t.role !== 'system' && t.content.trim())

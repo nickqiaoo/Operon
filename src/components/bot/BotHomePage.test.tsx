@@ -354,6 +354,18 @@ it('swipes out of a file preview before leaving the worker conversation', async 
   expect(get('work-row-9')).toBeTruthy()
 })
 
+it('leaves an expanded worker on a phone to the title bar, without a second back row', async () => {
+  useNavigationStore
+    .getState()
+    .showMain({ ...owner, nodeId: air, thread: { chatId: 9, title: 'Notes', providerId: 'codex' } })
+  await act(async () => root.render(<PhoneBot preview={false} close={vi.fn()} />))
+  await settle()
+  const thread = get('expanded-thread')!
+  expect(thread.querySelectorAll(`[data-chat="chat:${air}:9"]`)).toHaveLength(1)
+  expect(get('header-coordinator-origin')).toBeNull()
+  expect(thread.textContent).not.toContain('Notes')
+})
+
 it('expands a worker inside the same Bot without duplicating the chat or opening a repository tab', async () => {
   await render()
   await settle()

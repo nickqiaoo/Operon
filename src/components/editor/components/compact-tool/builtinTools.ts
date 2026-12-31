@@ -55,6 +55,7 @@ const m = defineMessages({
   scheduleRun: { id: 'editor.tool.builtin.scheduleRun', defaultMessage: 'Run schedule now' },
   workflowRun: { id: 'editor.tool.builtin.workflowRun', defaultMessage: 'Run workflow' },
   memorySearch: { id: 'editor.tool.builtin.memorySearch', defaultMessage: 'Search memory' },
+  memoryHistory: { id: 'editor.tool.builtin.memoryHistory', defaultMessage: 'Check memory history' },
   memorySave: { id: 'editor.tool.builtin.memorySave', defaultMessage: 'Save memory' },
   uiGuide: { id: 'editor.tool.builtin.uiGuide', defaultMessage: 'Read UI guide' },
   htmlRender: { id: 'editor.tool.builtin.htmlRender', defaultMessage: 'Render page' },
@@ -142,7 +143,10 @@ const CURRENT_SERVERS: Readonly<Record<string, ServerSpec>> = {
     icon: BrainIcon,
     tools: {
       memory_search: tool(m.memorySearch, 'query'),
-      memory_upsert: tool(m.memorySave, 'title', 'name', 'content'),
+      memory_history: tool(m.memoryHistory),
+      memory_write: tool(m.memorySave, 'fact'),
+      // Chats from before memory held facts.
+      memory_upsert: tool(m.memorySave, 'content'),
     },
   },
   visual: {

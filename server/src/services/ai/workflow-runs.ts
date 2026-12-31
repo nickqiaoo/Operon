@@ -28,6 +28,7 @@ import {
 } from '../workflow/store.js'
 import { VIEW_EXCLUDED_KINDS } from '../workflow/events.js'
 import { readAgentChatChunks } from '../workflow/agent-chats.js'
+import { outlineChunks } from './reply-outline.js'
 import type { WorkflowRunView } from '../workflow/types.js'
 
 export type { WorkflowRunView }
@@ -65,7 +66,8 @@ export function getWorkflowAgentChunks(
 ): { chunks: unknown[]; truncated: boolean } {
   const chatIds = readRunView(runId)?.agents.find((agent) => agent.index === agentIndex)?.chatIds
   if (chatIds?.length) return { chunks: readAgentChatChunks(chatIds, options), truncated: false }
-  return readAgentChunks(runId, agentIndex)
+  const recorded = readAgentChunks(runId, agentIndex)
+  return { ...recorded, chunks: outlineChunks(recorded.chunks) }
 }
 
 export function listWorkflowRuns(limit = 50): WorkflowRunView[] {

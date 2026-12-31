@@ -34,6 +34,9 @@ const INTERNAL_TOOLS = new Set([HANDBACK_TOOL])
 /** `<sessionId>` → the directory holding its `subagents/`, once found. */
 const sessionDirs = new Map<string, string>()
 
+/** `<sessionId>:<toolUseId>` → the agent that call spawned, once found. It never changes. */
+const agentIds = new Map<string, string>()
+
 function claudeConfigDir(ctx: RuntimeContext): string {
   const configured = ctx.env().CLAUDE_CONFIG_DIR
   return configured || join(homedir(), '.claude')
@@ -118,8 +121,10 @@ export async function readClaudeSubagentTranscript(
 ): Promise<ClaudeSubagentTranscript | null> {
   const dir = await findSubagentsDir(ctx, sessionId)
   if (!dir) return null
-  const agentId = await findAgentId(dir, toolUseId)
+  const key = `${sessionId}:${toolUseId}`
+  const agentId = agentIds.get(key) ?? (await findAgentId(dir, toolUseId))
   if (!agentId) return null
+  agentIds.set(key, agentId)
 
   const messages = await getSubagentMessages(sessionId, agentId)
   const steps: ClaudeSubagentStep[] = []

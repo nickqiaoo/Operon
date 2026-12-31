@@ -159,11 +159,9 @@ describe('Coordinator session scope', () => {
   })
 
   it('keeps vector memory instructions out of every session', () => {
-    for (const privateMemory of [false, true]) {
-      const instructions = withStandingAgentInstructions('notes', privateMemory)
-      expect(instructions).not.toContain('memory_search')
-      expect(instructions).toContain('notes')
-    }
+    const instructions = withStandingAgentInstructions('notes')
+    expect(instructions).not.toContain('memory_search')
+    expect(instructions).toContain('notes')
   })
 })
 

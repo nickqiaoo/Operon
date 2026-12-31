@@ -18,7 +18,7 @@ import { useChangedFiles, useDiffBase } from '@/components/workspace-browser/use
 import { useFilePreviewDiffStore } from '@/stores/file-preview-diff-store'
 import type { LineStat } from '@/components/workspace-browser/tree-line-stats'
 import { TOOLBAR_ICON_BUTTON, TOOLBAR_ICON_BUTTON_ON } from '@/components/ui/toolbar-styles'
-import { PANEL_TAB_BUTTON_CLASS, PANEL_TAB_CLOSE_CLASS, panelTabClass } from '../tabs/tab-styles'
+import { PANEL_TAB_BUTTON_CLASS, PANEL_TAB_CLOSE_CLASS, PANEL_TAB_TITLE_CLASS, panelTabClass } from '../tabs/tab-styles'
 import type { PanelId } from '../tabs/types'
 
 interface WorkspaceBrowserTabProps {
@@ -427,7 +427,7 @@ function PreviewFileStrip({
               className={PANEL_TAB_BUTTON_CLASS}
             >
               <FileAppIcon name={name} className="h-3.5 w-3.5 shrink-0" />
-              <span className="min-w-0 truncate">{name}</span>
+              <span className={PANEL_TAB_TITLE_CLASS}>{name}</span>
               {parent != null && <span className="shrink-0 truncate text-muted-foreground">{parent}</span>}
             </button>
             <button

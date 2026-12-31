@@ -43,11 +43,16 @@ function textOf(message: unknown): string {
 
 /** What the last finished review in the conversation found. */
 export function readReviewReport(storage: ChatHistoryStorage, chatId: number): ReviewReport | null {
-  const messages = storage.getChatEntry(chatId)?.messages ?? []
-  for (const message of [...messages].reverse()) {
-    const report = lastReviewReport(textOf(message))
-    if (report) return report
-  }
+  let before: number | undefined
+  do {
+    // From the end, a few at a time: the report is in one of the last replies.
+    const page = storage.getChatMessages(chatId, { before, limit: 4 })
+    for (const message of [...(page?.messages ?? [])].reverse()) {
+      const report = lastReviewReport(textOf(message))
+      if (report) return report
+    }
+    before = page?.nextCursor
+  } while (before !== undefined)
   return null
 }
 

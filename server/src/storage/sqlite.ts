@@ -25,6 +25,7 @@ import type {
   ChatConfigPatch,
   ChatHistoryEntry,
   ChatHistoryListItem,
+  ChatMessageHead,
   ChatMeta,
   ChatMetadata,
   ChatType,
@@ -445,15 +446,8 @@ export class SqliteStorage
    * the rows a user abandons by quitting from accumulating forever.
    */
   private discardStaleSideChats(): void {
-    const result = this.db.prepare("DELETE FROM chats WHERE tp = 'side'").run()
-    if (result.changes > 0) {
-      // Messages are keyed by chat_id with no foreign keys, so they go separately.
-      this.db.prepare('DELETE FROM chat_messages WHERE chat_id NOT IN (SELECT id FROM chats)').run()
-      this.db.prepare('DELETE FROM chat_message_parts WHERE message_id NOT IN (SELECT id FROM chat_messages)').run()
-      this.db.prepare('DELETE FROM checkpoints WHERE chat_id NOT IN (SELECT id FROM chats)').run()
-      this.db.prepare('DELETE FROM turn_file_changes WHERE chat_id NOT IN (SELECT id FROM chats)').run()
-    }
-    this.db.exec('DELETE FROM chat_search WHERE rowid NOT IN (SELECT id FROM chat_message_parts)')
+    const stale = this.db.prepare("SELECT id FROM chats WHERE tp = 'side'").pluck().all() as number[]
+    this.db.transaction(() => stale.forEach((chatId) => this.removeChatRows(chatId)))()
   }
 
   private searchBatchTimer?: NodeJS.Immediate
@@ -505,8 +499,8 @@ export class SqliteStorage
     next()
   }
 
-  searchChats(query: string, limit?: number): ChatSearchResult[] {
-    return searchChats(this.db, query, limit)
+  searchChats(query: string, limit?: number, signal?: AbortSignal): Promise<ChatSearchResult[]> {
+    return searchChats(this.db, query, limit, signal)
   }
 
   /** Expose the underlying database for direct queries (e.g. embedding system). */
@@ -594,6 +588,23 @@ export class SqliteStorage
     return { ...meta, messages: this.assembleMessages(rows) }
   }
 
+  findLastChatMessage(chatId: number, match: (head: ChatMessageHead) => boolean): unknown {
+    const rows = this.db
+      .prepare('SELECT id, head FROM chat_messages WHERE chat_id = ? ORDER BY message_index DESC')
+      .iterate(chatId) as IterableIterator<MessageHeadRow>
+    let found: MessageHeadRow | undefined
+    for (const row of rows) {
+      if (!match(JSON.parse(row.head) as ChatMessageHead)) continue
+      found = row
+      break
+    }
+    return found && this.assembleMessages([found])[0]
+  }
+
+  countChatMessages(chatId: number): number {
+    return this.db.prepare('SELECT COUNT(*) FROM chat_messages WHERE chat_id = ?').pluck().get(chatId) as number
+  }
+
   // Read only call records. Regular turns should never load all tool output to find pending voice context.
   getVoiceCalls(chatId: number): unknown[] {
     const rows = this.db
@@ -615,10 +626,7 @@ export class SqliteStorage
     const exists = this.db.prepare('SELECT 1 FROM chats WHERE id = ?').get(chatId)
     if (!exists) return undefined
 
-    const totalRow = this.db.prepare('SELECT COUNT(*) as count FROM chat_messages WHERE chat_id = ?').get(chatId) as {
-      count: number
-    }
-    const total = totalRow.count
+    const total = this.countChatMessages(chatId)
 
     const limit = opts?.limit ?? 50
     const fetchLimit = limit + 1
@@ -643,6 +651,20 @@ export class SqliteStorage
     // nextCursor is the message_index of the first returned row (to pass as `before` for next page)
     const nextCursor = hasMore && messageRows.length > 0 ? messageRows[0].message_index : undefined
     return { messages: this.assembleMessages(messageRows), total, hasMore, nextCursor }
+  }
+
+  getChatMessageParts(
+    chatId: number,
+    uid: string,
+    positions: readonly number[],
+  ): Array<{ position: number; part: unknown }> {
+    const rows = this.db
+      .prepare(
+        `SELECT p.idx, p.payload FROM chat_messages m JOIN chat_message_parts p ON p.message_id = m.id
+         WHERE m.chat_id = ? AND m.uid = ? AND p.idx IN (SELECT value FROM json_each(?)) ORDER BY p.idx`,
+      )
+      .all(chatId, uid, JSON.stringify(positions)) as Array<{ idx: number; payload: string }>
+    return rows.map((row) => ({ position: row.idx, part: JSON.parse(row.payload) as unknown }))
   }
 
   /** The given messages in the given order, each with its parts put back in. */
@@ -987,22 +1009,31 @@ export class SqliteStorage
     return rows.map((row) => row.run_id)
   }
 
+  /**
+   * A chat and what is stored of it. By its own id throughout: "whatever no chat
+   * points to" reads every part there is, seconds in a large history. Search
+   * first, since its rows are found through the parts.
+   */
+  private removeChatRows(chatId: number): void {
+    this.db
+      .prepare(
+        'DELETE FROM chat_search WHERE rowid IN (SELECT p.id FROM chat_message_parts p JOIN chat_messages m ON m.id=p.message_id WHERE m.chat_id=?)',
+      )
+      .run(chatId)
+    this.db
+      .prepare('DELETE FROM chat_message_parts WHERE message_id IN (SELECT id FROM chat_messages WHERE chat_id = ?)')
+      .run(chatId)
+    this.db.prepare('DELETE FROM chat_messages WHERE chat_id = ?').run(chatId)
+    this.removeCheckpoints(chatId)
+    this.db.prepare('DELETE FROM chats WHERE id = ?').run(chatId)
+  }
+
   deleteChatEntry(chatId: number): void {
     if (this.getChatScope(chatId)) throw new Error('Managed chat cannot be deleted')
     const task = this.taskGetByConversation(chatId)
     const removed = this.db.transaction(() => {
       const link = this.coordinators.removeChatLinks(chatId)
-      this.db
-        .prepare(
-          'DELETE FROM chat_search WHERE rowid IN (SELECT p.id FROM chat_message_parts p JOIN chat_messages m ON m.id=p.message_id WHERE m.chat_id=?)',
-        )
-        .run(chatId)
-      this.db
-        .prepare('DELETE FROM chat_message_parts WHERE message_id IN (SELECT id FROM chat_messages WHERE chat_id = ?)')
-        .run(chatId)
-      this.db.prepare('DELETE FROM chat_messages WHERE chat_id = ?').run(chatId)
-      this.removeCheckpoints(chatId)
-      this.db.prepare('DELETE FROM chats WHERE id = ?').run(chatId)
+      this.removeChatRows(chatId)
       return link
     })()
     if (removed) this.coordinators.publish({ type: 'links-changed', ...removed })

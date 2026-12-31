@@ -6,6 +6,8 @@ import {
   SqliteVecStore,
   getLocalLLM,
 } from '../services/vector/index.js'
+import { getRerankerStatus, isRerankerDownloading, stopReranker } from '../services/vector/reranker.js'
+import { startVectorSearch } from '../services/memory/index.js'
 
 export function embeddingConfigRoutes() {
   const router = new Hono()
@@ -21,24 +23,17 @@ export function embeddingConfigRoutes() {
 
     // Handle enable/disable transitions
     if (updated.enabled && !prevConfig.enabled) {
-      // Enabling: init the vector store + start model download in background
-      if (!SqliteVecStore.getInstance()) {
-        SqliteVecStore.init()
-      }
-      const llm = getLocalLLM()
-      llm.pullModels().catch((err) => {
-        console.error('[Embedding] Model download failed:', err)
+      startVectorSearch().catch((err) => {
+        console.error('[Embedding] Vector search failed to start:', err)
       })
     } else if (!updated.enabled && prevConfig.enabled) {
       const store = SqliteVecStore.getInstance()
       if (store) store.close()
       // The config is already off, so no new searches can enqueue inference.
       // Wait for in-flight work before releasing the native contexts and models.
-      await getLocalLLM()
-        .unloadModels()
-        .catch((err) => {
-          console.error('[Embedding] Model unload failed:', err)
-        })
+      await Promise.all([getLocalLLM().unloadModels(), stopReranker()]).catch((err) => {
+        console.error('[Embedding] Model unload failed:', err)
+      })
     }
 
     return c.json(updated)
@@ -48,15 +43,19 @@ export function embeddingConfigRoutes() {
     try {
       const llm = getLocalLLM()
       const status = await llm.getStatus()
-      return c.json(status)
+      return c.json({
+        ...status,
+        models: { ...status.models, rerank: getRerankerStatus() },
+        downloading: status.downloading || isRerankerDownloading(),
+      })
     } catch (err) {
       return c.json({
         gpuType: false,
         gpuDevices: [],
         cpuCores: 0,
         models: {
-          embed: { name: 'Qwen3-Embedding-0.6B', uri: '', downloaded: false, sizeBytes: 0 },
-          rerank: { name: 'Qwen3-Reranker-0.6B', uri: '', downloaded: false, sizeBytes: 0 },
+          embed: { name: 'EmbeddingGemma 2', uri: '', downloaded: false, sizeBytes: 0 },
+          rerank: getRerankerStatus(),
         },
         downloading: false,
         error: err instanceof Error ? err.message : 'Unknown error',
@@ -66,39 +65,18 @@ export function embeddingConfigRoutes() {
 
   router.post('/test', async (c) => {
     const { text } = await c.req.json<{ text?: string }>()
-    const embedding = await generateEmbedding(text || 'Hello world')
-    const dimensions = embedding?.length ?? 0
-
-    // Auto-save detected dimensions and reinitialize vector store if changed
-    if (embedding && dimensions > 0) {
-      const current = getEmbeddingConfig()
-      if (current.dimensions !== dimensions) {
-        updateEmbeddingConfig({ dimensions })
-        const store = SqliteVecStore.getInstance()
-        if (store) {
-          store.close()
-          SqliteVecStore.init()
-        }
-      }
-    }
-
+    const embedding = await generateEmbedding(text || 'Hello world', 'document')
     return c.json({
       success: embedding !== null,
-      dimensions,
+      dimensions: embedding?.length ?? 0,
     })
   })
 
-  router.post('/download', async (c) => {
-    try {
-      const llm = getLocalLLM()
-      // Start download in background
-      llm.pullModels().catch((err) => {
-        console.error('[Embedding] Model download failed:', err)
-      })
-      return c.json({ started: true })
-    } catch (err) {
-      return c.json({ started: false, error: err instanceof Error ? err.message : 'Unknown error' }, 500)
-    }
+  router.post('/download', (c) => {
+    startVectorSearch().catch((err) => {
+      console.error('[Embedding] Model download failed:', err)
+    })
+    return c.json({ started: true })
   })
 
   return router

@@ -74,39 +74,36 @@ function dataPartKey(chunk: UIMessageChunk): string | undefined {
 
 type Mutable = Record<string, unknown>
 
-/** Text/reasoning part key for tracking slots that may be superseded on retry. */
-function revocablePartKey(chunk: UIMessageChunk): string | undefined {
-  switch (chunk.type) {
-    case 'text-start':
-    case 'text-delta':
-    case 'text-end':
-      return `text:${chunk.id}`
-    case 'reasoning-start':
-    case 'reasoning-delta':
-    case 'reasoning-end':
-      return `reasoning:${chunk.id}`
-    default:
-      return undefined
-  }
+/** One part of the assembled message, as the chunks kept for it. */
+interface FoldedPart {
+  /** Indices into `slots`. */
+  slots: number[]
+  /** A text or reasoning part whose end has not come. */
+  open: boolean
+  /** A step boundary. The SDK looks for a tool call within the current step first, so a reader needs all of them. */
+  boundary: boolean
 }
 
 export class ChunkFold {
   /** Folded chunks in stream order; null where a chunk was superseded. Owned copies — never shared out. */
   private slots: Array<UIMessageChunk | null> = []
+  /** The part each slot belongs to; -1 for a chunk about the message as a whole. */
+  private slotParts: number[] = []
+  /** The parts these chunks build, in the order the SDK adds them to the message. */
+  private parts: FoldedPart[] = []
   private openDeltas = new Map<string, number>()
-  private partSlots = new Map<string, number[]>()
   private preliminaryOutputs = new Map<string, number>()
   private dataParts = new Map<string, number>()
+  private openBlocks = new Map<string, number>()
+  private toolParts = new Map<string, number>()
+  private approvals = new Map<string, number>()
+  private stepStart = -1
+  /** A retry took parts back, so positions counted here no longer match those saved earlier. */
+  private retracted = false
 
-  private trackSlot(key: string | undefined, index: number): void {
-    if (!key) return
-    const list = this.partSlots.get(key)
-    if (list) list.push(index)
-    else this.partSlots.set(key, [index])
-  }
-
-  add(chunk: UIMessageChunk): void {
-    const revocableKey = revocablePartKey(chunk)
+  /** Add the next chunk. Returns the part it belongs to, -1 for the message as a whole. */
+  add(chunk: UIMessageChunk): number {
+    const part = this.partOf(chunk)
     const delta = deltaTarget(chunk)
     if (delta) {
       const piece = (chunk as Mutable)[delta.field]
@@ -117,27 +114,22 @@ export class ChunkFold {
         // The SDK keeps the latest provider metadata a delta carries.
         const providerMetadata = (chunk as Mutable).providerMetadata
         if (providerMetadata != null) slot.providerMetadata = providerMetadata
-        return
+        return part
       }
-      const slotIndex = this.slots.length
-      this.openDeltas.set(delta.key, slotIndex)
-      this.trackSlot(revocableKey, slotIndex)
-      this.slots.push({ ...chunk })
-      return
+      this.openDeltas.set(delta.key, this.slots.length)
+      this.push(chunk, part)
+      return part
     }
 
     const boundary = boundaryKey(chunk)
     if (boundary) this.openDeltas.delete(boundary)
 
-    if ((chunk.type === 'text-end' || chunk.type === 'reasoning-end') && revocableKey) {
-      const slots = this.partSlots.get(revocableKey)
-      this.partSlots.delete(revocableKey)
-      if (isSupersededPart(chunk)) {
-        if (slots) {
-          for (const slotIndex of slots) this.slots[slotIndex] = null
-        }
-        return
+    if ((chunk.type === 'text-end' || chunk.type === 'reasoning-end') && isSupersededPart(chunk)) {
+      if (part !== -1) {
+        for (const slot of this.parts[part]!.slots) this.slots[slot] = null
+        this.retracted = true
       }
+      return part
     }
 
     if (isToolOutput(chunk)) {
@@ -155,15 +147,108 @@ export class ChunkFold {
       const index = this.dataParts.get(dataKey)
       if (index !== undefined) {
         this.slots[index] = { ...chunk }
-        return
+        return part
       }
       this.dataParts.set(dataKey, this.slots.length)
     }
 
-    if (chunk.type === 'text-start' || chunk.type === 'reasoning-start') {
-      this.trackSlot(revocableKey, this.slots.length)
-    }
+    this.push(chunk, part)
+    return part
+  }
+
+  private push(chunk: UIMessageChunk, part: number): void {
+    if (part !== -1) this.parts[part]!.slots.push(this.slots.length)
     this.slots.push({ ...chunk })
+    this.slotParts.push(part)
+  }
+
+  private newPart(kind: Partial<Pick<FoldedPart, 'open' | 'boundary'>> = {}): number {
+    return this.parts.push({ slots: [], open: false, boundary: false, ...kind }) - 1
+  }
+
+  /**
+   * The part of the message a chunk changes, opened if the chunk is the one that
+   * adds it. The same rules as the SDK's `processUIMessageStream`: that is what
+   * makes a position here the position in the saved message.
+   */
+  private partOf(chunk: UIMessageChunk): number {
+    switch (chunk.type) {
+      case 'text-start':
+      case 'reasoning-start': {
+        const part = this.newPart({ open: true })
+        this.openBlocks.set(boundaryKey(chunk)!, part)
+        return part
+      }
+      case 'text-delta':
+      case 'reasoning-delta':
+        return this.openBlocks.get(deltaTarget(chunk)!.key) ?? -1
+      case 'text-end':
+      case 'reasoning-end': {
+        const key = boundaryKey(chunk)!
+        const part = this.openBlocks.get(key) ?? -1
+        if (part !== -1) this.parts[part]!.open = false
+        this.openBlocks.delete(key)
+        return part
+      }
+      case 'start-step':
+        this.stepStart = this.newPart({ boundary: true })
+        return this.stepStart
+      case 'tool-input-start':
+      case 'tool-input-available':
+      case 'tool-input-error': {
+        // Another call under an id already used in an earlier step is a part of its own.
+        const known = this.toolParts.get(chunk.toolCallId)
+        if (known !== undefined && known > this.stepStart) return known
+        const part = this.newPart()
+        this.toolParts.set(chunk.toolCallId, part)
+        return part
+      }
+      case 'tool-approval-request': {
+        const part = this.toolParts.get(chunk.toolCallId) ?? -1
+        if (part !== -1) this.approvals.set(chunk.approvalId, part)
+        return part
+      }
+      case 'tool-approval-response':
+        return this.approvals.get(chunk.approvalId) ?? -1
+      case 'tool-input-delta':
+      case 'tool-output-available':
+      case 'tool-output-error':
+      case 'tool-output-denied':
+        return this.toolParts.get(chunk.toolCallId) ?? -1
+      case 'file':
+      case 'reasoning-file':
+      case 'source-url':
+      case 'source-document':
+      case 'custom':
+        return this.newPart()
+      default: {
+        if (!chunk.type.startsWith('data-') || (chunk as { transient?: unknown }).transient === true) return -1
+        const key = dataPartKey(chunk)
+        const slot = key === undefined ? undefined : this.dataParts.get(key)
+        return slot === undefined ? this.newPart() : this.slotParts[slot]!
+      }
+    }
+  }
+
+  /** How many parts the reply has. */
+  get partCount(): number {
+    return this.retracted
+      ? this.parts.filter((part) => part.slots.some((slot) => this.slots[slot])).length
+      : this.parts.length
+  }
+
+  /**
+   * The parts a reader may take from the saved message instead: `isSaved` says
+   * whether a position is there in its final form. None once a retry took a part
+   * back, which moved every position after it.
+   */
+  savedParts(isSaved: (position: number) => boolean): Set<number> {
+    const saved = new Set<number>()
+    if (this.retracted) return saved
+    this.parts.forEach((part, position) => {
+      if (!part.boundary && !part.open && isSaved(position)) saved.add(position)
+    })
+    return saved
   }
 
   /**
@@ -171,9 +256,19 @@ export class ChunkFold {
    * returns, and a reader still holding the copy must not see text it will
    * also receive as a later delta.
    */
-  chunks(): UIMessageChunk[] {
+  chunks(without?: ReadonlySet<number>): UIMessageChunk[] {
     const out: UIMessageChunk[] = []
-    for (const slot of this.slots) if (slot) out.push({ ...slot })
+    this.slots.forEach((slot, index) => {
+      if (slot && !without?.has(this.slotParts[index]!)) out.push({ ...slot })
+    })
     return out
+  }
+
+  /** One part's chunks, as copies. */
+  partChunks(part: number): UIMessageChunk[] {
+    return this.parts[part]!.slots.flatMap((slot) => {
+      const chunk = this.slots[slot]
+      return chunk ? [{ ...chunk }] : []
+    })
   }
 }

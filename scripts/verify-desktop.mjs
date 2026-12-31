@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { createReadStream, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import yaml from 'js-yaml'
+import { RERANKER_FILES } from './reranker-files.mjs'
 
 const win = process.platform === 'win32'
 const version = JSON.parse(readFileSync('package.json', 'utf8')).version
@@ -30,6 +31,7 @@ required(join(modules, '@lydell', 'node-pty', 'index.js'))
 const pty = join(modules, '@lydell', 'node-pty-' + process.platform + '-x64')
 for (const binary of win ? ['conpty.node', 'conpty_console_list.node'] : ['pty.node']) required(join(pty, binary))
 required(join(modules, 'sqlite-vec-' + platform + '-x64', win ? 'vec0.dll' : 'vec0.so'))
+for (const file of RERANKER_FILES) required(join(modules, file))
 if (win) {
   required(join(modules, '@lydell', 'node-pty', 'conpty_console_list_agent.js'))
   required(join(runtime, 'cua-driver-uia.exe'))

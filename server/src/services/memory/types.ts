@@ -1,87 +1,82 @@
 /**
- * Memory Framework types.
- * Shared types for the memory subsystem.
+ * Memory types.
+ *
+ * Memory is a set of facts. A fact is one thing that is true now; when it changes,
+ * what it said before becomes part of its past. Pages only group facts.
  */
 
-export type MemoryType = 'user' | 'entities' | 'events' | 'cases'
+/** The one page about the user themselves. Every other page is about something else. */
+export const USER_SLUG = 'user'
 
-export const MEMORY_TYPES: MemoryType[] = ['user', 'entities', 'events', 'cases']
-
-/**
- * Types an agent may write. `events` stays readable for pages that already
- * exist; a dated fact now goes on the timeline of whatever it happened to.
- */
-export const WRITABLE_MEMORY_TYPES: MemoryType[] = ['user', 'entities', 'cases']
-
-/** Singleton types are forced to slug `user` (see §3, rule 2). */
-export const SINGLETON_TYPES: ReadonlySet<MemoryType> = new Set<MemoryType>(['user'])
-
-export const SINGLETON_SLUG = 'user'
+/** How a fact says which conversation it came from. */
+export function chatMemorySource(chatId: number): string {
+  return `chat:${chatId}`
+}
 
 export interface MemoryPage {
-  type: MemoryType
   slug: string
-  truth: string
-  revision: number
+  /** What the page is for, in one line. Empty when nobody said. */
+  about: string
+  updated_at: number
+  /** The folder this page is in, or null. One level only. A page with pages in it is a folder and holds no facts. */
+  parent: string | null
+}
+
+/** A page in a listing, with how many facts it holds. */
+export interface MemoryPageSummary extends MemoryPage {
+  facts: number
+}
+
+/** What a fact says, or said. */
+interface FactStatement {
+  text: string
+  /** Why it is so, or why it changed to this: ideally the user's own words. */
+  reason: string | null
+  /** Where it was written from, e.g. "chat:123". */
+  source: string | null
+  /** The day it became true (epoch ms). NULL = unknown. */
+  since: number | null
+}
+
+export interface MemoryFact extends FactStatement {
+  id: number
+  page: string
+  created_at: number
   updated_at: number
 }
 
-export interface MemoryTimelineEntry {
+/** What a fact said before it changed. */
+export interface PastStatement extends FactStatement {
   id: number
-  page_type: MemoryType
-  page_slug: string
-  /** What happened / what changed — the incoming fact. Indexed for search. */
-  entry: string
-  /** The evidence the writer relied on (ideally the user's own words). Not indexed. */
-  reason: string | null
-  /** Where the write came from, e.g. "chat:123" / "assistant". Not indexed. */
-  source: string | null
-  occurred_at: number | null // NULL = event time unknown (use created_at for ordering)
-  created_at: number
+  fact_id: number
+  /** The day it stopped being true. NULL = unknown. */
+  until: number | null
+  /** Why it was replaced: the reason of what came after it. */
+  replaced_because: string | null
 }
 
-export interface TimelineInput {
-  entry: string
+/** A fact with everything it said before, oldest first. */
+export interface MemoryFactHistory extends MemoryFact {
+  past: PastStatement[]
+}
+
+/** One search result. */
+export interface MemoryFactHit {
+  fact: MemoryFact
+  /** How many times the fact has changed. */
+  changes: number
+  /** Set when an earlier statement is what matched. */
+  matched_past?: PastStatement
+  /** Relevance, 0 to 1. Unset when results were listed rather than ranked. */
+  score?: number
+  /** Set when nothing answers the query and this is only about the same thing. All hits of a search have it, or none. */
+  only_related?: true
+}
+
+/** What a write says. */
+export interface FactInput {
+  text: string
   reason?: string
   source?: string
-  occurred_at?: number
-}
-
-/** Result of `memory_search` (and the REST page read) — one page with attached timeline slice. */
-export interface MemoryPageResult {
-  type: MemoryType
-  slug: string
-  truth: string
-  revision: number
-  updated_at: number
-  /**
-   * Relevance of this page to the query. Cross-encoder score (plus entity
-   * boost) when the reranker ran, RRF fusion score on the degraded path — the
-   * two are not on a comparable scale, so treat it as an ordering signal
-   * within one response, never as an absolute threshold across responses.
-   *
-   * Optional because the engine's non-search readers (`memory_get`, timeline
-   * paging) build the same shape without ranking anything.
-   */
-  score?: number
-  timeline: Array<{
-    id: number
-    occurred_at: number | null // NULL = event time unknown
-    entry: string
-    /** Evidence behind the entry. Shown in the settings UI; left out of the model-facing search result. */
-    reason: string | null
-    matched: boolean
-    /** Fusion score of this entry for the query. Unset when the entry was not ranked. */
-    relevance?: number
-  }>
-}
-
-export interface UpsertResult {
-  type: MemoryType
-  slug: string
-  revision: number
-  /** True when the slug resolver merged into an existing page. */
-  merged: boolean
-  /** Only set when merged=true — the slug_hint the caller originally passed. */
-  merged_from?: string
+  since?: number
 }

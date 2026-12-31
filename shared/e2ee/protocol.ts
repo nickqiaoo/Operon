@@ -38,6 +38,12 @@ export interface SealedEnvelope {
   v: 1
   nonce: string
   ciphertext: string
+  /**
+   * On a request: its answer may be gzipped before it is sealed (sealed bytes no
+   * longer compress). Not covered by the AAD: a machine that does not know the
+   * field ignores it, and changing it on the way only garbles or enlarges the answer.
+   */
+  accept?: 'gzip'
 }
 
 export interface EncryptedStreamFrame extends SealedEnvelope {
@@ -192,7 +198,28 @@ export function decodeEnvelope(value: string): SealedEnvelope {
   if (parsed.v !== 1 || typeof parsed.nonce !== 'string' || typeof parsed.ciphertext !== 'string') {
     throw new Error('Invalid encrypted envelope')
   }
-  return { v: 1, nonce: parsed.nonce, ciphertext: parsed.ciphertext }
+  return {
+    v: 1,
+    nonce: parsed.nonce,
+    ciphertext: parsed.ciphertext,
+    ...(parsed.accept === 'gzip' && { accept: 'gzip' as const }),
+  }
+}
+
+const GZIP_SUFFIX = ';operon-encoding=gzip'
+
+/**
+ * The inner content type of a body gzipped before it was sealed. Said there
+ * because every frame's AAD covers it.
+ */
+export function gzippedContentType(contentType: string): string {
+  return contentType + GZIP_SUFFIX
+}
+
+/** `gzippedContentType` inverse. */
+export function readInnerContentType(value: string): { contentType: string; gzip: boolean } {
+  const gzip = value.endsWith(GZIP_SUFFIX)
+  return { contentType: gzip ? value.slice(0, -GZIP_SUFFIX.length) : value, gzip }
 }
 
 export function encodeStreamFrame(frame: EncryptedStreamFrame, framing: EncryptedResponseFraming): string {

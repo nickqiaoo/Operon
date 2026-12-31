@@ -12,19 +12,16 @@ import { getOperonHome } from '../../../../shared/operon-home.js'
  * The retrieval algorithm is unchanged. zvec was configured with
  * `ZVecIndexType.FLAT` — brute-force exact KNN, not ANN — and vec0 is likewise
  * brute-force exact. Cosine distances are numerically identical between the two
- * (same direction = 0, orthogonal = 1, opposite = 2, both normalise magnitude),
- * so the tuned thresholds downstream (`hybrid.ts` maxVectorDistance = 0.6,
- * `operations.ts` RECONCILE_DISTANCE = 0.35) carry over untouched.
+ * (same direction = 0, orthogonal = 1, opposite = 2, both normalise magnitude).
  *
- * There is no migration path from the old store, and none is needed: vectors
- * are derived data (FTS stays authoritative, see engine.ts), so a store that
- * starts empty simply refills itself on subsequent upserts.
+ * Vectors are derived data: a store made with another model is dropped and starts
+ * empty, and `MemoryEngine.syncVectors` fills it again from the memory tables.
  */
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import fs from 'node:fs'
 import Database from 'better-sqlite3'
-import { getEmbeddingConfig } from './embeddings.js'
+import { EMBED_DIMENSIONS, EMBED_SPACE } from './local-llm.js'
 
 // `sqlite-vec` is an optionalDependency and is required lazily, mirroring how
 // `local-llm.ts` handles `node-llama-cpp`: headless deploys install with
@@ -67,15 +64,15 @@ export interface SearchResult {
  */
 export interface VectorFilter {
   category?: string
-  scope?: string | string[]
 }
 
-const DEFAULT_EMBEDDING_DIMENSIONS = 1024
-
-function getConfiguredDimensions(): number {
-  const config = getEmbeddingConfig()
-  return config.dimensions || DEFAULT_EMBEDDING_DIMENSIONS
+/** Which vectors a store holds. Only vectors of one space can be compared. */
+export interface VectorSpace {
+  name: string
+  dimensions: number
 }
+
+const DEFAULT_SPACE: VectorSpace = { name: EMBED_SPACE, dimensions: EMBED_DIMENSIONS }
 
 /** SQLite writes two sidecar files in WAL mode; all three must go together. */
 function removeDatabaseFiles(dbPath: string): void {
@@ -95,13 +92,13 @@ export class SqliteVecStore {
   private static instance: SqliteVecStore | null = null
   private collections = new Map<string, Collection>()
 
-  private constructor() {
+  private constructor(private readonly space: VectorSpace) {
     fs.mkdirSync(VECTOR_DIR, { recursive: true })
   }
 
-  static init(): SqliteVecStore {
+  static init(space: VectorSpace = DEFAULT_SPACE): SqliteVecStore {
     if (!SqliteVecStore.instance) {
-      SqliteVecStore.instance = new SqliteVecStore()
+      SqliteVecStore.instance = new SqliteVecStore(space)
     }
     return SqliteVecStore.instance
   }
@@ -125,31 +122,34 @@ export class SqliteVecStore {
     return db
   }
 
-  private createSchema(db: Database.Database, dimension: number): void {
-    // `category` / `scope` are metadata columns (filterable, pushed into the
-    // KNN scan); `source_id` is auxiliary (`+`), returned but never filtered —
-    // filtering an auxiliary column is a hard error in vec0.
+  private createSchema(db: Database.Database): void {
+    // `category` is a metadata column (filterable, pushed into the KNN scan);
+    // `source_id` and `text_hash` are auxiliary (`+`), returned but
+    // never filtered — filtering an auxiliary column is a hard error in vec0.
     db.exec(`
       CREATE VIRTUAL TABLE ${TABLE} USING vec0(
         id         TEXT PRIMARY KEY,
-        embedding  FLOAT[${dimension}] distance_metric=cosine,
+        embedding  FLOAT[${this.space.dimensions}] distance_metric=cosine,
         category   TEXT,
-        scope      TEXT,
-        +source_id TEXT
+        +source_id TEXT,
+        +text_hash TEXT
       );
-      CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);
+      CREATE TABLE meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);
     `)
-    db.prepare('INSERT OR REPLACE INTO meta(k, v) VALUES (?, ?)').run('dimension', String(dimension))
+    const setMeta = db.prepare('INSERT INTO meta(k, v) VALUES (?, ?)')
+    setMeta.run('space', this.space.name)
+    // Versions before `space` only compare this one.
+    setMeta.run('dimension', String(this.space.dimensions))
   }
 
-  private storedDimension(db: Database.Database): number | null {
+  private isCurrentSpace(db: Database.Database): boolean {
     try {
-      const row = db.prepare('SELECT v FROM meta WHERE k = ?').get('dimension') as { v: string } | undefined
-      const parsed = row ? Number(row.v) : NaN
-      return Number.isFinite(parsed) && parsed > 0 ? parsed : null
+      const rows = db.prepare('SELECT k, v FROM meta').all() as { k: string; v: string }[]
+      const meta = new Map(rows.map((row) => [row.k, row.v]))
+      return meta.get('space') === this.space.name && meta.get('dimension') === String(this.space.dimensions)
     } catch {
-      // `meta` missing => pre-schema or corrupt file; treat as "unknown".
-      return null
+      // No `meta`: a new or unreadable file.
+      return false
     }
   }
 
@@ -158,31 +158,21 @@ export class SqliteVecStore {
     if (existing) return existing
 
     const dbPath = this.dbPath(collection)
-    const dimension = getConfiguredDimensions()
-
     let db = this.openDatabase(dbPath)
-    const stored = this.storedDimension(db)
-
-    if (stored === null) {
-      this.createSchema(db, dimension)
-    } else if (stored !== dimension) {
-      // vec0 fixes the vector width in the table definition, so a dimension
-      // change means rebuilding. The vectors are derived data — the next upsert
-      // re-embeds from the FTS-authoritative truth.
-      console.warn(
-        `[SqliteVecStore] Dimension mismatch for "${collection}" (stored=${stored}, configured=${dimension}), recreating`,
-      )
+    if (!this.isCurrentSpace(db)) {
+      // vec0 fixes the vector width in the table definition, and vectors of another
+      // model mean something else, so start over.
       db.close()
       removeDatabaseFiles(dbPath)
       db = this.openDatabase(dbPath)
-      this.createSchema(db, dimension)
+      this.createSchema(db)
     }
 
     const entry: Collection = {
       db,
-      insert: db.prepare(`INSERT INTO ${TABLE}(id, embedding, category, scope, source_id) VALUES (?, ?, ?, ?, ?)`),
+      insert: db.prepare(`INSERT INTO ${TABLE}(id, embedding, category, source_id, text_hash) VALUES (?, ?, ?, ?, ?)`),
       remove: db.prepare(`DELETE FROM ${TABLE} WHERE id = ?`),
-      fetchOne: db.prepare(`SELECT id, category, scope, source_id FROM ${TABLE} WHERE id = ?`),
+      fetchOne: db.prepare(`SELECT id, category, source_id FROM ${TABLE} WHERE id = ?`),
     }
     this.collections.set(collection, entry)
     return entry
@@ -201,15 +191,6 @@ export class SqliteVecStore {
       params.push(filter.category)
     }
 
-    const scope = filter?.scope
-    if (typeof scope === 'string' && scope) {
-      clauses.push('scope = ?')
-      params.push(scope)
-    } else if (Array.isArray(scope) && scope.length > 0) {
-      clauses.push(`scope IN (${scope.map(() => '?').join(', ')})`)
-      params.push(...scope)
-    }
-
     return { sql: clauses.length ? ` AND ${clauses.join(' AND ')}` : '', params }
   }
 
@@ -221,7 +202,7 @@ export class SqliteVecStore {
       // primary key, so upsert is delete-then-insert inside one transaction.
       col.db.transaction(() => {
         col.remove.run(id)
-        col.insert.run(id, vector, fields.category ?? '', fields.scope ?? '', fields.source_id ?? '')
+        col.insert.run(id, vector, fields.category ?? '', fields.source_id ?? '', fields.text_hash ?? '')
       })()
     } catch (err) {
       console.warn('[SqliteVecStore] Insert error:', err)
@@ -234,7 +215,7 @@ export class SqliteVecStore {
       const { sql, params } = this.buildFilter(filter)
       const rows = col.db
         .prepare(
-          `SELECT id, distance, category, scope, source_id FROM ${TABLE}
+          `SELECT id, distance, category, source_id FROM ${TABLE}
            WHERE embedding MATCH ? AND k = ?${sql}
            ORDER BY distance`,
         )
@@ -242,7 +223,6 @@ export class SqliteVecStore {
         id: string
         distance: number
         category: string
-        scope: string
         source_id: string
       }[]
 
@@ -250,7 +230,7 @@ export class SqliteVecStore {
         id: r.id,
         // `distance` keeps zvec's convention: cosine distance, lower is better.
         score: r.distance,
-        fields: { category: r.category, scope: r.scope, source_id: r.source_id },
+        fields: { category: r.category, source_id: r.source_id },
       }))
     } catch (err) {
       console.warn('[SqliteVecStore] Search error:', err)
@@ -269,15 +249,29 @@ export class SqliteVecStore {
   fetch(collection: string, id: string): SearchResult | null {
     try {
       const row = this.getOrCreateCollection(collection).fetchOne.get(id) as
-        { id: string; category: string; scope: string; source_id: string } | undefined
+        { id: string; category: string; source_id: string } | undefined
       if (!row) return null
       return {
         id: row.id,
         score: 0,
-        fields: { category: row.category, scope: row.scope, source_id: row.source_id },
+        fields: { category: row.category, source_id: row.source_id },
       }
     } catch (err) {
       console.warn('[SqliteVecStore] Fetch error:', err)
+      return null
+    }
+  }
+
+  /** Every stored id with the hash of the text it was made from. Null when the store cannot be read. */
+  textHashes(collection: string): Map<string, string> | null {
+    try {
+      const rows = this.getOrCreateCollection(collection).db.prepare(`SELECT id, text_hash FROM ${TABLE}`).all() as {
+        id: string
+        text_hash: string
+      }[]
+      return new Map(rows.map((row) => [row.id, row.text_hash]))
+    } catch (err) {
+      console.warn('[SqliteVecStore] List error:', err)
       return null
     }
   }

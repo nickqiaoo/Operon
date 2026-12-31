@@ -5,6 +5,8 @@ export interface RunningTurn {
   botId?: number
   /** null suppresses background checks in Focus, absent on older hosts. */
   workTitle?: string | null
+  /** Where it works; null outside any workspace. */
+  workspaceId?: number | null
   startedAt?: number | null
 }
 

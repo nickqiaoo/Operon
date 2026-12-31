@@ -12,6 +12,7 @@ import { normalizeToolState } from '../toolState'
 import { isWorkflowToolName } from '../workflowToolName'
 import { isCodeProgramTool } from '../codeProgram'
 import { isMonitorTool } from '../background-notice'
+import { isOpencodeSubtaskTool } from '../OpencodeSubtaskRenderer'
 
 const EXIT_PLAN_NAMES = new Set([
   'ExitPlanMode',
@@ -24,7 +25,7 @@ const EXIT_PLAN_NAMES = new Set([
 /**
  * Returns true for tools that should use compact single-line rendering.
  * Only excludes tools that have a dedicated renderer in MessagePartRenderer:
- * - Agent (has sub-agent rendering with child parts)
+ * - Agent, and OpenCode's `subagent` / `task` (have sub-agent rendering with child parts)
  * - Workflow (has WorkflowToolRenderer / live sub-agent progress)
  * - ExitPlanMode (has plan review UI)
  * - A task-creating call that succeeded (renders as a card linking to the task)
@@ -41,7 +42,7 @@ const EXIT_PLAN_NAMES = new Set([
 export function isCompactEligible(part: ToolPartLike & { state?: string }): boolean {
   const toolName = getToolDisplayName(part)
   if (EXIT_PLAN_NAMES.has(toolName)) return false
-  if (toolName === 'Agent') return false
+  if (toolName === 'Agent' || isOpencodeSubtaskTool(part)) return false
   // A watch outlives its call: folded into "Ran 3 commands", its "Watching" tail
   // would be out of sight. Still drawn by CompactToolCall, just on its own line.
   if (isMonitorTool(toolName)) return false

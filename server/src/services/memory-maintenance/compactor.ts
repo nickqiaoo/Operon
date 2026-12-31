@@ -1,11 +1,11 @@
 /**
  * Compress a UIMessage transcript for memory extraction.
  *
- * Raw chat transcripts can exceed 200k tokens because of tool-result
- * payloads (file reads, grep dumps, bash output). Those carry almost zero
- * signal for "what's worth remembering about the user". Stripping them
- * typically shrinks a transcript 5-10x while preserving user intent,
- * assistant decisions, and tool-call purpose.
+ * Raw chat transcripts can exceed 200k tokens because of tool payloads (file
+ * reads, grep dumps, bash output), which carry almost no signal for what is worth
+ * remembering about the user. So tool calls are left out, except the two kinds
+ * that do: what the chat itself wrote to memory, and what the user answered when
+ * the agent asked.
  */
 import type { ModelMessage } from 'ai'
 
@@ -13,14 +13,13 @@ interface UIMessagePart {
   type: string
   text?: string
   toolName?: string
-  toolCallId?: string
   input?: unknown
   output?: unknown
-  errorText?: string
   filename?: string
   mediaType?: string
   url?: string
   state?: string
+  data?: unknown
 }
 
 interface UIMessage {
@@ -30,20 +29,12 @@ interface UIMessage {
   metadata?: Record<string, unknown>
 }
 
-const BASH_RESULT_KEEP_THRESHOLD = 500
-const BASH_RESULT_HEAD_TAIL_CHARS = 200
-const TOOL_INPUT_TRUNCATE_CHARS = 200
-const MEMORY_TOOL_NAMES = new Set([
-  'memory_search',
-  'memory_get',
-  'memory_upsert',
-  'memory_timeline',
-  'mcp__memory__memory_search',
-  'mcp__memory__memory_get',
-  'mcp__memory__memory_upsert',
-  'mcp__memory__memory_timeline',
-])
-const READ_LIKE_TOOLS = new Set(['Read', 'Grep', 'Glob', 'LS', 'read', 'grep', 'glob', 'list'])
+const TOOL_TEXT_MAX_CHARS = 1000
+/**
+ * Providers name an MCP tool in their own way: `mcp__memory__memory_write`, `memory_memory_write`, `Run memory_search`.
+ * Transcripts from before facts have `memory_upsert`.
+ */
+const MEMORY_TOOL = /(?:^|[^a-zA-Z])memory_(search|history|write|upsert)$/
 
 function truncate(value: unknown, max: number): string {
   const str = typeof value === 'string' ? value : JSON.stringify(value ?? null)
@@ -51,94 +42,73 @@ function truncate(value: unknown, max: number): string {
   return `${str.slice(0, max)}…`
 }
 
-function summarizeBashOutput(output: unknown): string {
-  const text = typeof output === 'string' ? output : JSON.stringify(output ?? null)
-  if (text.length <= BASH_RESULT_KEEP_THRESHOLD) return text
-  const head = text.slice(0, BASH_RESULT_HEAD_TAIL_CHARS)
-  const tail = text.slice(-BASH_RESULT_HEAD_TAIL_CHARS)
-  const omitted = text.length - BASH_RESULT_HEAD_TAIL_CHARS * 2
-  return `${head}\n…[truncated ${omitted} chars]…\n${tail}`
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function isMemoryTool(toolName: string | undefined): boolean {
-  return !!toolName && MEMORY_TOOL_NAMES.has(toolName)
+/** Some providers report one question as two calls, and only one of them carries the answer. */
+function hasText(value: unknown): boolean {
+  if (typeof value === 'string') return value.trim().length > 0
+  return typeof value === 'object' && value !== null && Object.values(value).some(hasText)
 }
 
-function isReadLikeTool(toolName: string | undefined): boolean {
-  if (!toolName) return false
-  if (READ_LIKE_TOOLS.has(toolName)) return true
-  const lower = toolName.toLowerCase()
-  return lower.includes('read') || lower.includes('grep') || lower.includes('glob') || lower.includes('list')
+function compactTool(part: UIMessagePart): string | null {
+  if (part.state !== 'output-available') return null
+  const name = part.toolName ?? part.type.slice('tool-'.length)
+  const memoryTool = MEMORY_TOOL.exec(name)?.[1]
+  if (memoryTool) {
+    // What a search returned is in memory already and can be long; the call is enough.
+    return `[memory_${memoryTool} ${truncate(part.input, TOOL_TEXT_MAX_CHARS)}]`
+  }
+  if (isRecord(part.input) && Array.isArray(part.input.questions) && hasText(part.output)) {
+    const questions = truncate(part.input.questions, TOOL_TEXT_MAX_CHARS)
+    return `[asked the user ${questions}]\n[the user answered ${truncate(part.output, TOOL_TEXT_MAX_CHARS)}]`
+  }
+  return null
 }
 
-function compactPart(part: UIMessagePart): string | null {
+const FROM_AGENT_KEYS = ['externalAgentDispatch', 'externalAgentResult', 'externalAgentResults']
+const FROM_AGENT_NOTE = '(Written by another agent, not by the user.)'
+
+/** Agents hand work and results to each other as user messages. */
+function isFromAgent(message: UIMessage): boolean {
+  return FROM_AGENT_KEYS.some((key) => message.metadata?.[key])
+}
+
+interface InjectedInput {
+  id: string
+  text: string
+}
+
+/** A message sent while the reply was being written, at the point the agent read it. Null for automated notices. */
+function injectedInput(part: UIMessagePart): InjectedInput | null {
+  if (part.type !== 'data-injected-input' || !isRecord(part.data) || part.data.notice === true) return null
+  const { id, text } = part.data
+  return typeof id === 'string' && typeof text === 'string' ? { id, text } : null
+}
+
+function compactPart(part: UIMessagePart, agentMessageIds: ReadonlySet<string>): string | null {
   switch (part.type) {
     case 'text':
     case 'reasoning':
       return part.text ? part.text : null
 
-    case 'tool-input-available':
-    case 'dynamic-tool-input-available': {
-      const name = part.toolName ?? 'unknown-tool'
-      const inputStr = truncate(part.input, TOOL_INPUT_TRUNCATE_CHARS)
-      if (isMemoryTool(name)) return `[tool:${name} input=${inputStr}]`
-      return `[tool:${name} ${inputStr}]`
-    }
-
-    case 'tool-output-available':
-    case 'dynamic-tool-output-available': {
-      const name = part.toolName ?? ''
-      if (isMemoryTool(name)) {
-        return `[tool-result:${name} ${truncate(part.output, 400)}]`
-      }
-      if (isReadLikeTool(name)) {
-        const size = typeof part.output === 'string' ? `${part.output.length} chars` : 'payload'
-        return `[tool-result:${name} elided — ${size}]`
-      }
-      if (name === 'Bash' || name === 'bash') {
-        return `[tool-result:${name} ${summarizeBashOutput(part.output)}]`
-      }
-      return `[tool-result:${name || 'unknown'} ${truncate(part.output, 400)}]`
-    }
-
-    case 'tool-output-error':
-    case 'dynamic-tool-output-error': {
-      const name = part.toolName ?? 'unknown'
-      return `[tool-error:${name} ${part.errorText ?? ''}]`
-    }
-
-    case 'file': {
-      const kind = part.mediaType ?? 'file'
-      return `[attachment:${kind} ${part.filename ?? ''}]`
-    }
+    case 'file':
+      return `[attachment:${part.mediaType ?? 'file'} ${part.filename ?? ''}]`
 
     case 'source-url':
       return part.url ? `[source-url ${part.url}]` : null
 
-    default:
-      // Tool-input-available variants come through as `tool-<name>` in some
-      // versions of the AI SDK. Capture them generically.
-      if (part.type.startsWith('tool-')) {
-        const name = part.toolName ?? part.type.slice('tool-'.length)
-        if (isMemoryTool(name)) {
-          return `[tool:${name} ${truncate(part.input ?? part.output, 400)}]`
-        }
-        if (part.output !== undefined) {
-          return `[tool-result:${name} ${truncate(part.output, 200)}]`
-        }
-        if (part.input !== undefined) {
-          return `[tool:${name} ${truncate(part.input, 200)}]`
-        }
-      }
-      return null
-  }
-}
+    case 'data-injected-input': {
+      const injected = injectedInput(part)
+      if (!injected?.text.trim()) return null
+      const from = agentMessageIds.has(injected.id) ? 'another agent' : 'user'
+      return `\n[${from}, while the assistant was working]\n${injected.text}\n\n[assistant, continued]`
+    }
 
-function compactMessage(message: UIMessage): string | null {
-  const parts = message.parts ?? []
-  const pieces = parts.map(compactPart).filter((v): v is string => !!v && v.trim().length > 0)
-  if (pieces.length === 0) return null
-  return pieces.join('\n')
+    default:
+      return part.type === 'dynamic-tool' || part.type.startsWith('tool-') ? compactTool(part) : null
+  }
 }
 
 export interface CompactedMessage {
@@ -152,27 +122,40 @@ export interface CompactedMessage {
  * Each original message becomes one compacted user/assistant message; system
  * and empty messages are dropped, and each kept one says which input it came
  * from (the extractor maps that back to a message_index for its watermark).
+ *
+ * A message sent mid-reply is stored twice: as a row of its own in front of the
+ * reply, and as a part inside it. Only the part is kept, because what the user
+ * objected to is above it.
  */
 export function compactTranscript(messages: UIMessage[]): CompactedMessage[] {
+  const agentMessageIds = new Set(messages.filter(isFromAgent).flatMap((msg) => (msg.id ? [msg.id] : [])))
+  const shownInReply = new Set(
+    messages.flatMap((msg) => (msg.parts ?? []).flatMap((part) => injectedInput(part)?.id ?? [])),
+  )
   const out: CompactedMessage[] = []
   messages.forEach((msg, i) => {
     if (msg.role === 'system') return
-    const body = compactMessage(msg)
-    if (!body) return
+    const parts = msg.role === 'user' && msg.id && shownInReply.has(msg.id) ? [] : (msg.parts ?? [])
+    const pieces = parts.map((part) => compactPart(part, agentMessageIds)).filter((piece) => piece?.trim())
+    if (pieces.length === 0) return
+    if (isFromAgent(msg)) pieces.unshift(FROM_AGENT_NOTE)
     out.push({
-      message: { role: msg.role === 'assistant' ? 'assistant' : 'user', content: body },
+      message: { role: msg.role === 'assistant' ? 'assistant' : 'user', content: pieces.join('\n') },
       sourcePosition: i,
     })
   })
   return out
 }
 
-/** Rough token estimate used for chunking decisions. */
+const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu
+
+/** Rough token estimate used for chunking decisions: a Chinese character is about one token, other text four characters. */
 export function estimateTokens(messages: ModelMessage[]): number {
-  let chars = 0
+  let tokens = 0
   for (const m of messages) {
-    if (typeof m.content === 'string') chars += m.content.length
-    else chars += JSON.stringify(m.content).length
+    const text = typeof m.content === 'string' ? m.content : JSON.stringify(m.content)
+    const cjk = text.match(CJK)?.length ?? 0
+    tokens += cjk + (text.length - cjk) / 4
   }
-  return Math.ceil(chars / 4)
+  return Math.ceil(tokens)
 }

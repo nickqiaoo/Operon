@@ -56,6 +56,20 @@ export function takeCallerArg(body: unknown): { caller?: string; requestId?: unk
   return found
 }
 
+/** As {@link resolveMcpCallerChat}, for a route that works without knowing the chat: null when it cannot tell. */
+export async function findMcpCallerChat(
+  c: Context,
+  urlParam: string,
+): Promise<{ chatId: number | null; body: unknown }> {
+  const urlChatId = parseChatId(c.req.query(urlParam))
+  const { incoming } = c.env as HttpBindings
+  if (incoming.method !== 'POST') return { chatId: urlChatId, body: undefined }
+  const body = await readJsonBody(incoming)
+  const { caller } = takeCallerArg(body)
+  if (caller === undefined) return { chatId: urlChatId, body }
+  return { chatId: parseChatId(resolveOpencodeCaller(caller)), body }
+}
+
 /**
  * Resolve the chat for this request. `urlParam` names the query parameter the
  * route has always read the chat id from; it still wins for every client that

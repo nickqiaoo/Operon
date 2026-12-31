@@ -16,7 +16,7 @@ vi.mock('./ai/state.js', () => ({
   getChatStorage: () => ({
     coordinators: store,
     getChatMeta: () => ({ providerId: 'fake', model: 'model', metadata: {} }),
-    getChatEntry: () => ({ messages: [{ id: 'owner', role: 'user', parts: [] }] }),
+    findLastChatMessage: () => ({ id: 'owner', role: 'user', parts: [] }),
   }),
   getSessionManager: () => ({ get: mocks.getSession }),
 }))

@@ -361,8 +361,9 @@ export function stopExternalAgent(owner: ExternalAgentOwner, agentId: string) {
 export function getExternalAgentStatus(owner: ExternalAgentOwner, agentId: string) {
   const view = ownedExternalAgent(owner, agentId)
   const messageId = view.lastTurn?.resultMessageId
-  const entry = messageId ? getChatStorage()?.getChatEntry(view.childChatId) : undefined
-  const message = (entry?.messages as UIMessage[] | undefined)?.find((item) => item.id === messageId)
+  const message = messageId
+    ? (getChatStorage()?.findLastChatMessage(view.childChatId, ({ id }) => id === messageId) as UIMessage | undefined)
+    : undefined
   // Blocked on a person, not stuck. Only a person can answer: the request is
   // described so the parent can say what is waiting, never so it can respond.
   const pending = listPendingApprovals(view.childChatId)
@@ -389,15 +390,14 @@ function textOf(message?: UIMessage): string {
 
 function deliverResult(view: ExternalAgentView, event: ChatTurnFinished): void {
   if (view.worker || view.operationId) return
-  const history = getChatStorage()?.getChatEntry(view.childChatId)?.messages as UIMessage[] | undefined
   const dispatched =
     (event.prompt?.metadata as { externalAgentDispatch?: boolean } | undefined)?.externalAgentDispatch === true ||
-    (history ?? []).some((message) => {
-      const meta = message.metadata as { externalAgentDispatch?: boolean; turnMessageId?: string } | undefined
+    getChatStorage()?.findLastChatMessage(view.childChatId, ({ metadata }) => {
+      const meta = metadata as { externalAgentDispatch?: boolean; turnMessageId?: string } | undefined
       return (
         meta?.externalAgentDispatch === true && meta.turnMessageId != null && meta.turnMessageId === event.prompt?.id
       )
-    })
+    }) !== undefined
   const result = textOf(event.message).slice(-20_000)
   if (view.assistantActivityId) return
   if (view.remoteParent) {

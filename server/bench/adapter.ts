@@ -3,7 +3,7 @@
  * ============================================================
  *
  * Lets the mem0ai/memory-benchmarks suite drive xui's REAL memory stack
- * (engine + slug resolver + vector store + local Qwen3 embed/rerank + hybrid search)
+ * (engine + vector store + local embedding model + reranker + hybrid search)
  * by exposing the same minimal HTTP surface the benchmark's Mem0 OSS client
  * speaks (`POST /memories`, `POST /search`, `GET /health`).
  *
@@ -37,12 +37,13 @@ import { Hono } from 'hono'
 import { SqliteStorage } from '../src/storage/sqlite.js'
 import { initProviderConfigService, setProviderConfig } from '../src/services/provider-config.js'
 import { initEmbeddingConfig, updateEmbeddingConfig } from '../src/services/vector/embeddings.js'
+import { pullReranker } from '../src/services/vector/reranker.js'
 import { SqliteVecStore } from '../src/services/vector/sqlite-vec-store.js'
 import { MemoryService, memorySearch } from '../src/services/memory/index.js'
 import { registerOperonRuntimeTools } from '../src/services/operon-runtime/index.js'
 import { buildOperonMemoryTools } from './memory-tools.js'
 import { initAiService } from '../src/services/ai.js'
-import type { MemoryPageResult } from '../src/services/memory/types.js'
+import type { MemoryFactHit } from '../src/services/memory/types.js'
 import { runExtraction, EXTRACT_PROFILE, CHUNK_TURNS, type BufferedTurn, type BufferedSession } from './extract.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -57,7 +58,7 @@ const PORT = Number(process.env.BENCH_ADAPTER_PORT || process.env.OPERON_PORT ||
 const storage = new SqliteStorage(dbPath, { migrationsDir })
 const db = storage.getDatabase()
 initEmbeddingConfig(storage)
-updateEmbeddingConfig({ enabled: true }) // turn on local Qwen3 embeddings -> vector store gets populated
+updateEmbeddingConfig({ enabled: true }) // turn on local embeddings -> vector store gets populated
 SqliteVecStore.init() // reads OPERON_VECTOR_DIR
 
 // Bootstrap xui's runtime so extraction runs through the REAL agent
@@ -69,6 +70,8 @@ SqliteVecStore.init() // reads OPERON_VECTOR_DIR
 initAiService(storage)
 MemoryService.init(db)
 const engine = MemoryService.getInstance().getEngine()
+// Search only trusts vector distances once every record has a vector.
+await engine.syncVectors()
 
 // Give the in-process `custom` (operon) extraction agent the memory tools. CLI
 // providers get these via MCP injection; the operon harness has no MCP wiring, so
@@ -107,7 +110,7 @@ if (customBaseUrl || customApiKey) {
 
 // --- Buffered, chunked extraction --------------------------------------------
 // The benchmark streams one /memories per user+assistant pair, but running our
-// agentic extractor (memory_search→memory_upsert loop) per pair would be hundreds
+// agentic extractor (memory_search→memory_write loop) per pair would be hundreds
 // of loops per question (~hours) and give it only one isolated pair of context. So
 // we BUFFER and extract in chunks: turns accumulate within a session (identified by
 // the runner's `session_id`, falling back to `timestamp` when absent); we fire one
@@ -122,31 +125,31 @@ let seenUser: string | null = null
 let extractChain: Promise<void> = Promise.resolve()
 // Open (not-yet-extracted) buffer. `openKey` is the session boundary key
 // (session_id if the runner sent one, else the timestamp); `openTs` is the session
-// timestamp used to ground occurred_at during extraction.
+// timestamp that dates in the extraction are worked out from.
 let openKey: string | number | null = null
 let openTs: number | null = null
 let openTurns: BufferedTurn[] = []
 let extractCount = 0
-let cumUpserts = 0
+let cumWrites = 0
 
 /** Wipe the sandbox memory store (SQLite content tables + vectors) and the open
  *  session buffer. xui has no per-user scoping, so when the benchmark advances to
  *  a new user_id we reset in place. Callers must drain in-flight extractions
  *  (await extractChain) before calling this. */
 function resetStore(): void {
-  // FTS5 external-content mirrors are kept in sync by the AFTER DELETE triggers.
-  db.exec('DELETE FROM memory_timeline; DELETE FROM memory_page;')
+  db.exec(`DELETE FROM memory_fact; DELETE FROM memory_fact_past; DELETE FROM memory_page; DELETE FROM memory_alias;
+    DELETE FROM memory_fact_fts; DELETE FROM memory_fact_past_fts;`)
   SqliteVecStore.getInstance()?.clear()
   extractChain = Promise.resolve()
   openKey = null
   openTs = null
   openTurns = []
   extractCount = 0
-  cumUpserts = 0
+  cumWrites = 0
 }
 
 /** Queue extraction of one buffered session onto the serialized chain. The
- *  session timestamp grounds occurred_at (mirrors the real extractor, which relies
+ *  session timestamp is what dates are worked out from (mirrors the real extractor, which relies
  *  on the prompt rather than code-level timestamp injection). Returns the chain so
  *  callers can await full drain. */
 function enqueueSession(turns: BufferedTurn[], tsSeconds: number | null): Promise<void> {
@@ -155,47 +158,34 @@ function enqueueSession(turns: BufferedTurn[], tsSeconds: number | null): Promis
   extractChain = extractChain.then(async () => {
     const stats = await runExtraction([session])
     extractCount += 1
-    cumUpserts += stats.upserts
+    cumWrites += stats.writes
     console.log(
       `[bench-adapter] extract #${extractCount} (ts=${tsSeconds}) turns=${turns.length} ` +
-        `chunks=${stats.chunks} toolCalls=${stats.toolCalls} upserts=${stats.upserts} ` +
-        `errors=${stats.errors.length} (cum upserts=${cumUpserts})`,
+        `chunks=${stats.chunks} toolCalls=${stats.toolCalls} writes=${stats.writes} ` +
+        `errors=${stats.errors.length} (cum writes=${cumWrites})`,
     )
   })
   return extractChain
 }
 
-/** Flatten xui pages into the flat scored-memory list the benchmark expects.
- *  xui returns pages in rerank order, so we attach a synthetic descending score
- *  to preserve that ranking through the benchmark's top-k cutoffs. */
-function flatten(pages: MemoryPageResult[]): Array<Record<string, unknown>> {
-  const n = pages.length
+/** The scored list of memories the benchmark expects. Dates go into the text, because
+ *  the benchmark answers from nothing else; an unknown day is left out rather than
+ *  replaced by the day of writing. */
+function toMemories(hits: MemoryFactHit[]): Array<Record<string, unknown>> {
   const day = (ms: number) => new Date(ms).toISOString().slice(0, 10) // YYYY-MM-DD
-  return pages.map((p, i) => {
-    // Surface occurred_at dates in the memory TEXT. The benchmark answers ONLY from
-    // this string, so without dates here a "when did X happen" question is
-    // unanswerable even though the event (with its date) is stored — the date lives
-    // in timeline.occurred_at, not in the truth prose.
-    // Only surface dates we actually know (occurred_at != null). A NULL occurred_at
-    // means the event time is unknown — never show the write time as the event date.
-    const dates = [
-      ...new Set(p.timeline.filter((e) => e.occurred_at != null).map((e) => day(e.occurred_at as number))),
-    ].sort()
-    const header = `[${p.type}/${p.slug}]${dates.length ? ` (${dates.join(', ')})` : ''} ${p.truth}`
-    const matched = p.timeline
-      .filter((e) => e.matched)
-      .map((e) => `- ${e.occurred_at != null ? `${day(e.occurred_at)}: ` : ''}${e.entry}`)
-    const lines = [header]
-    if (matched.length) lines.push('History:', ...matched)
-    const iso = new Date(p.updated_at).toISOString()
-    return {
-      id: `${p.type}/${p.slug}`,
-      memory: lines.join('\n'),
-      score: n > 1 ? 1 - i / n : 1,
-      created_at: iso,
-      updated_at: iso,
-    }
-  })
+  const period = (from: number | null, to: number | null) =>
+    from === null && to === null ? '' : ` (${[from, to].map((ms) => (ms === null ? '?' : day(ms))).join(' to ')})`
+  return hits.map(({ fact, matched_past, score }, i) => ({
+    id: String(fact.id),
+    memory: [
+      `[${fact.page}]${fact.since === null ? '' : ` (${day(fact.since)})`} ${fact.text}`,
+      ...(matched_past ? [`Before${period(matched_past.since, matched_past.until)}: ${matched_past.text}`] : []),
+    ].join('\n'),
+    // Without the reranker, only the order is known.
+    score: score ?? 1 - i / hits.length,
+    created_at: new Date(fact.created_at).toISOString(),
+    updated_at: new Date(fact.updated_at).toISOString(),
+  }))
 }
 
 // --- HTTP surface (Mem0 OSS contract) --------------------------------------
@@ -203,11 +193,12 @@ const app = new Hono()
 
 app.get('/health', (c) => c.json({ status: 'ok', backend: 'xui', db: dbPath }))
 
-// Pre-load the local Qwen3 embed/rerank models (first run downloads ~600MB to
+// Get the local models ready (the first run downloads about 500 MB to
 // ~/.operon/models). Call this once after /health so the first real /search
-// doesn't hit the benchmark's request timeout while the model downloads.
+// doesn't hit the benchmark's request timeout while they download.
 app.post('/warmup', async (c) => {
   try {
+    await pullReranker()
     await memorySearch(engine, 'warmup', { limit: 1 })
     return c.json({ status: 'warm' })
   } catch (err) {
@@ -287,8 +278,7 @@ app.post('/search', async (c) => {
     }
     await extractChain.catch(() => {})
     const limit = body.limit ?? 200
-    const pages = await memorySearch(engine, body.query, { limit })
-    return c.json({ results: flatten(pages) })
+    return c.json({ results: toMemories(await memorySearch(engine, body.query, { limit })) })
   } catch (err) {
     return c.json({ error: err instanceof Error ? err.message : String(err) }, 500)
   }

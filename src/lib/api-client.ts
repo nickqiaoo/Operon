@@ -676,6 +676,14 @@ export function createHttpClient(transport: ApiTransport) {
     return { ...page, messages }
   }
 
+  /** Some parts of one message, by position. Positions the message does not have are left out. */
+  function chatMessageParts(chatId: number, messageId: string, positions: number[]) {
+    return post<{ parts: Array<{ position: number; part: UIMessage['parts'][number] }> }>(
+      `/chat-history/${chatId}/messages/${encodeURIComponent(messageId)}/parts`,
+      { positions },
+    ).then((r) => r.parts)
+  }
+
   function chatHistoryClear(chatId: number) {
     return request<{ success: boolean }>(`/chat-history/${chatId}`, {
       method: 'DELETE',
@@ -1086,6 +1094,7 @@ export function createHttpClient(transport: ApiTransport) {
     getHomePath,
     stat,
     chatHistoryGet,
+    chatMessageParts,
     chatHistoryClear,
     chatHistorySideCreate,
     chatHistoryList,

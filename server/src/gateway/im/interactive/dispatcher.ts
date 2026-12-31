@@ -532,14 +532,8 @@ export class InteractiveDispatcher {
     const sessionConfig = this.resolveConfigForChat(channelKey, mapping.chatId)
     if (!sessionConfig) return
 
-    const chatEntry = this.storage.getChatEntry(mapping.chatId)
-    if (!chatEntry) return
-    const messages = chatEntry.messages as UIMessage[]
-
-    let assistant: UIMessage | undefined
-    for (let i = messages.length - 1; i >= 0 && !assistant; i--) {
-      if (messages[i].role === 'assistant') assistant = messages[i]
-    }
+    const assistant = this.storage.findLastChatMessage(mapping.chatId, ({ role }) => role === 'assistant') as
+      UIMessage | undefined
     if (!assistant) return
     const changed: number[] = []
     assistant.parts.forEach((part, i) => {

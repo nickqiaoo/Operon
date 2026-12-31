@@ -5,7 +5,6 @@ import {
   buildChatIndexState,
   createEmptyChatIndexSources,
   createEmptyChatIndexState,
-  getChatIndexMessageSignature,
   type ChatIndexSources,
   type ChatIndexState,
 } from '../utils/chat-derived'
@@ -32,7 +31,6 @@ const createChatIndexStore = () =>
 function indexMessages(store: ReturnType<typeof createChatIndexStore>, chatId: string, messages: UIMessage[]) {
   const entry = store.open(chatId)
   const lastMessage = messages[messages.length - 1]
-  const lastMessageSignature = getChatIndexMessageSignature(lastMessage)
   const sources = entry.sources
 
   const resetState = () => {
@@ -49,7 +47,7 @@ function indexMessages(store: ReturnType<typeof createChatIndexStore>, chatId: s
       initialized: true,
       processedCount: messages.length,
       lastMessageId: lastMessage?.id,
-      lastMessageSignature,
+      lastMessageParts: lastMessage?.parts ?? [],
     }
     entry.state = nextState
     if (!alreadyEmpty) {
@@ -70,7 +68,6 @@ function indexMessages(store: ReturnType<typeof createChatIndexStore>, chatId: s
 
   if (shouldRebuild) {
     const rebuilt = buildChatIndexState(messages)
-    rebuilt.sources.lastMessageSignature = lastMessageSignature
     entry.sources = rebuilt.sources
     entry.state = rebuilt.state
     store.show(rebuilt.state)
@@ -90,23 +87,25 @@ function indexMessages(store: ReturnType<typeof createChatIndexStore>, chatId: s
     changed = true
   }
 
+  // The message that was last may have gone on since: a streaming reply does, many
+  // times a second. Only the parts that are new objects, and by identity: looking at
+  // what the tools returned would read megabytes each time in a long turn.
+  const previousLast = messages[sources.processedCount - 1]
+  const changedParts = previousLast?.parts?.filter((part, index) => part !== sources.lastMessageParts[index])
+  if (previousLast && changedParts?.length) {
+    cloneState()
+    applyMessageToChatIndex(nextState, { ...previousLast, parts: changedParts })
+  }
+
   for (let index = sources.processedCount; index < messages.length; index += 1) {
     cloneState()
     applyMessageToChatIndex(nextState, messages[index])
   }
 
-  const lastMessageChanged =
-    sources.lastMessageId === lastMessage?.id && sources.lastMessageSignature !== lastMessageSignature
-
-  if (lastMessageChanged && lastMessage) {
-    cloneState()
-    applyMessageToChatIndex(nextState, lastMessage)
-  }
-
   sources.initialized = true
   sources.processedCount = messages.length
   sources.lastMessageId = lastMessage?.id
-  sources.lastMessageSignature = lastMessageSignature
+  sources.lastMessageParts = lastMessage?.parts ?? []
 
   if (changed) {
     // Every streamed chunk re-applies the last message into fresh collections.

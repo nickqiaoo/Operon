@@ -6,12 +6,14 @@
  * output is the chats' stored messages — except that, while a turn is still
  * going, its reply comes from the turn stream: the stored copy is only its
  * last checkpoint. Both are turned back into the same chunks
- * here, so a chat-backed agent and an older recorded one render alike.
+ * here, so a chat-backed agent and an older recorded one render alike. Only what
+ * the panel shows of them (ai/reply-outline.ts).
  */
 
 import type { UIMessage } from 'ai'
 import { getChatStorage } from '../ai/state.js'
 import { getChatTurnStream } from '../ai/chat-turn-lifecycle.js'
+import { outlineChunks, outlineToolCall } from '../ai/reply-outline.js'
 
 const INJECTED_INPUT_PART = 'data-injected-input'
 
@@ -71,7 +73,7 @@ export function chunksFromMessages(messages: readonly UIMessage[]): unknown[] {
       const toolName =
         tool.type === 'dynamic-tool' ? tool.toolName : tool.type.startsWith('tool-') ? tool.type.slice(5) : undefined
       if (!toolName || !tool.toolCallId) continue
-      chunks.push({ type: 'tool-input-available', toolCallId: tool.toolCallId, toolName, input: tool.input })
+      chunks.push(outlineToolCall(tool.toolCallId, toolName, tool.input))
       if (tool.state === 'output-available') chunks.push({ type: 'tool-output-available', toolCallId: tool.toolCallId })
       else if (tool.state === 'output-error' || tool.state === 'output-denied') {
         chunks.push({ type: 'tool-output-error', toolCallId: tool.toolCallId })
@@ -79,22 +81,6 @@ export function chunksFromMessages(messages: readonly UIMessage[]): unknown[] {
     }
   }
   return chunks
-}
-
-/** A turn stream's chunks (the reply so far), as the run panel shows them. */
-export function chunksFromStream(chunks: readonly unknown[]): unknown[] {
-  const out: unknown[] = []
-  for (const value of chunks) {
-    const chunk = value as { type?: string; data?: { text?: unknown; notice?: unknown } }
-    // The stream marks a steer the same way the saved reply does.
-    if (chunk.type === INJECTED_INPUT_PART) {
-      if (chunk.data?.notice !== true && typeof chunk.data?.text === 'string')
-        out.push({ type: 'data-steer', data: { text: chunk.data.text } })
-      continue
-    }
-    out.push(chunk)
-  }
-  return out
 }
 
 /**
@@ -155,7 +141,7 @@ export function readAgentChatChunks(chatIds: readonly number[], options: { settl
       ? runningTurnMessages(messages, running.messageId, options.settled === true)
       : undefined
     chunks.push(...chunksFromMessages(leftOut ? messages.filter((m) => !leftOut.has(m.id)) : messages))
-    if (running && !options.settled) chunks.push(...chunksFromStream(running.snapshotChunks()))
+    if (running && !options.settled) chunks.push(...outlineChunks(running.snapshotChunks()))
   }
   return chunks
 }

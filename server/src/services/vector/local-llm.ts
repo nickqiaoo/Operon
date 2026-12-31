@@ -1,16 +1,13 @@
 import { getOperonHome } from '../../../../shared/operon-home.js'
 /**
- * Local LLM service using node-llama-cpp for embedding and reranking.
+ * Local embedding model, run in process with node-llama-cpp.
  *
- * Models:
- * - Dense embedding: Qwen3-Embedding-0.6B-GGUF
- * - Reranker: Qwen3-Reranker-0.6B-Q8_0-GGUF
- *
- * Ported from QMD's LlamaCpp class, simplified for XUI (embed + rerank only).
+ * Ported from QMD's LlamaCpp class. The reranker is a model of another kind and
+ * runs on its own (./reranker.ts).
  */
-import type { Llama, LlamaModel, LlamaEmbeddingContext, LlamaRankingContext } from 'node-llama-cpp'
+import type { Llama, LlamaEmbeddingContext } from 'node-llama-cpp'
 import { join } from 'path'
-import { existsSync, mkdirSync, statSync, unlinkSync, readdirSync, readFileSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, statSync, unlinkSync, readdirSync } from 'fs'
 
 declare const __ENABLE_MEMORY__: boolean
 
@@ -28,7 +25,7 @@ declare const __ENABLE_MEMORY__: boolean
 //
 // It has to be `import()`, not `createRequire()`: node-llama-cpp v3 is ESM with
 // top-level await, and `require()` on such a graph throws
-// ERR_REQUIRE_ASYNC_MODULE — which surfaced as every embedding/rerank call
+// ERR_REQUIRE_ASYNC_MODULE — which surfaced as every embedding call
 // failing in the memory settings page.
 type LlamaModule = typeof import('node-llama-cpp')
 let llamaModule: Promise<LlamaModule> | null = null
@@ -47,8 +44,26 @@ function llamaAPI(): Promise<LlamaModule> {
 // Model Configuration
 // =============================================================================
 
-const EMBED_MODEL = 'hf:Qwen/Qwen3-Embedding-0.6B-GGUF/Qwen3-Embedding-0.6B-Q8_0.gguf'
-const RERANK_MODEL = 'hf:ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF/qwen3-reranker-0.6b-q8_0.gguf'
+const EMBED_MODEL = 'hf:ggml-org/embeddinggemma-2-GGUF/embeddinggemma-2-Q8_0.gguf'
+const EMBED_MODEL_NAME = 'EmbeddingGemma 2'
+export const EMBED_DIMENSIONS = 768
+
+export type EmbedKind = 'query' | 'document'
+
+/** The forms the model was trained with; a question and a record get different ones. */
+function embedInput(text: string, kind: EmbedKind, title = 'none'): string {
+  return kind === 'query' ? `task: search result | query: ${text}` : `title: ${title} | text: ${text}`
+}
+
+/**
+ * Names the vector space. Vectors made with another model or another form of input
+ * cannot be compared with these, so the store starts over when this changes: raise
+ * the number after changing `embedInput`.
+ */
+export const EMBED_SPACE = 'embeddinggemma-2-q8/2'
+
+/** What earlier versions downloaded. Nothing reads these files any more. */
+const RETIRED_MODELS = ['Qwen3-Embedding-0.6B-Q8_0.gguf', 'qwen3-reranker-0.6b-q8_0.gguf']
 
 const MODEL_CACHE_DIR = join(getOperonHome(), 'models')
 const MODEL_IDLE_MS = 30_000
@@ -57,12 +72,6 @@ const CONTEXT_SIZE = 2048
 // =============================================================================
 // Types
 // =============================================================================
-
-export interface RerankResult {
-  id: string
-  score: number
-  index: number
-}
 
 export interface ModelStatus {
   name: string
@@ -78,43 +87,16 @@ export interface LocalLLMStatus {
   cpuCores: number
   models: {
     embed: ModelStatus
-    rerank: ModelStatus
   }
   downloading: boolean
-}
-
-interface HfRef {
-  repo: string
-  file: string
 }
 
 // =============================================================================
 // Helpers
 // =============================================================================
 
-function parseHfUri(model: string): HfRef | null {
-  if (!model.startsWith('hf:')) return null
-  const without = model.slice(3)
-  const parts = without.split('/')
-  if (parts.length < 3) return null
-  const repo = parts.slice(0, 2).join('/')
-  const file = parts.slice(2).join('/')
-  return { repo, file }
-}
-
-async function getRemoteEtag(ref: HfRef): Promise<string | null> {
-  const url = `https://huggingface.co/${ref.repo}/resolve/main/${ref.file}`
-  try {
-    const resp = await fetch(url, { method: 'HEAD' })
-    if (!resp.ok) return null
-    return resp.headers.get('etag') || null
-  } catch {
-    return null
-  }
-}
-
-function getModelFilename(uri: string): string | undefined {
-  return uri.split('/').pop()
+function getModelFilename(uri: string): string {
+  return uri.slice(uri.lastIndexOf('/') + 1)
 }
 
 function findCachedModel(filename: string): string | null {
@@ -131,12 +113,12 @@ function findCachedModel(filename: string): string | null {
 // Each context owns native buffers, even when it has never processed a token.
 // Queue work and teardown together: an arriving query must not use a model
 // halfway through disposal or allocate a second copy while the first unloads.
-class IdleModel<T extends LlamaEmbeddingContext | LlamaRankingContext> {
-  private context: T | null = null
+class IdleModel {
+  private context: LlamaEmbeddingContext | null = null
   private idleTimer?: ReturnType<typeof setTimeout>
   private pending = Promise.resolve()
 
-  constructor(private readonly create: () => Promise<T>) {}
+  constructor(private readonly create: () => Promise<LlamaEmbeddingContext>) {}
 
   private enqueue<R>(task: () => Promise<R>): Promise<R> {
     const result = this.pending.then(task)
@@ -147,7 +129,7 @@ class IdleModel<T extends LlamaEmbeddingContext | LlamaRankingContext> {
     return result
   }
 
-  run<R>(evaluate: (context: T) => Promise<R>): Promise<R> {
+  run<R>(evaluate: (context: LlamaEmbeddingContext) => Promise<R>): Promise<R> {
     return this.enqueue(async () => {
       clearTimeout(this.idleTimer)
       this.context ??= await this.create()
@@ -182,12 +164,7 @@ export class LocalLLM {
   private llama: Promise<Llama> | null = null
   private downloading = false
   private disposed = false
-  private readonly embedding = new IdleModel(() =>
-    this.createContext(EMBED_MODEL, (model, options) => model.createEmbeddingContext(options)),
-  )
-  private readonly ranking = new IdleModel(() =>
-    this.createContext(RERANK_MODEL, (model, options) => model.createRankingContext(options)),
-  )
+  private readonly embedding = new IdleModel(() => this.createContext())
 
   // ---- Initialization ----
 
@@ -237,69 +214,40 @@ export class LocalLLM {
 
   // ---- Model pulling ----
 
+  /**
+   * Download what is missing. A file that is here is never replaced, even when the
+   * one online changes: stored vectors are only comparable with the same model.
+   */
   async pullModels(): Promise<void> {
     this.downloading = true
     try {
-      const models = [EMBED_MODEL, RERANK_MODEL]
-      this.ensureModelCacheDir()
-
-      for (const model of models) {
-        const hfRef = parseHfUri(model)
-        const filename = getModelFilename(model)
-        if (!filename) continue
-
-        const entries = existsSync(MODEL_CACHE_DIR) ? readdirSync(MODEL_CACHE_DIR, { withFileTypes: true }) : []
-        const cached = entries
-          .filter((entry) => entry.isFile() && entry.name.includes(filename))
-          .map((entry) => join(MODEL_CACHE_DIR, entry.name))
-
-        if (hfRef) {
-          const etagPath = join(MODEL_CACHE_DIR, `${filename}.etag`)
-          const remoteEtag = await getRemoteEtag(hfRef)
-          const localEtag = existsSync(etagPath) ? readFileSync(etagPath, 'utf-8').trim() : null
-          // If we can't fetch remote ETag, skip update when we already have the model
-          if (!remoteEtag && cached.length > 0) {
-            console.log(`[LocalLLM] Model ${filename} up to date (offline)`)
-            continue
-          }
-          const shouldRefresh = cached.length === 0 || (remoteEtag && remoteEtag !== localEtag)
-
-          if (shouldRefresh) {
-            for (const candidate of cached) {
-              if (existsSync(candidate)) unlinkSync(candidate)
-            }
-            if (existsSync(etagPath)) unlinkSync(etagPath)
-          } else {
-            console.log(`[LocalLLM] Model ${filename} up to date`)
-            continue
-          }
-        }
-
+      const filename = getModelFilename(EMBED_MODEL)
+      if (!findCachedModel(filename)) {
         console.log(`[LocalLLM] Downloading ${filename}...`)
-        const path = await (await llamaAPI()).resolveModelFile(model, MODEL_CACHE_DIR)
+        const path = await this.resolveModel(EMBED_MODEL)
         console.log(`[LocalLLM] Downloaded ${filename} (${(statSync(path).size / 1024 / 1024).toFixed(1)} MB)`)
-
-        if (hfRef) {
-          const remoteEtag = await getRemoteEtag(hfRef)
-          if (remoteEtag) {
-            const etagPath = join(MODEL_CACHE_DIR, `${filename}.etag`)
-            writeFileSync(etagPath, remoteEtag + '\n', 'utf-8')
-          }
-        }
       }
+      this.removeRetiredModels()
     } finally {
       this.downloading = false
     }
   }
 
-  private async createContext<T>(
-    uri: string,
-    create: (model: LlamaModel, options: { contextSize: number; threads?: number }) => Promise<T>,
-  ): Promise<T> {
+  /** Free the 1.2 GB earlier versions left behind, once the current model is here. */
+  private removeRetiredModels(): void {
+    if (!existsSync(MODEL_CACHE_DIR)) return
+    for (const entry of readdirSync(MODEL_CACHE_DIR, { withFileTypes: true })) {
+      if (!entry.isFile() || !RETIRED_MODELS.some((name) => entry.name.includes(name))) continue
+      unlinkSync(join(MODEL_CACHE_DIR, entry.name))
+      console.log(`[LocalLLM] Removed ${entry.name}, no longer used`)
+    }
+  }
+
+  private async createContext(): Promise<LlamaEmbeddingContext> {
     const llama = await this.ensureLlama()
-    const model = await llama.loadModel({ modelPath: await this.resolveModel(uri) })
+    const model = await llama.loadModel({ modelPath: await this.resolveModel(EMBED_MODEL) })
     try {
-      return await create(model, {
+      return await model.createEmbeddingContext({
         contextSize: CONTEXT_SIZE,
         ...(!llama.gpu && llama.cpuMathCores ? { threads: llama.cpuMathCores } : {}),
       })
@@ -311,10 +259,18 @@ export class LocalLLM {
 
   // ---- Public API ----
 
-  async embed(text: string): Promise<number[] | null> {
+  /** Text past the model's window is cut off. */
+  async embed(text: string, kind: EmbedKind, title?: string): Promise<number[] | null> {
     try {
       return await this.embedding.run(async (context) => {
-        const embedding = await context.getEmbeddingFor(text)
+        const { model } = context
+        const input = embedInput(text, kind, title)
+        const tokens = model.tokenize(input)
+        // Room for the start and end tokens the context adds.
+        const limit = CONTEXT_SIZE - 2
+        const embedding = await context.getEmbeddingFor(
+          tokens.length <= limit ? input : model.detokenize(tokens.slice(0, limit)),
+        )
         return Array.from(embedding.vector)
       })
     } catch (error) {
@@ -323,31 +279,10 @@ export class LocalLLM {
     }
   }
 
-  async rerank(query: string, documents: Array<{ id: string; text: string }>): Promise<RerankResult[]> {
-    if (documents.length === 0) return []
-
-    return this.ranking.run(async (context) => {
-      const model = context.model
-      const maxDocTokens = CONTEXT_SIZE - 200 - model.tokenize(query).length
-      const texts = documents.map(({ text }) => {
-        const tokens = model.tokenize(text)
-        return tokens.length <= maxDocTokens ? text : model.detokenize(tokens.slice(0, maxDocTokens))
-      })
-      const scores = await context.rankAll(query, texts)
-      return documents
-        .map((doc, index) => ({ id: doc.id, score: scores[index]!, index }))
-        .sort((a, b) => b.score - a.score)
-    })
-  }
-
   // ---- Status ----
 
   async getStatus(): Promise<LocalLLMStatus> {
-    const embedFilename = getModelFilename(EMBED_MODEL)
-    const rerankFilename = getModelFilename(RERANK_MODEL)
-
-    const embedCached = embedFilename ? findCachedModel(embedFilename) : null
-    const rerankCached = rerankFilename ? findCachedModel(rerankFilename) : null
+    const embedCached = findCachedModel(getModelFilename(EMBED_MODEL))
 
     let gpuType: string | false = false
     let gpuDevices: string[] = []
@@ -378,16 +313,10 @@ export class LocalLLM {
       cpuCores,
       models: {
         embed: {
-          name: 'Qwen3-Embedding-0.6B',
+          name: EMBED_MODEL_NAME,
           uri: EMBED_MODEL,
           downloaded: !!embedCached,
           sizeBytes: embedCached ? statSync(embedCached).size : 0,
-        },
-        rerank: {
-          name: 'Qwen3-Reranker-0.6B',
-          uri: RERANK_MODEL,
-          downloaded: !!rerankCached,
-          sizeBytes: rerankCached ? statSync(rerankCached).size : 0,
         },
       },
       downloading: this.downloading,
@@ -397,7 +326,7 @@ export class LocalLLM {
   // ---- Lifecycle ----
 
   async unloadModels(): Promise<void> {
-    await Promise.all([this.embedding.unload(), this.ranking.unload()])
+    await this.embedding.unload()
   }
 
   async dispose(): Promise<void> {

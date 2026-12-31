@@ -1,11 +1,9 @@
 /**
  * Memory MCP Server.
  *
- * Exposes the memory agent tools (memory_search + memory_upsert) as a
- * standalone MCP server the agent runtime connects to via mcp-config.ts. Tool
- * names, descriptions, and JSON schemas come from services/memory/operations.ts
- * so this file + memory-tools.ts + the REST route stay aligned. Transport is the
- * official MCP SDK Streamable HTTP
+ * Exposes the memory agent tools as a standalone MCP server the agent runtime
+ * connects to via mcp-config.ts. Tool names, descriptions, and JSON schemas come from
+ * services/memory/operations.ts. Transport is the official MCP SDK Streamable HTTP
  * (see ./mcp-http.ts) — strict clients (Codex's rmcp) require its SSE framing.
  *
  * Mounted at /api/memory-mcp in app.ts. Only the memory extractor's sessions
@@ -19,6 +17,8 @@ import { MemoryService } from '../services/memory/index.js'
 import { MEMORY_MCP_TOOLS, dispatchMemoryTool, type MemoryToolContext } from '../services/memory/operations.js'
 import { createRuntimeLogger } from '@operon/agent-runtime'
 import { MAINTENANCE_ORIGIN, getExtractionSource } from '../services/memory-maintenance/extraction-source.js'
+import { chatMemorySource } from '../services/memory/types.js'
+import { findMcpCallerChat } from './mcp-caller.js'
 import { serveMcpOverHono, withCodexElicitationFallback } from './mcp-http.js'
 
 const logger = createRuntimeLogger('memory-mcp')
@@ -58,21 +58,22 @@ function buildMemoryMcpServer(ctx: MemoryToolContext): Server {
 }
 
 /**
- * Writes over a connection marked `?origin=maintenance` come from the background
- * extractor; record the conversation it is reading. Live sessions carry no
- * marker and get no source.
+ * Where a write comes from: the calling chat, or, over a connection marked
+ * `?origin=maintenance`, the conversation the background extractor is reading.
  */
-function readContext(c: Context): MemoryToolContext {
-  if (c.req.query('origin') !== MAINTENANCE_ORIGIN) return {}
-  const source = getExtractionSource()
-  return source ? { source } : {}
+function sourceOf(c: Context, chatId: number | null): string | undefined {
+  if (c.req.query('origin') === MAINTENANCE_ORIGIN) return getExtractionSource() ?? undefined
+  return chatId === null ? undefined : chatMemorySource(chatId)
 }
 
 // ---- Hono router ----
 
 export function memoryMcpRoutes() {
   const router = new Hono()
-  const handle = (c: Context) => serveMcpOverHono(c, buildMemoryMcpServer(readContext(c)))
+  const handle = async (c: Context) => {
+    const { chatId, body } = await findMcpCallerChat(c, 'chatId')
+    return serveMcpOverHono(c, buildMemoryMcpServer({ source: sourceOf(c, chatId) }), body)
+  }
   router.post('/', handle)
   router.get('/', handle)
   router.delete('/', handle)

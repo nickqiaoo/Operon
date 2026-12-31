@@ -189,3 +189,52 @@ export const longRunning: FakeScript = async function* ({ session, delay }) {
   yield { type: 'text-end', id } as RuntimeStreamPart
   yield { type: 'finish', finishReason: 'stop', totalUsage: USAGE } as RuntimeStreamPart
 }
+
+/** Steps `longTurn` runs through at once, as if it had been working for a while, and those it then takes one by one. */
+const LONG_TURN_DONE = 200
+const LONG_TURN_TO_GO = 30
+
+/** A turn already hundreds of steps in, still working: each step says "Step N" and reads a file. */
+export const longTurn: FakeScript = async function* ({ session, delay }) {
+  yield { type: 'start' } as RuntimeStreamPart
+  for (let step = 1; step <= LONG_TURN_DONE + LONG_TURN_TO_GO; step += 1) {
+    if (step > LONG_TURN_DONE) await delay(500)
+    const textId = `long-turn-text-${session.turnIndex}-${step}`
+    const toolCallId = `long-turn-read-${session.turnIndex}-${step}`
+    const input = { file_path: `/tmp/step-${step}.ts` }
+    yield { type: 'text-start', id: textId } as RuntimeStreamPart
+    yield { type: 'text-delta', id: textId, text: `Step ${step} ` } as RuntimeStreamPart
+    yield { type: 'text-delta', id: textId, text: 'reads a file.' } as RuntimeStreamPart
+    yield { type: 'text-end', id: textId } as RuntimeStreamPart
+    yield {
+      type: 'tool-input-start',
+      id: toolCallId,
+      toolName: 'Read',
+      providerExecuted: false,
+      dynamic: false,
+    } as RuntimeStreamPart
+    yield { type: 'tool-input-delta', id: toolCallId, delta: JSON.stringify(input) } as RuntimeStreamPart
+    yield { type: 'tool-input-end', id: toolCallId } as RuntimeStreamPart
+    yield {
+      type: 'tool-call',
+      toolCallId,
+      toolName: 'Read',
+      input,
+      providerExecuted: false,
+      dynamic: false,
+    } as RuntimeStreamPart
+    yield {
+      type: 'tool-result',
+      toolCallId,
+      toolName: 'Read',
+      input,
+      output: `// contents of step ${step}`,
+      dynamic: false,
+    } as RuntimeStreamPart
+  }
+  const id = `long-turn-end-${session.turnIndex}`
+  yield { type: 'text-start', id } as RuntimeStreamPart
+  yield { type: 'text-delta', id, text: 'Every step is done.' } as RuntimeStreamPart
+  yield { type: 'text-end', id } as RuntimeStreamPart
+  yield { type: 'finish', finishReason: 'stop', totalUsage: USAGE } as RuntimeStreamPart
+}

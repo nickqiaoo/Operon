@@ -10,7 +10,7 @@ vi.mock('../ai/state.js', () => ({
 }))
 vi.mock('../ai/chat-turn-lifecycle.js', () => ({ getChatTurnStream: () => fixture.stream }))
 
-const { chunksFromMessages, chunksFromStream, readAgentChatChunks } = await import('./agent-chats.js')
+const { chunksFromMessages, readAgentChatChunks } = await import('./agent-chats.js')
 
 const user = (id: string, text: string, metadata?: Record<string, unknown>): UIMessage =>
   ({ id, role: 'user', parts: [{ type: 'text', text }], ...(metadata ? { metadata } : {}) }) as UIMessage
@@ -33,9 +33,9 @@ describe("an agent chat as the run panel's chunks", () => {
     ])
     expect(chunks).toEqual([
       { type: 'text-delta', delta: 'Reading.' },
-      { type: 'tool-input-available', toolCallId: 'c1', toolName: 'Read', input: { file_path: 'a.ts' } },
+      { type: 'tool-input-available', toolCallId: 'c1', toolName: 'Read', description: 'a.ts' },
       { type: 'tool-output-available', toolCallId: 'c1' },
-      { type: 'tool-input-available', toolCallId: 'c2', toolName: 'mcp__x', input: {} },
+      { type: 'tool-input-available', toolCallId: 'c2', toolName: 'mcp__x', description: '' },
       { type: 'tool-output-error', toolCallId: 'c2' },
       { type: 'text-delta', delta: 'Done.' },
     ])
@@ -61,20 +61,6 @@ describe("an agent chat as the run panel's chunks", () => {
       { type: 'data-steer', data: { text: 'sketch only' } },
       { type: 'text-delta', delta: 'Sketching.' },
       { type: 'data-steer', data: { text: 'why that way?' } },
-    ])
-  })
-
-  it('reads a turn still going from its stream', () => {
-    expect(
-      chunksFromStream([
-        { type: 'start', messageId: 'm' },
-        { type: 'text-delta', id: 't', delta: 'Hel' },
-        { type: 'data-injected-input', id: 's', data: { id: 's', text: 'faster' } },
-      ]),
-    ).toEqual([
-      { type: 'start', messageId: 'm' },
-      { type: 'text-delta', id: 't', delta: 'Hel' },
-      { type: 'data-steer', data: { text: 'faster' } },
     ])
   })
 })

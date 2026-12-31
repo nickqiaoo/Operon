@@ -234,6 +234,34 @@ describe.skipIf(!opened)('chat message storage', () => {
     expect(rows).toEqual([{ messageIndex: 1, payload: msg('a1', 'assistant', 'b', 'c') }])
   })
 
+  it('reads some parts of one message by position', () => {
+    const chatId = newChat(msg('u1', 'user', 'a'), msg('a1', 'assistant', 'p0', 'p1', 'p2', 'p3'))
+    expect(storage.getChatMessageParts(chatId, 'a1', [3, 1, 9])).toEqual([
+      { position: 1, part: { type: 'text', text: 'p1' } },
+      { position: 3, part: { type: 'text', text: 'p3' } },
+    ])
+    expect(storage.getChatMessageParts(chatId, 'nope', [0])).toEqual([])
+    expect(storage.getChatMessageParts(newChat(), 'a1', [0])).toEqual([])
+  })
+
+  it('finds the newest message by its head alone', () => {
+    const steer = { ...msg('s1', 'user', 'faster'), metadata: { steer: true } }
+    const chatId = newChat(msg('u1', 'user', 'q'), msg('a1', 'assistant', 'p0', 'p1'), steer)
+    expect(storage.findLastChatMessage(chatId, ({ role }) => role === 'assistant')).toEqual(
+      msg('a1', 'assistant', 'p0', 'p1'),
+    )
+    const seen: string[] = []
+    const found = storage.findLastChatMessage(chatId, ({ id, role, metadata }) => {
+      seen.push(id)
+      return role === 'user' && !(metadata as { steer?: boolean } | undefined)?.steer
+    })
+    expect(found).toEqual(msg('u1', 'user', 'q'))
+    expect(seen).toEqual(['s1', 'a1', 'u1'])
+    expect(storage.findLastChatMessage(chatId, ({ id }) => id === 'nope')).toBeUndefined()
+    expect(storage.findLastChatMessage(newChat(), () => true)).toBeUndefined()
+    expect([storage.countChatMessages(chatId), storage.countChatMessages(newChat())]).toEqual([3, 0])
+  })
+
   it('deletes a chat with its messages and parts', () => {
     const before = partRows()
     const chatId = newChat(msg('u1', 'user', 'a'), msg('a1', 'assistant', 'b', 'c'))
@@ -243,14 +271,14 @@ describe.skipIf(!opened)('chat message storage', () => {
     expect(storage.getChatEntry(chatId)).toBeUndefined()
   })
 
-  it('deletes one message with its parts and search entries, and leaves the rest in order', () => {
+  it('deletes one message with its parts and search entries, and leaves the rest in order', async () => {
     const chatId = newChat(msg('u1', 'user', 'q'), msg('a1', 'assistant', 'partial'))
     const before = partRows()
-    const found = () => storage.searchChats('zanzibar').some((hit) => hit.chatId === chatId)
+    const found = async () => (await storage.searchChats('zanzibar')).some((hit) => hit.chatId === chatId)
     storage.putChatMessage(chatId, { message: msg('s1', 'user', 'zanzibar', 'more'), before: 'a1' })
-    expect(found()).toBe(true)
+    expect(await found()).toBe(true)
     expect(storage.deleteChatMessage(chatId, 's1')).toBe(true)
-    expect(found()).toBe(false)
+    expect(await found()).toBe(false)
     expect(partRows()).toBe(before)
     expect(storage.deleteChatMessage(chatId, 's1')).toBe(false)
     storage.putChatMessage(chatId, { message: msg('s2', 'user', 'again'), before: 'a1' })

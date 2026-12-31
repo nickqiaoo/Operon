@@ -7,7 +7,9 @@ import { MOBILE_REFRESH_AFTER_MS, onAppForeground } from '@/lib/app-foreground'
 import { subscribeChatTurnStatus, type ChatTurnStatus } from '@/lib/chat-status-events'
 import { normalizeOutboundMessagePaths } from '../utils/chatMetadata'
 import { mergeServerTail, TAIL_SYNC_SIZE } from '../utils/merge-server-tail'
-import { normalizeHistoryMessages } from './useChatHistory'
+import { ReplyChat, type LoadParts } from './reply-chat'
+import { normalizeHistoryMessages, normalizeMessageAttachments } from './useChatHistory'
+import { ApiError } from '@/lib/api-client'
 import { trackEvent } from '@/lib/analytics'
 import { pickEffort } from '@/lib/effort-levels'
 import { turnSettingsSaved } from '@/lib/turn-settings-saves'
@@ -43,6 +45,9 @@ const isNetworkError = (error: unknown): boolean => {
  * reached Broker, and the panel sat on "Reconnecting…" until the app reloaded).
  */
 const RESUME_HEADERS_TIMEOUT_MS = 15_000
+
+/** How long reading the steps a stream leaves out may take, for the same reason. */
+const LOAD_PARTS_TIMEOUT_MS = 30_000
 
 /**
  * Longest "Reconnecting…" is shown, counted while the page is in front. Past
@@ -89,15 +94,13 @@ const unreachable = (): boolean =>
   (!__APP_NATIVE__ && typeof navigator !== 'undefined' && navigator.onLine === false) ||
   (typeof document !== 'undefined' && document.visibilityState === 'hidden')
 
-/**
- * Before a turn's reply is rebuilt from its stream: drop an older copy of it that is not
- * the last message (a steer sent after it). The SDK replaces the reply in place
- * only when it is last; anywhere else it would be shown twice.
- */
-const withoutStaleCopy = (messages: UIMessage[], messageId: string): UIMessage[] => {
-  const index = messages.findIndex((message) => message.id === messageId)
-  if (index === -1 || index === messages.length - 1) return messages
-  return messages.filter((message) => message.id !== messageId)
+/** `work`, failing as a network error if it takes longer than `timeoutMs`. */
+function withTimeout<T>(work: Promise<T>, timeoutMs: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>
+  const timedOut = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new TypeError('Load failed: no answer in time')), timeoutMs)
+  })
+  return Promise.race([work, timedOut]).finally(() => clearTimeout(timer))
 }
 
 /** What the requests of a chat need from it. */
@@ -118,21 +121,26 @@ interface TurnRequestContext {
   onTurnId: (turnId: string) => void
   /** Asked for the running turn; there is none. */
   onNothingRunning: () => void
-  /** The reply about to be rebuilt from the running turn's stream. */
-  onReplayedReply: (messageId: string) => void
+  /** Steps of a saved message, for a reply whose stream leaves them out. */
+  loadParts: LoadParts
+  onError: (error: Error) => void
+  onFinish: (result: { isDisconnect: boolean; isAbort: boolean }) => void
 }
 
+/** Asks the SDK's resume for every step of the reply rather than the unsaved ones. */
+const WHOLE_REPLY = { whole: true }
+
 /**
- * The transport of one chat. `useChat` keeps the same one for as long as the panel
- * is mounted, so what changes is handed over through `follow`. A request takes what
+ * One chat and its transport. The panel keeps the same one for as long as it is
+ * mounted, so what changes is handed over through `follow`. A request takes what
  * it needs as it starts, before any `await`.
  */
-function createTurnTransport() {
+function createTurnChat(id: string) {
   let context: TurnRequestContext
   const transport = new DefaultChatTransport({
     api: '/api/ai/chat',
     fetch: async (input, init) => {
-      const { backend, dbChatId, onChatId, onTurnId, onNothingRunning, onReplayedReply } = context
+      const { backend, dbChatId, onChatId, onTurnId, onNothingRunning } = context
       // Desktop target talks to the local server directly and must present the
       // startup token; on web these headers are empty (the tunnel agent stamps
       // the token on the desktop side).
@@ -154,11 +162,7 @@ function createTurnTransport() {
       // instead of by guessing from status.
       const turnId = response.headers.get('X-Turn-Id')
       if (turnId) onTurnId(turnId)
-      if (attaching) {
-        if (response.status === 204) onNothingRunning()
-        const messageId = response.headers.get('X-Message-Id')
-        if (response.ok && messageId) onReplayedReply(messageId)
-      }
+      if (attaching && response.status === 204) onNothingRunning()
       return response
     },
     // Point the SDK's reconnect at the node's turn-stream endpoint (keyed by the
@@ -167,10 +171,14 @@ function createTurnTransport() {
     // turns *this* surface did not start, so the same path covers a dropped
     // tunnel AND attaching to a turn the desktop (or the phone) kicked off. On
     // web this resolves through the broker tunnel to the same node endpoint.
-    prepareReconnectToStreamRequest: async () => {
+    //
+    // `unsaved`: only the steps history does not have. A node from before that
+    // ignores it and sends them all, which reads as it always did.
+    prepareReconnectToStreamRequest: async ({ requestMetadata }) => {
       const { backend, dbChatId } = context
       const baseUrl = await backend.baseUrl()
-      return { api: `${baseUrl}/ai/chat/stream/${dbChatId()}` }
+      const query = requestMetadata === WHOLE_REPLY ? '' : '?unsaved=1'
+      return { api: `${baseUrl}/ai/chat/stream/${dbChatId()}${query}` }
     },
     prepareSendMessagesRequest: async ({ messages, body }) => {
       const { chatId, backend, isSubAgent, dbChatId } = context
@@ -221,8 +229,26 @@ function createTurnTransport() {
       }
     },
   })
+  const chat: ReplyChat = new ReplyChat({
+    id,
+    transport: {
+      sendMessages: (options) => transport.sendMessages(options),
+      reconnectToStream: async (options) => {
+        const { loadParts } = context
+        const stream = await transport.reconnectToStream(options)
+        if (!stream) return null
+        return chat.follow(stream, {
+          loadParts,
+          openWhole: () => transport.reconnectToStream({ ...options, metadata: WHOLE_REPLY }),
+        })
+      },
+    },
+    sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
+    onError: (error) => context.onError(error),
+    onFinish: (result) => context.onFinish(result),
+  })
   return {
-    transport,
+    chat,
     follow: (next: TurnRequestContext) => {
       context = next
     },
@@ -379,7 +405,7 @@ export function useChatRuntime({
     [chatId, setAssignedChatId, setTabChatId],
   )
 
-  const [{ transport, follow }] = useState(createTurnTransport)
+  const [{ chat, follow }] = useState(() => createTurnChat(chatId))
 
   /**
    * When the turn currently on screen started, or null if none is ours to time.
@@ -422,30 +448,7 @@ export function useChatRuntime({
     setMessages,
     resumeStream,
     addToolApprovalResponse,
-  } = useChat({
-    id: chatId,
-    transport,
-    throttle: 50,
-    sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
-    onError: (error) => {
-      console.error('Chat error:', error)
-      trackTurnFinished('error')
-      setRequestFailures((count) => count + 1)
-      // A dropped connection (fetch "Load failed" and friends) is not the turn
-      // failing: it keeps running on the node, so this surface rejoins it.
-      if (isNetworkError(error)) {
-        lostTurnRef.current = true
-        heldTurnRef.current = null
-      }
-    },
-    onFinish: ({ isDisconnect, isAbort }) => {
-      trackTurnFinished(isDisconnect || isAbort ? 'disconnected' : 'completed')
-      if (isDisconnect) {
-        lostTurnRef.current = true
-        heldTurnRef.current = null
-      }
-    },
-  })
+  } = useChat({ chat, throttle: 50 })
   useInsertionEffect(() => {
     follow({
       chatId,
@@ -463,7 +466,40 @@ export function useChatRuntime({
       onNothingRunning: () => {
         emptyAttachRef.current = true
       },
-      onReplayedReply: (messageId) => setMessages((messages) => withoutStaleCopy(messages, messageId)),
+      loadParts: async (messageId, positions) => {
+        const id = dbChatIdRef.current
+        if (id === undefined) return []
+        // Refused is as good as not there: the caller reads the whole reply from the stream instead.
+        const found = await withTimeout(api.chatMessageParts(id, messageId, positions), LOAD_PARTS_TIMEOUT_MS).catch(
+          (error: unknown) => {
+            if (error instanceof ApiError) return []
+            throw error
+          },
+        )
+        const { parts } = await normalizeMessageAttachments(
+          { id: messageId, role: 'assistant', parts: found.map(({ part }) => part) },
+          api,
+        )
+        return found.map(({ position }, i) => ({ position, part: parts[i] }))
+      },
+      onError: (error) => {
+        console.error('Chat error:', error)
+        trackTurnFinished('error')
+        setRequestFailures((count) => count + 1)
+        // A dropped connection (fetch "Load failed" and friends) is not the turn
+        // failing: it keeps running on the node, so this surface rejoins it.
+        if (isNetworkError(error)) {
+          lostTurnRef.current = true
+          heldTurnRef.current = null
+        }
+      },
+      onFinish: ({ isDisconnect, isAbort }) => {
+        trackTurnFinished(isDisconnect || isAbort ? 'disconnected' : 'completed')
+        if (isDisconnect) {
+          lostTurnRef.current = true
+          heldTurnRef.current = null
+        }
+      },
     })
   })
 
@@ -513,8 +549,8 @@ export function useChatRuntime({
   // ---- Following the chat's turn on the node ----
   //
   // The node runs every turn whoever is watching, and serves it to any surface
-  // from GET /ai/chat/stream/:chatId: the reply as it stands, then the rest, on
-  // one response. So this surface only decides WHEN to attach, by one rule that
+  // from GET /ai/chat/stream/:chatId: the steps of the reply history does not have
+  // yet, then the rest, on one response. So this surface only decides WHEN to attach, by one rule that
   // covers every case — a turn a peer (or the node itself) started, our own
   // stream cut by a network drop, a chat reopened mid-turn:
   //
@@ -524,8 +560,8 @@ export function useChatRuntime({
   //
   // Attaching is the same each time: refresh the history tail when the turn
   // may have brought messages this surface never saw (a peer's prompt), then
-  // resume. The SDK replaces the reply it already shows (same message id); a
-  // 204 means the turn is over and history has the reply.
+  // resume. `ReplyChat` joins the stream to the steps already here, reading the
+  // ones saved meanwhile; a 204 means the turn is over and history has the reply.
 
   const reloadHistoryFromServer = useCallback(
     async (isCurrent: (current: UIMessage[]) => boolean) => {

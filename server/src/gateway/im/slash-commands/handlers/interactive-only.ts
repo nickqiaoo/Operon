@@ -81,7 +81,7 @@ export const continueCommand: SlashCommand = {
       }))
       const selectedIdStr = await provider.askChoice(ctx.ref, 'Select a chat to continue:', choices)
       const selectedChatId = parseInt(selectedIdStr, 10)
-      const chatEntry = deps.storage.getChatEntry(selectedChatId)
+      const chatEntry = deps.storage.getChatMeta(selectedChatId)
       if (!chatEntry || !ordinaryChat(deps.storage, selectedChatId)) {
         await provider.send(ctx.ref, '❌ Chat not found.')
         return
@@ -100,7 +100,7 @@ export const continueCommand: SlashCommand = {
         })
       }
       const title = chatEntry.title || 'Chat'
-      const msgCount = chatEntry.messages.length
+      const msgCount = deps.storage.countChatMessages(selectedChatId)
       await provider.send(ctx.ref, `✅ Continuing: ${title} (${msgCount} messages)`)
     } catch (err) {
       await provider.sendPlain(ctx.ref, `Failed: ${err instanceof Error ? err.message : 'Unknown'}`)
