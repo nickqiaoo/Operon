@@ -2,7 +2,12 @@ import { fileCitationsToText } from '@/lib/file-citation'
 import { Bot, CircleAlert, CornerDownRight, Loader2, Plus, SquareTerminal, X } from 'lucide-react'
 import { LogoImage } from '@/components/icons/LogoImage'
 import { endpointLogo, providerLogo } from '@/lib/provider-logos'
-import { PANEL_TAB_BUTTON_CLASS, PANEL_TAB_CLOSE_CLASS, panelTabClass } from '@/components/app-shell/tabs/tab-styles'
+import {
+  PANEL_TAB_BUTTON_CLASS,
+  PANEL_TAB_CLOSE_CLASS,
+  PANEL_TAB_TITLE_CLASS,
+  panelTabClass,
+} from '@/components/app-shell/tabs/tab-styles'
 import { cn } from '@/lib/utils'
 import type { EditorTab } from '@/types/editor'
 import { useStreamingStore } from '@/stores/streaming-store'
@@ -203,7 +208,7 @@ export function EditorTabs({ tabs, activeTabId, onSelectTab, onCloseTab, onNewCh
                 ) : (
                   <LogoImage logo={logo} className="size-3.5 shrink-0" />
                 )}
-                <span className="min-w-0 truncate">{title}</span>
+                <span className={PANEL_TAB_TITLE_CLASS}>{title}</span>
                 <TabStatusIndicator tabId={tab.id} chat={chatRefOfTab(tab)} />
               </button>
               {tab.closable !== false ? (

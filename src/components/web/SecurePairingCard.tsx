@@ -6,6 +6,9 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { pairRemoteNode, parsePairingQr } from '@/lib/e2ee/pairing'
 
+/** Rest between two looks for a code. Each one reads the whole picture on the main thread, so not every frame. */
+const SCAN_INTERVAL_MS = 100
+
 interface SecurePairingCardProps {
   /** The machine picked to pair with; absent when pairing is how this device meets it (no account). */
   nodeId?: string
@@ -45,14 +48,14 @@ export function SecurePairingCard({
   const [scanning, setScanning] = useState(false)
   const videoRef = useRef<HTMLVideoElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
-  const frameRef = useRef<number | null>(null)
+  const scanTimerRef = useRef<number | undefined>(undefined)
+  const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const scannerRunRef = useRef(0)
   const pairingAbortRef = useRef<AbortController | null>(null)
 
   function stopScanner() {
     scannerRunRef.current += 1
-    if (frameRef.current !== null) cancelAnimationFrame(frameRef.current)
-    frameRef.current = null
+    window.clearTimeout(scanTimerRef.current)
     const video = videoRef.current
     if (video) {
       video.pause()
@@ -93,9 +96,11 @@ export function SecurePairingCard({
     const video = videoRef.current
     if (!video || !streamRef.current) return
     if (video.videoWidth > 0 && video.videoHeight > 0) {
-      const canvas = document.createElement('canvas')
-      canvas.width = video.videoWidth
-      canvas.height = video.videoHeight
+      const canvas = canvasRef.current ?? document.createElement('canvas')
+      canvasRef.current = canvas
+      // Setting a size, even the same one, allocates the canvas again.
+      if (canvas.width !== video.videoWidth) canvas.width = video.videoWidth
+      if (canvas.height !== video.videoHeight) canvas.height = video.videoHeight
       const context = canvas.getContext('2d', { willReadFrequently: true })
       context?.drawImage(video, 0, 0)
       const image = context?.getImageData(0, 0, canvas.width, canvas.height)
@@ -108,7 +113,7 @@ export function SecurePairingCard({
         }
       }
     }
-    frameRef.current = requestAnimationFrame(scanFrame)
+    scanTimerRef.current = window.setTimeout(scanFrame, SCAN_INTERVAL_MS)
   }
 
   const openCamera = async (runId: number) => {

@@ -1,4 +1,7 @@
 import crypto from 'node:crypto'
+import { pipeline, Readable } from 'node:stream'
+import type { ReadableStream as NodeReadableStream } from 'node:stream/web'
+import { constants, createGzip } from 'node:zlib'
 import { xchacha20poly1305 } from '@noble/ciphers/chacha'
 import { x25519 } from '@noble/curves/ed25519'
 import { hkdf } from '@noble/hashes/hkdf'
@@ -38,6 +41,7 @@ import {
   bytesToBase64,
   decodeEnvelope,
   encodeStreamFrame,
+  gzippedContentType,
   pairingAad,
   requestAad,
   responseFrameAad,
@@ -529,6 +533,7 @@ export function createRemoteE2EEMiddleware(options: RemoteE2EEMiddlewareOptions 
       if (!row.pairingNonce.startsWith('intro:')) device = row
     }
     let responseBinding = ''
+    let gzip = false
     try {
       const apiPath = `${c.req.path}${new URL(c.req.url).search}`
       const raw = c.req.raw
@@ -539,6 +544,7 @@ export function createRemoteE2EEMiddleware(options: RemoteE2EEMiddlewareOptions 
       if (!encoded) throw new Error('Missing encrypted request payload')
       const envelope = decodeEnvelope(encoded)
       const plaintext = openRemoteEnvelope(envelope, keys.request, aad)
+      gzip = envelope.accept === 'gzip'
       // Only now, so nothing unauthenticated is remembered.
       const verdict = remoteReplayGuard.check(`${deviceId}:${envelope.nonce}`, time)
       if (verdict !== 'fresh') {
@@ -619,6 +625,7 @@ export function createRemoteE2EEMiddleware(options: RemoteE2EEMiddlewareOptions 
       deviceId,
       keyId,
       context: responseBinding,
+      gzip,
     })
     // Hono's `res` setter copies every header of the response it replaces onto
     // the new one. That put back what encryptResponse removed: a route's own
@@ -652,16 +659,27 @@ export function getConfirmedRemoteDeviceKeys(deviceId: string, keyId?: string): 
   return deriveDirectionKeys(row)
 }
 
+/** Content that gzip makes much smaller. Not event streams: each event has to go out at once, and most are tiny. */
+const COMPRESSIBLE = /^(text\/(?!event-stream)|application\/(json|javascript|xml)\b|image\/svg)/i
+
+/** Each piece is flushed as it comes, so a body that is produced slowly still arrives as it is produced. */
+function gzipBody(body: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> {
+  const gzip = createGzip({ flush: constants.Z_SYNC_FLUSH, chunkSize: E2EE_FRAME_BYTES })
+  // Ends either side with the other; the reader is told through `gzip`.
+  pipeline(Readable.fromWeb(body as NodeReadableStream<Uint8Array>), gzip, () => {})
+  return Readable.toWeb(gzip) as ReadableStream<Uint8Array>
+}
+
 function encryptResponse(
   response: Response,
   key: Uint8Array,
-  identity: { deviceId: string; keyId: string; context: string },
+  { gzip: accepted, ...identity }: { deviceId: string; keyId: string; context: string; gzip: boolean },
 ): Response {
   const headers = new Headers(response.headers)
-  const innerContentType = headers.get('content-type') ?? ''
-  const framing: EncryptedResponseFraming = innerContentType.toLowerCase().includes('text/event-stream')
-    ? 'sse'
-    : 'ndjson'
+  const contentType = headers.get('content-type') ?? ''
+  const framing: EncryptedResponseFraming = contentType.toLowerCase().includes('text/event-stream') ? 'sse' : 'ndjson'
+  const gzip = accepted && response.body !== null && COMPRESSIBLE.test(contentType) && !headers.has('content-encoding')
+  const innerContentType = gzip ? gzippedContentType(contentType) : contentType
   headers.set(E2EE_HEADER, REMOTE_E2EE_VERSION)
   headers.set(E2EE_CONTEXT_HEADER, identity.context)
   headers.set(E2EE_FRAMING_HEADER, framing)
@@ -679,9 +697,9 @@ function encryptResponse(
   if (!response.body || response.status === 204 || response.status === 304) {
     return new Response(null, { status: response.status, statusText: response.statusText, headers })
   }
-  const source = response.body.getReader()
+  const source = (gzip ? gzipBody(response.body) : response.body).getReader()
   let seq = 0
-  let pending = new Uint8Array()
+  let pending: Uint8Array = new Uint8Array()
   const encrypted = new ReadableStream<Uint8Array>({
     async pull(controller) {
       try {

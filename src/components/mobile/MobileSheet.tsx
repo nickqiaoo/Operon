@@ -13,11 +13,20 @@ import {
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { ChevronLeft, X } from 'lucide-react'
 import { useIntl, FormattedMessage } from 'react-intl'
-import { AnimatePresence, animate, motion, useMotionValue, type MotionValue, useTransform } from 'motion/react'
+import {
+  AnimatePresence,
+  animate,
+  motion,
+  useMotionValue,
+  usePresence,
+  type MotionValue,
+  useTransform,
+} from 'motion/react'
 import { cn } from '@/lib/utils'
 import { useNativeShellOverlay } from '@/hooks/useNativeShellOverlay'
 import { NativeFeaturesContext } from './useMobileTabs'
 import { useLatest } from '@/hooks/useLatest'
+import { holdSheet, SHEET_SPRING, slideSheet } from './sheet-slide'
 
 interface MobileSheetProps {
   open: boolean
@@ -38,15 +47,11 @@ interface MobileSheetProps {
   testId?: string
 }
 
-/**
- * Slightly under-damped (ratio ≈ 0.77), so a release carries a little past
- * its target and settles: the give a UIKit sheet has. Every animation here
- * starts from the finger's release velocity, which is most of why it feels
- * attached to the finger rather than played back.
- */
-const SPRING = { type: 'spring', stiffness: 380, damping: 30, mass: 1 } as const
 /** How far past its rest the sheet stretches, at most, when pulled up. */
 const STRETCH = 72
+/** The installed shell's sheet, opened or closed without a flick. */
+const FLOATING_IN = { duration: 280, easing: 'cubic-bezier(0.23, 0.72, 0.22, 1)' }
+const FLOATING_OUT = { duration: 230, easing: 'cubic-bezier(0.4, 0, 0.6, 1)' }
 /** The expandable sheet's two heights, as shares of the screen. */
 const COLLAPSED_SHARE = 0.58
 const EXPANDED_SHARE = 0.88
@@ -93,8 +98,6 @@ export function MobileSheet(props: MobileSheetProps) {
   }, [open])
   const { insetSheets } = useContext(NativeFeaturesContext)
   useBackHandler(open, props.onBack ?? onClose)
-  // A flick that closes the sheet hands its speed to the exit animation.
-  const [exitVelocity, setExitVelocity] = useState(0)
 
   return (
     <DialogPrimitive.Root
@@ -104,7 +107,7 @@ export function MobileSheet(props: MobileSheetProps) {
       }}
     >
       <DialogPrimitive.Portal forceMount>
-        <AnimatePresence custom={exitVelocity} onExitComplete={() => setExitVelocity(0)}>
+        <AnimatePresence>
           {open && (
             <div className="fixed inset-0 z-50 flex flex-col justify-end overflow-hidden">
               <DialogPrimitive.Overlay forceMount asChild>
@@ -117,13 +120,7 @@ export function MobileSheet(props: MobileSheetProps) {
                   transition={{ duration: 0.2 }}
                 />
               </DialogPrimitive.Overlay>
-              <SheetPanel
-                {...props}
-                onFling={(velocity) => {
-                  setExitVelocity(velocity)
-                  onClose()
-                }}
-              />
+              <SheetPanel {...props} />
             </div>
           )}
         </AnimatePresence>
@@ -134,7 +131,7 @@ export function MobileSheet(props: MobileSheetProps) {
 
 /** Mounted while open, so every opening starts from fresh motion values. */
 function SheetPanel({
-  onFling,
+  onClose,
   onBack,
   title,
   titleAction,
@@ -146,7 +143,7 @@ function SheetPanel({
   contentRef,
   showClose = true,
   testId,
-}: Omit<MobileSheetProps, 'open' | 'onClose'> & { onFling: (velocity: number) => void }) {
+}: Omit<MobileSheetProps, 'open'>) {
   const intl = useIntl()
   // Diff, preview and other live web content share the installed shell's
   // presentation. Keep native controls out of the way until the sheet exits.
@@ -173,17 +170,32 @@ function SheetPanel({
   // A short inspector should hug its contents. At the large detent keep
   // clear of the native navigation buttons, which sit above the web view.
   const floatingLimit = useTransform(height, (px) => `min(${px}px, 100dvh - env(safe-area-inset-top) - 4.5rem)`)
+  // Closed, it stays on the page until it has slid out.
+  const [isPresent, safeToRemove] = usePresence()
+  // A flick that closes the sheet hands its speed to the way out.
+  const flick = useRef(0)
+  const rise = useEffectEvent((sheet: HTMLElement) => {
+    flick.current = 0
+    // A compact sheet should travel its own height and bottom margin.
+    // Moving it a screenful makes most of the transition happen offscreen.
+    if (floating) y.jump(Math.min(y.get(), sheet.offsetHeight + 8))
+    if (reduceMotion) y.jump(0)
+    else slideSheet(sheet, y, 0, floating ? FLOATING_IN : { velocity: 0 })
+  })
+  const leave = useEffectEvent((sheet: HTMLElement) => {
+    const away = floating ? Math.max(y.get(), sheet.offsetHeight + 8) : viewport
+    const velocity = flick.current
+    const out = reduceMotion ? { duration: 0, easing: 'linear' } : floating && !velocity ? FLOATING_OUT : { velocity }
+    slideSheet(sheet, y, away, out, () => safeToRemove?.())
+  })
   useEffect(() => {
-    if (reduceMotion) return y.jump(0)
-    if (floating && sheetRef.current) {
-      // A compact sheet should travel its own height and bottom margin.
-      // Moving it a screenful makes most of the transition happen offscreen.
-      y.jump(sheetRef.current.offsetHeight + 8)
-      void animate(y, 0, { duration: 0.28, ease: [0.23, 0.72, 0.22, 1] })
-    } else {
-      void animate(y, 0, SPRING)
-    }
-  }, [y, floating, reduceMotion])
+    const sheet = sheetRef.current
+    if (!sheet) return
+    // Reopened on its way out, it turns back from where it is.
+    holdSheet(sheet, y)
+    if (isPresent) rise(sheet)
+    else leave(sheet)
+  }, [isPresent, y])
   // Follow the screen (rotation, the browser's bars). Not on `expanded`: a
   // release animates that change itself.
   const follow = useEffectEvent(() => height.set(expanded ? extended : collapsed))
@@ -191,7 +203,7 @@ function SheetPanel({
     follow()
   }, [collapsed, extended])
 
-  useSheetGesture(sheetRef, {
+  useSheetGesture(sheetRef, isPresent, {
     y,
     height: expandable ? height : null,
     collapsed,
@@ -199,14 +211,15 @@ function SheetPanel({
     expanded,
     onSettle: (next, velocity) => {
       if (next === 'close') {
-        onFling(velocity)
+        flick.current = velocity
+        onClose()
         return
       }
       if (expandable) {
         setExpanded(next === 'expanded')
-        void animate(height, next === 'expanded' ? extended : collapsed, { ...SPRING, velocity: -velocity })
+        void animate(height, next === 'expanded' ? extended : collapsed, { ...SHEET_SPRING, velocity: -velocity })
       }
-      void animate(y, 0, { ...SPRING, velocity })
+      if (sheetRef.current) slideSheet(sheetRef.current, y, 0, { velocity })
     },
   })
 
@@ -246,7 +259,7 @@ function SheetPanel({
           'relative box-border max-h-[80vh] w-full min-w-0 max-w-[100vw] self-center overflow-hidden rounded-t-xl border-t border-border/50 bg-background outline-none',
           expandable && 'flex max-h-none flex-col',
           floating &&
-            // design-ok C4: concentric with the screen's own corners, like DetentSheet
+            // design-ok C4: concentric with the screen's own corners
             'mb-2 flex w-[calc(100%-1rem)] max-w-[540px] flex-col rounded-t-[36px] rounded-b-[46px] border-0 [--sheet-bottom:max(1rem,env(safe-area-inset-bottom)-8px)]',
           sheetClassName,
         )}
@@ -267,17 +280,6 @@ function SheetPanel({
             ? '0 8px 32px rgba(0,0,0,0.14)'
             : '0 -8px 30px -12px rgba(0,0,0,0.4), 0 92px 0 76px var(--color-background)',
         }}
-        variants={{
-          exit: (velocity: number) => ({
-            y: floating && sheetRef.current ? Math.max(y.get(), sheetRef.current.offsetHeight + 8) : viewport,
-            transition: reduceMotion
-              ? { duration: 0 }
-              : floating && !velocity
-                ? { duration: 0.23, ease: [0.4, 0, 0.6, 1] }
-                : { ...SPRING, velocity },
-          }),
-        }}
-        exit="exit"
       >
         {showClose && (
           <DialogPrimitive.Close
@@ -362,12 +364,13 @@ interface SheetGestureOptions {
  * a non-passive `touchmove` can stop the page from scrolling once the sheet
  * has taken the gesture.
  */
-function useSheetGesture(ref: RefObject<HTMLDivElement | null>, options: SheetGestureOptions) {
+function useSheetGesture(ref: RefObject<HTMLDivElement | null>, enabled: boolean, options: SheetGestureOptions) {
   const latestRef = useLatest(options)
 
   useEffect(() => {
     const root = ref.current
-    if (!root) return
+    // On its way out the sheet no longer answers: a grab would leave it there, closed but on screen.
+    if (!root || !enabled) return
 
     let gesture: {
       startX: number
@@ -448,7 +451,7 @@ function useSheetGesture(ref: RefObject<HTMLDivElement | null>, options: SheetGe
         gesture.mode = 'sheet'
         // Grab it where it is, mid-animation included.
         const { y } = latestRef.current
-        y.stop()
+        holdSheet(root, y)
         height?.stop()
         gesture.startY = touch.clientY
         gesture.baseY = y.get()
@@ -505,5 +508,5 @@ function useSheetGesture(ref: RefObject<HTMLDivElement | null>, options: SheetGe
       root.removeEventListener('touchend', onEnd)
       root.removeEventListener('touchcancel', onCancel)
     }
-  }, [latestRef, ref])
+  }, [latestRef, ref, enabled])
 }

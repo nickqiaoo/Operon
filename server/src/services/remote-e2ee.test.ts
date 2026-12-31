@@ -1,8 +1,10 @@
+import { gunzipSync } from 'node:zlib'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { Hono } from 'hono'
 import {
   E2EE_CONTEXT_HEADER,
   E2EE_DEVICE_HEADER,
+  E2EE_FRAMING_HEADER,
   E2EE_HEADER,
   E2EE_INNER_CONTENT_TYPE_HEADER,
   E2EE_KEY_HEADER,
@@ -15,12 +17,14 @@ import {
   decodeStreamFrame,
   encodeEnvelope,
   pairingAad,
+  readInnerContentType,
   requestAad,
   responseContext,
   responseFrameAad,
   utf8,
   type StoredRemotePairing,
 } from '@shared/e2ee/protocol'
+import { RecordReader } from '@shared/e2ee/records'
 import type { MobilePairingStorageAdapter, StorageAdapter } from '../storage/interface.js'
 import type { CreateMobilePairingInput, MobilePairingRow, MobilePairingStatus } from '../types/mobile.js'
 import { fingerprintPublicKey, initDesktopIdentity } from './mobile/identity.js'
@@ -352,6 +356,87 @@ describe('remote E2EE middleware', () => {
     expect(parts.every((part) => part.length <= E2EE_FRAME_BYTES)).toBe(true)
     expect(parts).toHaveLength(5)
     expect(concat(parts)).toEqual(bytes)
+  })
+
+  describe('an answer to a client that takes gzip', () => {
+    const history = JSON.stringify({
+      messages: Array.from({ length: 2000 }, (_, id) => ({ id, role: 'assistant', text: 'the same few words' })),
+    })
+
+    /** One sealed GET; `sent` is the answer's size on the wire, `opened` what the frames hold. */
+    const get = async (route: Response, accept?: 'gzip') => {
+      initRemoteE2EE({ storage, mode: 'required' })
+      const app = new Hono()
+      app.use('/api/*', createRemoteE2EEMiddleware())
+      app.get('/api/x', () => route)
+      const identity = { deviceId: pairing.deviceId, keyId: pairing.keyId }
+      const keys = deriveRemoteDirectionKeys(pairing)
+      const request = { method: 'GET', apiPath: '/api/x' }
+      const time = Date.now()
+      const envelope = seal(
+        new Uint8Array(),
+        keys.request,
+        requestAad({ ...request, ...identity, innerContentType: '', time }),
+      )
+      const response = await app.request('/api/x', {
+        headers: {
+          [REMOTE_TUNNEL_HEADER]: '1',
+          [E2EE_HEADER]: 'v1',
+          [E2EE_DEVICE_HEADER]: pairing.deviceId,
+          [E2EE_KEY_HEADER]: pairing.keyId,
+          [E2EE_TIME_HEADER]: String(time),
+          [E2EE_PROOF_HEADER]: encodeEnvelope({ ...envelope, ...(accept && { accept }) }),
+        },
+      })
+      const innerContentType = response.headers.get(E2EE_INNER_CONTENT_TYPE_HEADER) ?? ''
+      const framing = response.headers.get(E2EE_FRAMING_HEADER) as 'ndjson' | 'sse'
+      const context = responseContext({ ...request, requestNonce: envelope.nonce })
+      const body = await response.text()
+      const reader = new RecordReader(framing)
+      reader.push(body)
+      const records: string[] = []
+      for (let record = reader.next(); record !== null; record = reader.next()) records.push(record)
+      const opened = concat(
+        records.map((record) => {
+          const { seq, final, ...frame } = decodeStreamFrame(record)
+          const aad = responseFrameAad({ ...identity, context, status: 200, framing, innerContentType, seq, final })
+          return open(frame, keys.response, aad)
+        }),
+      )
+      return { ...readInnerContentType(innerContentType), sent: body.length, opened }
+    }
+
+    it('is compressed before it is sealed, and says so where the seal covers it', async () => {
+      const plain = await get(Response.json(JSON.parse(history)))
+      expect(plain).toMatchObject({ contentType: 'application/json', gzip: false })
+      expect(new TextDecoder().decode(plain.opened)).toBe(history)
+
+      const zipped = await get(Response.json(JSON.parse(history)), 'gzip')
+      expect(zipped).toMatchObject({ contentType: 'application/json', gzip: true })
+      expect(gunzipSync(zipped.opened).toString()).toBe(history)
+      expect(zipped.sent).toBeLessThan(plain.sent / 10)
+    })
+
+    it('stays as it is when compressing gains nothing or would hold events back', async () => {
+      const png = new Uint8Array(300).map((_, i) => i % 251)
+      const image = await get(new Response(png, { headers: { 'content-type': 'image/png' } }), 'gzip')
+      expect(image).toMatchObject({ contentType: 'image/png', gzip: false, opened: png })
+
+      const events = await get(
+        new Response('data: 1\n\n', { headers: { 'content-type': 'text/event-stream' } }),
+        'gzip',
+      )
+      expect(events).toMatchObject({ contentType: 'text/event-stream', gzip: false, opened: utf8('data: 1\n\n') })
+    })
+
+    it('fails, rather than ending early, when the route breaks off midway', async () => {
+      const broken = new ReadableStream<Uint8Array>({
+        start: (controller) => controller.enqueue(utf8('{"half":')),
+        pull: (controller) => controller.error(new Error('disk gone')),
+      })
+      const route = new Response(broken, { headers: { 'content-type': 'application/json' } })
+      await expect(get(route, 'gzip')).rejects.toThrow()
+    })
   })
 
   it('rejects plaintext remote requests in required mode but permits them in developer off mode', async () => {

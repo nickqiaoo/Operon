@@ -1,5 +1,5 @@
 import { isUnattendedWorker } from '../coordinator/role.js'
-import { getChatHistoryService } from './state.js'
+import { getChatHistoryService, getChatStorage } from './state.js'
 import {
   requestHostElicitation,
   type HostElicitationRequest,
@@ -34,13 +34,7 @@ function messageText(message: unknown): string {
 }
 
 function latestUserText(chatId: number): string {
-  const messages = getChatHistoryService()?.getChat(chatId).messages ?? []
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const message = asRecord(messages[index])
-    if (message?.role !== 'user') continue
-    return messageText(message)
-  }
-  return ''
+  return messageText(getChatStorage()?.findLastChatMessage(chatId, (head) => head.role === 'user'))
 }
 
 function originTerms(origin: URL): string[] {

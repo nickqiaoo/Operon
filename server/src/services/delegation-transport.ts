@@ -1,6 +1,8 @@
 import { BROKER_URL } from '../gateway/saas/broker.js'
 import { getSaasConfig } from '../gateway/saas/config.js'
 import crypto from 'node:crypto'
+import { pipeline, Readable } from 'node:stream'
+import { constants, createGunzip } from 'node:zlib'
 import {
   DELEGATION_NODE_ID,
   DEVICE_INTRODUCTION_PATH,
@@ -23,6 +25,7 @@ import {
   WEBSOCKET_NONCE_PARAM,
   WEBSOCKET_TIME_PARAM,
   decodeStreamFrame,
+  readInnerContentType,
   requestAad,
   responseContext,
   responseFrameAad,
@@ -357,6 +360,7 @@ async function send(target: string, options: SendOptions): Promise<OpenedRespons
     keys.request,
     requestAad({ method, apiPath, deviceId, keyId, innerContentType, time }),
   )
+  envelope.accept = 'gzip'
   const context = responseContext({ method, apiPath, requestNonce: envelope.nonce })
   const headers = new Headers({
     [E2EE_HEADER]: REMOTE_E2EE_VERSION,
@@ -421,10 +425,19 @@ async function send(target: string, options: SendOptions): Promise<OpenedRespons
       aad,
       framing === 'sse' ? STREAM_IDLE_MS : (options.bodyIdleMs ?? STREAM_IDLE_MS),
     )
-    return { response, innerType, chunks: direct ? watchDirect(chunks, target, direct, options.signal) : chunks }
+    const body = direct ? watchDirect(chunks, target, direct, options.signal) : chunks
+    const { contentType, gzip } = readInnerContentType(innerType)
+    return { response, innerType: contentType, chunks: gzip ? gunzipChunks(body) : body }
   } finally {
     clearTimeout(timer)
   }
+}
+
+async function* gunzipChunks(chunks: AsyncGenerator<Uint8Array>): AsyncGenerator<Uint8Array> {
+  const gunzip = createGunzip({ flush: constants.Z_SYNC_FLUSH })
+  // Ends either side with the other: a reader that stops closes the request, a request that fails throws here.
+  pipeline(Readable.from(chunks), gunzip, () => {})
+  for await (const chunk of gunzip) yield chunk as Uint8Array
 }
 
 /**

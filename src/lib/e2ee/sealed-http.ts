@@ -11,6 +11,7 @@ import {
   REMOTE_E2EE_VERSION,
   decodeStreamFrame,
   encodeEnvelope,
+  readInnerContentType,
   requestAad,
   responseFrameAad,
   responseContext,
@@ -43,6 +44,7 @@ export async function sealHttp(request: Request, pairing: StoredRemotePairing, a
       time,
     }),
   )
+  if (typeof DecompressionStream === 'function') envelope.accept = 'gzip'
   const context = responseContext({ method, apiPath, requestNonce: envelope.nonce })
   headers.set(E2EE_HEADER, REMOTE_E2EE_VERSION)
   headers.set(E2EE_DEVICE_HEADER, pairing.deviceId)
@@ -95,10 +97,11 @@ function decryptResponse(
   const headers = new Headers(response.headers)
   const framing = headers.get(E2EE_FRAMING_HEADER)
   if (framing !== 'sse' && framing !== 'ndjson') throw new Error('Invalid encrypted response framing')
-  const innerContentType = headers.get(E2EE_INNER_CONTENT_TYPE_HEADER)
+  const innerContentType = headers.get(E2EE_INNER_CONTENT_TYPE_HEADER) ?? ''
+  const { contentType, gzip } = readInnerContentType(innerContentType)
   for (const name of [E2EE_HEADER, E2EE_CONTEXT_HEADER, E2EE_FRAMING_HEADER, E2EE_INNER_CONTENT_TYPE_HEADER])
     headers.delete(name)
-  if (innerContentType) headers.set('content-type', innerContentType)
+  if (contentType) headers.set('content-type', contentType)
   else headers.delete('content-type')
   headers.delete('content-length')
   if (!response.body) return new Response(null, { status: response.status, statusText: response.statusText, headers })
@@ -126,7 +129,7 @@ function decryptResponse(
                 context,
                 status: response.status,
                 framing,
-                innerContentType: innerContentType ?? '',
+                innerContentType,
                 seq: frame.seq,
                 final: frame.final,
               }),
@@ -161,8 +164,15 @@ function decryptResponse(
     },
   })
 
-  return new Response(body, { status: response.status, statusText: response.statusText, headers })
+  return new Response(gzip ? body.pipeThrough(gunzip()) : body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  })
 }
+
+// The DOM types say `BufferSource` in; bytes are all that is ever written.
+const gunzip = () => new DecompressionStream('gzip') as ReadableWritablePair<Uint8Array, Uint8Array>
 
 /** A macrotask boundary. Not setTimeout: background pages throttle that to a second. */
 function nextTask(): Promise<void> {

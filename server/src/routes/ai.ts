@@ -1,3 +1,4 @@
+import { transcriptAfter } from '@shared/background-tasks'
 import { canScheduleAt } from '@shared/scheduled-messages'
 import { Hono } from 'hono'
 import { streamSSE } from 'hono/streaming'
@@ -23,10 +24,11 @@ import { nameWorkspaceFromMessage, type WorkspaceNamingStorage } from '../servic
 
 // Coordinator homes and dispatched threads are absent from ordinary chat history.
 // Give Focus a title and the Bot directory an identity on the existing status stream.
-function withWork(status: aiService.ChatTurnStatus) {
+function withWork(turn: aiService.ChatTurnStatus) {
   const storage = getChatStorage()
-  if (!status.active || !storage?.coordinators) return status
-  const meta = storage.getChatMeta(status.chatId)
+  if (!turn.active || !storage?.coordinators) return turn
+  const meta = storage.getChatMeta(turn.chatId)
+  const status = { ...turn, workspaceId: meta?.workspaceId ?? null }
   const binding = meta?.metadata?.externalAgent
   if (binding?.assistantActivityId || binding?.worker === 'heartbeat') return { ...status, workTitle: null }
   const store = storage.coordinators
@@ -194,11 +196,16 @@ export function aiRoutes(
   // the same response; the SDK rebuilds the assistant message by id, replacing
   // what the client already showed of it. 204 when there is no turn to attach to
   // (the SDK reads that as "nothing to resume"; the client reads history).
+  // `?unsaved=1`: leave out the steps of the reply that history already has.
+  // `?outline=1`: only what a workflow run's panel shows of the reply.
   router.get('/chat/stream/:chatId', (c) => {
     const chatId = parseInt(c.req.param('chatId'), 10)
     const stream = Number.isFinite(chatId) ? aiService.getChatTurnStream(chatId) : undefined
     if (!stream) return c.body(null, 204)
-    return aiService.turnStreamResponse(stream)
+    return aiService.turnStreamResponse(stream, {
+      unsaved: c.req.query('unsaved') === '1',
+      outline: c.req.query('outline') === '1',
+    })
   })
 
   // GET /api/ai/chat/status — what every chat is doing, on one stream: whether
@@ -286,13 +293,13 @@ export function aiRoutes(
   // GET /api/ai/chat/:chatId/subagent/:toolUseId — the steps of the sub-agent a
   // chat's Agent (Claude Code) or subagent (OpenCode) call spawned, read from the
   // provider's own record of it. A background agent's card has no other source
-  // for them.
+  // for them. `?after=<toolCallId>`: only the steps after that one.
   router.get('/chat/:chatId/subagent/:toolUseId', async (c) => {
     const chatId = parseInt(c.req.param('chatId'), 10)
     if (!Number.isFinite(chatId)) return c.json({ error: 'Invalid chat id' }, 400)
     const transcript = await aiService.getSubagentTranscript(chatId, c.req.param('toolUseId'))
     if (!transcript) return c.json({ error: 'Sub-agent transcript not found' }, 404)
-    return c.json(transcript)
+    return c.json(transcriptAfter(transcript, c.req.query('after')))
   })
 
   // POST /api/ai/permission-response

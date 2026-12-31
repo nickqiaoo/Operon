@@ -3,6 +3,7 @@ import type {
   ChatConfigPatch,
   ChatHistoryEntry,
   ChatHistoryListItem,
+  ChatMessageHead,
   ChatMeta,
   CreateChatInput,
   PutChatMessageInput,
@@ -116,14 +117,27 @@ export interface ListChatEntriesQuery {
 export interface ChatStorageAdapter {
   readonly coordinators?: import('./coordinators.js').CoordinatorStore
   /** Chats matching a full-text query, one row per chat (see storage/chat-search.ts). */
-  searchChats(query: string, limit?: number): ChatSearchResult[]
+  searchChats(query: string, limit?: number, signal?: AbortSignal): Promise<ChatSearchResult[]>
+  /**
+   * The chat with every message it has. A long one is tens of megabytes and holds
+   * up the whole server while it is read: only for code that needs all of it.
+   */
   getChatEntry(chatId: number): ChatHistoryEntry | undefined
+  /** The newest message `match` accepts, and only that one read in full. */
+  findLastChatMessage(chatId: number, match: (head: ChatMessageHead) => boolean): unknown
+  countChatMessages(chatId: number): number
   getVoiceCalls?(chatId: number): unknown[]
   /** Paginated message query — returns messages and hasMore flag */
   getChatMessages(
     chatId: number,
     opts?: { before?: number; limit?: number },
   ): { messages: unknown[]; total: number; hasMore: boolean; nextCursor?: number } | undefined
+  /** The parts of one message at the given positions, in order. Positions it does not have are left out. */
+  getChatMessageParts(
+    chatId: number,
+    uid: string,
+    positions: readonly number[],
+  ): Array<{ position: number; part: unknown }>
   /** Lightweight metadata query — no messages loaded */
   getChatMeta(chatId: number): ChatMeta | undefined
   /** Create a chat row, with its first messages if any. Returns the new chat id. */

@@ -23,7 +23,7 @@ import { useState } from 'react'
 import { useIntl } from 'react-intl'
 import { useAppInfo } from '@/components/mcp-apps/AppIcon'
 import { cn } from '@/lib/utils'
-import { PANEL_TAB_CLOSE_CLASS, panelTabClass } from './tab-styles'
+import { PANEL_TAB_CLOSE_CLASS, PANEL_TAB_TITLE_CLASS, panelTabClass } from './tab-styles'
 import type { Tab, TabPayload } from './types'
 
 interface TabBarItemProps {
@@ -188,9 +188,7 @@ export function TabBarItem({ tab, isActive, onActivate, onClose }: TabBarItemPro
       ) : (
         <TabIcon iconUrl={tab.iconUrl} fallback={Icon} />
       )}
-      {/* Ellipsis, not a fade: a gradient that eats the last 14px of every title
-          — long or short — reads as a rendering fault, not as "there's more". */}
-      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <span className={cn(PANEL_TAB_TITLE_CLASS, 'flex-1')}>{label}</span>
       {/* Always visible, in its own slot right of the title. Hiding it until
           hover left the tab with a hole on its right at rest — the slot has to
           hold width either way, so an empty one just reads as bad spacing. The

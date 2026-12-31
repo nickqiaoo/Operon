@@ -137,6 +137,10 @@ function machineApp(nodeId: string, routes: (app: Hono) => void): Hono {
 let apps: Record<string, Hono>
 /** What the stand-in Broker forwarded, to replay. */
 const forwarded: Array<{ to: string; url: string; init: RequestInit; headers: Headers }> = []
+/** What it passed back, still sealed. */
+const answers: Response[] = []
+/** Compresses well, as a conversation does. */
+const largeAnswer = Array.from({ length: 3000 }, (_, id) => ({ id, text: 'the same few words' }))
 /** A dishonest Broker: stamps its own key as the source machine's. */
 const broker = { stampOwnKey: false }
 /** Tailnet addresses the direct tests answer on, mapped to where their listener really is. */
@@ -156,7 +160,7 @@ beforeEach(() => {
   initMachinePeers(storage)
   pairBoth()
   stopRemoteAgents = initRemoteAgents(storage)
-  forwarded.length = 0
+  forwarded.length = answers.length = 0
   broker.stampOwnKey = false
   delivered.results.length = 0
   seen.length = 0
@@ -184,6 +188,7 @@ beforeEach(() => {
           { 'X-Chat-Id': '7' },
         )
       })
+      app.get('/api/large', (c) => c.json(largeAnswer))
       app.get('/api/stream', (c) =>
         streamSSE(c, async (stream) => {
           for (const n of [1, 2, 3]) await stream.writeSSE({ data: String(n) })
@@ -243,7 +248,11 @@ beforeEach(() => {
       headers.set(DELEGATION_PUBLIC_KEY_HEADER, bytesToBase64((broker.stampOwnKey ? brokerKey : keys[from]).publicKey))
       const apiPath = url.pathname.slice(url.pathname.indexOf('/api/'))
       forwarded.push({ to, url: `${apiPath}${url.search}`, init: init ?? {}, headers })
-      return onTarget.run(to === target, () => apps[to].request(`${apiPath}${url.search}`, { ...init, headers }))
+      const answer = await onTarget.run(to === target, () =>
+        apps[to].request(`${apiPath}${url.search}`, { ...init, headers }),
+      )
+      answers.push(answer.clone())
+      return answer
     }),
   )
 })
@@ -407,6 +416,13 @@ describe("another machine as this one's server (/api/remote)", () => {
     accepting[target] = true
     expect((await relay('/e2ee/devices')).status).toBe(403)
     expect(seen).toHaveLength(0)
+  })
+
+  it('sends large answers compressed, and hands them on as they were', async () => {
+    const res = await relay('/large')
+    expect(res.headers.get('content-type')).toBe('application/json')
+    expect(await res.json()).toEqual(largeAnswer)
+    expect((await answers.at(-1)!.text()).length).toBeLessThan(JSON.stringify(largeAnswer).length / 5)
   })
 
   it('does not relay on for a caller that came through the tunnel itself', async () => {

@@ -1,515 +1,199 @@
-import { describe, expect, it } from 'vitest'
-import Database from 'better-sqlite3'
-import { readFileSync } from 'fs'
-import { fileURLToPath } from 'url'
-import path from 'path'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryEngine } from './engine.js'
-import { execMemorySearch, execMemoryUpsert, MEMORY_MCP_TOOLS, selectTimelineForModel } from './operations.js'
-import type { MemoryPageResult } from './types.js'
+import { day, memoryDb } from './memory-db.test-helper.js'
+import { dispatchMemoryTool, MEMORY_MCP_TOOLS } from './operations.js'
+import * as searching from './search/hybrid.js'
 
-const here = path.dirname(fileURLToPath(import.meta.url))
-const migration = (file: string) => readFileSync(path.join(here, '../../storage/migrations', file), 'utf-8')
-const SCHEMA = migration('0001_schema.sql') + migration('0023_memory_timeline_provenance.sql')
+let engine: MemoryEngine
+beforeEach(() => {
+  engine = new MemoryEngine(memoryDb())
+})
 
-function makeEngine(): MemoryEngine {
-  const db = new Database(':memory:')
-  db.exec(SCHEMA)
-  return new MemoryEngine(db, null)
-}
+const write = (args: Record<string, unknown>, source = 'chat:1') =>
+  dispatchMemoryTool(engine, 'memory_write', { reason: 'The user said so', ...args }, { source })
+const search = (args: Record<string, unknown>) => dispatchMemoryTool(engine, 'memory_search', args)
+const history = (id: unknown) => dispatchMemoryTool(engine, 'memory_history', { id })
+const facts = () => engine.listFacts({}).sort((a, b) => a.id - b.id)
+/** Makes the vector search find these facts, whatever is asked. */
+const nearby = (...found: { id: number; distance: number }[]) =>
+  vi
+    .spyOn(engine, 'findSimilarFacts')
+    .mockImplementation(async () => found.map(({ id, distance }) => ({ fact: engine.getFact(id)!, distance })))
 
-function parseObject(text: string): Record<string, unknown> {
-  const value = JSON.parse(text) as unknown
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    throw new Error('expected object JSON')
-  }
-  return value as Record<string, unknown>
-}
-
-function candidateAt(result: Record<string, unknown>, index: number): Record<string, unknown> {
-  const candidates = result.candidates
-  if (!Array.isArray(candidates)) throw new Error('expected candidates')
-  const candidate = candidates[index]
-  if (typeof candidate !== 'object' || candidate === null || Array.isArray(candidate)) {
-    throw new Error('expected candidate object')
-  }
-  return candidate as Record<string, unknown>
-}
-
-describe('execMemoryUpsert reconcile flow', () => {
-  it('creates a new page when no identity or semantic candidate exists', async () => {
-    const engine = makeEngine()
-
-    const result = parseObject(
-      await execMemoryUpsert(engine, {
-        type: 'entities',
-        slug_hint: 'acme',
-        content: 'Acme is a robotics startup.',
-        reason: 'User introduced Acme.',
-      }),
-    )
-
-    expect(result.status).toBe('written')
-    expect(result.action).toBe('created')
-    expect(result.revision).toBe(1)
-    expect(engine.getPage('entities', 'acme')?.truth).toBe('Acme is a robotics startup.')
+describe('memory_write', () => {
+  it('writes a fact on a new page', async () => {
+    const answer = await write({
+      page: 'acme',
+      about: 'A robot maker',
+      fact: 'Acme deploys from Tokyo.',
+      date: '2026-12-14',
+      aliases: ['艾克米'],
+    })
+    expect(answer).toBe('Written: #1 acme: Acme deploys from Tokyo. (since 2026-12-14)')
+    expect(facts()).toMatchObject([
+      { page: 'acme', reason: 'The user said so', source: 'chat:1', since: day('2026-12-14') },
+    ])
+    expect(engine.getPage('acme')?.about).toBe('A robot maker')
+    expect(engine.resolveSlug('艾克米')).toBe('acme')
   })
 
-  it.each(['acme', 'ACME', 'Acme!'])(
-    'appends directly when the hint %s names an existing page, keeping truth',
-    async (hint) => {
-      const engine = makeEngine()
-      await execMemoryUpsert(engine, {
-        type: 'entities',
-        slug_hint: 'acme',
-        content: 'Acme is a robotics startup.',
-        reason: 'User introduced Acme.',
-      })
-
-      const result = parseObject(
-        await execMemoryUpsert(engine, {
-          type: 'entities',
-          slug_hint: hint,
-          content: 'Jane is Acme CTO.',
-          reason: 'User updated Acme.',
-        }),
-      )
-
-      expect(result.status).toBe('written')
-      expect(result.action).toBe('appended')
-      expect(result.slug).toBe('acme')
-      expect(result.truth).toBe('Acme is a robotics startup.')
-      expect(result.revision).toBe(1)
-      expect(engine.getPage('entities', 'acme')?.truth).toBe('Acme is a robotics startup.')
-      expect(engine.getTimelineRecent('entities', 'acme', 10)).toHaveLength(2)
-    },
-  )
-
-  it('appends directly to the singleton user page', async () => {
-    const engine = makeEngine()
-    await execMemoryUpsert(engine, {
-      type: 'user',
-      content: 'User works in TypeScript.',
-      reason: 'User: "I write TypeScript"',
-    })
-
-    const result = parseObject(
-      await execMemoryUpsert(engine, {
-        type: 'user',
-        content: 'User lives in Shenzhen.',
-        reason: 'User: "I live in Shenzhen"',
-      }),
-    )
-
-    expect(result.status).toBe('written')
-    expect(result.action).toBe('appended')
-    expect(engine.getTimelineRecent('user', 'user', 10)).toHaveLength(2)
+  it('writes to the page a name stands for, however it is spelled', async () => {
+    await write({ page: 'Acme Corp', fact: 'Acme deploys from Tokyo.' })
+    await write({ page: 'acme_corp', fact: 'Acme sells robots.' })
+    expect(facts().map((fact) => fact.page)).toEqual(['Acme Corp', 'Acme Corp'])
   })
 
-  it('does not duplicate the entry when truth is rewritten after a direct append', async () => {
-    const engine = makeEngine()
-    await execMemoryUpsert(engine, {
-      type: 'entities',
-      slug_hint: 'acme',
-      content: 'Acme is in Berlin.',
-      reason: 'User introduced Acme.',
-    })
-    const write = {
-      type: 'entities',
-      slug_hint: 'acme',
-      content: 'Acme moved to Munich.',
-      reason: 'User: "they moved"',
-    }
-    const appended = parseObject(await execMemoryUpsert(engine, write))
-
-    const result = parseObject(
-      await execMemoryUpsert(engine, {
-        ...write,
-        decision: {
-          action: 'merge',
-          target_slug: 'acme',
-          base_revision: appended.revision,
-          truth: 'Acme is in Munich.',
-        },
-      }),
-    )
-
-    expect(result.action).toBe('merged')
-    expect(result.revision).toBe(2)
-    expect(engine.getPage('entities', 'acme')?.truth).toBe('Acme is in Munich.')
-    expect(engine.getTimelineRecent('entities', 'acme', 10)).toHaveLength(2)
+  it('says so when memory has it already', async () => {
+    await write({ page: 'acme', fact: 'Acme deploys from Tokyo.' })
+    expect(await write({ page: 'acme', fact: 'acme deploys from Tokyo' })).toMatch(/^Already in memory: #1 /)
+    expect(facts()).toHaveLength(1)
   })
 
-  it('still asks the agent to decide when the hint is only an alias', async () => {
-    const engine = makeEngine()
-    await execMemoryUpsert(engine, {
-      type: 'entities',
-      slug_hint: 'operon',
-      content: 'Operon is a developer tool.',
-      reason: 'User introduced Operon.',
-    })
-    engine.recordAlias('entities', 'xui', 'operon')
+  it('asks before writing beside something close, and takes either answer', async () => {
+    await write({ page: 'acme', fact: 'Voice is on by default.', date: '2026-12-01' })
+    const near = nearby({ id: 1, distance: 0.05 })
+    const question = await write({ page: 'acme', fact: 'Voice is off by default.' })
+    expect(question).toContain('Not written yet')
+    expect(question).toContain('#1 acme: Voice is on by default.')
+    expect(facts()).toHaveLength(1)
 
-    const result = parseObject(
-      await execMemoryUpsert(engine, {
-        type: 'entities',
-        slug_hint: 'xui',
-        content: 'The xui folder is a legacy name.',
-        reason: 'User explained the folder.',
-      }),
-    )
+    await write({ page: 'acme', fact: 'Voice is off by default.', replaces: [1], date: '2026-12-14' })
+    expect(facts()).toMatchObject([{ id: 1, text: 'Voice is off by default.' }])
+    expect(engine.getPast(1)).toMatchObject([{ text: 'Voice is on by default.', until: day('2026-12-14') }])
 
-    expect(result.status).toBe('needs_reconcile')
-    const candidate = candidateAt(result, 0)
-    expect(candidate.slug).toBe('operon')
-    expect(candidate.match).toBe('identity')
-    expect(engine.getTimelineRecent('entities', 'operon', 10)).toHaveLength(1)
+    await write({ page: 'acme', fact: 'Voice has a button.', is_new: true })
+    expect(facts()).toHaveLength(2)
+
+    near.mockRestore()
+    nearby({ id: 1, distance: 0.6 })
+    expect(await write({ page: 'acme', fact: 'Acme sells robots.' })).toMatch(/^Written/)
   })
 
-  it('merges only when the agent supplies full truth and matching base revision', async () => {
-    const engine = makeEngine()
-    await execMemoryUpsert(engine, {
-      type: 'entities',
-      slug_hint: 'acme',
-      content: 'Acme is a robotics startup.',
-      reason: 'User introduced Acme.',
-    })
-
-    const result = parseObject(
-      await execMemoryUpsert(engine, {
-        type: 'entities',
-        slug_hint: 'acme',
-        content: 'Jane is Acme CTO.',
-        reason: 'User updated Acme.',
-        decision: {
-          action: 'merge',
-          target_slug: 'acme',
-          base_revision: 1,
-          truth: 'Acme is a robotics startup. Jane is Acme CTO.',
-        },
-      }),
-    )
-
-    expect(result.status).toBe('written')
-    expect(result.action).toBe('merged')
-    expect(result.revision).toBe(2)
-    expect(engine.getPage('entities', 'acme')?.truth).toBe('Acme is a robotics startup. Jane is Acme CTO.')
+  it('replaces without naming the page, and takes ids as they are shown', async () => {
+    await write({ page: 'acme', fact: 'Voice is on.' })
+    expect(await write({ fact: 'Voice is off.', replaces: '#1' })).toMatch(/^Written: #1 acme: .*changed once/)
+    expect(await write({ fact: 'x', replaces: [7] })).toBe('Not written: there is no fact #7. Search for the right id.')
   })
 
-  it('appends to the timeline and keeps truth when merge omits truth', async () => {
-    const engine = makeEngine()
-    await execMemoryUpsert(engine, {
-      type: 'entities',
-      slug_hint: 'acme',
-      content: 'Acme is a robotics startup.',
-      reason: 'User introduced Acme.',
-    })
-
-    const result = parseObject(
-      await execMemoryUpsert(engine, {
-        type: 'entities',
-        slug_hint: 'acme',
-        content: '2026-11-08: Acme moved its demo to Friday.',
-        reason: 'User mentioned the demo.',
-        decision: { action: 'merge', target_slug: 'acme' },
-      }),
-    )
-
-    expect(result.status).toBe('written')
-    expect(result.action).toBe('appended')
-    expect(result.revision).toBe(1)
-    expect(engine.getPage('entities', 'acme')?.truth).toBe('Acme is a robotics startup.')
-    expect(engine.getTimelineRecent('entities', 'acme', 5).map((t) => t.entry)).toContain(
-      '2026-11-08: Acme moved its demo to Friday.',
-    )
+  it('refuses a text too long for one fact, counting Chinese as twice as dense', async () => {
+    expect(await write({ page: 'acme', fact: '记'.repeat(201) })).toContain('too long for one fact')
+    expect(await write({ page: 'acme', fact: '记'.repeat(200) })).toMatch(/^Written/)
+    expect(await write({ page: 'acme', fact: 'word '.repeat(60) })).toMatch(/^Written/)
+    expect(await write({ page: 'acme', fact: 'word '.repeat(100) })).toContain('too long for one fact')
   })
 
-  it('still requires base_revision when merge rewrites truth', async () => {
-    const engine = makeEngine()
-    await execMemoryUpsert(engine, {
-      type: 'entities',
-      slug_hint: 'acme',
-      content: 'Acme is a robotics startup.',
-      reason: 'User introduced Acme.',
-    })
-
-    await expect(
-      execMemoryUpsert(engine, {
-        type: 'entities',
-        slug_hint: 'acme',
-        content: 'Jane is Acme CTO.',
-        reason: 'User updated Acme.',
-        decision: { action: 'merge', target_slug: 'acme', truth: 'Acme. Jane is CTO.' },
-      }),
-    ).rejects.toThrow('base_revision')
-    expect(engine.getPage('entities', 'acme')?.truth).toBe('Acme is a robotics startup.')
+  it('says what is wrong with the arguments', async () => {
+    await expect(write({ page: 'acme' })).rejects.toThrow('fact is required')
+    await expect(write({ page: 'acme', fact: 'x', reason: ' ' })).rejects.toThrow('reason is required')
+    await expect(write({ fact: 'x' })).rejects.toThrow('page is required')
+    await expect(write({ page: 'acme', fact: 'x', date: '2026-02-30' })).rejects.toThrow('date must be a date')
+    await expect(write({ page: 'acme', fact: 'x', replaces: ['acme'] })).rejects.toThrow('must be a fact id')
+    await expect(write({ page: 'user', fact: 'x', folder: 'acme' })).rejects.toThrow('is in no folder')
   })
 
-  it('rejects stale merge decisions without replacing truth', async () => {
-    const engine = makeEngine()
-    await execMemoryUpsert(engine, {
-      type: 'entities',
-      slug_hint: 'acme',
-      content: 'Acme is a robotics startup.',
-      reason: 'User introduced Acme.',
-    })
-    await execMemoryUpsert(engine, {
-      type: 'entities',
-      slug_hint: 'acme',
-      content: 'Jane is Acme CTO.',
-      reason: 'User updated Acme.',
-      decision: {
-        action: 'merge',
-        target_slug: 'acme',
-        base_revision: 1,
-        truth: 'Acme is a robotics startup. Jane is Acme CTO.',
-      },
-    })
-
-    const result = parseObject(
-      await execMemoryUpsert(engine, {
-        type: 'entities',
-        slug_hint: 'acme',
-        content: 'Acme moved offices.',
-        reason: 'User updated Acme again.',
-        decision: {
-          action: 'merge',
-          target_slug: 'acme',
-          base_revision: 1,
-          truth: 'Acme moved offices.',
-        },
-      }),
-    )
-
-    expect(result.status).toBe('conflict')
-    expect(result.reason).toBe('revision_mismatch')
-    expect(engine.getPage('entities', 'acme')?.truth).toBe('Acme is a robotics startup. Jane is Acme CTO.')
-  })
-
-  it('does not let a create decision overwrite an existing identity', async () => {
-    const engine = makeEngine()
-    await execMemoryUpsert(engine, {
-      type: 'entities',
-      slug_hint: 'acme',
-      content: 'Acme is a robotics startup.',
-      reason: 'User introduced Acme.',
-    })
-
-    const result = parseObject(
-      await execMemoryUpsert(engine, {
-        type: 'entities',
-        slug_hint: 'acme',
-        content: 'A different Acme record.',
-        reason: 'User mentioned another Acme.',
-        decision: { action: 'create' },
-      }),
-    )
-
-    expect(result.status).toBe('needs_reconcile')
-    expect(candidateAt(result, 0).truth).toBe('Acme is a robotics startup.')
-    expect(engine.listPages({ type: 'entities' })).toHaveLength(1)
+  it('deletes a fact for good', async () => {
+    await write({ page: 'acme', fact: 'Voice is on.' })
+    await write({ fact: 'Voice is off.', replaces: [1] })
+    expect(await write({ forget: 1 })).toBe('Forgotten, with its history: Voice is off.')
+    expect(facts()).toEqual([])
+    expect(await write({ forget: 1 })).toBe('There is no fact #1.')
   })
 })
 
-describe('retired events type', () => {
-  it('rejects new writes and is not offered to the agent', async () => {
-    const engine = makeEngine()
-
-    await expect(
-      execMemoryUpsert(engine, {
-        type: 'events',
-        slug_hint: 'launch',
-        content: 'Acme launched.',
-        reason: 'User: "we launched"',
-      }),
-    ).rejects.toThrow('read-only')
-
-    const upsert = MEMORY_MCP_TOOLS.find((tool) => tool.name === 'memory_upsert')
-    const properties = upsert?.inputSchema.properties as { type: { enum: string[] } }
-    expect(properties.type.enum).toEqual(['user', 'entities', 'cases'])
+describe('memory_write in folders', () => {
+  it('names a page after its folder, and puts a page so named in it', async () => {
+    await write({ page: 'voice', folder: 'acme', fact: 'Voice is off.' })
+    await write({ page: 'acme-sidebar', fact: 'The sidebar hides.' })
+    expect(facts().map((fact) => fact.page)).toEqual(['acme-voice', 'acme-sidebar'])
+    expect(engine.pagesIn('acme').sort()).toEqual(['acme-sidebar', 'acme-voice'])
   })
 
-  it('keeps existing pages searchable', async () => {
-    const engine = makeEngine()
-    await engine.createPage('events', 'acme-launch', 'Acme launched.', { entry: 'Acme launched.' })
-
-    const result = await execMemorySearch(engine, { types: ['events'], since: '2020-01-01' })
-
-    expect(result).toContain('acme-launch')
-  })
-})
-
-describe('selectTimelineForModel', () => {
-  // Newest first, as memorySearch returns them: id 1 is the newest.
-  const entries = (relevances: number[]): MemoryPageResult['timeline'] =>
-    relevances.map((relevance, i) => ({
-      id: i + 1,
-      occurred_at: 1000 - i,
-      entry: `entry ${i + 1}`,
-      reason: null,
-      matched: true,
-      relevance,
-    }))
-
-  it('keeps the most relevant entries and shows them in time order', () => {
-    const picked = selectTimelineForModel('ios sharing', {
-      slug: 'acme',
-      timeline: entries([0.1, 0.9, 0.2, 0.8, 0.3, 0.7, 0.6]),
-    })
-    expect(picked.timeline.map((t) => t.id)).toEqual([2, 4, 5, 6, 7])
-    expect(picked.omitted).toBe(2)
+  it('does not take every page with a longer name for part of a page', async () => {
+    await write({ page: 'acme', fact: 'Acme sells robots.' })
+    await write({ page: 'acme-east', fact: 'Acme East is another company.' })
+    expect(engine.getPage('acme-east')?.parent).toBeNull()
   })
 
-  it('keeps the newest entries when the query only names the page', () => {
-    const picked = selectTimelineForModel('Acme', {
-      slug: 'acme',
-      timeline: entries([0.1, 0.9, 0.2, 0.8, 0.3, 0.7, 0.6]),
-    })
-    expect(picked.timeline.map((t) => t.id)).toEqual([1, 2, 3, 4, 5])
-    expect(picked.omitted).toBe(2)
+  it('shows the pages of a folder instead of writing to it', async () => {
+    await write({ page: 'voice', folder: 'acme', about: 'Speech input', fact: 'Voice is off.' })
+    const answer = await write({ page: 'acme', fact: 'Acme sells robots.' })
+    expect(answer).toContain('Not written: "acme" is a folder')
+    expect(answer).toContain('- acme-voice: Speech input')
   })
 
-  it('omits nothing at or under the cap', () => {
-    const picked = selectTimelineForModel('ios', { slug: 'acme', timeline: entries([1, 2, 3, 4, 5]) })
-    expect(picked.timeline).toHaveLength(5)
-    expect(picked.omitted).toBe(0)
+  it('goes one level deep', async () => {
+    await write({ page: 'voice', folder: 'acme', fact: 'Voice is off.' })
+    await expect(write({ page: 'button', folder: 'acme-voice', fact: 'x' })).rejects.toThrow('use folder "acme"')
   })
 })
 
-describe('execMemorySearch filters', () => {
-  async function seed(engine: MemoryEngine, slug: string, facts: Array<[string, string]>) {
-    for (const [i, [content, occurred_at]] of facts.entries()) {
-      await execMemoryUpsert(engine, {
-        type: 'entities',
-        slug_hint: slug,
-        content,
-        reason: 'User said so.',
-        occurred_at,
-        ...(i === 0 ? {} : { decision: { action: 'merge', target_slug: slug } }),
-      })
-    }
-  }
-
-  type Page = { slug: string; timeline: Array<{ entry: string }>; timeline_omitted?: number }
-  const search = async (engine: MemoryEngine, args: Parameters<typeof execMemorySearch>[1]) =>
-    JSON.parse(await execMemorySearch(engine, args)) as Page[]
-  const entriesOf = (page: Page | undefined) => page?.timeline.map((t) => t.entry)
-
-  it('lists a date range newest first without a query, counting the whole last day', async () => {
-    const engine = makeEngine()
-    await seed(engine, 'acme', [
-      ['first launch notes', '2026-11-01'],
-      ['second launch notes', '2026-11-03'],
-      ['third launch notes', '2026-11-05'],
-    ])
-
-    const [page] = await search(engine, { since: '2026-11-02', until: '2026-11-05' })
-    expect(entriesOf(page)).toEqual(['third launch notes', 'second launch notes'])
+describe('memory_search', () => {
+  beforeEach(async () => {
+    await write({ page: 'sidebar', folder: 'acme', fact: 'The sidebar shows icons.', date: '2026-11-20' })
+    await write({ fact: 'It hides completely.', reason: 'Looked odd', replaces: [1], date: '2026-12-11' })
+    await write({ page: 'voice', folder: 'acme', fact: 'Voice is off.', date: '2026-12-14' })
   })
 
-  it('applies the date range to a keyword search', async () => {
-    const engine = makeEngine()
-    await seed(engine, 'acme', [
-      ['first launch notes', '2026-11-01'],
-      ['second launch notes', '2026-11-03'],
-    ])
-
-    const [page] = await search(engine, { query: 'launch', since: '2026-11-02' })
-    expect(entriesOf(page)).toEqual(['second launch notes'])
-  })
-
-  it('does not let a truth hit bring in a page with no entry in range', async () => {
-    const engine = makeEngine()
-    await seed(engine, 'acme', [['robotics startup', '2026-10-01']])
-
-    const text = await execMemorySearch(engine, { query: 'robotics', since: '2026-11-01' })
-    expect(text).toBe('No matching memory pages.')
-  })
-
-  it('restricts to one page by slug and reports what it left out', async () => {
-    const engine = makeEngine()
-    await seed(engine, 'acme', [
-      ['one launch', '2026-11-01'],
-      ['two launch', '2026-11-02'],
-      ['three launch', '2026-11-03'],
-      ['four launch', '2026-11-04'],
-      ['five launch', '2026-11-05'],
-      ['six launch', '2026-11-06'],
-    ])
-    await seed(engine, 'globex', [['other launch', '2026-11-07']])
-
-    const pages = await search(engine, { slug: 'acme' })
-    expect(pages.map((p) => p.slug)).toEqual(['acme'])
-    expect(pages[0]?.timeline).toHaveLength(5)
-    expect(pages[0]?.timeline_omitted).toBe(1)
-  })
-
-  it('returns no pages for an unknown slug and rejects a reversed range', async () => {
-    const engine = makeEngine()
-    expect(await execMemorySearch(engine, { slug: 'nobody' })).toBe('No matching memory pages.')
-    await expect(execMemorySearch(engine, { since: '2026-11-05', until: '2026-11-01' })).rejects.toThrow(
-      'since must not be after until',
+  it('answers with one line a fact, and what it said before when that matched', async () => {
+    expect(await search({ query: 'voice' })).toBe('#2 acme-voice: Voice is off. (since 2026-12-14)')
+    expect(await search({ query: 'icons' })).toBe(
+      '#1 acme-sidebar: It hides completely. (since 2026-12-11, changed once)\n' +
+        '  before (2026-11-20 to 2026-12-11): The sidebar shows icons. Changed because: Looked odd',
     )
+    expect(await search({ query: 'weather' })).toBe('Nothing in memory about this.')
   })
 
-  it('needs a query or a filter', async () => {
-    await expect(execMemorySearch(makeEngine(), {})).rejects.toThrow('query is required')
+  it('says so when facts are only about the same thing, and shows three', async () => {
+    const [fact] = facts()
+    const hit = { fact: fact!, changes: 0, only_related: true as const }
+    vi.spyOn(searching, 'memorySearch').mockResolvedValueOnce([hit, hit, hit, hit])
+    const lines = (await search({ query: 'sidebar width' })).split('\n')
+    expect(lines[0]).toBe('Nothing in memory answers this directly. The closest to it:')
+    expect(lines).toHaveLength(4)
+  })
+
+  it('lists a folder and a page', async () => {
+    expect(await search({ page: 'acme' })).toContain(
+      '"acme" is a folder with these pages:\n- acme-sidebar\n- acme-voice',
+    )
+    expect(await search({ page: 'acme-voice' })).toContain('Voice is off.')
+    expect(await search({ page: 'globex' })).toBe('There is no page "globex".')
+  })
+
+  it('searches the pages of a folder', async () => {
+    await write({ page: 'globex', fact: 'Globex has voice too.' })
+    expect(await search({ query: 'voice', page: 'acme' })).not.toContain('globex')
+  })
+
+  it('lists by date, the last day included', async () => {
+    expect(await search({ since: '2026-12-12' })).toBe('#2 acme-voice: Voice is off. (since 2026-12-14)')
+    expect(await search({ until: '2026-12-11' })).toContain('#1')
+    await expect(search({ since: '2026-12-02', until: '2026-12-01' })).rejects.toThrow('must not be after')
+    await expect(search({})).rejects.toThrow('query is required')
   })
 })
 
-describe('execMemoryUpsert timeline provenance', () => {
-  it('records the content as the entry, with reason and source beside it', async () => {
-    const engine = makeEngine()
-    const since = Date.now()
-    await execMemoryUpsert(
-      engine,
-      {
-        type: 'entities',
-        slug_hint: 'acme',
-        content: 'Acme is a robotics startup.',
-        reason: 'User: "Acme makes warehouse robots"',
-      },
-      { source: 'chat:7' },
+describe('memory_history', () => {
+  it('tells how a fact changed, oldest first, with the reasons', async () => {
+    await write({ page: 'acme', fact: 'The sidebar shows icons.', reason: 'Saves room', date: '2026-11-20' })
+    expect(await history(1)).toBe(
+      '#1 acme: The sidebar shows icons. (since 2026-11-20) Because: Saves room\nIt has not changed since it was written.',
     )
-    const first = parseObject(
-      await execMemoryUpsert(
-        engine,
-        {
-          type: 'entities',
-          slug_hint: 'acme',
-          content: 'Acme moved from Berlin to Munich.',
-          reason: 'User: "they relocated to Munich"',
-        },
-        { source: 'chat:7' },
-      ),
+    await write({ fact: 'The sidebar hides.', reason: 'Looked odd', replaces: [1], date: '2026-12-11' })
+    expect(await history('#1')).toBe(
+      '#1 acme: The sidebar hides. (since 2026-12-11, changed once)\nEarlier, oldest first:\n' +
+        '- (2026-11-20 to 2026-12-11) The sidebar shows icons. Because: Saves room Changed because: Looked odd',
     )
-    await execMemoryUpsert(
-      engine,
-      {
-        type: 'entities',
-        slug_hint: 'acme',
-        content: 'Acme moved from Berlin to Munich.',
-        reason: 'User: "they relocated to Munich"',
-        decision: {
-          action: 'merge',
-          target_slug: 'acme',
-          base_revision: first.revision,
-          truth: 'Acme is a robotics startup based in Munich.',
-        },
-      },
-      { source: 'chat:7' },
-    )
+    expect(await history(9)).toBe('There is no fact #9.')
+  })
+})
 
-    const timeline = engine.getTimelineRecent('entities', 'acme', 10)
-    expect(timeline.map((t) => t.entry).sort()).toEqual([
-      'Acme is a robotics startup.',
-      'Acme moved from Berlin to Munich.',
+describe('MEMORY_MCP_TOOLS', () => {
+  it('requires nothing by schema that only one use of a tool needs', () => {
+    expect(MEMORY_MCP_TOOLS.map((tool) => [tool.name, tool.inputSchema.required])).toEqual([
+      ['memory_search', undefined],
+      ['memory_history', ['id']],
+      ['memory_write', undefined],
     ])
-    const merged = timeline.find((t) => t.entry.startsWith('Acme moved'))
-    expect(merged?.reason).toBe('User: "they relocated to Munich"')
-    expect(merged?.source).toBe('chat:7')
-
-    // The truth rewrite reused the appended entry; the two facts are what counts.
-    expect(engine.countTimelineEntries({ source: 'chat:7', since })).toBe(2)
-    expect(engine.countTimelineEntries({ source: 'chat:8', since })).toBe(0)
   })
 })

@@ -129,6 +129,13 @@ export interface StoredChatMessage {
   parts: readonly unknown[]
 }
 
+/** A stored message without its parts. */
+export interface ChatMessageHead {
+  id: string
+  role?: string
+  metadata?: unknown
+}
+
 /** Chat-row fields a write may set. Fields left undefined keep their current value. */
 export interface ChatConfigPatch {
   tp?: ChatType

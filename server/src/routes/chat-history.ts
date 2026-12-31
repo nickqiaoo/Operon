@@ -81,9 +81,11 @@ export function chatHistoryRoutes(storage: ChatStorageAdapter & Partial<Pick<Pro
 
   // GET /api/chat-history/search?q= - full-text search over this machine's chats.
   // Registered before '/:chatId' so 'search' isn't read as a chat id.
-  router.get('/search', (c) => {
+  router.get('/search', async (c) => {
     const limit = Number.parseInt(c.req.query('limit') ?? '', 10)
-    return c.json(storage.searchChats(c.req.query('q') ?? '', Number.isNaN(limit) ? undefined : limit))
+    return c.json(
+      await storage.searchChats(c.req.query('q') ?? '', Number.isNaN(limit) ? undefined : limit, c.req.raw.signal),
+    )
   })
 
   // GET /api/chat-history - list chats
@@ -276,6 +278,20 @@ export function chatHistoryRoutes(storage: ChatStorageAdapter & Partial<Pick<Pro
     })
 
     return c.json({ success: true, chatId })
+  })
+
+  // POST /api/chat-history/:chatId/messages/:messageId/parts - some parts of one
+  // message, by position. A surface joining a running turn reads here what the
+  // turn's stream leaves out (`?unsaved=1`). A read; the positions are a list
+  // too long for a URL.
+  router.post('/:chatId/messages/:messageId/parts', async (c) => {
+    const { positions } = await c.req.json<{ positions?: unknown }>()
+    if (!Array.isArray(positions) || !positions.every((p) => Number.isSafeInteger(p) && p >= 0)) {
+      return c.json({ error: 'positions must be a list of part positions' }, 400)
+    }
+    const found = storage.getChatMessageParts(Number(c.req.param('chatId')), c.req.param('messageId'), positions)
+    const { parts } = linkMessageImages({ parts: found.map(({ part }) => part) })
+    return c.json({ parts: found.map(({ position }, i) => ({ position, part: parts[i] })) })
   })
 
   // DELETE /api/chat-history/:chatId - delete chat

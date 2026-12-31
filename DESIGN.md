@@ -44,7 +44,7 @@
 
 **T4 数字用 `tabular-nums`**，同列的编号、日期、时长要对齐。
 
-**T5 截断要能分辨。** 用 `truncate` 加完整内容的 `title`；一列里截断后出现两个一样的名字，就加宽或把有区别的部分放前面。生成的标题在词边界截断并加 `…`。
+**T5 截断要能分辨。** 用 `truncate`（tab 用 `title-fade`）加完整内容的 `title`；一列里截断后出现两个一样的名字，就加宽或把有区别的部分放前面。生成的标题在词边界截断并加 `…`。
 
 ## 2. 间距与对齐 S
 
@@ -115,7 +115,7 @@
 
 **K5 ⚙ 删除类操作统一用应用内确认弹窗。** 写法是 `if (!(await confirmDialog({ title, description, confirmLabel, destructive: true }))) return`（`lib/confirm-dialog.ts`）。不用 `window.confirm` / `alert`，也不用"再点一次删除"。标题写对象，按钮写动词（Delete bot）。能撤销的操作直接执行，再给带 Undo 的提示。
 
-**K6 三种切换各司其职。** 切面板用 `Tabs`；2–4 个选项的单选用 `SegmentedControl`；打开的东西（对话、文件、面板里的页）用 tab 条，外观只有 `app-shell/tabs/tab-styles.ts` 一份：选中 `bg-row-selected`，宽度随标题变化，上限 176px，关闭按钮常驻，当前 tab 自动滚进视野。
+**K6 三种切换各司其职。** 切面板用 `Tabs`；2–4 个选项的单选用 `SegmentedControl`；打开的东西（对话、文件、面板里的页）用 tab 条，外观只有 `app-shell/tabs/tab-styles.ts` 一份：选中 `bg-row-selected`，宽度随标题变化，上限 176px，放不下的标题在末尾淡出（`title-fade`，不用省略号；放得下的不淡），关闭按钮常驻，当前 tab 自动滚进视野。
 
 **K7 输入区同一套。** 对话、频道、Bot、评论的附件图标、发送图标、占位符颜色要一致。
 

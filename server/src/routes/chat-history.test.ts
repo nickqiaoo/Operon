@@ -166,19 +166,38 @@ describe('GET /chat-history/:chatId with known messages', () => {
   })
 })
 
+describe('POST /chat-history/:chatId/messages/:messageId/parts', () => {
+  const getChatMessageParts = vi.fn(() => [{ position: 4, part: { type: 'text', text: 'four' } }])
+  const read = (body: unknown) =>
+    chatHistoryRoutes({ ...storage, getChatMessageParts } as unknown as Storage).request('/7/messages/a%2F1/parts', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    })
+
+  it('answers with the parts found, each with its position', async () => {
+    const response = await read({ positions: [4, 5] })
+    expect(await response.json()).toEqual({ parts: [{ position: 4, part: { type: 'text', text: 'four' } }] })
+    expect(getChatMessageParts).toHaveBeenCalledWith(7, 'a/1', [4, 5])
+  })
+
+  it.each([{}, { positions: '4' }, { positions: [-1] }, { positions: [1.5] }])('refuses %j', async (body) => {
+    expect((await read(body)).status).toBe(400)
+  })
+})
+
 describe('GET /chat-history/search', () => {
   it('searches instead of reading "search" as a chat id', async () => {
-    const searchChats = vi.fn(() => [{ chatId: 3, title: 'Found' }])
+    const searchChats = vi.fn(async () => [{ chatId: 3, title: 'Found' }])
     const response = await chatHistoryRoutes({ ...storage, searchChats } as unknown as Storage).request(
       '/search?q=%E5%AD%97%E4%BD%93&limit=10',
     )
     expect(await response.json()).toEqual([{ chatId: 3, title: 'Found' }])
-    expect(searchChats).toHaveBeenCalledWith('字体', 10)
+    expect(searchChats).toHaveBeenCalledWith('字体', 10, expect.any(AbortSignal))
   })
 
   it('leaves the limit to storage when none is given', async () => {
-    const searchChats = vi.fn(() => [])
+    const searchChats = vi.fn(async () => [])
     await chatHistoryRoutes({ ...storage, searchChats } as unknown as Storage).request('/search?q=abc')
-    expect(searchChats).toHaveBeenCalledWith('abc', undefined)
+    expect(searchChats).toHaveBeenCalledWith('abc', undefined, expect.any(AbortSignal))
   })
 })

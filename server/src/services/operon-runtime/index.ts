@@ -48,6 +48,7 @@ import { hostSessionConfig, resumeRuntimeSession } from './session-lifecycle.js'
 import { observeSession } from './passive-observer.js'
 import { getChatStorage, getProjectStorage } from '../ai/state.js'
 import { withStandingAgentInstructions } from '../ai/agent-prompts.js'
+import { chatMemoryPrompt } from '../memory/prompts.js'
 import { ensurePluginsLoaded, pluginManager } from './plugins.js'
 import { mcpOAuthService } from './mcp-oauth.js'
 import { availableModels } from './models.js'
@@ -97,7 +98,7 @@ async function declaredOf(sessionId: string): Promise<DeclaredEnvironment[]> {
 
 // Extra tools to merge into the default agent's toolset, on top of the builtin
 // coding tools. Empty by default, so normal chat behaviour is unchanged. The
-// memory benchmark adapter registers `memory_search`/`memory_upsert` here so the
+// memory benchmark adapter registers the memory tools here so the
 // in-process `custom` extraction agent gets the same memory tools the CLI
 // providers receive via MCP injection. Must be set before the first session.
 let registeredExtraTools: readonly Tool[] = []
@@ -653,8 +654,13 @@ export class OperonRuntimeProvider implements RuntimeProviderFactory<SessionOpti
     const harness = await this.harness()
     // It replaces the harness default, so it has to bring the standing instructions along.
     const own = instructions?.trim()
+    const memory = chatMemoryPrompt(mcpServers)
     const prompt =
-      operon?.standingPrompts === false ? (own ?? '') : own ? withStandingAgentInstructions(own) : undefined
+      operon?.standingPrompts === false
+        ? (own ?? '')
+        : own || memory
+          ? withStandingAgentInstructions(own, memory)
+          : undefined
     const config = hostSessionConfig(prompt, operon?.disabledTools)
     if (sessionId !== undefined) {
       // A setup replaces the stored one whole. So the stored one stays when there is nothing to

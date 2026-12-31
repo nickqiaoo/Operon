@@ -205,11 +205,17 @@ function buildMcpMountsForCli(
   const userServers = userMcpServersForCli(providerId, providerId === 'opencode' ? undefined : options?.chatId)
   const servers: McpServersConfig = {}
   const appPort = process.env.OPERON_PORT ?? '3100'
+  // OpenCode keeps one MCP client per server name for a whole directory, so a chat id
+  // in the URL would be the first tab's for every tab. Its URLs name no conversation;
+  // a plugin tags each call with the calling session instead (agent-runtime
+  // caller-identity.ts, resolved in mcp-caller.ts).
+  const urlChatId = providerId === 'opencode' ? '' : (options?.chatId ?? '')
 
+  // The chat id is only noted beside what the chat writes.
   if ((VECTOR_MEMORY_IN_CHATS || options?.vectorMemory) && getEmbeddingConfig()?.enabled) {
     servers['memory'] = {
       type: 'http',
-      url: withApiToken(`http://127.0.0.1:${appPort}/api/memory-mcp`),
+      url: withApiToken(`http://127.0.0.1:${appPort}/api/memory-mcp?chatId=${urlChatId}`),
     }
   }
 
@@ -248,9 +254,7 @@ function buildMcpMountsForCli(
   // Use the same distinct name on every provider, including Codex, whose own
   // stdio `node_repl` must never be merged with our HTTP configuration.
   //
-  // OpenCode shares one MCP client per server name across a directory, so a
-  // sessionId here would hand every tab the first tab's kernel. Its entry names
-  // no conversation and each call carries it instead (see external_agent below).
+  // Without the OpenCode rule above, every tab would get the first tab's kernel.
   if (options?.chatId != null && operonReplEnabled) {
     servers['operon_cua_repl'] = {
       type: 'http',
@@ -269,12 +273,6 @@ function buildMcpMountsForCli(
   // `isAdapterAvailable`, a live probe — one CLI appearing or timing out rewrote the
   // URL, which changed the session-reuse fingerprint and silently rebuilt the
   // session, reconnecting every MCP server with it.
-  //
-  // OpenCode is the exception: it keeps one MCP client per server name for a whole
-  // directory, so a chat id here would be the first tab's for every tab. Its URL
-  // carries no conversation, and a plugin tags each call with the calling session
-  // instead (agent-runtime caller-identity.ts, resolved in mcp-caller.ts).
-  const urlChatId = providerId === 'opencode' ? '' : (options?.chatId ?? '')
   servers['external_agent'] = {
     type: 'http',
     url: withApiToken(

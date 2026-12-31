@@ -2,7 +2,6 @@ import type { UIMessage } from 'ai'
 import { ChatBusyError, runChatTurn } from './chat-flow.js'
 import { injectIntoChat } from './session-ops.js'
 import { getChatStorage, getSessionManager } from './state.js'
-import { findLatestUserMessage } from './helpers.js'
 import {
   isChatTurnBusy,
   isChatTurnStarting,
@@ -60,10 +59,10 @@ export async function deliverChatMessage(
     if (request) {
       const mode = requestedMode === 'auto' ? (session.runtime.steer ? 'steer' : 'followup') : requestedMode
       if (!session.runtime[mode]) throw new Error(`Current provider does not support ${mode}`)
-      const history = getChatStorage()?.getChatEntry(chatId)?.messages as UIMessage[] | undefined
-      const owner = findLatestUserMessage(
-        (history ?? []).filter((item) => !(item.metadata as { steer?: boolean } | undefined)?.steer),
-      )
+      const owner = getChatStorage()?.findLastChatMessage(
+        chatId,
+        ({ role, metadata }) => role === 'user' && !(metadata as { steer?: boolean } | undefined)?.steer,
+      ) as UIMessage | undefined
       const text = message.parts
         .filter((part) => part.type === 'text')
         .map((part) => part.text)

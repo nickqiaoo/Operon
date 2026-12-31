@@ -47,6 +47,8 @@ const CALLER_ROUTED_SERVERS = [
   'schedule',
   'assistant',
 ]
+// Whole tool names for memory: a user may well have a server of that name, which must not see it.
+const CALLER_ROUTED_TOOLS = ['memory_memory_', 'memory.memory_']
 
 /** A nested result kept for a card is capped; the program itself still gets all of it. */
 const NESTED_RESULT_MAX_CHARS = 64_000
@@ -78,7 +80,7 @@ export function resolveOpencodeCaller(sessionId: string): string | undefined {
 export const OPENCODE_CALLER_PLUGIN_SOURCE = `import { appendFile, mkdir } from "node:fs/promises"
 
 const ARG = ${JSON.stringify(OPENCODE_CALLER_ARG)}
-const PREFIXES = ${JSON.stringify(CALLER_ROUTED_SERVERS.flatMap((name) => [`${name}_`, `${name}.`]))}
+const PREFIXES = ${JSON.stringify([...CALLER_ROUTED_SERVERS.flatMap((name) => [`${name}_`, `${name}.`]), ...CALLER_ROUTED_TOOLS])}
 // Code Mode results, one JSON line per nested call, in a file per program ("execute" call).
 const NESTED_DIR = new URL("./nested/", import.meta.url)
 const MAX_RESULT = ${String(NESTED_RESULT_MAX_CHARS)}

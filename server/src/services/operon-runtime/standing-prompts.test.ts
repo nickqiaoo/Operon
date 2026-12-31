@@ -73,7 +73,7 @@ it('sends the shared Operon instructions on create and restore without replacing
       await run(
         await getSessionManager().createStandaloneSession('custom', {
           ...params,
-          instructions: withStandingAgentInstructions(instructions, true),
+          instructions: withStandingAgentInstructions(instructions),
           operon: { standingPrompts: false },
         }),
       )

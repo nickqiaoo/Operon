@@ -13,6 +13,10 @@
 // passes a budget; its client sees the stream fail and subscribes again, which
 // costs one folded snapshot rather than the whole turn.
 //
+// A client that reads history as well asks for less: only the steps history does
+// not hold in their final form (`unsaved`). A long turn is mostly finished,
+// saved steps, and sending them again made every reopened chat replay the turn.
+//
 // This is content only. Whether a chat has a turn running, and which stream is
 // the chat's current one, is the turn registry's (`chat-turn-lifecycle.ts`).
 //
@@ -22,13 +26,15 @@
 // saves it before the stream ends.
 
 import type { UIMessageChunk } from 'ai'
+import { REPLY_PARTS_CHUNK, type ReplyParts } from '../../../../shared/reply-parts.js'
 import { ChunkFold } from './turn-stream-fold.js'
 
 /** Unread bytes, past the snapshot it started with, at which a subscriber is cut off. */
 const SUBSCRIBER_BACKLOG_BYTES = 16 * 1024 * 1024
 
 interface Subscriber {
-  push(chunk: UIMessageChunk): void
+  /** `part` is the part of the reply the chunk belongs to, -1 for the reply as a whole. */
+  push(chunk: UIMessageChunk, part: number): void
   close(): void
 }
 
@@ -54,6 +60,10 @@ export class TurnStream {
   readonly turnId: string
   /** The assistant message this turn streams. Known once the turn has set up. */
   messageId: string | undefined
+  /** Positions of the reply's parts that history holds in their final form (`ReplyWriter.settled`). */
+  settled: ReadonlySet<number> | undefined
+  /** Parts the reply already had when this turn picked it up; the turn's own come after them. */
+  firstPart = 0
 
   private readonly fold = new ChunkFold()
   private readonly subscribers = new Set<Subscriber>()
@@ -71,8 +81,8 @@ export class TurnStream {
   /** Add the next chunk of the reply and hand it to every subscriber. */
   publish(chunk: UIMessageChunk): void {
     if (this.done) return
-    this.fold.add(chunk)
-    for (const subscriber of this.subscribers) subscriber.push(chunk)
+    const part = this.fold.add(chunk)
+    for (const subscriber of this.subscribers) subscriber.push(chunk, part)
   }
 
   /** The turn is over (its reply already saved): close every subscriber once it has read what is queued. */
@@ -91,9 +101,16 @@ export class TurnStream {
   /**
    * The reply so far, then every chunk until the turn ends. Cancelling the
    * stream (its client went away) only removes this subscriber.
+   *
+   * With `unsaved`, the reply so far leaves out what history holds in its final
+   * form, and opens with a chunk saying so (see `shared/reply-parts.ts`). The
+   * client reads the rest from history after this: anything saved meanwhile is
+   * in the stream too.
    */
-  subscribe(): ReadableStream<UIMessageChunk> {
+  subscribe({ unsaved = false }: { unsaved?: boolean } = {}): ReadableStream<UIMessageChunk> {
     let subscriber: Subscriber | undefined
+    /** Parts this reader was not given. */
+    let leftOut = new Set<number>()
     let snapshotWeight = 0
     const remove = (): void => {
       if (subscriber) this.subscribers.delete(subscriber)
@@ -104,7 +121,8 @@ export class TurnStream {
         // Runs synchronously in the constructor: the snapshot and the
         // registration happen with no chunk able to land between them.
         start: (controller) => {
-          for (const chunk of this.fold.chunks()) {
+          if (unsaved) leftOut = this.fold.savedParts((part) => this.settled?.has(this.firstPart + part) === true)
+          for (const chunk of unsaved ? this.unsavedChunks(leftOut) : this.fold.chunks()) {
             snapshotWeight += chunkWeight(chunk)
             controller.enqueue(chunk)
           }
@@ -113,9 +131,12 @@ export class TurnStream {
             return
           }
           const own: Subscriber = {
-            push: (chunk) => {
+            push: (chunk, part) => {
               try {
-                controller.enqueue(chunk)
+                // Something after all for a part this reader was not given: the SDK
+                // needs its beginning, so it gets the part whole, this chunk included.
+                if (leftOut.delete(part)) for (const piece of this.fold.partChunks(part)) controller.enqueue(piece)
+                else controller.enqueue(chunk)
               } catch {
                 remove()
                 return
@@ -143,5 +164,21 @@ export class TurnStream {
       },
       { highWaterMark: SUBSCRIBER_BACKLOG_BYTES, size: (chunk) => (chunk ? chunkWeight(chunk) : 0) },
     )
+  }
+
+  private unsavedChunks(leftOut: ReadonlySet<number>): UIMessageChunk[] {
+    const count = this.fold.partCount
+    const sent: number[] = []
+    for (let part = 0; part < count; part++) if (!leftOut.has(part)) sent.push(this.firstPart + part)
+    const data: ReplyParts = {
+      ...(this.messageId && { messageId: this.messageId }),
+      count: this.firstPart + count,
+      sent,
+    }
+    return [
+      { type: REPLY_PARTS_CHUNK, data, transient: true },
+      // Checkpoint marks: they change nothing in the message, and an hour's turn has thousands.
+      ...this.fold.chunks(leftOut).filter((chunk) => chunk.type !== 'finish-step'),
+    ]
   }
 }

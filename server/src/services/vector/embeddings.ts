@@ -4,13 +4,12 @@
  * Replaces the previous multi-provider system with fully local inference.
  */
 import type { StorageAdapter } from '../../storage/interface.js'
-import { getLocalLLM } from './local-llm.js'
+import { getLocalLLM, type EmbedKind } from './local-llm.js'
 
 const CONFIG_KEY = 'embedding-provider-config'
 
 export interface EmbeddingConfig {
   enabled: boolean
-  dimensions?: number // auto-detected on first embed
 }
 
 const DEFAULT_CONFIG: EmbeddingConfig = {
@@ -38,15 +37,16 @@ export function updateEmbeddingConfig(config: Partial<EmbeddingConfig>): Embeddi
 }
 
 /**
- * Generate embedding for text using local LLM.
- * Returns null if not configured/enabled or on error.
+ * Generate embedding for text using local LLM. `query` is something being looked
+ * for, `document` something stored; the model treats the two differently, and a
+ * document may have a title. Returns null if not configured/enabled or on error.
  */
-export async function generateEmbedding(text: string): Promise<number[] | null> {
+export async function generateEmbedding(text: string, kind: EmbedKind, title?: string): Promise<number[] | null> {
   const config = getEmbeddingConfig()
   if (!config.enabled) return null
 
   try {
-    return await getLocalLLM().embed(text)
+    return await getLocalLLM().embed(text, kind, title)
   } catch (err) {
     console.warn('[Embedding] Failed to generate:', err instanceof Error ? err.message : err)
     return null

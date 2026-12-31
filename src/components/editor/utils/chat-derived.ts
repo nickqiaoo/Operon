@@ -45,7 +45,8 @@ export type ChatIndexSources = {
   initialized: boolean
   processedCount: number
   lastMessageId?: string
-  lastMessageSignature: string
+  /** The last message's parts as last looked at: one that is still the same object has not changed. */
+  lastMessageParts: UIMessage['parts']
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
@@ -60,6 +61,9 @@ export const parseBackgroundAgentTaskId = (value: unknown): string | null => {
   let record: Record<string, unknown> | null = null
 
   if (typeof value === 'string') {
+    // Asked of every tool output on every streamed chunk, and hardly any is JSON:
+    // parsing them all, each failing with an exception, was most of the work here.
+    if (!value.includes('async_launched')) return null
     try {
       const parsed = JSON.parse(value)
       if (isRecord(parsed)) record = parsed
@@ -104,7 +108,7 @@ export const createEmptyChatIndexSources = (): ChatIndexSources => ({
   initialized: false,
   processedCount: 0,
   lastMessageId: undefined,
-  lastMessageSignature: 'empty',
+  lastMessageParts: [],
 })
 
 export const getFirstUserTitleFromMessage = (message: UIMessage): string | null => {
@@ -408,28 +412,6 @@ export const getRecentDerivedMessageSignature = (message: UIMessage | undefined)
   })
 }
 
-export const getChatIndexMessageSignature = (message: UIMessage | undefined): string => {
-  if (!message) return 'empty'
-
-  return JSON.stringify({
-    id: message.id,
-    role: message.role,
-    parts: (message.parts ?? []).map((part) => {
-      if (part.type === 'text') {
-        return isExternalAgentResultMessage(part.text) ? `text:${part.text}` : `text-len:${part.text.length}`
-      }
-      if (part.type === 'dynamic-tool' || (part.type as string).startsWith('tool-')) {
-        const output = getToolPartOutput(part)
-        return {
-          type: part.type,
-          output: typeof output === 'string' ? output : JSON.stringify(output ?? null),
-        }
-      }
-      return part.type
-    }),
-  })
-}
-
 export const applyMessageToChatIndex = (state: ChatIndexState, message: UIMessage) => {
   if (message.role === 'user') {
     for (const part of message.parts ?? []) {
@@ -473,7 +455,7 @@ export const buildChatIndexState = (messages: UIMessage[]) => {
       initialized: true,
       processedCount: messages.length,
       lastMessageId: messages[messages.length - 1]?.id,
-      lastMessageSignature: 'rebuilt',
+      lastMessageParts: messages[messages.length - 1]?.parts ?? [],
     },
   }
 }

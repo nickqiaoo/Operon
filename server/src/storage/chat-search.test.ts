@@ -1,4 +1,4 @@
-import { afterAll, expect, it } from 'vitest'
+import { afterAll, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -20,7 +20,7 @@ it('extracts finished text and tool inputs only', () => {
 
 const dir = mkdtempSync(join(tmpdir(), 'operon-search-'))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
-it('updates, aggregates, ranks and rebuilds the index', () => {
+it('updates, aggregates, ranks and rebuilds the index', async () => {
   const file = join(dir, 'test.db')
   let storage = new SqliteStorage(file)
   try {
@@ -33,21 +33,21 @@ it('updates, aggregates, ranks and rebuilds the index', () => {
     const write = (...parts: ReturnType<typeof part>[]) =>
       storage.putChatMessage(chat, { message: { id: 'msg', parts, role: 'assistant' } })
     write(part('streaming'))
-    expect(find('字体')).toEqual([])
+    expect(await find('字体')).toEqual([])
     write(part('done'), part('done'))
-    expect(find('needle')).toMatchObject([{ chatId: title }, { chatId: chat, matchCount: 2 }])
+    expect(await find('needle')).toMatchObject([{ chatId: title }, { chatId: chat, matchCount: 2 }])
     for (const q of ['字体', '%_', '"foo"'])
-      expect(find(q)).toMatchObject([{ snippet: expect.stringContaining('\u0001' + q + '\u0002') }])
+      expect(await find(q)).toMatchObject([{ snippet: expect.stringContaining('\u0001' + q + '\u0002') }])
     write(part('done'))
-    expect(find('字体')).toMatchObject([{ matchCount: 1 }])
+    expect(await find('字体')).toMatchObject([{ matchCount: 1 }])
     storage.getDatabase().exec('DELETE FROM chat_search')
     storage.set('chat_search_version', 0)
     storage.close()
     storage = new SqliteStorage(file)
-    expect(find('字体')).toHaveLength(1)
+    expect(await find('字体')).toHaveLength(1)
     storage.deleteChatEntry(chat)
-    expect(find('字体')).toEqual([])
-    expect(find(' ')).toEqual([])
+    expect(await find('字体')).toEqual([])
+    expect(await find(' ')).toEqual([])
   } finally {
     storage.close()
   }
@@ -73,10 +73,10 @@ it('preserves edits and deletes made between rebuild batches', async () => {
     storage.deleteChatEntry(deleted)
     await expect.poll(() => storage.get('chat_search_version')).toBe(CHAT_SEARCH_VERSION)
     const find = (q: string) => searchChats(storage.getDatabase(), q, 50)
-    expect(find('changed content')).toMatchObject([{ chatId: chat, matchCount: 1 }])
-    expect(find('new content')).toMatchObject([{ chatId: chat, matchCount: 1 }])
-    expect(find('old content')).toMatchObject([{ chatId: chat, matchCount: 255 }])
-    expect(find('deleted content')).toEqual([])
+    expect(await find('changed content')).toMatchObject([{ chatId: chat, matchCount: 1 }])
+    expect(await find('new content')).toMatchObject([{ chatId: chat, matchCount: 1 }])
+    expect(await find('old content')).toMatchObject([{ chatId: chat, matchCount: 255 }])
+    expect(await find('deleted content')).toEqual([])
   } finally {
     storage.close()
   }
@@ -148,7 +148,7 @@ it('backfills exactly what live writes index', async () => {
   }
 })
 
-it('returns short-query snippets around the match', () => {
+it('returns short-query snippets around the match', async () => {
   const file = join(dir, 'like.db')
   const storage = new SqliteStorage(file)
   try {
@@ -156,9 +156,69 @@ it('returns short-query snippets around the match', () => {
     storage.putChatMessage(chat, {
       message: { id: 'u', role: 'user', parts: [{ type: 'text', text: 'a'.repeat(60) + '字体' + 'b'.repeat(60) }] },
     })
-    const [hit] = storage.searchChats('字体')
+    const [hit] = await storage.searchChats('字体')
     expect(hit).toMatchObject({ chatId: chat, matchCount: 1, matchRole: 'user' })
     expect(hit.snippet).toBe('…' + 'a'.repeat(40) + '\u0001字体\u0002' + 'b'.repeat(40))
+  } finally {
+    storage.close()
+  }
+})
+
+it('scans a large history for a short query in slices, letting other work run', async () => {
+  const storage = new SqliteStorage(join(dir, 'scan.db'))
+  try {
+    const parts = (count: number, text: string) => Array.from({ length: count }, () => ({ type: 'text', text }))
+    const filler = 'nothing to see here '.repeat(40)
+    const chats = ['One', 'Two'].map((title, i) => storage.createChat({ tp: 'chat', title, updatedAt: i }))
+    const write = (chat: number, id: string, role: string, ...texts: { type: string; text: string }[]) =>
+      storage.putChatMessage(chat, { message: { id, role, parts: texts } })
+    write(chats[0]!, 'first', 'user', { type: 'text', text: 'first 字体' })
+    for (let i = 0; i < 3; i++) write(chats[1]!, `f${i}`, 'assistant', ...parts(4000, filler))
+    write(chats[0]!, 'last', 'assistant', { type: 'text', text: 'last 字体' }, { type: 'text', text: '字体 again' })
+
+    let turns = 0
+    let searching = true
+    const count = () => {
+      turns++
+      if (searching) setImmediate(count)
+    }
+    setImmediate(count)
+    const hits = await storage.searchChats('字体')
+    searching = false
+    expect(hits).toHaveLength(1)
+    // Counted over every slice; the hit shown is the first one.
+    expect(hits[0]).toMatchObject({ chatId: chats[0], matchCount: 3, matchRole: 'user' })
+    expect(hits[0]!.snippet).toBe('first \u0001字体\u0002')
+    expect(turns).toBeGreaterThan(0)
+
+    // The clock runs out after every slice, so each one is a point to stop at.
+    let now = 0
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => (now += 100))
+    const stop = new AbortController()
+    const search = storage.searchChats('字体', undefined, stop.signal)
+    stop.abort()
+    expect(await search).toEqual([])
+    clock.mockRestore()
+  } finally {
+    storage.close()
+  }
+})
+
+it('takes a side chat out of the index when it is dropped at startup', () => {
+  const file = join(dir, 'side.db')
+  let storage = new SqliteStorage(file)
+  const rows = () => storage.getDatabase().prepare('SELECT text FROM chat_search ORDER BY rowid').pluck().all()
+  try {
+    for (const tp of ['chat', 'side'] as const) {
+      const message = { id: tp, role: 'user', parts: [{ type: 'text', text: `in the ${tp}` }] }
+      storage.createChat({ tp, title: tp, updatedAt: 1, messages: [message] })
+    }
+    expect(rows()).toEqual(['in the chat', 'in the side'])
+    storage.close()
+    storage = new SqliteStorage(file)
+    expect(rows()).toEqual(['in the chat'])
+    for (const table of ['chats', 'chat_messages', 'chat_message_parts'])
+      expect(storage.getDatabase().prepare(`SELECT count(*) FROM ${table}`).pluck().get(), table).toBe(1)
   } finally {
     storage.close()
   }

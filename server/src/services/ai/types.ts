@@ -102,11 +102,6 @@ export type ApprovalResponseSnapshot = {
   state: string
 }
 
-export type AssistantContinuationState = {
-  assistantIndex: number
-  assistantMessage: UIMessage
-}
-
 export type PreparedMetadataState = {
   hasExplicitMetadata: boolean
 }

@@ -7,10 +7,6 @@ import { cn } from '@/lib/utils'
  *
  * Selected is a plain fill, not a raised tab (ring + shadow): two rows can stack
  * right on top of each other, and raised tabs in both read as a pile of outlines.
- *
- * The width cap leaves a running tab room for seven Chinese characters and the
- * ellipsis. Text is cut at whole characters, so an unlucky cap leaves almost a
- * character of blank after the ellipsis: measure before changing it or the gaps.
  */
 export function panelTabClass(isActive: boolean) {
   return cn(
@@ -18,6 +14,13 @@ export function panelTabClass(isActive: boolean) {
     isActive ? 'bg-row-selected text-foreground' : 'text-muted-foreground hover:bg-row-hover hover:text-foreground',
   )
 }
+
+/**
+ * The title inside a {@link panelTabClass} tab. One that does not fit fades out at
+ * its end instead of taking an ellipsis: text is cut at whole characters, so the
+ * blank after an ellipsis, and with it the gap to the spinner, changed per title.
+ */
+export const PANEL_TAB_TITLE_CLASS = 'min-w-0 title-fade'
 
 /**
  * The close button inside a {@link panelTabClass} tab. Its X has blank space

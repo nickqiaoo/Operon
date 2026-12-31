@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto'
 import type { FileUIPart, UIMessage } from 'ai'
 import type { ProviderDescriptor } from '@operon/agent-runtime'
-import type { AiChatRequest, AssistantContinuationState } from './types.js'
+import type { AiChatRequest } from './types.js'
 import { getSessionManager, getProjectStorage } from './state.js'
 
 const DEFAULT_PROVIDER_ID = 'claude-code'
@@ -30,18 +30,6 @@ export const findLatestUserMessage = (messages: UIMessage[]): UIMessage | undefi
     }
   }
   return undefined
-}
-
-export const findLastAssistantMessage = (messages: UIMessage[]): AssistantContinuationState | null => {
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    if (messages[index]?.role === 'assistant' && messages[index].parts[0]?.type !== 'data-voice-call') {
-      return {
-        assistantIndex: index,
-        assistantMessage: messages[index],
-      }
-    }
-  }
-  return null
 }
 
 type ProviderDescriptorPatch = Partial<

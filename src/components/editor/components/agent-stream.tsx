@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils'
 import { StructuredOrText } from './StructuredValue'
 import { steerPreview } from './steer-message'
 import { isSupersededPart } from '@shared/superseded-part'
+import { formatToolDescription } from '@shared/tool-description'
 
 // ── Shared agent-stream model ────────────────────────────────────────
 // A reducer (`reduceAgentChunk`) + presentational view (`AgentStreamView`)
@@ -51,19 +52,6 @@ export const INITIAL_AGENT_STREAM_STATE: AgentStreamState = {
   hasConnected: false,
 }
 
-export function formatToolDescription(args: Record<string, unknown>): string {
-  const path = args.file_path ?? args.path ?? args.filePath
-  if (path) return String(path)
-  const cmd = args.command
-  if (cmd) return String(cmd).length > 100 ? String(cmd).slice(0, 100) + '...' : String(cmd)
-  const pattern = args.pattern ?? args.query
-  if (pattern) return String(pattern)
-  for (const v of Object.values(args)) {
-    if (typeof v === 'string' && v.length > 0) return v.length > 80 ? v.slice(0, 80) + '...' : v
-  }
-  return ''
-}
-
 // ── Chunk parsing + reduction (shared by both stream paths) ──────────
 
 /** Parse one SSE/NDJSON line into a chunk object (handles a `data:` prefix). */
@@ -94,8 +82,10 @@ export function reduceAgentChunk(prev: AgentStreamState, chunk: Record<string, u
       const toolCallId = String(chunk.toolCallId ?? '')
       if (prev.toolCalls.some((t) => t.toolCallId === toolCallId)) return prev
       const toolName = String(chunk.toolName ?? 'unknown')
+      // The line itself, or the whole input from a machine that does not cut it down.
       const input = chunk.input as Record<string, unknown> | undefined
-      const description = input ? formatToolDescription(input) : ''
+      const description =
+        typeof chunk.description === 'string' ? chunk.description : input ? formatToolDescription(input) : ''
       return {
         ...prev,
         toolCalls: [...prev.toolCalls, { toolCallId, toolName, description, status: 'running' }],
@@ -154,6 +144,21 @@ export function reduceAgentChunk(prev: AgentStreamState, chunk: Record<string, u
       return { ...prev, error: String(chunk.errorText ?? 'Unknown error') }
     default:
       return prev
+  }
+}
+
+export const foldAgentChunks = (chunks: readonly unknown[], from = INITIAL_AGENT_STREAM_STATE): AgentStreamState =>
+  chunks.reduce<AgentStreamState>((state, chunk) => reduceAgentChunk(state, chunk as Record<string, unknown>), from)
+
+/** What an agent has saved, followed by the turn it is running now. */
+export function joinAgentStreams(saved: AgentStreamState, live: AgentStreamState): AgentStreamState {
+  if (live === INITIAL_AGENT_STREAM_STATE) return saved
+  return {
+    ...saved,
+    toolCalls: [...saved.toolCalls, ...live.toolCalls],
+    timeline: [...saved.timeline, ...live.timeline],
+    text: saved.text + live.text,
+    error: live.error ?? saved.error,
   }
 }
 

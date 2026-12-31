@@ -19,7 +19,7 @@ import type { KeyedProvider, WebToolSettings, WebToolUpdate } from '@shared/web-
 import type { ClaudeToggles } from '@shared/claude-toggles'
 import type { CodexToggles } from '@shared/codex-toggles'
 import type { CliAutoUpdateAdapterId, CliAutoUpdateState, CliAutoUpdateStatus } from '@shared/cli-auto-update'
-import type { SubagentTranscript } from '@shared/background-tasks'
+import type { SubagentTranscriptUpdate } from '@shared/background-tasks'
 import type { BuiltinProviderInfo, CustomProviderInfo, ProviderConfigState } from '@shared/provider-config'
 import {
   asRecord,
@@ -224,27 +224,30 @@ type PermissionOutcome =
 
 export type { PermissionOutcome, PermissionOutcomeKind }
 
-export type MemoryType = 'user' | 'entities' | 'events' | 'cases'
-
-export interface MemoryPage {
-  type: MemoryType
+export interface MemoryPageSummary {
+  /** "user" is the page about the user; any other page is named after what it is about. */
   slug: string
-  truth: string
-  revision: number
+  /** What the page is for, in one line. Empty when nobody said. */
+  about: string
   updated_at: number
+  /** The folder this page is in. A page other pages are in holds no facts of its own. */
+  parent: string | null
+  facts: number
 }
 
-export interface MemoryTimelineEntry {
+/** What a fact says, or said. */
+interface MemoryStatement {
   id: number
-  page_type: MemoryType
-  page_slug: string
-  entry: string
-  /** Evidence the writer relied on (ideally the user's own words). */
+  text: string
   reason: string | null
-  /** Where the write came from, e.g. "chat:123", "assistant", "manual". */
-  source: string | null
-  occurred_at: number | null // null = event time unknown
-  created_at: number
+  /** The day it became true (midnight UTC), null when unknown. */
+  since: number | null
+}
+
+export interface MemoryFact extends MemoryStatement {
+  page: string
+  /** What it said before, oldest first. `until` is the day it stopped being true. */
+  past: Array<MemoryStatement & { until: number | null }>
 }
 
 export interface MemoryMaintenanceConfig {
@@ -270,27 +273,6 @@ export interface MemoryMaintenanceRun {
   status: 'running' | 'success' | 'error' | 'aborted'
   trigger: 'scheduled' | 'manual'
   error?: string
-}
-
-export interface MemorySearchResult {
-  type: MemoryType
-  slug: string
-  truth: string
-  revision: number
-  updated_at: number
-  /**
-   * Ordering signal within one response — cross-encoder score when the local
-   * reranker ran, RRF fusion score when it wasn't available. Optional: the
-   * server omits it on responses that aren't ranked.
-   */
-  score?: number
-  timeline: Array<{
-    id: number
-    occurred_at: number | null // null = event time unknown
-    entry: string
-    reason: string | null
-    matched: boolean
-  }>
 }
 
 /**
@@ -633,6 +615,7 @@ export function createApi(transport: ApiTransport) {
 
     // --- Chat History (HTTP) ---
     chatHistoryGet: httpClient.chatHistoryGet,
+    chatMessageParts: httpClient.chatMessageParts,
     chatHistoryClear: httpClient.chatHistoryClear,
     chatHistoryList: httpClient.chatHistoryList,
     workspaceChatHistoryPage: httpClient.workspaceChatHistoryPage,
@@ -692,9 +675,11 @@ export function createApi(transport: ApiTransport) {
       post<{ success: true }>(`/ai/workflow/run/${encodeURIComponent(runId)}/agent/${agentIndex}/replace`, {
         providerId,
       }),
-    /** A sub-agent's steps, from its transcript — for background agents' cards. */
-    aiSubagentTranscript: (chatId: number, toolUseId: string) =>
-      softGet<SubagentTranscript & { error?: string }>(`/ai/chat/${chatId}/subagent/${encodeURIComponent(toolUseId)}`),
+    /** A sub-agent's steps, from its transcript — for background agents' cards. `after`: only those after that call. */
+    aiSubagentTranscript: (chatId: number, toolUseId: string, after?: string) =>
+      softGet<SubagentTranscriptUpdate & { error?: string }>(
+        `/ai/chat/${chatId}/subagent/${encodeURIComponent(toolUseId)}${after ? `?after=${encodeURIComponent(after)}` : ''}`,
+      ),
     /** The always-open feeds on one stream — see `lib/event-stream.ts`. */
     eventStreamUrl: async (channels: readonly string[]) =>
       `${await getBaseUrl()}/events?ch=${channels.map(encodeURIComponent).join(',')}&limit=30`,
@@ -857,9 +842,8 @@ export function createApi(transport: ApiTransport) {
     envSave: (vars: Record<string, string>) => put<{ success: boolean }>('/env', { vars }),
 
     // --- Embedding Config (HTTP) ---
-    embeddingGetConfig: () => get<{ enabled: boolean; dimensions?: number }>('/embedding/config'),
-    embeddingUpdateConfig: (config: Record<string, unknown>) =>
-      put<{ enabled: boolean; dimensions?: number }>('/embedding/config', config),
+    embeddingGetConfig: () => get<{ enabled: boolean }>('/embedding/config'),
+    embeddingUpdateConfig: (config: Record<string, unknown>) => put<{ enabled: boolean }>('/embedding/config', config),
     embeddingGetStatus: () =>
       get<{
         gpuType: string | false
@@ -867,8 +851,8 @@ export function createApi(transport: ApiTransport) {
         vram?: { total: number; used: number; free: number }
         cpuCores: number
         models: {
-          embed: { name: string; uri: string; downloaded: boolean; sizeBytes: number }
-          rerank: { name: string; uri: string; downloaded: boolean; sizeBytes: number }
+          embed: { name: string; downloaded: boolean; sizeBytes: number }
+          rerank: { name: string; downloaded: boolean; sizeBytes: number }
         }
         downloading: boolean
       }>('/embedding/status'),
@@ -876,18 +860,11 @@ export function createApi(transport: ApiTransport) {
     embeddingDownload: () => post<{ started: boolean }>('/embedding/download', {}),
 
     // --- Memory (HTTP) ---
-    memoryList: (type?: MemoryType, limit?: number) => {
-      const qs = new URLSearchParams()
-      if (type) qs.set('type', type)
-      if (limit) qs.set('limit', String(limit))
-      const suffix = qs.toString() ? `?${qs}` : ''
-      return get<Array<MemoryPage>>(`/memory/pages${suffix}`)
-    },
-    memoryGet: (type: MemoryType, slug: string) =>
-      get<MemoryPage & { timeline: MemoryTimelineEntry[] }>(`/memory/pages/${type}/${slug}`),
-    memoryDelete: (type: MemoryType, slug: string) => del<{ success: boolean }>(`/memory/pages/${type}/${slug}`),
-    memorySearch: (query: string, types?: MemoryType[], limit?: number) =>
-      post<Array<MemorySearchResult>>('/memory/search', { query, types, limit }),
+    memoryList: () => get<MemoryPageSummary[]>('/memory/pages'),
+    memoryGet: (slug: string) => get<{ facts: MemoryFact[] }>(`/memory/pages/${encodeURIComponent(slug)}`),
+    memoryDeletePage: (slug: string) => del<{ success: boolean }>(`/memory/pages/${encodeURIComponent(slug)}`),
+    memoryDeleteFact: (id: number) => del<{ success: boolean }>(`/memory/facts/${id}`),
+    memorySearch: (query: string) => post<MemoryFact[]>('/memory/search', { query }),
 
     // --- Memory Maintenance (HTTP) ---
     memoryMaintenanceGetConfig: () => get<MemoryMaintenanceConfig>('/memory-maintenance/config'),

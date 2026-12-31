@@ -1,10 +1,8 @@
-import type { AnyProviderDefinition } from '@operon/agent-runtime'
-import { VECTOR_MEMORY_IN_CHATS } from '../memory/in-chats.js'
-
 /**
- * Operon's standing rules for memory use, file citations and visual replies.
- * External providers receive them through `withAgentPrompts`; the built-in
- * agent composes them when the harness opens its session.
+ * Operon's standing rules for file citations and visual replies, and how they are
+ * put together with the rest. External providers receive them through
+ * `withAgentPrompts`; the built-in agent composes them when the harness opens its
+ * session. What is said about memory is in ../memory/prompts.ts.
  *
  * No file IO at runtime. Update this file + rebuild to change the rules.
  */
@@ -62,54 +60,7 @@ text, console errors) before calling \`html_render\`. A .png the user wants to
 send elsewhere is a file, not \`html_render\`.
 `
 
-export const MEMORY_RESOLVER_PROMPT = `## Memory
-
-You have persistent memory across sessions: \`memory_search\` to read, \`memory_upsert\` to write.
-
-Search before answering when the request depends on the user, a named person or project, or anything from past conversations. What memory returns was true when written, so verify file paths, function names and flags before acting on them.
-
-Write when you learn something that will still matter in a different conversation weeks from now and cannot be found in the repo: who the user is, a rule they state in general terms, named people, services and projects in their world, dated decisions, lessons that took real effort to learn. Search first and extend the existing page. When a fact changes, record old → new.
-
-Do not write what the repo already records (how the code is built, how a bug was fixed), one-off errors, this task's progress, or feedback on the current work. Never turn one remark into a trait.
-`
-
-/**
- * Every session of `definition` gets the standing rules ahead of its own
- * instructions. Applied at registration so no path that opens a session —
- * chat, workflow, assistant, channel — can forget them. The runtime passes
- * `instructions` to each agent's native channel (Claude's system-prompt
- * append, Codex developer instructions, an ACP preamble, …).
- */
-export function withAgentPrompts<D extends AnyProviderDefinition>(definition: D): D {
-  return {
-    ...definition,
-    create(ctx) {
-      const provider = definition.create(ctx)
-      const createSession = provider.createSession.bind(provider)
-      provider.createSession = (params) =>
-        createSession({
-          ...params,
-          // Bot Home has private notes and no visual or global memory tools.
-          instructions: params.coordinationOnly
-            ? params.instructions
-            : withStandingAgentInstructions(
-                params.instructions,
-                'privateMemory' in params && params.privateMemory === true,
-              ),
-        })
-      return provider
-    },
-  }
-}
-
 /** Put the host's standing instructions before the session-specific prompt. */
-export function withStandingAgentInstructions(instructions?: string, privateMemory = false): string {
-  return [
-    VECTOR_MEMORY_IN_CHATS && !privateMemory && MEMORY_RESOLVER_PROMPT,
-    FILE_REFERENCE_PROMPT,
-    VISUAL_REPLY_PROMPT,
-    instructions?.trim(),
-  ]
-    .filter(Boolean)
-    .join('\n\n')
+export function withStandingAgentInstructions(instructions?: string, memoryPrompt = ''): string {
+  return [memoryPrompt, FILE_REFERENCE_PROMPT, VISUAL_REPLY_PROMPT, instructions?.trim()].filter(Boolean).join('\n\n')
 }

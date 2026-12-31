@@ -20,9 +20,7 @@ import { startCliAutoUpdateScheduler } from './services/cli-auto-update.js'
 import { createApp } from './app.js'
 import { getProviders, warmAllProviders } from './services/ai.js'
 import { getEmbeddingConfig } from './services/vector/embeddings.js'
-import { SqliteVecStore } from './services/vector/sqlite-vec-store.js'
-import { getLocalLLM } from './services/vector/local-llm.js'
-import { MemoryService } from './services/memory/index.js'
+import { MemoryService, startVectorSearch } from './services/memory/index.js'
 import { startMemoryMaintenanceScheduler } from './services/memory-maintenance/scheduler.js'
 import { startSaasRuntime } from './services/saas-runtime.js'
 import { startDirectLink } from './services/direct-link.js'
@@ -150,20 +148,12 @@ export async function startServer(options: StartServerOptions): Promise<ServerIn
 
   if (__ENABLE_MEMORY__) {
     try {
-      const ec = getEmbeddingConfig()
-      if (ec?.enabled) {
-        SqliteVecStore.init()
-        const llm = getLocalLLM()
-        llm.pullModels().catch((err) => {
-          console.error('[Startup] Model download failed:', err)
-        })
-      }
-    } catch {
-      // vector search optional
-    }
-    try {
       MemoryService.init(storage.getDatabase())
       console.log('[Startup] MemoryService initialized')
+      if (getEmbeddingConfig().enabled) {
+        // Optional: without it, search goes by keyword.
+        startVectorSearch().catch((err) => console.error('[Startup] Vector search failed to start:', err))
+      }
     } catch (err) {
       console.error('[Startup] MemoryService init failed:', err)
     }

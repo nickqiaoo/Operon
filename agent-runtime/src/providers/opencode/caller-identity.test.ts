@@ -65,7 +65,13 @@ describe('OpenCode caller identity plugin', () => {
     await before({ tool: 'workflow_OperonWorkflow', sessionID: 'ses_a', callID: '2' }, workflow)
     expect(workflow.args[OPENCODE_CALLER_ARG]).toBe('ses_a')
 
+    const memory = { args: {} as Record<string, unknown> }
+    await before({ tool: 'memory_memory_write', sessionID: 'ses_a', callID: '5' }, memory)
+    expect(memory.args[OPENCODE_CALLER_ARG]).toBe('ses_a')
+
     const other = { args: {} as Record<string, unknown> }
+    // A user's own server that happens to be called "memory".
+    await before({ tool: 'memory_create_entities', sessionID: 'ses_a', callID: '6' }, other)
     await before({ tool: 'github_create_issue', sessionID: 'ses_a', callID: '3' }, other)
     await before({ tool: 'bash', sessionID: 'ses_a', callID: '4' }, other)
     expect(other.args).toEqual({})

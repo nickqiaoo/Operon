@@ -41,7 +41,14 @@ import {
   customError,
   customMultiTurn,
 } from './custom-style.js'
-import { blockingPermission, verbatimEcho, longRunning, toolOutputDenied, compactToolGroup } from './scenarios.js'
+import {
+  blockingPermission,
+  verbatimEcho,
+  longRunning,
+  longTurn,
+  toolOutputDenied,
+  compactToolGroup,
+} from './scenarios.js'
 
 const BUILTIN_SCRIPTS: Record<string, FakeScript> = {
   // basics
@@ -101,6 +108,7 @@ const BUILTIN_SCRIPTS: Record<string, FakeScript> = {
   'blocking-permission': blockingPermission,
   'verbatim-echo': verbatimEcho,
   'long-running': longRunning,
+  'long-turn': longTurn,
   'tool-output-denied': toolOutputDenied,
   'compact-tool-group': compactToolGroup,
 }

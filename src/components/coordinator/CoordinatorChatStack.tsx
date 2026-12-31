@@ -128,25 +128,28 @@ function ExpandedThread({
       hidden={phone?.previewingHome}
       className="absolute inset-0 z-10 flex flex-col bg-background"
       data-testid="expanded-thread"
-      style={{ paddingTop: phone?.contentOffset }}
     >
-      <div className="flex min-w-0 items-center gap-2 px-3 py-2 text-sm">
-        <button
-          data-testid="header-coordinator-origin"
-          className="flex max-w-[45%] items-center gap-1 rounded-md px-2 py-1 text-muted-foreground hover:bg-row-hover"
-          onClick={back}
-        >
-          <ArrowLeft className="size-4 shrink-0" />
-          <span className="truncate">{parent.title}</span>
-        </button>
-        <span className="truncate font-medium">{title}</span>
-      </div>
+      {/* On a phone the page's own title bar already goes back to the owner. */}
+      {!phone && (
+        <div className="flex min-w-0 items-center gap-2 px-3 py-2 text-sm">
+          <button
+            data-testid="header-coordinator-origin"
+            className="flex max-w-[45%] items-center gap-1 rounded-md px-2 py-1 text-muted-foreground hover:bg-row-hover"
+            onClick={back}
+          >
+            <ArrowLeft className="size-4 shrink-0" />
+            <span className="truncate">{parent.title}</span>
+          </button>
+          <span className="truncate font-medium">{title}</span>
+        </div>
+      )}
       <div className="relative min-h-0 flex-1">
         <ChatPanel
           chatId={tab.id}
           providerId={providerId}
           embeddedThread={tab}
           coordinator={coordinator}
+          floatingHeader={phone?.native}
           mobileKeyboardOpen={phone?.keyboardOpen}
           visible={active && !phone?.section && !phone?.previewingHome}
         />

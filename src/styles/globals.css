@@ -1039,6 +1039,30 @@ samp {
   mask-image: linear-gradient(to right, black calc(100% - 12px), transparent);
 }
 
+/* A title in a box as wide as its text (a tab). It runs to the edge and fades out
+   there, where an ellipsis leaves up to a character of blank after it. Only a title
+   that does not fit fades: the box is a scroll container, and its scroll timeline is
+   active only while there is something to scroll. */
+@keyframes title-fade {
+  from,
+  to {
+    mask-image: linear-gradient(to right, black calc(100% - 12px), transparent);
+  }
+}
+
+@utility title-fade {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  @supports (animation-timeline: scroll(self inline)) {
+    text-overflow: clip;
+    /* `animation` resets the timeline, so it must come first. */
+    animation: title-fade linear both;
+    animation-timeline: scroll(self inline);
+  }
+}
+
 /* The sidebar's content: fades with the open/close animation. LeftSidebar
    sets the variable on itself. */
 @utility sidebar-label-fade {

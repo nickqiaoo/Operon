@@ -92,49 +92,110 @@ const MIN_INDEXED_QUERY = 3
 const MAX_RESULTS = 50
 /** Characters of context kept on each side of a substring match. */
 const LIKE_CONTEXT = 40
+/** Parts a scan reads at a time, and how long it may go on before other work gets a turn. */
+const SCAN_ROWS = 512
+const SCAN_SLICE_MS = 8
+
+interface ScannedChat {
+  chat_id: number
+  /** Its first hit. */
+  rowid: number
+  role: string | null
+  n: number
+}
+
+/**
+ * The chats whose text contains `pattern`, by reading all of it. In a large history
+ * that takes seconds the first time (the file is not in memory yet), on the thread
+ * that serves everything else. So it goes in slices, and stops once nobody waits.
+ */
+async function scanChats(
+  db: Database.Database,
+  pattern: string,
+  signal?: AbortSignal,
+): Promise<Map<number, ScannedChat>> {
+  const found = new Map<number, ScannedChat>()
+  const lastId = db.prepare('SELECT coalesce(max(id), 0) FROM chat_message_parts').pluck().get() as number
+  // The table FTS5 keeps the text in (c0 text, c1 chat_id, c3 role), not `chat_search`:
+  // a rowid range on that one reads on to the end of the table, whatever its upper bound.
+  // `role` is that of the row `min(id)` picked (SQLite's rule for a bare column).
+  const slice = db.prepare(`
+    SELECT c1 AS chat_id, min(id) AS rowid, c3 AS role, count(*) AS n FROM chat_search_content
+    WHERE id > ? AND id <= ? AND c0 LIKE ? ESCAPE '\\' GROUP BY c1`)
+  let sliceStart = performance.now()
+  for (let from = 0; from < lastId; from += SCAN_ROWS) {
+    for (const row of slice.all(from, from + SCAN_ROWS, pattern) as ScannedChat[]) {
+      const earlier = found.get(row.chat_id)
+      if (earlier) earlier.n += row.n
+      else found.set(row.chat_id, row)
+    }
+    if (performance.now() - sliceStart < SCAN_SLICE_MS) continue
+    await new Promise((resolve) => setImmediate(resolve))
+    if (signal?.aborted) return new Map()
+    sliceStart = performance.now()
+  }
+  return found
+}
 
 /**
  * Chats matching `query`, one row per chat: title matches first, then by the
  * rank of the chat's best hit. Only ordinary chats (`tp = 'chat'`).
  */
-export function searchChats(db: Database.Database, query: string, limit = MAX_RESULTS): ChatSearchResult[] {
+export async function searchChats(
+  db: Database.Database,
+  query: string,
+  limit = MAX_RESULTS,
+  signal?: AbortSignal,
+): Promise<ChatSearchResult[]> {
   const q = query.trim()
   if (!q) return []
   const indexed = Array.from(q).length >= MIN_INDEXED_QUERY
+  const pattern = '%' + q.replace(/[\\%_]/g, '\\$&') + '%'
+  const scanned = indexed ? undefined : await scanChats(db, pattern, signal)
   const params = {
     q,
-    pattern: '%' + q.replace(/[\\%_]/g, '\\$&') + '%',
+    pattern,
+    scanned: scanned && JSON.stringify([...scanned.keys()]),
     phrase: '"' + q.replaceAll('"', '""') + '"',
     limit: Math.max(1, Math.min(MAX_RESULTS, Math.trunc(limit) || MAX_RESULTS)),
   }
   const like = "LIKE @pattern ESCAPE '\\'"
-  const hits = indexed
-    ? 'SELECT rowid, chat_id, role, bm25(chat_search) AS score FROM chat_search WHERE chat_search MATCH @phrase'
-    : `SELECT rowid, chat_id, role, 0 AS score FROM chat_search WHERE text ${like}`
 
   // Rank first, without snippets: snippet() on every hit costs ~15x the match
   // itself for a common word, and all but one hit per chat is thrown away.
-  const ranked = db
-    .prepare(
-      `
-    WITH hits AS MATERIALIZED (${hits}),
+  const ranking = `
+    WITH hits AS MATERIALIZED (
+      SELECT rowid, chat_id, role, bm25(chat_search) AS score FROM chat_search WHERE chat_search MATCH @phrase
+    ),
     ranked AS (
       SELECT *, row_number() OVER (PARTITION BY chat_id ORDER BY score, rowid) AS best,
              count(*) OVER (PARTITION BY chat_id) AS n
       FROM hits
-    )
+    )`
+  const ranked = db
+    .prepare(
+      `
+    ${indexed ? ranking : ''}
     SELECT c.id AS chatId, c.title, c.provider_id AS providerId, c.workspace_id AS workspaceId, w.name AS workspaceName,
-           c.updated_at AS updatedAt, r.role AS matchRole, r.rowid AS hitRowid,
-           coalesce(r.n, 0) + (c.title ${like}) AS matchCount
+           c.updated_at AS updatedAt,
+           ${indexed ? 'r.role AS matchRole, r.rowid AS hitRowid, coalesce(r.n, 0)' : 'NULL AS matchRole, NULL AS hitRowid, 0'}
+             + (c.title ${like}) AS matchCount
     FROM chats c
-    LEFT JOIN ranked r ON r.chat_id = c.id AND r.best = 1
+    ${indexed ? 'LEFT JOIN ranked r ON r.chat_id = c.id AND r.best = 1' : ''}
     LEFT JOIN workspaces w ON w.id = c.workspace_id
-    WHERE c.tp = 'chat' AND (c.scope_kind IS NULL OR c.first_started_at IS NOT NULL) AND (r.best = 1 OR c.title ${like})
-    ORDER BY (c.title ${like}) DESC, r.score, c.updated_at DESC, c.id DESC
+    WHERE c.tp = 'chat' AND (c.scope_kind IS NULL OR c.first_started_at IS NOT NULL)
+      AND (${indexed ? 'r.best = 1' : 'c.id IN (SELECT value FROM json_each(@scanned))'} OR c.title ${like})
+    ORDER BY (c.title ${like}) DESC, ${indexed ? 'r.score,' : ''} c.updated_at DESC, c.id DESC
     LIMIT @limit
   `,
     )
     .all(params) as RankedRow[]
+  // A scan has no scores to order by, so its hits are filled in here: joined in
+  // SQL as well, every chat was compared with every other chat's hit.
+  for (const row of ranked) {
+    const hit = scanned?.get(row.chatId)
+    if (hit) Object.assign(row, { matchRole: hit.role, hitRowid: hit.rowid, matchCount: row.matchCount + hit.n })
+  }
 
   const ids = ranked.flatMap((row) => (row.hitRowid == null ? [] : [row.hitRowid]))
   const snippets = new Map<number, string>()

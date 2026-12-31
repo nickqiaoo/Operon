@@ -75,6 +75,9 @@ files:
   # node-llama-cpp keeps a git bundle to build llama.cpp from source. We ship the
   # prebuilt @node-llama-cpp/mac-* binaries, so it is 27 MB of nothing.
   - "!**/node-llama-cpp/llama/gitRelease.bundle"
+  # The reranker runs ONNX Runtime's plain WebAssembly build. The other builds in
+  # the package are for browsers and GPUs, some 130 MB of them.
+  - "!node_modules/onnxruntime-web/dist/!(ort.node.min.js|ort-wasm-simd-threaded.mjs|ort-wasm-simd-threaded.wasm)"
   # gemini-cli-core packs a tarball of itself next to its own dist.
   - "!**/@google/gemini-cli-core/dist/*.tgz"
   - "!**/@google/gemini-cli-core/dist/docs/**"
@@ -123,6 +126,10 @@ asarUnpack:
   # vec0 is a loadable SQLite extension opened through dlopen, which cannot
   # read inside the asar. None of the globs above match a bare .dylib/.dll/.so.
   - "node_modules/sqlite-vec-*/**"
+  # The reranker's worker thread loads these by path, outside Electron's asar support.
+  - "node_modules/onnxruntime-web/dist/**"
+  - "node_modules/onnxruntime-common/**"
+  - "node_modules/@huggingface/tokenizers/**"
   - "node_modules/@lydell/node-pty-*/spawn-helper"
   - "node_modules/@anthropic-ai/claude-agent-sdk/vendor/**"
   # gemini-cli-core only needs its bundled browser MCP launcher outside asar,

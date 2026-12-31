@@ -51,6 +51,26 @@ describe('GET /chat/stream/:chatId', () => {
     finish(4545, 'r2')
   })
 
+  it('leaves out saved steps only when asked to', async () => {
+    const stream = new TurnStream('r3', 'm3')
+    stream.settled = new Set([0])
+    beginChatTurn(4747, 'r3', { stream })
+    stream.publish({ type: 'start', messageId: 'm3' })
+    stream.publish({ type: 'text-start', id: 'a' })
+    stream.publish({ type: 'text-delta', id: 'a', delta: 'saved' })
+    stream.publish({ type: 'text-end', id: 'a' })
+    stream.publish({ type: 'text-start', id: 'b' })
+    stream.end()
+    finish(4747, 'r3')
+
+    const read = async (query: string) => (await aiRoutes(storage).request(`/chat/stream/4747${query}`)).text()
+    expect(await read('')).toContain('saved')
+    expect(await read('')).not.toContain('data-reply-parts')
+    const unsaved = await read('?unsaved=1')
+    expect(unsaved).not.toContain('"delta":"saved"')
+    expect(unsaved).toContain('"data":{"messageId":"m3","count":2,"sent":[1]}')
+  })
+
   it('returns 204 for a turn kept off screen', async () => {
     beginChatTurn(4646, 'compact')
     const response = await aiRoutes(storage).request('/chat/stream/4646')

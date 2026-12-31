@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.7.19] - 2026-12-31
+
+### Changed
+
+- Redesigned Memory around single-sentence facts grouped on pages (including **About you** and nested folders), tracking fact change history across `memory_search`, `memory_history`, and `memory_write`.
+- Upgraded local memory search with on-device embeddings and ONNX cross-encoder reranking, and updated **Settings › Memory** and **Settings › Embedding**.
+- Reduced reconnect and bandwidth overhead for long replies and remote access by sending only unsettled steps when joining a running reply, streaming compact sub-agent outlines in workflow runs, and gzip-compressing remote E2EE responses.
+- Faded overflowing panel and file preview tab titles instead of truncating with an ellipsis, and refined mobile sheet slide-and-hold gestures.
+- Updated the iOS TestFlight build to 1.0.8 (183).
+
+### Fixed
+
+- Sliced chat history search scans across small batches so searching large histories does not block the server thread.
+- Updated workspace diff stats incrementally when turns finish or stale rows return to focus, and throttled QR pairing camera scans to avoid per-frame canvas allocations.
+- Fixed browser clicks that missed their target inside embedded frames from another site right after scrolling.
+
 ## [1.7.18] - 2026-12-30
 
 ### Changed

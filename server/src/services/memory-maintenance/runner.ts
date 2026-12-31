@@ -52,9 +52,9 @@ function evalChatIdsFromEnv(): number[] | undefined {
 }
 
 /**
- * Execute one memory-maintenance pass: Layer 1 (extract). Cross-page dedup and
- * truth reconciliation now happen at write time inside `memory_upsert` (see
- * memory/operations.ts), so there is no longer a separate consolidation layer.
+ * Execute one memory-maintenance pass: Layer 1 (extract). Whether a fact is new or
+ * replaces another is settled when it is written (memory/operations.ts), so there is
+ * no separate consolidation layer.
  * Results are recorded to `memory_maintenance_runs` for audit.
  */
 export async function runMemoryMaintenance(

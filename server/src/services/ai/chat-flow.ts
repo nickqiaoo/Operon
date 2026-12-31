@@ -76,7 +76,7 @@ import { ensurePluginsLoaded } from '../operon-runtime/plugins.js'
 import { additionalSshRefs, sshProfile } from '../ssh-environments.js'
 import { TASKBOARD_CHAT_HINT } from '../agent-comm/task-board-hint.js'
 import type { ChatMetadata } from '../../types/chat.js'
-import type { AiChatRequest, ChatRecordState, AssistantContinuationState, StartChatOptions } from './types.js'
+import type { AiChatRequest, ChatRecordState, StartChatOptions } from './types.js'
 import { notifyTypedInput, pendingVoiceSave, withVoiceBackground } from '../voice/background.js'
 import {
   extractAssistantText,
@@ -86,13 +86,7 @@ import {
   normalizeUiMessagesFileAttachments,
   withoutUiPrograms,
 } from './message-utils.js'
-import {
-  resolveProviderId,
-  findLatestUserMessage,
-  findLastAssistantMessage,
-  createErrorResponse,
-  resolveWorkspaceCwd,
-} from './helpers.js'
+import { resolveProviderId, findLatestUserMessage, createErrorResponse, resolveWorkspaceCwd } from './helpers.js'
 import { captureCheckpointIfNeeded, captureTurnEndSnapshot } from './rewind.js'
 import { ChangeJournal } from '../rewind/index.js'
 import { toolHookFor } from './tool-hooks.js'
@@ -113,6 +107,7 @@ import { runAgentTurn } from './agent-turn.js'
 import { ChunkFold } from './turn-stream-fold.js'
 import { TurnStream } from './turn-stream.js'
 import { linkChunkImages } from '../chat-images.js'
+import { outlineStream } from './reply-outline.js'
 import { recordUsageSample } from '../analytics/cache-monitor.js'
 import { isUserFacingRuntimeError, type AgentSession, type RuntimeStreamPart } from '@operon/agent-runtime'
 import {
@@ -197,19 +192,22 @@ async function startChat(
   const latestUserMessage = findLatestUserMessage(normalizedMessages)
 
   let chatRecord: ChatRecordState | undefined
-  let continuation: AssistantContinuationState | null = null
+  let continuation: UIMessage | null = null
 
   // An assistant-last request (e.g. a declined Codex plan) continues that
   // message for every provider. The SDK seeds assembly with its existing parts;
   // the stream id and persistence target must identify the same message.
   if (chatHistoryService && (payload.chatId ?? 0) > 0 && latestPayloadMessage?.role === 'assistant') {
-    const dbEntry = chatHistoryService.getChat(payload.chatId!)
-    const dbHistory = normalizeUiMessagesFileAttachments(dbEntry.messages as UIMessage[])
     const meta = existingChat
     if (!meta) {
       throw new Error(`Chat history not found for chatId=${payload.chatId}`)
     }
-    continuation = findLastAssistantMessage(dbHistory)
+    // A voice call is stored as an assistant message; it is not a reply to continue.
+    const reply = getChatStorage()?.findLastChatMessage(
+      payload.chatId!,
+      ({ id, role }) => role === 'assistant' && !id.startsWith('voice-call-'),
+    ) as UIMessage | undefined
+    continuation = reply ? normalizeUiMessagesFileAttachments([reply])[0]! : null
     chatRecord = {
       chatId: payload.chatId!,
       sessionId: meta.sessionId,
@@ -235,7 +233,7 @@ async function startChat(
     }
   }
 
-  const assistantMessageId = continuation?.assistantMessage.id ?? randomUUID()
+  const assistantMessageId = continuation?.id ?? randomUUID()
 
   const chatId = chatRecord.chatId
   if ((sshEnvironment || additional.length) && chatId > 0) options?.onChatRecord?.(chatId)
@@ -349,7 +347,7 @@ async function startChat(
     ...((profile || imDirectory || review) && { privateMemory: true }),
     instructions:
       profile && providerId === 'custom' && !coordinationOnly
-        ? withStandingAgentInstructions(instructions, true)
+        ? withStandingAgentInstructions(instructions)
         : instructions,
     ...(sshEnvironment || additional.length || (providerId === 'custom' && chatId > 0)
       ? {
@@ -612,6 +610,9 @@ async function startChat(
   if (chatId > 0) clearPendingApprovals(chatId)
   if (checkpointEnabled) beginAssistantMessage(chatId, assistantMessageId)
   stream.messageId = assistantMessageId
+  stream.firstPart = continuation?.parts.length ?? 0
+  // Not where the saved reply is made from the streamed one rather than being it.
+  if (!pendingReport && !profile?.heartbeat) stream.settled = replyWriter.settled
   const input = latestUserInput(messages)
   const autoNotice =
     (latestUserMessage?.metadata as { externalAgentResults?: unknown } | undefined)?.externalAgentResults ||
@@ -864,6 +865,7 @@ function startOutputTurn(
 
   beginAssistantMessage(chatId, assistantMessageId)
   stream.messageId = assistantMessageId
+  stream.settled = writer.settled
   const botHome = getChatStorage()?.coordinators?.owner(chatId)?.kind === 'bot'
   const { done } = runAgentTurn(botHome ? withBotSpeech(session, chatId, { showErrors: false }) : session, {
     requestId,
@@ -1342,13 +1344,22 @@ export async function runChatTurn(payload: AiChatRequest, options: ChatTurnOptio
  * — the reply so far, then the rest. Both the POST that starts a turn and the
  * GET that attaches to one answer with this. X-Turn-Id is how a surface tells
  * "the turn I hold" from "a turn a peer started"; X-Message-Id names the reply
- * it rebuilds, so a surface can clear an older copy of it first.
+ * it rebuilds. `unsaved` leaves out the steps history already has (see `TurnStream.subscribe`);
+ * `outline` leaves out all but what a workflow run's panel shows (reply-outline.ts).
  */
-export function turnStreamResponse(stream: TurnStream, options: { chatId?: number } = {}): Response {
+export function turnStreamResponse(
+  stream: TurnStream,
+  options: { chatId?: number; unsaved?: boolean; outline?: boolean } = {},
+): Response {
   const headers: Record<string, string> = { 'X-Turn-Id': stream.turnId }
   if (stream.messageId) headers['X-Message-Id'] = stream.messageId
   if (options.chatId !== undefined) headers['X-Chat-Id'] = String(options.chatId)
-  return createUIMessageStreamResponse({ stream: stream.subscribe().pipeThrough(linkChunkImages()), headers })
+  return createUIMessageStreamResponse({
+    stream: stream
+      .subscribe({ unsaved: options.unsaved })
+      .pipeThrough(options.outline ? outlineStream() : linkChunkImages()),
+    headers,
+  })
 }
 
 /**

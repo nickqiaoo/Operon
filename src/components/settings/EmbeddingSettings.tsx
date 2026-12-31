@@ -12,7 +12,6 @@ import { formatBytes } from '@/lib/format'
 
 interface ModelStatus {
   name: string
-  uri: string
   downloaded: boolean
   sizeBytes: number
 }
@@ -53,7 +52,11 @@ export function EmbeddingSettings() {
   if (isPending) return <Loading />
   if (!config) return <LoadFailed retry={() => void refetch()} />
 
-  const modelsReady = status?.models.embed.downloaded && status?.models.rerank.downloaded
+  const modelsReady = status?.models.embed.downloaded && status.models.rerank.downloaded
+  const notDownloaded = intl.formatMessage({
+    id: 'settings.embedding.notDownloaded',
+    defaultMessage: 'Not downloaded',
+  })
 
   const enableLabel = intl.formatMessage({ id: 'settings.embedding.title', defaultMessage: 'Enable memory embedding' })
 
@@ -124,18 +127,12 @@ export function EmbeddingSettings() {
               <ModelRow
                 model={status.models.embed}
                 label={intl.formatMessage({ id: 'settings.embedding.modelEmbed', defaultMessage: 'Embedding' })}
-                notDownloadedLabel={intl.formatMessage({
-                  id: 'settings.embedding.notDownloaded',
-                  defaultMessage: 'Not downloaded',
-                })}
+                notDownloadedLabel={notDownloaded}
               />
               <ModelRow
                 model={status.models.rerank}
                 label={intl.formatMessage({ id: 'settings.embedding.modelRerank', defaultMessage: 'Reranker' })}
-                notDownloadedLabel={intl.formatMessage({
-                  id: 'settings.embedding.notDownloaded',
-                  defaultMessage: 'Not downloaded',
-                })}
+                notDownloadedLabel={notDownloaded}
               />
             </div>
 
@@ -159,7 +156,7 @@ export function EmbeddingSettings() {
             {modelsReady && !downloading && (
               <div className="flex items-center gap-1 text-xs text-status-ok">
                 <Check className="h-3.5 w-3.5" />
-                <FormattedMessage id="settings.embedding.allReady" defaultMessage="All models ready" />
+                <FormattedMessage id="settings.embedding.allReady" defaultMessage="Models ready" />
               </div>
             )}
           </div>
