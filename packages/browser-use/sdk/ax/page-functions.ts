@@ -103,6 +103,21 @@ export const HITS = asFunction(
 `,
 )
 
+/** Resolve once the pointer moves in the element's own frame: true, or false after
+ *  `limit` ms without. */
+export const POINTER_ARRIVES = asFunction(
+  'limit',
+  `
+  const win = view(elementOf(this));
+  return new Promise((resolve) => {
+    const done = (arrived) => { win.removeEventListener("mousemove", seen, true); clearTimeout(timer); resolve(arrived); };
+    const seen = (event) => { if (event.isTrusted) done(true); };
+    const timer = setTimeout(() => done(false), limit);
+    win.addEventListener("mousemove", seen, true);
+  });
+`,
+)
+
 /** Click without a pointer, for a control the page keeps out of sight. */
 export const ACTIVATE = asFunction(
   '',

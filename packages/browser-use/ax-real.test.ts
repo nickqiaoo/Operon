@@ -1,6 +1,6 @@
 // @vitest-environment node
 import fs from 'node:fs'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CHROME, openRealChrome, type RealChrome } from './real-chrome.ts'
 
 /**
@@ -143,14 +143,15 @@ describe.runIf(fs.existsSync(CHROME))('tab.ax in a real Chrome', () => {
 
   it('works in a frame of another site inside a frame of another site, below the fold', async () => {
     await chrome.tab.goto(chrome.origin + '/frames')
-    // Chrome may still be attaching the two cross-site frame targets after navigation.
-    await expect.poll(read, { timeout: 5_000 }).toContain('button Deep')
+    // Each frame starts a process of its own, which takes seconds on a busy CI machine.
+    // Not `expect.poll`: past its timeout it goes on reading, into the tests after this one.
+    await vi.waitFor(async () => expect(await read()).toContain('button Deep'), { timeout: 20_000 })
     await chrome.tab.ax.click(row(/Deep/))
     await chrome.tab.ax.typeText(row(/Field/), 'hello')
     const after = await read()
     expect(after).toMatch(/button Pressed/)
     expect(after).toMatch(/Field, Value: hello/)
-  })
+  }, 30_000)
 
   it('answers a dialog, which is all there is until then', async () => {
     await open('/dialogs')

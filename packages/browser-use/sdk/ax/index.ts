@@ -45,6 +45,7 @@ import {
   HITS,
   LOCATE,
   PASTE,
+  POINTER_ARRIVES,
   SCROLL_AROUND,
   SCROLL_AT,
   SELECT_CONTENTS,
@@ -100,6 +101,8 @@ const QUIET_LIMIT_MS = 750
 const EMPTY_NODES = 1
 const EMPTY_LIMIT_MS = 1_500
 const MAX_HOLD_MS = 30_000
+/** How long the browser gets to notice where a frame has been scrolled to. */
+const POINTER_LIMIT_MS = 1_500
 
 // ---- What is remembered between calls ----
 
@@ -621,7 +624,30 @@ export class AxApi {
       attempt = next
     }
     if (attempt.why != null) throw new Error(`${describeRow(row)} ${attempt.why}`)
+    if (attempt.point != null && row.node.element?.targetId != null) await this.#bringPointer(row, attempt.point)
     return attempt.point
+  }
+
+  /**
+   * Move the pointer until the element's frame has seen it.
+   *
+   * A frame in another process gets its input from the browser, which knows where
+   * the frame is only from what was last drawn. Just after scrolling that is out
+   * of date, and a click goes to the page around the frame without an error.
+   */
+  async #bringPointer(row: Row, point: Point): Promise<void> {
+    const deadline = Date.now() + POINTER_LIMIT_MS
+    let over = false
+    const arrival = this.#call<boolean>(row, POINTER_ARRIVES, [POINTER_LIMIT_MS])
+      .catch(() => {})
+      .then(() => {
+        over = true
+      })
+    // Its own clock too: timers inside a hidden page can be held back for seconds.
+    while (!over && Date.now() < deadline) {
+      await this.#input(movePointer(this.#tab, point))
+      await Promise.race([arrival, delay(30)])
+    }
   }
 
   /** One look at where the element is; `why` says what keeps it from a click. */

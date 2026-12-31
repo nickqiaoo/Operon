@@ -14,6 +14,7 @@
 
 - Sliced chat history search scans across small batches so searching large histories does not block the server thread.
 - Updated workspace diff stats incrementally when turns finish or stale rows return to focus, and throttled QR pairing camera scans to avoid per-frame canvas allocations.
+- Fixed browser clicks that missed their target inside embedded frames from another site right after scrolling.
 
 ## [1.7.18] - 2026-12-30
 
