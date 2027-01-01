@@ -10,8 +10,9 @@
  *   set as `z-50` in `src/components/ui/*`. Several of them open from inside a
  *   dialog; equal z-index plus later portal order puts the newer one on top, so
  *   call sites never need their own `z-[80]`.
- * - 60+: web-build chrome that floats above everything (install / update
- *   prompts, the sign-in footer, the request progress bar).
+ * - 60+: web-build chrome that floats above everything (the update prompt, the
+ *   sign-in footer, the request progress bar). The install prompt is at 49: it
+ *   can wait, and must not cover a dialog's buttons.
  */
 export const Z_HOST_SURFACE = 40
 /** Base of the page stack; with at most a handful of page kinds it never reaches 50. */

@@ -41,6 +41,7 @@ import { hasRemotePairing } from '@/lib/e2ee/device-store'
 import { syncDevicePairings } from '@/lib/e2ee/introductions'
 import { delegationKeys, delegationMachinesQuery } from '@/lib/delegation-queries'
 import { nodeRequiresPairing } from '@/lib/e2ee/node-mode'
+import { PairMachineCard } from './PairMachineCard'
 import { SecurePairingCard } from './SecurePairingCard'
 import { E2EE_PAIRING_REQUIRED_EVENT } from '@/lib/e2ee/secure-fetch'
 import { useDirectInfoSync } from '@/lib/remote-route-queries'
@@ -62,6 +63,16 @@ async function pairingRequired(nodeId: string): Promise<boolean> {
   return nodeRequiresPairing(nodeId)
 }
 
+/** The one machine a device new to the account can only mean; null when there is a choice, or one it paired with before. */
+async function onlyMachineToPair(nodes: WebNode[]): Promise<WebNode | null> {
+  if (isAccountless()) return null
+  const usable = nodes.filter((node) => !node.revoked)
+  const online = usable.filter((node) => node.online)
+  if (online.length !== 1) return null
+  const paired = await Promise.all(usable.map((node) => hasRemotePairing(node.nodeId)))
+  return paired.includes(true) ? null : online[0]
+}
+
 /**
  * Opens the account directly on every screen size: the app picks a machine to
  * talk to (the last one when it is still there) and shows the others beside
@@ -76,7 +87,8 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
   const [nodes, setNodes] = useState<WebNode[]>([])
   const [loadingNodes, setLoadingNodes] = useState(false)
   const [nodesError, setNodesError] = useState<string | null>(null)
-  const [pairingNode, setPairingNode] = useState<{ nodeId: string; label: string } | null>(null)
+  // `ask`: whether to put the question on that machine's screen without another click.
+  const [pairingNode, setPairingNode] = useState<{ nodeId: string; label: string; ask: boolean } | null>(null)
   // Another machine being paired from its group in the sidebar, over the app.
   const [pairingOther, setPairingOther] = useState<PairMachineRequest | null>(null)
   // The pairing card covers the app, native bars included.
@@ -146,7 +158,7 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
       // Another machine's tree in the sidebar asks for pairing itself; only the
       // selected machine is the whole app.
       if (!nodeId || nodeId !== selected) return
-      setPairingNode({ nodeId, label: getSelectedNodeLabel() ?? nodeId.slice(0, 8) })
+      setPairingNode({ nodeId, label: getSelectedNodeLabel() ?? nodeId.slice(0, 8), ask: false })
       setPhase('pairing')
     }
     window.addEventListener(E2EE_PAIRING_REQUIRED_EVENT, onPairingRequired)
@@ -170,20 +182,30 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
     if (previous !== machine.nodeId) resetNodeScopedCaches()
   }
 
-  const enterApp = async () => {
-    const connected = await webMachines()
+  const startPairing = (machine: Pick<WebNode, 'nodeId' | 'label'>, ask: boolean) => {
+    attachTransport(machine)
+    setPairingNode({ nodeId: machine.nodeId, label: machine.label || machine.nodeId.slice(0, 8), ask })
+    setPhase('pairing')
+  }
+
+  /** `signedIn`: the person signed in just now, rather than coming back to the app. */
+  const enterApp = async (signedIn = false) => {
+    const entry = await webMachines()
       .then(async (available) => {
         setNodes(available)
         const transport = await bootstrapTransport(available, getSelectedNodeId())
         if (transport) attachTransport(transport)
-        return !!transport
+        return { connected: !!transport, first: transport ? null : await onlyMachineToPair(available) }
       })
       .catch((error: unknown) => {
         setNodesError(String(error))
-        return false
+        return { connected: false, first: null }
       })
+    if (entry.connected) return setPhase('ready')
+    // A new device and one machine: nothing to pick.
+    if (entry.first) return startPairing(entry.first, signedIn)
     // First pairing or recovery when no authorized machine is reachable.
-    setPhase(connected ? 'ready' : 'picker')
+    setPhase('picker')
   }
 
   // Shared by every sign-in that completes without a page navigation: the
@@ -198,7 +220,7 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
       })
       return setPhase('login')
     }
-    await enterApp()
+    await enterApp(true)
   }
 
   /** `signIn`: how the sign-in this page load came back from went, if it did. */
@@ -232,7 +254,7 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
         return setPhase('ready')
       }
     }
-    await enterApp()
+    await enterApp(signIn?.ok === true)
   })
   // Exactly once: a re-run would replay an already-consumed OAuth code.
   useEffect(() => {
@@ -282,8 +304,7 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
     // that keeps rendering after the tap reads as one that didn't register it.
     setPhase('loading')
     if (!(await pairingRequired(n.nodeId))) return setPhase('ready')
-    setPairingNode({ nodeId: n.nodeId, label: n.label || n.nodeId.slice(0, 8) })
-    setPhase('pairing')
+    startPairing(n, true)
   }
 
   /** Use this device without an account over a direct connection. */
@@ -336,10 +357,11 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
         {children}
         {pairingOther && (
           <div className="fixed inset-0 z-50 overflow-auto bg-background">
-            <SecurePairingCard
+            <PairMachineCard
               key={pairingOther.nodeId}
               nodeId={pairingOther.nodeId}
               nodeLabel={pairingOther.label}
+              ask
               backLabel={intl.formatMessage({ id: 'web.auth.pairOther.cancel', defaultMessage: 'Cancel' })}
               onPaired={() => {
                 const done = pairingOther.onPaired
@@ -378,9 +400,11 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
     return (
       <>
         {gateToaster}
-        <SecurePairingCard
+        <PairMachineCard
+          key={pairingNode.nodeId}
           nodeId={pairingNode.nodeId}
           nodeLabel={pairingNode.label}
+          ask={pairingNode.ask}
           onPaired={() => setPhase('ready')}
           onBack={backToPicker}
         />

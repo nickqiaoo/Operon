@@ -201,6 +201,7 @@ export async function listDelegationNodes(): Promise<DelegationMachine[]> {
         nodeId: node.nodeId,
         label: node.label,
         online: node.online,
+        askable: node.online,
         ...(device ? { device } : {}),
       })
     }
@@ -212,6 +213,7 @@ export async function listDelegationNodes(): Promise<DelegationMachine[]> {
       nodeId: machine.nodeId,
       label: known?.label || getMachinePeerLabel(machine.nodeId) || machine.label || machine.nodeId.slice(0, 8),
       online: true,
+      ...(known?.askable ? { askable: true } : {}),
       ...(device ? { device } : {}),
     })
   }
@@ -269,51 +271,67 @@ function keysFor(target: string, nodeId: string): RemoteDirectionKeys {
 }
 
 /**
- * The one request between machines that is not sealed by this transport: a
- * pairing claim, made before the two share a key. Its body carries its own
- * envelope, sealed under the pairing code.
+ * A pairing claim, made before the two machines share a key: not sealed by this
+ * transport but by its own envelope, under the pairing code.
  */
 export async function pairingClaimRequest<T>(
   target: string,
   body: unknown,
 ): Promise<{ status: number; body: T | null }> {
-  const self = selfNodeId()
-  if (!DELEGATION_NODE_ID.test(target) || self === target) throw new DelegationHttpError(400, 'Select another machine')
-  const init = {
-    method: 'POST',
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-  }
   // A machine found on the tailnet is asked there: it may not use Broker, and
   // the claim is sealed under the code either way. Its listener stamps who is
   // claiming from this header, as Broker stamps it from the node token.
   const direct = discoveredAddress(target)
+  if (!direct) return unsealedRequest<T>(target, 'POST', MACHINE_PAIR_CLAIM_PATH, body)
+  const self = selfNodeId()
+  if (!DELEGATION_NODE_ID.test(target) || self === target) throw new DelegationHttpError(400, 'Select another machine')
   let response: Response
-  if (direct) {
-    try {
-      response = await fetch(`${direct}${MACHINE_PAIR_CLAIM_PATH}`, {
-        ...init,
-        redirect: 'error',
-        headers: { 'Content-Type': 'application/json', [E2EE_DEVICE_HEADER]: self },
-      })
-    } catch {
-      throw new DelegationHttpError(503, 'Could not reach the machine over Tailscale', 'node_unreachable')
-    }
-  } else {
-    const { userId, nodeToken } = localNode()
-    response = await brokerFetch(nodeToken, `/u/${encodeURIComponent(userId)}/n/${target}${MACHINE_PAIR_CLAIM_PATH}`, {
-      ...init,
-      headers: { 'Content-Type': 'application/json' },
-    })
-  }
-  const text = await readText(response)
-  let parsed: T | null = null
   try {
-    parsed = JSON.parse(text) as T
+    response = await fetch(`${direct}${MACHINE_PAIR_CLAIM_PATH}`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      redirect: 'error',
+      headers: { 'Content-Type': 'application/json', [E2EE_DEVICE_HEADER]: self },
+    })
   } catch {
-    /* broker or proxy error */
+    throw new DelegationHttpError(503, 'Could not reach the machine over Tailscale', 'node_unreachable')
   }
-  return { status: response.status, body: parsed }
+  return readUnsealed<T>(response)
+}
+
+/**
+ * Through Broker, for two machines that are pairing and share no key yet.
+ * Broker reads it, so it may only carry what Broker may know.
+ */
+export async function unsealedRequest<T>(
+  target: string,
+  method: 'GET' | 'POST',
+  apiPath: string,
+  body?: unknown,
+  signal?: AbortSignal,
+): Promise<{ status: number; body: T | null }> {
+  if (!DELEGATION_NODE_ID.test(target) || selfNodeId() === target)
+    throw new DelegationHttpError(400, 'Select another machine')
+  const { userId, nodeToken } = localNode()
+  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+  const response = await brokerFetch(nodeToken, `/u/${encodeURIComponent(userId)}/n/${target}${apiPath}`, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+  })
+  return readUnsealed<T>(response)
+}
+
+async function readUnsealed<T>(response: Response): Promise<{ status: number; body: T | null }> {
+  const text = await readText(response)
+  try {
+    return { status: response.status, body: JSON.parse(text) as T }
+  } catch {
+    // Broker's or a proxy's own words.
+    return { status: response.status, body: null }
+  }
 }
 
 interface OpenedResponse {

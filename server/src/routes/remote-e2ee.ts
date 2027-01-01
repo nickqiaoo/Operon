@@ -8,28 +8,36 @@ import {
 } from '@shared/e2ee/protocol'
 import {
   approvedDevice,
-  approveRemotePairing,
   claimRemotePairing,
   confirmDeviceIntroduction,
-  getPairingApprovalNonce,
-  requiresSecureApproval,
+  deviceAsker,
   getRemotePairingStatus,
   inspectRemotePairing,
   listRemoteDevices,
+  pairedDevice,
   rejectRemotePairing,
   revokeRemoteDevice,
   startRemotePairing,
 } from '../services/remote-e2ee.js'
+import { fromOwnWindow, ownWindowOnly } from '../services/own-window.js'
+import { approveDeviceRequest, declineDeviceRequest, listDeviceRequests } from '../services/device-requests.js'
+import { deviceRequestRoutes } from './device-requests.js'
 import { brokerUsable, ownLanInfo, ownPhoneAddress } from '../services/direct-link.js'
 import { DELEGATION_NODE_ID, DEVICE_INTRODUCTION_PATH, type DirectInfo } from '@shared/delegations'
 import { trustedPeerIds, trustedPeerKey } from '../services/machine-peers.js'
 import { delegationRequest } from '../services/delegation-transport.js'
 import type { DeviceIntroduction } from '@shared/e2ee/protocol'
 import { z } from 'zod'
+import type { Context } from 'hono'
 
 interface ClaimBody {
   pairingId?: string
   envelope?: unknown
+}
+
+/** A device with no keys here yet, over Broker, which checked its sign-in. The direct listener lets none of these in. */
+function isPairingTransport(c: Context): boolean {
+  return isRemote(c) && c.req.header(PAIRING_HEADER) === REMOTE_E2EE_VERSION
 }
 
 function isRemote(c: { req: { header(name: string): string | undefined } }): boolean {
@@ -78,8 +86,8 @@ export function remoteE2EERoutes(): Hono {
     return c.json({ error: 'introduction_unavailable' }, 409)
   })
 
-  app.post('/pair/start', (c) => {
-    if (isRemote(c)) return c.json({ error: 'local_only' }, 403)
+  // Whoever uses the code is let in without another question.
+  app.post('/pair/start', ownWindowOnly, (c) => {
     const direct = ownPhoneAddress()
     const broker = brokerUsable()
     const lan = ownLanInfo()
@@ -112,12 +120,17 @@ export function remoteE2EERoutes(): Hono {
       }
       return c.json({ error: 'invalid_introduction' }, 403)
     }
-    return c.json(
-      claimRemotePairing({
-        pairingId: body.pairingId,
-        envelope: decodeEnvelope(JSON.stringify(body.envelope)),
-      }),
-    )
+    const status = claimRemotePairing({
+      pairingId: body.pairingId,
+      envelope: decodeEnvelope(JSON.stringify(body.envelope)),
+    })
+    if (!status) {
+      return c.json(
+        { error: 'code_used', message: 'Another device already used this pairing code. Make a new one.' },
+        409,
+      )
+    }
+    return c.json(status)
   })
 
   app.get('/pair/status/:pairingId', (c) => {
@@ -134,28 +147,45 @@ export function remoteE2EERoutes(): Hono {
     )
   })
 
+  // A signed-in device asking for access with a number (services/device-requests.ts).
+  app.use('/pair/request/*', async (c, next) => {
+    if (!isPairingTransport(c)) return c.json({ error: 'invalid_pairing_transport' }, 403)
+    await next()
+  })
+  app.route(
+    '/pair/request',
+    deviceRequestRoutes((_c, claim) => deviceAsker(claim)),
+  )
+
+  // Answering them: this machine's own window, and the devices already paired with it.
+  app.use('/requests/*', async (c, next) => {
+    if (isRemote(c) && !pairedDevice(c.req.raw)) return c.json({ error: 'device_required' }, 403)
+    await next()
+  })
+
+  app.get('/requests', (c) => c.json({ requests: listDeviceRequests() }))
+
+  app.post('/requests/:id/decline', (c) => {
+    declineDeviceRequest(c.req.param('id'))
+    return c.json({ ok: true })
+  })
+
+  // A paired device seals this under its own key, and the window here sends its
+  // key along. Any other program on this machine may be the very one that asks,
+  // and then knows the number. Unlike `ownWindowOnly`: without a window, no one here can.
+  app.post('/requests/:id/approve', async (c) => {
+    if (!pairedDevice(c.req.raw) && !fromOwnWindow(c)) return c.json({ error: 'window_only' }, 403)
+    const input = z
+      .object({ code: z.string().max(20) })
+      .strict()
+      .safeParse(await c.req.json().catch(() => null))
+    if (!input.success) return c.json({ error: 'invalid_request' }, 400)
+    return c.json(await approveDeviceRequest(c.req.param('id'), input.data.code))
+  })
+
   app.get('/pair/session/:pairingId', (c) => {
     if (isRemote(c)) return c.json({ error: 'local_only' }, 403)
     return c.json(inspectRemotePairing(c.req.param('pairingId')))
-  })
-
-  // Approval is the one call that mints a persistent, internet-reachable
-  // credential, so it does not settle for the api-token gate. Where the host
-  // offers a channel a same-user HTTP caller cannot reach (Electron IPC), this
-  // route is closed and the desktop UI approves through that instead. Headless
-  // servers have no such channel and keep this path, reading the nonce straight
-  // out of memory below — there it is bookkeeping, not a barrier. That downgrade
-  // is inherent rather than sloppy: on a headless box every credential the UI
-  // can obtain, a same-user attacker can obtain too.
-  app.post('/pair/session/:pairingId/approve', (c) => {
-    if (isRemote(c)) return c.json({ error: 'local_only' }, 403)
-    if (requiresSecureApproval()) {
-      return c.json({ error: 'approval_requires_desktop_ui' }, 403)
-    }
-    const pairingId = c.req.param('pairingId')
-    const nonce = getPairingApprovalNonce(pairingId)
-    if (!nonce) return c.json({ error: 'Pairing request is missing or expired' }, 400)
-    return c.json(approveRemotePairing(pairingId, nonce))
   })
 
   app.post('/pair/session/:pairingId/reject', (c) => {

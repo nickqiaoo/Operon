@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import jsQR from 'jsqr'
-import { Camera, KeyRound, Loader2, ScanLine, X } from 'lucide-react'
+import { Camera, Loader2, ScanLine, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { deviceName } from '@/lib/device-name'
 import { pairRemoteNode, parsePairingQr } from '@/lib/e2ee/pairing'
+import { PairingShell } from './PairingShell'
 
 /** Rest between two looks for a code. Each one reads the whole picture on the main thread, so not every frame. */
 const SCAN_INTERVAL_MS = 100
@@ -19,13 +21,13 @@ interface SecurePairingCardProps {
   backLabel?: string
 }
 
-/** Pairs with the machine whose QR code this is. `onPending`: it now waits to be approved there. */
+/** Pairs with the machine whose QR code this is. `onPending`: an older version there wants it approved first. */
 async function pairWithCode(raw: string, nodeId: string | undefined, signal: AbortSignal, onPending: () => void) {
   const qr = parsePairingQr(raw.trim())
   await pairRemoteNode({
     qr,
     ...(nodeId ? { expectedNodeId: nodeId } : {}),
-    deviceName: deviceLabel(),
+    deviceName: deviceName(),
     signal,
     onStatus: (next) => {
       if (next === 'pending') onPending()
@@ -150,98 +152,78 @@ export function SecurePairingCard({
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background p-6">
-      <div className="w-full max-w-sm space-y-5 rounded-xl border border-border/50 bg-muted/10 p-6">
-        <div className="flex items-start gap-3">
-          <div className="rounded-lg bg-primary/10 p-2 text-primary">
-            <KeyRound className="h-5 w-5" />
-          </div>
-          <div>
-            <h1 className="text-sm font-medium">
-              <FormattedMessage id="web.pairing.title" defaultMessage="Securely pair this device" />
-            </h1>
-            <p className="mt-1 text-xs text-muted-foreground">
-              <FormattedMessage
-                id="web.pairing.scanHint"
-                defaultMessage="Scan a pairing code from Remote settings on {name}. Trusted machines that allow access will pair automatically."
-                values={{ name: nodeLabel }}
-              />
-            </p>
-          </div>
+    <PairingShell
+      title={<FormattedMessage id="web.pairing.title" defaultMessage="Securely pair this device" />}
+      description={
+        <FormattedMessage
+          id="web.pairing.scanHint"
+          defaultMessage="Scan a pairing code from Remote settings on {name}. Trusted machines that allow access will pair automatically."
+          values={{ name: nodeLabel }}
+        />
+      }
+    >
+      {scanning && (
+        <div className="relative overflow-hidden rounded-lg bg-muted">
+          <video ref={videoRef} muted playsInline className="aspect-square w-full object-cover" />
+          <ScanLine className="pointer-events-none absolute left-1/2 top-1/2 h-12 w-12 -translate-x-1/2 -translate-y-1/2 text-white drop-shadow" />
+          <Button size="icon" variant="secondary" className="absolute right-2 top-2 h-8 w-8" onClick={stopScanner}>
+            <X className="h-4 w-4" />
+          </Button>
         </div>
+      )}
 
-        {scanning && (
-          <div className="relative overflow-hidden rounded-lg bg-muted">
-            <video ref={videoRef} muted playsInline className="aspect-square w-full object-cover" />
-            <ScanLine className="pointer-events-none absolute left-1/2 top-1/2 h-12 w-12 -translate-x-1/2 -translate-y-1/2 text-white drop-shadow" />
-            <Button size="icon" variant="secondary" className="absolute right-2 top-2 h-8 w-8" onClick={stopScanner}>
-              <X className="h-4 w-4" />
+      {status === 'pending' ? (
+        <div className="flex items-center gap-3 rounded-lg bg-primary/5 p-4 text-sm">
+          <Loader2 className="h-4 w-4 animate-spin text-primary" />
+          <FormattedMessage
+            id="web.pairing.approveHint"
+            defaultMessage="Approve this device on {name} to finish pairing."
+            values={{ name: nodeLabel }}
+          />
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {!scanning && (
+            <Button className="w-full gap-2" onClick={startScanner} disabled={status !== 'idle'}>
+              <Camera className="h-4 w-4" />{' '}
+              <FormattedMessage id="web.pairing.scan" defaultMessage="Scan pairing QR code" />
             </Button>
+          )}
+          <div className="relative flex items-center py-1 text-[11px] uppercase tracking-wider text-muted-foreground">
+            <span className="h-px flex-1 bg-border/50" />
+            <span className="px-3">
+              <FormattedMessage id="web.pairing.orPaste" defaultMessage="or paste code" />
+            </span>
+            <span className="h-px flex-1 bg-border/50" />
           </div>
-        )}
+          <Input
+            value={code}
+            onChange={(event) => setCode(event.target.value)}
+            placeholder={intl.formatMessage({ id: 'web.pairing.paste', defaultMessage: 'Paste pairing code' })}
+          />
+          <Button
+            variant="secondary"
+            className="w-full"
+            disabled={!code.trim() || status !== 'idle'}
+            onClick={() => submit(code)}
+          >
+            {status === 'submitting' && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            <FormattedMessage id="web.pairing.pair" defaultMessage="Pair device" />
+          </Button>
+        </div>
+      )}
 
-        {status === 'pending' ? (
-          <div className="flex items-center gap-3 rounded-lg bg-primary/5 p-4 text-sm">
-            <Loader2 className="h-4 w-4 animate-spin text-primary" />
-            <FormattedMessage
-              id="web.pairing.approveHint"
-              defaultMessage="Approve this device on {name} to finish pairing."
-              values={{ name: nodeLabel }}
-            />
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {!scanning && (
-              <Button className="w-full gap-2" onClick={startScanner} disabled={status !== 'idle'}>
-                <Camera className="h-4 w-4" />{' '}
-                <FormattedMessage id="web.pairing.scan" defaultMessage="Scan pairing QR code" />
-              </Button>
-            )}
-            <div className="relative flex items-center py-1 text-[11px] uppercase tracking-wider text-muted-foreground">
-              <span className="h-px flex-1 bg-border/50" />
-              <span className="px-3">
-                <FormattedMessage id="web.pairing.orPaste" defaultMessage="or paste code" />
-              </span>
-              <span className="h-px flex-1 bg-border/50" />
-            </div>
-            <Input
-              value={code}
-              onChange={(event) => setCode(event.target.value)}
-              placeholder={intl.formatMessage({ id: 'web.pairing.paste', defaultMessage: 'Paste pairing code' })}
-            />
-            <Button
-              variant="secondary"
-              className="w-full"
-              disabled={!code.trim() || status !== 'idle'}
-              onClick={() => submit(code)}
-            >
-              {status === 'submitting' && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              <FormattedMessage id="web.pairing.pair" defaultMessage="Pair device" />
-            </Button>
-          </div>
-        )}
-
-        {error && <p className="text-xs text-destructive">{error}</p>}
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => {
-            pairingAbortRef.current?.abort()
-            onBack()
-          }}
-        >
-          {backLabel}
-        </Button>
-      </div>
-    </div>
+      {error && <p className="text-xs text-destructive">{error}</p>}
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={() => {
+          pairingAbortRef.current?.abort()
+          onBack()
+        }}
+      >
+        {backLabel}
+      </Button>
+    </PairingShell>
   )
-}
-
-function deviceLabel(): string {
-  const platform = /iPhone|iPad|iPod/i.test(navigator.userAgent)
-    ? 'iPhone or iPad'
-    : /Android/i.test(navigator.userAgent)
-      ? 'Android device'
-      : 'Web browser'
-  return `${platform} · ${navigator.platform || 'Operon'}`
 }

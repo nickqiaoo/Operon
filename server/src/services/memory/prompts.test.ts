@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryEngine } from './engine.js'
 import { memoryDb } from './memory-db.test-helper.js'
+import type { FactInput } from './types.js'
 
 const service = vi.hoisted(() => ({ engine: null as unknown }))
 vi.mock('./index.js', () => ({
@@ -20,45 +21,46 @@ beforeEach(() => {
   service.engine = engine
 })
 
-async function add(page: string, text = 'x', parent?: string) {
-  await engine.createPage(page, { parent })
-  await engine.addFact(page, { text })
-}
+const add = (tag: string, text: string, input: Partial<FactInput> = {}) =>
+  engine.addFact({ text, tags: [tag], ...input })
 const url = (path: string) => ({ memory: { type: 'http' as const, url: `http://127.0.0.1:3100${path}` } })
 
 describe('memoryOverview', () => {
-  it('gives what is known about the user and the name of every page, those in a folder with it', async () => {
+  it('gives the preferences that apply and what is known about the user', async () => {
     await add('user', 'Lives in Shenzhen.')
-    await add('zeta')
-    await add('acme-voice', 'x', 'acme')
+    await add('zeta', 'Zeta is slow.')
+    await add('user', 'Answer in Chinese.', { kind: 'preference' })
+    await add('npm', 'Use npm.', { kind: 'preference', project: '/code/xui' })
+    await add('npm', 'Use yarn.', { kind: 'preference', project: '/code/blog' })
     await add('user', 'Speaks Chinese.')
-    await add('acme-billing', 'x', 'acme')
-    await add('mac-tunnel')
-    expect(memoryOverview(engine)).toBe(
-      'About the user:\n- #1 Lives in Shenzhen.\n- #4 Speaks Chinese.\n\n' +
-        'Pages: acme (folder: acme-billing, acme-voice); mac-tunnel; zeta',
+    expect(memoryOverview(engine, '/code/xui')).toBe(
+      "The user's preferences:\n- #3 Answer in Chinese.\n\n" +
+        'Their preferences for this project:\n- #4 Use npm.\n\n' +
+        'About the user:\n- #1 Lives in Shenzhen.\n- #6 Speaks Chinese.',
     )
+    const outside = memoryOverview(engine, null)
+    expect(outside).toContain('Answer in Chinese.')
+    expect(outside).not.toContain('Use ')
   })
 
-  it('stays the same when a page only gets another fact', async () => {
-    await add('zeta')
-    await add('acme')
-    const before = memoryOverview(engine)
-    await add('zeta', 'y')
-    expect(memoryOverview(engine)).toBe(before)
+  it('leaves everything else to a search, tags included', async () => {
+    await add('zeta', 'Zeta is slow.')
+    expect(memoryOverview(engine, null)).toBe('')
   })
 
   it('is empty while memory is', () => {
-    expect(memoryOverview(engine)).toBe('')
+    expect(memoryOverview(engine, null)).toBe('')
   })
 })
 
 describe('chatMemoryPrompt', () => {
   it('comes with the memory tools, and with what is in memory', async () => {
-    await add('acme')
-    const prompt = chatMemoryPrompt(url('/api/memory-mcp?chatId=7&token=t'))
+    await add('npm', 'Use npm.', { kind: 'preference', project: '/code/my app' })
+    const prompt = chatMemoryPrompt(url('/api/memory-mcp?chatId=7&project=%2Fcode%2Fmy%20app&token=t'))
     expect(prompt).toContain('memory_write')
-    expect(prompt).toContain('acme')
+    expect(prompt).toContain('Use npm.')
+    expect(prompt).toContain('only found by searching')
+    expect(chatMemoryPrompt(url('/api/memory-mcp?chatId=8&token=t'))).not.toContain('Use npm.')
   })
 
   it('is left out without them, for the extractor, and for a server of the user’s own', () => {

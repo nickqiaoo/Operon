@@ -7,6 +7,7 @@ import {
   ConversationScrollButton,
   type ConversationScrollHandle,
 } from '@/components/ai-elements/conversation'
+import { QuoteReplyContext } from '@/components/mobile/MessageMenu'
 import { SelectionToolbar } from '@/components/ui/selection-toolbar'
 import { changedOwnFiles, type useTurnDiffs } from '@/lib/chat-queries'
 import { nativePlatform, nativeTopBarTakesSpace } from '@/lib/native'
@@ -145,7 +146,7 @@ export const Transcript = memo(function Transcript({
   const positionKey = nativePlatform() === 'ios' ? `chat:${getSelectedNodeId()}:${chatId}` : undefined
   useRequestedPosition({ chat, rootRef, scrollRef, positionKey, visible, historyLoaded: history.loaded })
   const selectionActions = useSelectionActions(chat)
-  useNativeSelectionAsk(chat, rootRef, visible && isMobile && hasNativeComposer() && !runsElsewhere)
+  const quoteReply = useNativeSelectionAsk(chat, rootRef, visible && isMobile && hasNativeComposer() && !runsElsewhere)
   const reviewTurn = useReviewTurn(chat, reviewCwd, turnDiffs)
 
   // Clicking the transcript moves focus out of the composer, whose form handles Escape otherwise.
@@ -242,25 +243,27 @@ export const Transcript = memo(function Transcript({
               <ChatProviderIdContext.Provider value={sessionProviderId}>
                 <ToolReviewContext.Provider value={reviewingToolIds}>
                   <ToolDetachContext.Provider value={detachableToolIds}>
-                    <MessagesList
-                      messages={displayMessages}
-                      status={status}
-                      onPermissionDecide={onPermissionDecide}
-                      onSendTo={onSendTo}
-                      onSendToTab={onSendToTab}
-                      currentChatId={chatId}
-                      availableModels={models}
-                      onSendToOpen={onModelsOpen}
-                      onRewindToCheckpoint={autoRun ? undefined : onRewind}
-                      rewindedCheckpoint={autoRun ? undefined : rewindedCheckpoint}
-                      onUndoRewind={autoRun ? undefined : onUndoRewind}
-                      turnDiffs={isBotHome || autoRun ? undefined : turnDiffs}
-                      onReviewTurn={autoRun ? undefined : reviewTurn}
-                      externalAgentNotificationsByTaskId={isBotHome ? undefined : externalAgentNotificationsByTaskId}
-                      onAnswerQuestion={onAnswerQuestion}
-                      questionAnswers={questionAnswers}
-                      liveSteerAttachments={sentSteerFiles}
-                    />
+                    <QuoteReplyContext.Provider value={quoteReply}>
+                      <MessagesList
+                        messages={displayMessages}
+                        status={status}
+                        onPermissionDecide={onPermissionDecide}
+                        onSendTo={onSendTo}
+                        onSendToTab={onSendToTab}
+                        currentChatId={chatId}
+                        availableModels={models}
+                        onSendToOpen={onModelsOpen}
+                        onRewindToCheckpoint={autoRun ? undefined : onRewind}
+                        rewindedCheckpoint={autoRun ? undefined : rewindedCheckpoint}
+                        onUndoRewind={autoRun ? undefined : onUndoRewind}
+                        turnDiffs={isBotHome || autoRun ? undefined : turnDiffs}
+                        onReviewTurn={autoRun ? undefined : reviewTurn}
+                        externalAgentNotificationsByTaskId={isBotHome ? undefined : externalAgentNotificationsByTaskId}
+                        onAnswerQuestion={onAnswerQuestion}
+                        questionAnswers={questionAnswers}
+                        liveSteerAttachments={sentSteerFiles}
+                      />
+                    </QuoteReplyContext.Provider>
                   </ToolDetachContext.Provider>
                 </ToolReviewContext.Provider>
               </ChatProviderIdContext.Provider>
@@ -278,7 +281,8 @@ export const Transcript = memo(function Transcript({
             />
           )}
         </ConversationContent>
-        {loadingMore && (
+        {/* A phone has ScrollTopLoader's delayed spinner; this would flash under the status bar on every page. */}
+        {loadingMore && !isMobile && (
           <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 rounded-full bg-background/90 px-3 py-1 text-xs text-muted-foreground">
             <FormattedMessage id="editor.chat.loadingOlder" defaultMessage="Loading older messages…" />
           </div>

@@ -42,6 +42,12 @@ const m = defineMessages({
     defaultMessage:
       '{device} can now reach this machine remotely. Fingerprint {fingerprint}. Revoke it in Settings if this was not you.',
   },
+  machinePaired: { id: 'inbox.n.machinePaired', defaultMessage: 'Machine paired' },
+  machinePairedBody: {
+    id: 'inbox.n.machinePairedBody',
+    defaultMessage:
+      '{machine} is now paired with this machine{opens, select, yes { and can open it} other {}}. Fingerprint {fingerprint}. Revoke it in Settings → Remote if this was not you.',
+  },
   aDevice: { id: 'inbox.n.aDevice', defaultMessage: 'A device' },
 })
 
@@ -56,6 +62,7 @@ function localizeTitle(n: Notification, intl: IntlShape): string {
   const t = n.title
   if (t === 'Workspace chat') return intl.formatMessage(m.workspaceChat)
   if (n.kind === 'device_paired' && t === 'New device paired') return intl.formatMessage(m.devicePaired)
+  if (n.kind === 'device_paired' && t === 'Machine paired') return intl.formatMessage(m.machinePaired)
   const approval = n.kind === 'workflow_approval' ? /^Approval needed: (.+)$/.exec(t) : null
   if (approval) return intl.formatMessage(m.approvalNeeded, { name: approval[1] })
   return t
@@ -100,6 +107,14 @@ function localizeBody(n: Notification, intl: IntlShape): string | null {
       return b
     }
     case 'device_paired': {
+      const machine =
+        /^(.+) is now paired with this machine( and can open it)?\. Fingerprint (\S+)\. Revoke it in Settings → Remote if this was not you\.$/.exec(
+          b,
+        )
+      if (machine) {
+        const [, name, opens, fingerprint] = machine
+        return intl.formatMessage(m.machinePairedBody, { machine: name, opens: opens ? 'yes' : 'no', fingerprint })
+      }
       const r =
         /^(.+) can now reach this machine remotely\. Fingerprint (\S+)\. Revoke it in Settings if this was not you\.$/.exec(
           b,

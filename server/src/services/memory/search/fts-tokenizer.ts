@@ -1,3 +1,4 @@
+/// <reference path="../../../types/wink-porter2-stemmer.d.ts" />
 /**
  * Word splitting for the memory keyword index.
  *
@@ -6,9 +7,11 @@
  * when it is searched:
  *   - letters: lowercased, one word per run; digits: a word of their own, so
  *     "GPT4", "gpt-4" and "GPT 4" are the same two words. The "v" of "v1.6" goes.
+ *   - English: down to the stem, so "release" and "releasing" are the same word.
  *   - Chinese, Japanese and Korean: every two neighbouring characters
  *     ("进京证" → "进京 京证"), a lone character on its own.
  */
+import stem from 'wink-porter2-stemmer'
 
 const CJK = '\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Hangul}'
 const IS_CJK = new RegExp(`^[${CJK}]`, 'u')
@@ -17,6 +20,8 @@ const RUNS = new RegExp(`[${CJK}]+|\\p{N}+|(?:(?![${CJK}])[\\p{L}\\p{M}])+`, 'gu
 const TERMS = new RegExp(`[${CJK}]+|(?:(?![${CJK}])[\\p{L}\\p{N}\\p{M}._-])+`, 'gu')
 /** Shorter words match exactly: as a prefix, "pr" would find "process" and "project". */
 const MIN_PREFIX_LENGTH = 4
+/** Shorter ones are left alone: the stem of "iOS" would be "io". */
+const ENGLISH_WORD = /^[a-z]{4,}$/
 
 function normalize(text: string): string {
   return text
@@ -33,7 +38,10 @@ function pairs(run: string): string[] {
 
 /** The words of a text, in order. */
 export function tokenizeForFts(text: string): string[] {
-  return (normalize(text).match(RUNS) ?? []).flatMap((run) => (IS_CJK.test(run) ? pairs(run) : [run]))
+  return (normalize(text).match(RUNS) ?? []).flatMap((run) => {
+    if (IS_CJK.test(run)) return pairs(run)
+    return [ENGLISH_WORD.test(run) ? stem(run) : run]
+  })
 }
 
 /** What the FTS tables store for a text. */
@@ -46,7 +54,7 @@ const quote = (words: string[]): string => `"${words.join(' ')}"`
 /**
  * The FTS5 expressions for one unquoted piece of a query. Words joined by ". - _"
  * must be neighbours, so "1.6.21" does not find every "21"; a plain word also
- * matches as a prefix ("deploy" finds "deployment").
+ * matches as a prefix ("auth" finds "authentication").
  */
 function termExpressions(piece: string): string[] {
   return (normalize(piece).match(TERMS) ?? []).flatMap((term) => {

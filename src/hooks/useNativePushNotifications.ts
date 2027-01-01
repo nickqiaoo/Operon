@@ -1,6 +1,10 @@
 import { useEffect, useEffectEvent } from 'react'
+import { useIntl } from 'react-intl'
+import { useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
 import { PushNotifications } from '@capacitor/push-notifications'
 import { Capacitor } from '@capacitor/core'
+import { showDeviceRequests } from '@/lib/device-request-queries'
 import { isNativeApp } from '@/lib/native'
 import { rememberPushDeviceToken } from '@/lib/push-device'
 import { isAuthed } from '@/lib/web-auth'
@@ -34,7 +38,27 @@ export interface PushTarget {
 export function useNativePushNotifications(onOpen: (target: PushTarget) => void): void {
   // The listener is installed once, but must always call the newest handler —
   // `onOpen` closes over React state that changes as the app runs.
-  const open = useEffectEvent(onOpen)
+  const intl = useIntl()
+  const queryClient = useQueryClient()
+  const open = useEffectEvent((target: PushTarget) => {
+    if (target.kind !== 'device_request') return onOpen(target)
+    // It comes up over the page that is open (`MachineDeviceRequestHost`).
+    showDeviceRequests(queryClient, target.nodeId).then(
+      (waiting) => {
+        if (waiting) return
+        toast.info(
+          intl.formatMessage({ id: 'deviceRequest.over', defaultMessage: 'That request is no longer waiting.' }),
+        )
+      },
+      () =>
+        toast.error(
+          intl.formatMessage({
+            id: 'deviceRequest.unreachable',
+            defaultMessage: 'Could not open that request. Answer it on the computer instead.',
+          }),
+        ),
+    )
+  })
 
   useEffect(() => {
     if (!isNativeApp() || !BROKER) return

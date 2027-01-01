@@ -9,6 +9,7 @@ import { AnnotationEditorHost } from '@/components/browser/AnnotationEditorHost'
 
 import { AppSidebar } from '@/components/app-shell/AppSidebar'
 import { KeepAliveView } from '@/components/app-shell/KeepAliveView'
+import { DeviceRequestHost, MachineDeviceRequestHost } from '@/components/app-shell/DeviceRequestDialog'
 import { ThemeHost } from '@/components/app-shell/ThemeHost'
 import { TopBarControls } from '@/components/app-shell/TopBarControls'
 import { WorkspaceHeader } from '@/components/app-shell/WorkspaceHeader'
@@ -475,6 +476,7 @@ export default function App() {
       {/* Browser annotations ride on the Electron <webview>; the web build has no
           browser tab, so its frameless editor window has nothing to drive. */}
       {__APP_TARGET__ !== 'web' && <AnnotationEditorHost />}
+      {__APP_TARGET__ === 'web' ? <MachineDeviceRequestHost /> : <DeviceRequestHost />}
       {/* Full-screen pages portal to body so they become siblings of the
           browser webview container (also body-level) and cover it via normal
           z-index. Inside #root they'd render *under* the webview. Layers: lib/z-index.ts. */}

@@ -41,7 +41,7 @@ import type { UserInput } from '../../ipc.ts'
 import { CuaDaemonTransport, type CuaToolResult } from './daemon.ts'
 import { parseKey, parseModifiers } from './keys.ts'
 import { cuaPlatform } from './platforms/index.ts'
-import { driverRefusal, pickWindow, type CuaApp, type CuaPlatform, type CuaWindow } from './platforms/platform.ts'
+import { driverRefusal, type CuaApp, type CuaPlatform, type CuaWindow } from './platforms/platform.ts'
 import { diffTrees } from './tree-diff.ts'
 
 /** How long a resolved (app -> pid, window) mapping is trusted. */
@@ -249,7 +249,7 @@ export class CuaDriverBackend implements ComputerUseBackend {
     // Filter by pid again: the parameter is documented as a filter, but a window
     // addressed by the wrong pid is the exact failure this whole function exists
     // to prevent, so it is not worth trusting on the driver's word alone.
-    return pickWindow(windows.filter((w) => w.pid === pid))
+    return this.platform.pickWindow(windows.filter((w) => w.pid === pid))
   }
 
   /**
@@ -310,7 +310,7 @@ export class CuaDriverBackend implements ComputerUseBackend {
       // common case costs no extra round trip.
       const app_ = (launched.structuredContent?.app ?? {}) as CuaApp & { windows?: CuaWindow[] }
       let pid = typeof app_.pid === 'number' && app_.pid > 0 ? app_.pid : 0
-      if (pid) best = pickWindow((app_.windows ?? []).filter((w) => w.pid === pid))
+      if (pid) best = this.platform.pickWindow((app_.windows ?? []).filter((w) => w.pid === pid))
       // Re-find by bundle id, never by the original query: a launched app reports
       // its *localized* name ("系统设置" for a "System Settings" request), so
       // re-running the name match here would lose the app it just started.

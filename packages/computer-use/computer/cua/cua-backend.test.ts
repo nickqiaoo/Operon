@@ -413,6 +413,23 @@ describe('CuaDriverBackend app resolution', () => {
     expect(read?.args).toMatchObject({ pid: 42, window_id: 2 })
   })
 
+  // The Windows driver lists those too: a shadow or an overlay lies above the real window.
+  it.each([
+    ['win32', ['', 'Calculator'], 2],
+    ['win32', ['', ''], 1],
+    // A macOS alert has no title, and is what has to be answered.
+    ['darwin', ['', 'Calculator'], 1],
+  ] as const)('on %s, of windows titled %j addresses number %i', async (platform, titles, expected) => {
+    const windows = titles.map((title, i) => ({ ...WINDOWS.windows[0]!, title, window_id: i + 1, z_index: 9 - i }))
+    const { backend, calls } = backendWith(
+      (name) => (name === 'list_apps' ? APPS : name === 'list_windows' ? { windows } : {}),
+      undefined,
+      { platform },
+    )
+    await backend.getAppState({ app: 'Calculator' })
+    expect(calls.find((c) => c.name === 'get_window_state')?.args).toMatchObject({ window_id: expected })
+  })
+
   it('launches an installed app that is not running, like the Swift engine does', async () => {
     let launched = false
     const { backend, calls } = backendWith((name, args) => {

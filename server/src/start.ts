@@ -28,6 +28,7 @@ import { initTelemetry } from './services/analytics/telemetry.js'
 import { isApiTokenAuthDisabled, publishApiToken } from './services/api-token.js'
 import type { RemoteE2EEMode } from '@shared/e2ee/protocol'
 import type { MobilePairingSummary } from './types/mobile.js'
+import type { DeviceRequest } from '@shared/e2ee/device-request'
 import type { SshPasswordEncryption } from './services/ssh-environments.js'
 
 declare const __ENABLE_MEMORY__: boolean
@@ -44,13 +45,12 @@ export interface StartServerOptions {
   /** Remote clients require E2EE unless an unpackaged developer explicitly opts out. */
   remoteE2eeMode?: RemoteE2EEMode
   sshPasswordEncryption?: SshPasswordEncryption
-  /**
-   * Set by hosts that can approve a device pairing over a channel no same-user
-   * HTTP caller can reach (Electron IPC). Closes the HTTP approve route.
-   */
-  secureApprovalChannel?: boolean
+  /** See AppDeps.windowKey. */
+  windowKey?: string
   /** Host-side echo of a confirmed pairing, for an OS-level notification. */
   onDevicePaired?: (pairing: MobilePairingSummary) => void
+  /** See AppDeps.onDeviceRequest. */
+  onDeviceRequest?: (request: DeviceRequest) => void
 }
 
 export interface ServerInstance {
@@ -100,7 +100,7 @@ function tightenLegacyFileModes() {
 }
 
 export async function startServer(options: StartServerOptions): Promise<ServerInstance> {
-  const { dbPath, migrationsDir, port, hostname = '127.0.0.1', secureApprovalChannel, onDevicePaired } = options
+  const { dbPath, migrationsDir, port, hostname = '127.0.0.1', windowKey, onDevicePaired, onDeviceRequest } = options
 
   // One telemetry service for the process: the framework projects agent events into it and
   // cache-monitor reports through it; both reach PostHog via the host's consent-gated sink.
@@ -141,8 +141,9 @@ export async function startServer(options: StartServerOptions): Promise<ServerIn
   const { app, injectWebSocket, scheduledMessages, closeOpenArtifacts } = await createApp({
     storage,
     remoteE2eeMode,
-    secureApprovalChannel,
+    windowKey,
     onDevicePaired,
+    onDeviceRequest,
     sshPasswordEncryption: options.sshPasswordEncryption,
   })
 

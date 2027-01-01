@@ -19,7 +19,9 @@ import {
 } from '@shared/delegations'
 import { deriveDelegationKeys, deviceIntroductionKey } from '@shared/e2ee/crypto'
 import { trustedDelegationTunnel } from './delegation-tunnel.js'
-import { touchPeer, trustedPeerKey } from './machine-peers.js'
+import { MACHINE_REQUEST_PATH, type DeviceRequestCard } from '@shared/e2ee/device-request'
+import type { DeviceRequestAsker } from './device-requests.js'
+import { cleanLabel, touchPeer, trustedPeerKey } from './machine-peers.js'
 import { selfNodeId } from './local-identity.js'
 import { parseE2EETime, remoteReplayGuard } from './replay-guard.js'
 import {
@@ -63,6 +65,7 @@ import {
 } from './mobile/identity.js'
 
 const PAIRING_TTL_MS = 5 * 60 * 1000
+const MACHINE_REQUESTS = `/api${MACHINE_REQUEST_PATH}`
 const REQUEST_INFO = utf8('operon.remote.request-key.v1')
 const RESPONSE_INFO = utf8('operon.remote.response-key.v1')
 const PAIRING_INFO = utf8('operon.remote.pairing-key.v1')
@@ -78,32 +81,13 @@ interface PendingRemotePairing {
   nodeId: string
   createdAt: number
   expiresAt: number
-  deviceId?: string
-  /**
-   * Second factor for approval, held only in this process's memory and never
-   * returned over HTTP when a secure channel exists.
-   *
-   * Approving a device is the one local call that does not merely read what the
-   * caller could already read off disk: it mints a *persistent, internet-reachable*
-   * credential for this machine, and it survives the process that asked for it.
-   * The api-token gate deliberately does not defend against a same-user process
-   * (see api-token.ts) — which is fine for reads, but would let any such process
-   * silently back-door the machine. The nonce closes that: it is handed only to
-   * the desktop UI over Electron IPC, which a same-user HTTP caller cannot reach.
-   */
-  approvalNonce: string
+  /** The one device that used the code; a code lets in no second one. */
+  usedBy?: { deviceId: string; fingerprint: string }
 }
 
 interface RemoteE2EEState {
   storage: MobilePairingStorageAdapter
   mode: RemoteE2EEMode
-  /**
-   * True when the host can approve over a channel a same-user HTTP caller cannot
-   * reach (Electron IPC). The HTTP approve route refuses outright in that case;
-   * headless deployments have no such channel and keep the HTTP path as their
-   * only way to pair — a documented downgrade, not an oversight.
-   */
-  secureApprovalChannel?: boolean
   /** Fired after a device becomes usable, so the host can tell the user. */
   onPairingConfirmed?: (pairing: MobilePairingSummary) => void
 }
@@ -112,7 +96,7 @@ let state: RemoteE2EEState | null = null
 const pendingPairings = new Map<string, PendingRemotePairing>()
 // Only the authenticated *request* carries this identity. Local HTTP, forwarded
 // headers and pairing-code requests cannot stand in for a paired phone.
-const approvedDevices = new WeakMap<Request, Pick<MobilePairingRow, 'mobileDeviceId' | 'mobileLabel'>>()
+const pairedDevices = new WeakMap<Request, MobilePairingRow>()
 const introducingPeers = new WeakMap<Request, string>()
 const introductions = new Map<
   string,
@@ -127,8 +111,15 @@ const introductions = new Map<
   }
 >()
 
-export function approvedDevice(request: Request) {
-  return approvedDevices.get(request)
+/** The paired phone or browser that sealed this `/api/e2ee/` request with its own key. */
+export function pairedDevice(request: Request): MobilePairingRow | undefined {
+  return pairedDevices.get(request)
+}
+
+/** One a person paired here themselves, rather than one another machine introduced. */
+export function approvedDevice(request: Request): MobilePairingRow | undefined {
+  const device = pairedDevice(request)
+  return device?.pairingNonce.startsWith('intro:') ? undefined : device
 }
 
 /** An introduction can only create a missing pairing, never replace a
@@ -187,27 +178,10 @@ export function confirmDeviceIntroduction(pairingId: string, envelope: SealedEnv
   const proof = openRemoteEnvelope(envelope, key, pairingAad(pairingId, 'claim'))
   if (proof.length !== 0) return null
   introductions.delete(pairingId)
-  const { storage, onPairingConfirmed } = requireState()
-  const existing = storage.getMobilePairingByDevice(desktop.desktopId, deviceId)
-  const mobileFingerprint = fingerprintPublicKey(publicKey)
-  if (existing) {
-    if (existing.status !== 'confirmed' || existing.mobileFingerprint !== mobileFingerprint) return null
-  } else {
-    const row = storage.insertMobilePairing({
-      desktopId: desktop.desktopId,
-      mobileDeviceId: deviceId,
-      mobilePublicKey: publicKey,
-      mobileFingerprint,
-      mobileLabel: offer.label,
-      pairingNonce: pairingId,
-      status: 'confirmed',
-    })
-    try {
-      onPairingConfirmed?.(toSummary(row))
-    } catch (error) {
-      console.error('[E2EE] pairing-confirmed listener failed:', error)
-    }
-  }
+  const existing = requireState().storage.getMobilePairingByDevice(desktop.desktopId, deviceId)
+  if (!existing) addConfirmedDevice({ deviceId, publicKey, label: offer.label, pairingNonce: pairingId })
+  else if (existing.status !== 'confirmed' || existing.mobileFingerprint !== fingerprintPublicKey(publicKey))
+    return null
   return sealRemoteEnvelope(utf8(desktop.desktopId), key, pairingAad(pairingId, 'status-response'))
 }
 
@@ -245,14 +219,7 @@ export function startRemotePairing(options: { broker?: boolean } = {}): RemotePa
   const secret = crypto.randomBytes(32)
   const createdAt = Date.now()
   const expiresAt = createdAt + PAIRING_TTL_MS
-  pendingPairings.set(pairingId, {
-    pairingId,
-    secret,
-    nodeId,
-    createdAt,
-    expiresAt,
-    approvalNonce: crypto.randomBytes(32).toString('hex'),
-  })
+  pendingPairings.set(pairingId, { pairingId, secret, nodeId, createdAt, expiresAt })
   return {
     v: 1,
     ...(broker ? { brokerUrl: BROKER_URL } : {}),
@@ -267,13 +234,19 @@ export function startRemotePairing(options: { broker?: boolean } = {}): RemotePa
   }
 }
 
-export function claimRemotePairing(input: { pairingId: string; envelope: SealedEnvelope }): RemotePairingStatus {
-  gcPendingPairings()
-  const session = pendingPairings.get(input.pairingId)
-  if (!session) return { status: 'expired' }
-  const key = derivePairingKey(session.secret, session.pairingId)
-  const plaintext = openRemoteEnvelope(input.envelope, key, pairingAad(session.pairingId, 'claim'))
-  const claim = JSON.parse(new TextDecoder().decode(plaintext)) as Partial<RemotePairingClaim>
+interface DeviceClaim {
+  deviceId: string
+  name: string
+  platform: RemotePairingClaim['platform']
+  /** How the device is listed: its name and platform. */
+  label: string
+  publicKey: Uint8Array
+  fingerprint: string
+}
+
+/** What a device says about itself, checked. Throws when it is not a claim. */
+function readDeviceClaim(value: unknown): DeviceClaim {
+  const claim = (value && typeof value === 'object' ? value : {}) as Partial<RemotePairingClaim>
   if (
     typeof claim.deviceId !== 'string' ||
     typeof claim.deviceName !== 'string' ||
@@ -286,28 +259,95 @@ export function claimRemotePairing(input: { pairingId: string; envelope: SealedE
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(claim.deviceId)) {
     throw new Error('Invalid pairing device identity')
   }
-  const deviceName = claim.deviceName.trim().slice(0, 120)
-  if (!deviceName) throw new Error('Pairing device name is required')
+  const name = cleanLabel(claim.deviceName)
+  if (!name) throw new Error('Pairing device name is required')
   const publicKey = base64ToBytes(claim.devicePublicKey)
-  if (publicKey.length !== 32 || fingerprintPublicKey(publicKey) !== claim.deviceFingerprint) {
+  const fingerprint = claim.deviceFingerprint
+  if (publicKey.length !== 32 || fingerprintPublicKey(publicKey) !== fingerprint) {
     throw new Error('Pairing device fingerprint does not match its public key')
   }
-  if (session.deviceId && session.deviceId !== claim.deviceId) {
-    throw new Error('Pairing request was already claimed')
-  }
-  const { storage } = requireState()
-  const desktop = getDesktopIdentity()
-  storage.insertMobilePairing({
-    desktopId: desktop.desktopId,
-    mobileDeviceId: claim.deviceId,
-    mobilePublicKey: publicKey,
-    mobileFingerprint: claim.deviceFingerprint,
-    mobileLabel: `${deviceName} (${claim.platform})`,
-    pairingNonce: session.pairingId,
-    status: 'pending',
+  const { deviceId, platform } = claim
+  return { deviceId, name, platform, label: `${name} (${platform})`, publicKey, fingerprint }
+}
+
+/** Trust a device from now on, and tell the host. `pairingNonce`: how it came to be trusted. */
+function addConfirmedDevice(input: {
+  deviceId: string
+  publicKey: Uint8Array
+  label: string
+  pairingNonce: string
+}): MobilePairingSummary {
+  const row = requireState().storage.insertMobilePairing({
+    desktopId: getDesktopIdentity().desktopId,
+    mobileDeviceId: input.deviceId,
+    mobilePublicKey: input.publicKey,
+    mobileFingerprint: fingerprintPublicKey(input.publicKey),
+    mobileLabel: input.label,
+    pairingNonce: input.pairingNonce,
+    status: 'confirmed',
   })
-  session.deviceId = claim.deviceId
+  return announceDevice(toSummary(row))
+}
+
+/** A phone or browser that asks with a number (device-requests.ts). Throws when `claim` is not one. */
+export function deviceAsker(claim: unknown): DeviceRequestAsker {
+  const { deviceId, name, label, publicKey } = readDeviceClaim(claim)
+  const desktop = getDesktopIdentity()
+  return {
+    kind: 'device',
+    key: `device:${deviceId}`,
+    name,
+    card: JSON.stringify({
+      nodeId: selfNodeId(),
+      desktopId: desktop.desktopId,
+      publicKey: bytesToBase64(desktop.publicKey),
+    } satisfies DeviceRequestCard),
+    grant: () =>
+      void addConfirmedDevice({ deviceId, publicKey, label, pairingNonce: `request:${crypto.randomUUID()}` }),
+  }
+}
+
+/**
+ * Silent approval is what makes a stolen approval dangerous: the only way to
+ * notice used to be opening Settings and counting devices. Tell the user.
+ */
+function announceDevice(summary: MobilePairingSummary): MobilePairingSummary {
+  try {
+    state?.onPairingConfirmed?.(summary)
+  } catch (error) {
+    console.error('[E2EE] pairing-confirmed listener failed:', error)
+  }
+  return summary
+}
+
+/**
+ * A device that read a pairing code is trusted there and then: only this
+ * machine's own window can make one (own-window.ts), and whoever read it was
+ * shown it. Null when another device used the code first. The answer travels
+ * unsealed, so it says no more than `pending`; the device learns the rest, and
+ * that it talks to the right machine, from the sealed status.
+ */
+export function claimRemotePairing(input: {
+  pairingId: string
+  envelope: SealedEnvelope
+}): { status: 'pending' | 'expired' } | null {
+  gcPendingPairings()
+  const session = pendingPairings.get(input.pairingId)
+  if (!session) return { status: 'expired' }
+  const key = derivePairingKey(session.secret, session.pairingId)
+  const plaintext = openRemoteEnvelope(input.envelope, key, pairingAad(session.pairingId, 'claim'))
+  const { deviceId, publicKey, label, fingerprint } = readDeviceClaim(JSON.parse(new TextDecoder().decode(plaintext)))
+  if (session.usedBy) return session.usedBy.fingerprint === fingerprint ? { status: 'pending' } : null
+  addConfirmedDevice({ deviceId, publicKey, label, pairingNonce: session.pairingId })
+  session.usedBy = { deviceId, fingerprint }
   return { status: 'pending' }
+}
+
+/** What became of the device that used this code. Null: nobody did, or it has since paired anew. */
+function usedPairing({ usedBy }: PendingRemotePairing): MobilePairingRow | null {
+  if (!usedBy) return null
+  const row = requireState().storage.getMobilePairingByDevice(getDesktopIdentity().desktopId, usedBy.deviceId)
+  return row?.mobileFingerprint === usedBy.fingerprint ? row : null
 }
 
 export function getRemotePairingStatus(input: { pairingId: string; proof: SealedEnvelope }): SealedEnvelope {
@@ -318,10 +358,9 @@ export function getRemotePairingStatus(input: { pairingId: string; proof: Sealed
   openRemoteEnvelope(input.proof, key, pairingAad(session.pairingId, 'status-proof'))
 
   let status: RemotePairingStatus = { status: 'waiting' }
-  if (session.deviceId) {
+  if (session.usedBy) {
     const desktop = getDesktopIdentity()
-    const row = requireState().storage.getMobilePairingByDevice(desktop.desktopId, session.deviceId)
-    if (row?.status === 'confirmed') {
+    if (usedPairing(session)?.status === 'confirmed') {
       status = {
         status: 'confirmed',
         desktopId: desktop.desktopId,
@@ -329,10 +368,8 @@ export function getRemotePairingStatus(input: { pairingId: string; proof: Sealed
         nodePublicKey: bytesToBase64(desktop.publicKey),
         nodeFingerprint: desktop.fingerprint,
       }
-    } else if (row?.status === 'revoked') {
+    } else {
       status = { status: 'rejected' }
-    } else if (row) {
-      status = { status: 'pending' }
     }
   }
   return sealRemoteEnvelope(utf8(JSON.stringify(status)), key, pairingAad(session.pairingId, 'status-response'))
@@ -346,69 +383,21 @@ export function inspectRemotePairing(pairingId: string): {
   gcPendingPairings()
   const session = pendingPairings.get(pairingId)
   if (!session) return { status: 'expired' }
-  if (!session.deviceId) return { status: 'waiting', expiresAt: session.expiresAt }
-  const desktopId = getDesktopIdentity().desktopId
-  const row = requireState().storage.getMobilePairingByDevice(desktopId, session.deviceId)
-  if (!row) return { status: 'waiting', expiresAt: session.expiresAt }
+  if (!session.usedBy) return { status: 'waiting', expiresAt: session.expiresAt }
+  const row = usedPairing(session)
   return {
-    status: row.status === 'revoked' ? 'rejected' : row.status,
+    status: row?.status === 'confirmed' ? 'confirmed' : 'rejected',
     expiresAt: session.expiresAt,
-    pairing: toSummary(row),
+    ...(row ? { pairing: toSummary(row) } : {}),
   }
 }
 
-/**
- * The approval nonce for a pending pairing, for the host's secure channel only.
- * Never route this to an HTTP response while `secureApprovalChannel` is set —
- * that would hand the second factor to exactly the caller it exists to stop.
- */
-export function getPairingApprovalNonce(pairingId: string): string | null {
-  gcPendingPairings()
-  return pendingPairings.get(pairingId)?.approvalNonce ?? null
-}
-
-/** Whether approval must come over the host's secure channel instead of HTTP. */
-export function requiresSecureApproval(): boolean {
-  return state?.secureApprovalChannel === true
-}
-
-/** Constant-time compare over digests so length differences leak nothing. */
-function nonceMatches(presented: string, expected: string): boolean {
-  const a = crypto.createHash('sha256').update(presented).digest()
-  const b = crypto.createHash('sha256').update(expected).digest()
-  return crypto.timingSafeEqual(a, b)
-}
-
-export function approveRemotePairing(pairingId: string, approvalNonce: string): MobilePairingSummary {
-  const session = pendingPairings.get(pairingId)
-  if (!session || session.expiresAt <= Date.now() || !session.deviceId) {
-    throw new Error('Pairing request is missing or expired')
-  }
-  if (!approvalNonce || !nonceMatches(approvalNonce, session.approvalNonce)) {
-    throw new Error("Pairing approval must come from this machine's operon window")
-  }
-  const row = requireState().storage.confirmMobilePairing(pairingId, Date.now())
-  if (!row) throw new Error('Pairing request is no longer available')
-  const summary = toSummary(row)
-  // Silent approval is what makes a stolen approval dangerous: the only way to
-  // notice used to be opening Settings and counting devices. Tell the user.
-  try {
-    state?.onPairingConfirmed?.(summary)
-  } catch (err) {
-    console.error('[E2EE] pairing-confirmed listener failed:', err)
-  }
-  return summary
-}
-
+/** Cancels a code. A device that got in with it just before is out again. */
 export function rejectRemotePairing(pairingId: string): void {
   const session = pendingPairings.get(pairingId)
-  if (!session?.deviceId) {
-    pendingPairings.delete(pairingId)
-    return
-  }
-  const desktopId = getDesktopIdentity().desktopId
-  const row = requireState().storage.getMobilePairingByDevice(desktopId, session.deviceId)
-  if (row) requireState().storage.setMobilePairingStatus(row.id, 'revoked', Date.now())
+  const row = session && usedPairing(session)
+  if (row) revokeRemoteDevice(row.id)
+  else pendingPairings.delete(pairingId)
 }
 
 export function listRemoteDevices(): MobilePairingSummary[] {
@@ -455,6 +444,12 @@ export function createRemoteE2EEMiddleware(options: RemoteE2EEMiddlewareOptions 
     // A pairing claim comes from a machine that shares no key with this one yet;
     // its body is sealed under the pairing code, which the route checks.
     if (source && c.req.method === 'POST' && c.req.path === MACHINE_PAIR_CLAIM_PATH) {
+      await next()
+      return
+    }
+    // Nor does one that asks with a number (shared/e2ee/device-request.ts). Only
+    // over Broker, which knows it by its sign-in: direct-ingress.ts lets none in.
+    if (source && (c.req.path === MACHINE_REQUESTS || c.req.path.startsWith(`${MACHINE_REQUESTS}/`))) {
       await next()
       return
     }
@@ -530,7 +525,7 @@ export function createRemoteE2EEMiddleware(options: RemoteE2EEMiddlewareOptions 
         return c.json({ error: 'e2ee_key_invalid', message: 'Encrypted key identity does not match' }, 403)
       }
       keys = deriveDirectionKeys(row)
-      if (!row.pairingNonce.startsWith('intro:')) device = row
+      device = row
     }
     let responseBinding = ''
     let gzip = false
@@ -590,7 +585,7 @@ export function createRemoteE2EEMiddleware(options: RemoteE2EEMiddlewareOptions 
         signal: raw.signal,
       })
       c.req.bodyCache = {}
-      if (device && c.req.path === '/api/e2ee/introductions') approvedDevices.set(c.req.raw, device)
+      if (device && c.req.path.startsWith('/api/e2ee/')) pairedDevices.set(c.req.raw, device)
       if (source && c.req.path === DEVICE_INTRODUCTION_PATH) introducingPeers.set(c.req.raw, source)
       responseBinding = responseContext({
         method: c.req.method,

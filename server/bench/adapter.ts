@@ -110,7 +110,7 @@ if (customBaseUrl || customApiKey) {
 
 // --- Buffered, chunked extraction --------------------------------------------
 // The benchmark streams one /memories per user+assistant pair, but running our
-// agentic extractor (memory_search→memory_write loop) per pair would be hundreds
+// agentic extractor (a memory_write loop) per pair would be hundreds
 // of loops per question (~hours) and give it only one isolated pair of context. So
 // we BUFFER and extract in chunks: turns accumulate within a session (identified by
 // the runner's `session_id`, falling back to `timestamp` when absent); we fire one
@@ -137,8 +137,8 @@ let cumWrites = 0
  *  a new user_id we reset in place. Callers must drain in-flight extractions
  *  (await extractChain) before calling this. */
 function resetStore(): void {
-  db.exec(`DELETE FROM memory_fact; DELETE FROM memory_fact_past; DELETE FROM memory_page; DELETE FROM memory_alias;
-    DELETE FROM memory_fact_fts; DELETE FROM memory_fact_past_fts;`)
+  db.exec(`DELETE FROM memory_fact; DELETE FROM memory_fact_fts;
+    DELETE FROM memory_tag; DELETE FROM memory_fact_tag;`)
   SqliteVecStore.getInstance()?.clear()
   extractChain = Promise.resolve()
   openKey = null
@@ -169,22 +169,21 @@ function enqueueSession(turns: BufferedTurn[], tsSeconds: number | null): Promis
 }
 
 /** The scored list of memories the benchmark expects. Dates go into the text, because
- *  the benchmark answers from nothing else; an unknown day is left out rather than
- *  replaced by the day of writing. */
+ *  the benchmark answers from nothing else. */
 function toMemories(hits: MemoryFactHit[]): Array<Record<string, unknown>> {
   const day = (ms: number) => new Date(ms).toISOString().slice(0, 10) // YYYY-MM-DD
-  const period = (from: number | null, to: number | null) =>
-    from === null && to === null ? '' : ` (${[from, to].map((ms) => (ms === null ? '?' : day(ms))).join(' to ')})`
   return hits.map(({ fact, matched_past, score }, i) => ({
     id: String(fact.id),
     memory: [
-      `[${fact.page}]${fact.since === null ? '' : ` (${day(fact.since)})`} ${fact.text}`,
-      ...(matched_past ? [`Before${period(matched_past.since, matched_past.until)}: ${matched_past.text}`] : []),
+      `[${fact.tags.join(', ')}] (${day(fact.learned_at)}) ${fact.text}`,
+      ...(matched_past
+        ? [`Before (${day(matched_past.learned_at)} to ${day(matched_past.replaced_at)}): ${matched_past.text}`]
+        : []),
     ].join('\n'),
     // Without the reranker, only the order is known.
     score: score ?? 1 - i / hits.length,
-    created_at: new Date(fact.created_at).toISOString(),
-    updated_at: new Date(fact.updated_at).toISOString(),
+    created_at: new Date(matched_past?.learned_at ?? fact.learned_at).toISOString(),
+    updated_at: new Date(fact.learned_at).toISOString(),
   }))
 }
 

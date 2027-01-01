@@ -109,6 +109,16 @@ export function relayPush(message: PushMessage, stillPending?: () => boolean): v
   schedule()
 }
 
+/**
+ * Deliver at once, also while the user is at this desktop: for what a phone can
+ * answer and that will not wait for them to walk away.
+ */
+export function relayPushNow(message: PushMessage): void {
+  if (!brokerUsable()) return
+  logPush('sending now, answerable on the phone', message)
+  sendPush(message)
+}
+
 /** One line per decision, so "why did my phone buzz" can be answered from operon.log. */
 function logPush(decision: string, message: PushMessage): void {
   console.log(`[Push] ${decision}: source=${message.sourceKey} kind=${message.kind ?? '-'}`)

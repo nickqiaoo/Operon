@@ -70,8 +70,7 @@ export async function memorySearch(
 
   const keyword = engine.searchText(query, HITS_PER_SOURCE, filter)
   const vector = useModels ? await engine.searchVector(query, HITS_PER_SOURCE, filter) : []
-  // Keywords first, then with the vectors, so the two ways of searching weigh the same.
-  const hits = fuseByRank([fuseByRank([keyword.now, keyword.past]), vector])
+  const hits = fuseByRank([keyword, vector])
 
   const candidates = toCandidates(engine, hits).slice(0, Math.max(RERANK_CANDIDATES, limit))
   const ranked = useModels ? await rankCandidates(query, candidates) : null
@@ -99,11 +98,11 @@ function toCandidates(engine: MemoryEngine, hits: StatementHit[]): Candidate[] {
   const order = [...new Set(hits.map((hit) => hit.fact_id))]
   return engine.getFacts(order).map((fact) => {
     const own = hits.filter((hit) => hit.fact_id === fact.id)
-    const said = own.some((hit) => hit.past_id !== undefined) ? engine.getPast(fact.id) : []
+    const said = own.some((hit) => hit.id !== fact.id) ? engine.getPast(fact.id) : []
     return {
       fact,
-      past: own.flatMap((hit) => said.find((past) => past.id === hit.past_id) ?? []),
-      nowFirst: own[0]?.past_id === undefined,
+      past: own.flatMap((hit) => said.find((past) => past.id === hit.id) ?? []),
+      nowFirst: own[0]?.id === fact.id,
     }
   })
 }
@@ -116,8 +115,8 @@ function toCandidates(engine: MemoryEngine, hits: StatementHit[]): Candidate[] {
 async function rankCandidates(query: string, candidates: Candidate[]): Promise<(Found & { score: number })[] | null> {
   if (candidates.length === 0) return []
   const statements = candidates.flatMap(({ fact, past }) => [
-    { fact, past: undefined, text: `${fact.page}: ${fact.text}` },
-    ...past.map((earlier) => ({ fact, past: earlier, text: `${fact.page}: ${pastText(earlier)}` })),
+    { fact, past: undefined, text: fact.text },
+    ...past.map((earlier) => ({ fact, past: earlier, text: pastText(earlier) })),
   ])
   const scores = await rerank(
     query,
@@ -137,7 +136,7 @@ async function rankCandidates(query: string, candidates: Candidate[]): Promise<(
 }
 
 /**
- * What fits, in the order it was found. A date or page filter already says what is
+ * What fits, in the order it was found. A date or tag filter already says what is
  * wanted, and without all vectors distance cannot tell.
  */
 function withoutReranker(
@@ -147,7 +146,7 @@ function withoutReranker(
   candidates: Candidate[],
   vector: StatementHit[],
 ): Found[] {
-  const all = vector.length === 0 || !engine.vectorsComplete || hasTimeBounds(filter) || Boolean(filter.pages?.length)
+  const all = vector.length === 0 || !engine.vectorsComplete || hasTimeBounds(filter) || filter.tag !== undefined
   const near = all ? null : sameTopic(engine, query, filter, vector)
   return candidates
     .filter(({ fact }) => !near || near.has(fact.id))
@@ -162,36 +161,29 @@ function withoutReranker(
 function sameTopic(engine: MemoryEngine, query: string, filter: MemoryReadFilter, vector: StatementHit[]): Set<number> {
   const max = Math.min(MAX_VECTOR_DISTANCE, (vector[0]?.distance ?? 0) + MAX_BEHIND_CLOSEST)
   const everyWord = engine.searchText(query, HITS_PER_SOURCE, filter, 'all')
-  return new Set(
-    [...vector.filter((hit) => hit.distance! <= max), ...everyWord.now, ...everyWord.past].map((hit) => hit.fact_id),
-  )
+  return new Set([...vector.filter((hit) => hit.distance! <= max), ...everyWord].map((hit) => hit.fact_id))
 }
 
 /**
- * What counts as close when a fact is written: near in distance, and the reranker finds
- * it as fitting as an answer. Distance alone cannot tell, facts of one product are all
- * near each other. Measured on 45 facts that had really changed: 41 are found, and a
- * fact that changes nothing is still asked about six times in ten.
+ * What counts as close to a fact: near in distance, and the reranker finds it fitting as
+ * an answer. Distance alone cannot tell, facts of one product are all near each other.
+ * Measured on 45 facts that had really changed: 43 are found, and a fact that changes
+ * nothing comes with two others on average. Having a tag in common told nothing more.
  */
 const SIMILAR_CANDIDATES = 10
 const SIMILAR_DISTANCE = 0.2
-const SIMILAR_SCORE = 0.9
+const SIMILAR_SCORE = 0.75
 /** The distance that has to do without the reranker. */
 const SIMILAR_DISTANCE_ALONE = 0.15
 
-/** Facts that may be about the same thing as a new one, the likeliest first. */
-export async function similarFacts(
-  engine: MemoryEngine,
-  text: string,
-  page: string,
-  limit: number,
-): Promise<MemoryFact[]> {
-  const near = await engine.findSimilarFacts(text, page, SIMILAR_CANDIDATES)
+/** Facts that may be about the same thing as one just written, the likeliest first. */
+export async function similarFacts(engine: MemoryEngine, fact: MemoryFact, limit: number): Promise<MemoryFact[]> {
+  const near = await engine.findSimilarFacts(fact, SIMILAR_CANDIDATES)
   const scores =
     near.length > 0
       ? await rerank(
-          text,
-          near.map(({ fact }) => fact.text),
+          fact.text,
+          near.map((found) => found.fact.text),
         )
       : null
   const similar = scores
@@ -200,7 +192,7 @@ export async function similarFacts(
         .filter(({ distance, score }) => distance <= SIMILAR_DISTANCE && score >= SIMILAR_SCORE)
         .sort((a, b) => b.score - a.score)
     : near.filter(({ distance }) => distance <= SIMILAR_DISTANCE_ALONE)
-  return similar.slice(0, limit).map(({ fact }) => fact)
+  return similar.slice(0, limit).map((found) => found.fact)
 }
 
 /** Most facts a listing returns. */
@@ -208,15 +200,13 @@ const LISTED = 100
 
 /**
  * List by filter alone, with no query to rank against: the newest first. With dates,
- * facts that became something else since come after, with what they said then.
+ * what was learned then and has been replaced since comes after, with what holds now.
  */
 export function memoryBrowse(engine: MemoryEngine, filter: MemoryReadFilter): MemoryFactHit[] {
   const found: Found[] = engine.listFacts(filter, LISTED).map((fact) => ({ fact }))
   if (hasTimeBounds(filter)) {
-    for (const past of engine.listPast(filter, LISTED)) {
-      if (found.some((hit) => hit.fact.id === past.fact_id)) continue
-      const fact = engine.getFact(past.fact_id)
-      if (fact) found.push({ fact, matched_past: past })
+    for (const { fact, past } of engine.listPast(filter, LISTED)) {
+      if (!found.some((hit) => hit.fact.id === fact.id)) found.push({ fact, matched_past: past })
     }
   }
   const changes = engine.countChanges(found.map((hit) => hit.fact.id))
@@ -225,13 +215,11 @@ export function memoryBrowse(engine: MemoryEngine, filter: MemoryReadFilter): Me
 
 /** Reciprocal Rank Fusion over ranked lists: each hit scores Σ 1 / (k + rank). Best first. */
 function fuseByRank(lists: StatementHit[][]): StatementHit[] {
-  const fused = new Map<string, { hit: StatementHit; score: number }>()
+  const fused = new Map<number, { hit: StatementHit; score: number }>()
   for (const hits of lists) {
     hits.forEach((hit, rank) => {
-      const key = `${hit.fact_id}:${hit.past_id ?? ''}`
-      const known = fused.get(key)
-      const score = (known?.score ?? 0) + 1 / (RRF_K + rank + 1)
-      fused.set(key, { hit, score })
+      const score = (fused.get(hit.id)?.score ?? 0) + 1 / (RRF_K + rank + 1)
+      fused.set(hit.id, { hit, score })
     })
   }
   return [...fused.values()].sort((a, b) => b.score - a.score).map(({ hit }) => hit)

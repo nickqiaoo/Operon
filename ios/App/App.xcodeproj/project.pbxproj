@@ -22,6 +22,7 @@
 		AA5EC0DE0000000000000013 /* InfoSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA5EC0DE0000000000000012 /* InfoSheet.swift */; };
 		AA5EC0DE0000000000000015 /* InboxSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA5EC0DE0000000000000014 /* InboxSheet.swift */; };
 		AA5EC0DE0000000000000017 /* TabBarGlyphs.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA5EC0DE0000000000000016 /* TabBarGlyphs.swift */; };
+		AA5EC0DE000000000000001D /* MessageMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA5EC0DE000000000000001C /* MessageMenu.swift */; };
 		AA5EC0DE0000000000000009 /* ShellTabBarController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA5EC0DE0000000000000008 /* ShellTabBarController.swift */; };
 		AA5EC0DE0000000000000004 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = AA5EC0DE0000000000000003 /* PrivacyInfo.xcprivacy */; };
 		504EC30D1FED79650016851F /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 504EC30B1FED79650016851F /* Main.storyboard */; };
@@ -76,6 +77,7 @@
 		AA5EC0DE0000000000000012 /* InfoSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InfoSheet.swift; sourceTree = "<group>"; };
 		AA5EC0DE0000000000000014 /* InboxSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InboxSheet.swift; sourceTree = "<group>"; };
 		AA5EC0DE0000000000000016 /* TabBarGlyphs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabBarGlyphs.swift; sourceTree = "<group>"; };
+		AA5EC0DE000000000000001C /* MessageMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageMenu.swift; sourceTree = "<group>"; };
 		AA5EC0DE0000000000000008 /* ShellTabBarController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShellTabBarController.swift; sourceTree = "<group>"; };
 		AA5EC0DE0000000000000003 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		AA5EC0DE0000000000000005 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
@@ -158,6 +160,7 @@
 				AA5EC0DE0000000000000014 /* InboxSheet.swift */,
 				AA5EC0DE0000000000000008 /* ShellTabBarController.swift */,
 				AA5EC0DE0000000000000016 /* TabBarGlyphs.swift */,
+				AA5EC0DE000000000000001C /* MessageMenu.swift */,
 				AA5EC0DE0000000000000003 /* PrivacyInfo.xcprivacy */,
 				AA5EC0DE0000000000000005 /* App.entitlements */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
@@ -349,6 +352,7 @@
 				AA5EC0DE0000000000000015 /* InboxSheet.swift in Sources */,
 				AA5EC0DE0000000000000009 /* ShellTabBarController.swift in Sources */,
 				AA5EC0DE0000000000000017 /* TabBarGlyphs.swift in Sources */,
+				AA5EC0DE000000000000001D /* MessageMenu.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -440,7 +444,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 183;
+				CURRENT_PROJECT_VERSION = 184;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -499,7 +503,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 183;
+				CURRENT_PROJECT_VERSION = 184;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;

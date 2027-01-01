@@ -4,7 +4,6 @@
 import type { OpenInIdeRequest, OpenInIdeResult } from '@/types/open-in-ide'
 import type { OpenWithApp, OpenWithRequest, OpenWithResult } from '@/types/open-with'
 import type { LocalServerProbe } from '@/types/local-server'
-import type { MobilePairingSummary } from '@/types/mobile'
 import type { DesktopNotification, TrayCommand } from '@/types/tray'
 import type { AppCsp } from '@shared/mcp-apps'
 
@@ -20,6 +19,8 @@ interface ElectronAPI {
   readRemoteAttachment: (url: string, kind: 'image' | 'text') => Promise<{ mime: string; bytes: ArrayBuffer }>
   getServerPort: () => Promise<number>
   getServerToken: () => Promise<string | null>
+  /** See `windowKeyHeaders` in lib/api-client.ts. */
+  getWindowKey: () => Promise<string | null>
   selectFolder: () => Promise<string | null>
   checkForUpdate: () => Promise<unknown>
   installUpdate: () => void
@@ -39,8 +40,6 @@ interface ElectronAPI {
   setThemeSource?: (source: 'light' | 'dark' | 'system') => Promise<void>
   revealLogFile: () => Promise<void>
   readLogTail: () => Promise<string>
-  /** Approve a pending device pairing. IPC-only by design — see electron/main.ts. */
-  approveRemotePairing: (pairingId: string) => Promise<MobilePairingSummary>
   showNotification: (payload: DesktopNotification) => Promise<void>
   isWindowFocused: () => Promise<boolean>
   annotationEditor: {

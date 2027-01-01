@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.7.20] - 2027-01-01
+
+### Added
+
+- Added number-verified device pairing requests (`CPace`): signing in on a new phone, browser, or computer can ask for access directly with a 6-digit code and be approved from the desktop app or any already-paired device (with push notifications on phones).
+- Added a native hold menu on iOS bot chat bubbles and steer messages to copy text or select a passage into the composer.
+
+### Changed
+
+- Reorganized Memory around facts and project-scoped preferences with tags, entity links, and Porter-stemmed full-text search, and added tag and project filters to **Settings › Memory**.
+- Updated `cua-driver` to 0.91.1 and refined window selection on Windows to skip untitled shadow and overlay layers.
+- Updated the iOS TestFlight build to 1.0.8 (184).
+
+### Fixed
+
+- Fixed message-list height measurements waiting for lazy-loaded markdown blocks and hid the redundant top loading pill on mobile.
+- Lowered the web install prompt z-index so it does not cover dialog buttons during pairing and approvals.
+
 ## [1.7.19] - 2026-12-31
 
 ### Changed

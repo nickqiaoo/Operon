@@ -7,6 +7,7 @@ import {
   identifyByProcess,
   inFront,
   listWindows,
+  pickWindow,
   type CallDriver,
   type CuaPlatform,
   type CuaWindow,
@@ -24,6 +25,11 @@ export const windows: CuaPlatform = {
   name: 'win32',
   screenshotArgs: {},
   identify: identifyByProcess,
+
+  /** Asked for one app, the driver also lists windows without a title, such as a
+   *  shadow or an overlay above the real one. They count only when an app has no
+   *  other. */
+  pickWindow: (own) => pickWindow(own.filter((w) => w.title)) ?? pickWindow(own),
 
   async deliver(call, action, args) {
     if (needsMouse(action, args)) return await call(action, inFront(args))

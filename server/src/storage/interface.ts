@@ -642,7 +642,6 @@ export interface MobilePairingStorageAdapter {
   getMobilePairingByNonce(pairingNonce: string): MobilePairingRow | null
   getMobilePairingByDevice(desktopId: string, mobileDeviceId: string): MobilePairingRow | null
   listMobilePairings(desktopId: string): MobilePairingRow[]
-  confirmMobilePairing(pairingNonce: string, confirmedAt: number): MobilePairingRow | null
   setMobilePairingStatus(id: number, status: MobilePairingStatus, ts: number): void
   touchMobilePairingLastSeen(desktopId: string, mobileDeviceId: string, ts: number): void
 }

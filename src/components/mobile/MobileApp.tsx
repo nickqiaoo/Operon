@@ -28,6 +28,7 @@ import { cn } from '@/lib/utils'
 import { getSelectedNodeId } from '@/lib/web-auth'
 import { ProjectsPage } from '@/components/logical-project/ProjectsPage'
 import { BotsPage } from '@/components/bot/BotsPage'
+import { MachineDeviceRequestHost } from '@/components/app-shell/DeviceRequestDialog'
 import { MobileCodeReview, type OpenPulls } from './MobileCodeReview'
 import { MobileFocus } from './MobileFocus'
 import { closeMobileSheets } from './MobileSheet'
@@ -1219,6 +1220,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
         />
 
         <InstallPrompt />
+        <MachineDeviceRequestHost />
       </NativeFeaturesContext>
     </div>
   )

@@ -256,6 +256,11 @@ function SkillTag({ name }: { name: string }) {
   )
 }
 
+/** The words the user typed, without the quotes, mentions and skills sent along: what Copy takes from the bubble. */
+export function userMessageWords(text: string, steer?: boolean): string {
+  return parseSkillTags(parseContextBlocks(text, { steer }).body).cleanText
+}
+
 export function UserMessageWithContext({
   text,
   steer,

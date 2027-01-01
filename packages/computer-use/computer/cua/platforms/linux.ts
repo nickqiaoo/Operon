@@ -7,6 +7,7 @@ import {
   identifyByProcess,
   inFront,
   needsForeground,
+  pickWindow,
   type CallDriver,
   type CuaPlatform,
   type ToolArgs,
@@ -16,6 +17,7 @@ export const linux: CuaPlatform = {
   name: 'linux',
   screenshotArgs: {},
   identify: identifyByProcess,
+  pickWindow,
 
   async deliver(call, action, args) {
     if (action === 'drag') {

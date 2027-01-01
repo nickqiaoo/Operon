@@ -26,6 +26,8 @@ export interface CuaPlatform {
   readonly screenshotArgs: ToolArgs
   /** An app as Operon names it. Not every driver has an id for each. */
   identify(app: CuaApp): CuaApp
+  /** Which of one app's windows an action should address. */
+  pickWindow(windows: CuaWindow[]): CuaWindow | undefined
   /**
    * Deliver an action that changes the UI, if possible without disturbing the
    * window the user is in, and otherwise giving it back.

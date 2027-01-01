@@ -3,11 +3,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SearchResult, SqliteVecStore } from '../../vector/sqlite-vec-store.js'
 import { MemoryEngine } from '../engine.js'
 import { day, memoryDb } from '../memory-db.test-helper.js'
+import type { MemoryFact } from '../types.js'
 import { memoryBrowse, memorySearch, similarFacts } from './hybrid.js'
 
 const models = vi.hoisted(() => ({
   enabled: true,
-  embed: vi.fn(async (_text: string, _kind: string, _title?: string): Promise<number[] | null> => [1]),
+  embed: vi.fn(async (_text: string, _kind: string): Promise<number[] | null> => [1]),
   /** What the reranker says about a text; null while it cannot be used. */
   score: null as ((text: string) => number) | null,
 }))
@@ -44,44 +45,45 @@ class FakeStore {
 let store: FakeStore
 let engine: MemoryEngine
 
-/** Fact 1 on acme, fact 2 on globex. */
+const add = (tag: string, text: string, learned?: string) =>
+  engine.addFact({ text, tags: [tag], learned_at: learned ? day(learned) : undefined })
+
+/** Fact 1 about acme, fact 2 about globex. */
 beforeEach(async () => {
   models.enabled = true
   models.score = null
   models.embed.mockReset().mockResolvedValue([1])
   store = new FakeStore()
   engine = new MemoryEngine(memoryDb(), () => store as unknown as SqliteVecStore)
-  await engine.createPage('acme')
-  await engine.addFact('acme', { text: 'The company moved to Munich.', since: day('2026-03-01') })
-  await engine.createPage('globex')
-  await engine.addFact('globex', { text: 'The company sells paint.', since: day('2026-04-01') })
+  await add('acme', 'The company moved to Munich.', '2026-03-01')
+  await add('globex', 'The company sells paint.', '2026-04-01')
   await engine.syncVectors()
 })
 
-const pages = async (query: string, opts?: Parameters<typeof memorySearch>[2]) =>
-  (await memorySearch(engine, query, opts)).map((hit) => hit.fact.page)
+const found = async (query: string, opts?: Parameters<typeof memorySearch>[2]) =>
+  (await memorySearch(engine, query, opts)).map((hit) => hit.fact.tags[0])
 
 describe('memorySearch with the reranker', () => {
   it('returns what answers the query, the best first', async () => {
     models.score = (text) => (text.includes('Munich') ? 0.5 : 0.9)
-    expect(await pages('company')).toEqual(['globex', 'acme'])
+    expect(await found('company')).toEqual(['globex', 'acme'])
     models.score = (text) => (text.includes('Munich') ? 0.5 : 0.1)
-    expect(await pages('company')).toEqual(['acme'])
+    expect(await found('company')).toEqual(['acme'])
   })
 
   it('brings the earlier statement along when that is what matched', async () => {
     await engine.replaceFacts([1], {
       text: 'Acme has no office.',
       reason: 'All work from home',
-      since: day('2026-05-01'),
+      learned_at: day('2026-05-01'),
     })
     models.score = (text) => (text.includes('Munich') ? 0.8 : 0)
     const [hit, ...rest] = await memorySearch(engine, 'munich')
     expect(rest).toEqual([])
     expect(hit).toMatchObject({
-      fact: { id: 1, text: 'Acme has no office.' },
+      fact: { id: 3, text: 'Acme has no office.' },
       changes: 1,
-      matched_past: { text: 'The company moved to Munich.', until: day('2026-05-01') },
+      matched_past: { id: 1, text: 'The company moved to Munich.', replaced_at: day('2026-05-01') },
     })
   })
 
@@ -89,7 +91,7 @@ describe('memorySearch with the reranker', () => {
     await engine.replaceFacts([1], { text: 'The company moved to Berlin.' })
     models.score = (text) => (text.includes('Berlin') ? 0.9 : 0.6)
     const hit = (await memorySearch(engine, 'where did the company move'))[0]
-    expect(hit?.fact.id).toBe(1)
+    expect(hit?.fact.id).toBe(3)
     expect(hit?.matched_past).toBeUndefined()
   })
 
@@ -110,51 +112,51 @@ describe('memorySearch with the reranker', () => {
 
   it('returns no more than asked for', async () => {
     models.score = () => 0.9
-    for (let i = 0; i < 10; i++) await engine.addFact('acme', { text: `The company has robot ${i}.` })
-    expect(await pages('company')).toHaveLength(5)
-    expect(await pages('company', { limit: 8 })).toHaveLength(8)
+    for (let i = 0; i < 10; i++) await add('acme', `The company has robot ${i}.`)
+    expect(await found('company')).toHaveLength(5)
+    expect(await found('company', { limit: 8 })).toHaveLength(8)
   })
 })
 
 describe('memorySearch without the reranker', () => {
   it('drops a fact that only shares a common word when its meaning is far', async () => {
     store.distances = { 'fact:1': 0.2, 'fact:2': 0.5 }
-    expect(await pages('where did the company move')).toEqual(['acme'])
+    expect(await found('where did the company move')).toEqual(['acme'])
   })
 
   it('keeps a fact that has every word, however far its meaning', async () => {
     store.distances = { 'fact:1': 0.2, 'fact:2': 0.5 }
-    expect((await pages('globex paint')).sort()).toEqual(['acme', 'globex'])
+    expect((await found('sells paint')).sort()).toEqual(['acme', 'globex'])
   })
 
   it('answers nothing when nothing is close', async () => {
     store.distances = { 'fact:1': 0.4, 'fact:2': 0.5 }
-    expect(await pages('the weather tomorrow')).toEqual([])
+    expect(await found('the weather tomorrow')).toEqual([])
   })
 
   it('keeps every keyword hit while some vectors are missing', async () => {
     models.embed.mockResolvedValueOnce(null)
-    await engine.addFact('globex', { text: 'The company closed its shop.' })
+    await add('globex', 'The company closed its shop.')
     store.distances = { 'fact:1': 0.2 }
-    expect((await pages('company')).sort()).toEqual(['acme', 'globex', 'globex'])
+    expect((await found('company')).sort()).toEqual(['acme', 'globex', 'globex'])
   })
 
   it('works by keywords alone when the models are off', async () => {
     models.enabled = false
     models.score = () => 0
-    expect(await pages('munich')).toEqual(['acme'])
+    expect(await found('munich')).toEqual(['acme'])
   })
 })
 
 describe('memoryBrowse', () => {
-  it('lists a page, the newest first', async () => {
-    await engine.addFact('acme', { text: 'Acme hired a chef.', since: day('2026-06-01') })
-    const facts = memoryBrowse(engine, { pages: ['acme'] }).map((hit) => hit.fact.text)
+  it('lists what has a tag, the newest first', async () => {
+    await add('acme', 'Acme hired a chef.', '2026-06-01')
+    const facts = memoryBrowse(engine, { tag: engine.findTag('acme')!.id }).map((hit) => hit.fact.text)
     expect(facts).toEqual(['Acme hired a chef.', 'The company moved to Munich.'])
   })
 
-  it('lists what became true in a time, also what changed since', async () => {
-    await engine.replaceFacts([1], { text: 'The company moved to Berlin.', since: day('2026-07-01') })
+  it('lists what was learned in a time, also what changed since', async () => {
+    await engine.replaceFacts([1], { text: 'The company moved to Berlin.', learned_at: day('2026-07-01') })
     const march = { since: day('2026-03-01'), until: day('2026-03-31') }
     expect(memoryBrowse(engine, march)).toMatchObject([
       { fact: { text: 'The company moved to Berlin.' }, matched_past: { text: 'The company moved to Munich.' } },
@@ -164,9 +166,14 @@ describe('memoryBrowse', () => {
 })
 
 describe('MemoryEngine.syncVectors', () => {
+  it('makes a vector from the text alone', async () => {
+    await engine.replaceFacts([1], { text: 'The company moved to Berlin.', tags: ['initech'] })
+    expect(models.embed).toHaveBeenCalledWith('The company moved to Berlin.', 'document')
+  })
+
   it('has nothing to do after ordinary writes', async () => {
     await engine.replaceFacts([1], { text: 'The company moved to Berlin.' })
-    expect([...store.rows.keys()].sort()).toEqual(['fact:1', 'fact:2', 'past:1'])
+    expect([...store.rows.keys()].sort()).toEqual(['fact:2', 'fact:3', 'past:1'])
     expect(await engine.syncVectors()).toEqual({ added: 0, removed: 0 })
   })
 
@@ -196,10 +203,14 @@ describe('MemoryEngine.syncVectors', () => {
 })
 
 describe('similarFacts', () => {
-  const similar = async () => (await similarFacts(engine, 'The company sells ink.', 'globex', 3)).map((fact) => fact.id)
+  let written: MemoryFact
+  beforeEach(async () => {
+    written = (await add('globex', 'The company sells ink.')).fact
+  })
+  const similar = async () => (await similarFacts(engine, written, 5)).map((fact) => fact.id)
 
-  it('takes what the reranker finds alike, of the facts that are near', async () => {
-    store.distances = { 'fact:1': 0.1, 'fact:2': 0.18 }
+  it('takes what the reranker finds alike, of the other facts that are near', async () => {
+    store.distances = { 'fact:1': 0.1, 'fact:2': 0.18, 'fact:3': 0 }
     models.score = (text) => (text.includes('paint') ? 0.97 : 0.4)
     expect(await similar()).toEqual([2])
 

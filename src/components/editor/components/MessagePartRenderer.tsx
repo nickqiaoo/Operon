@@ -61,7 +61,8 @@ import type { DisplayMessage } from './voice-messages'
 import { PeerMessage, ThreadPeerMessage } from './PeerMessage'
 import { extractPeerMessage } from '../utils/chatMetadata'
 import { parseThreadMessage, threadMessageOf } from '@shared/thread-message'
-import { UserMessageWithContext } from './UserContextBlocks'
+import { UserMessageWithContext, userMessageWords } from './UserContextBlocks'
+import { MessageMenu } from '@/components/mobile/MessageMenu'
 import { stripSystemReminders } from '@/lib/context-blocks'
 import type { SendToModel } from '../SendToButton'
 import { useTransientFlag } from '@/hooks/useTransientFlag'
@@ -511,7 +512,13 @@ export function MessagePartRenderer(props: MessagePartRendererProps) {
     // An agent this one dispatched came back while it was still working.
     const agentResults = parseExternalAgentResults(injected.text)
     if (agentResults) return <ExternalAgentResultList key={`${message.id}-${partIndex}`} results={agentResults} />
-    return <InjectedSteerMessage key={`${message.id}-${partIndex}`} injected={injected} />
+    return (
+      <InjectedSteerMessage
+        key={`${message.id}-${partIndex}`}
+        injected={injected}
+        holdMenu={message.botBubble === 'phone'}
+      />
+    )
   }
 
   // An automated event the agent read mid-turn, where it read it: the same step
@@ -597,6 +604,33 @@ export function MessagePartRenderer(props: MessagePartRendererProps) {
   const botReply = message.botBubble && message.role === 'assistant'
   const botPrompt = !!message.botBubble && message.role === 'user'
   const phonePrompt = botPrompt && message.botBubble === 'phone'
+  const bubble = (
+    <MessageContent
+      variant={botReply ? 'muted' : botPrompt ? 'brand' : undefined}
+      // design-ok T2: the iOS body size
+      className={cn((botReply || botPrompt) && 'px-3.5 py-2.5', phonePrompt && 'text-[17px] leading-[1.4]')}
+    >
+      {message.role === 'user' ? (
+        <UserMessageWithContext
+          text={stripSystemReminders(displayText)}
+          steer={isSteerUserMessage(message)}
+          botBubble={!!message.botBubble}
+        />
+      ) : (
+        <MessageResponse
+          className={PHONE_REPLY_TEXT_MD}
+          mode="streaming"
+          isAnimating={isStreamingMessage}
+          parseIncompleteMarkdown={isStreamingMessage}
+          uiPrograms={
+            message.role === 'assistant' && !question ? readUiPrograms(part.providerMetadata?.operonUI) : undefined
+          }
+        >
+          {question?.text ?? displayText}
+        </MessageResponse>
+      )}
+    </MessageContent>
+  )
 
   return (
     <Message
@@ -607,33 +641,22 @@ export function MessagePartRenderer(props: MessagePartRendererProps) {
         phonePrompt && 'max-w-[85%]',
       )}
     >
-      {question?.text !== '' && (
-        <MessageContent
-          variant={botReply ? 'muted' : botPrompt ? 'brand' : undefined}
-          // design-ok T2: the iOS body size
-          className={cn((botReply || botPrompt) && 'px-3.5 py-2.5', phonePrompt && 'text-[17px] leading-[1.4]')}
-        >
-          {message.role === 'user' ? (
-            <UserMessageWithContext
-              text={stripSystemReminders(displayText)}
-              steer={isSteerUserMessage(message)}
-              botBubble={!!message.botBubble}
-            />
-          ) : (
-            <MessageResponse
-              className={PHONE_REPLY_TEXT_MD}
-              mode="streaming"
-              isAnimating={isStreamingMessage}
-              parseIncompleteMarkdown={isStreamingMessage}
-              uiPrograms={
-                message.role === 'assistant' && !question ? readUiPrograms(part.providerMetadata?.operonUI) : undefined
-              }
-            >
-              {question?.text ?? displayText}
-            </MessageResponse>
-          )}
-        </MessageContent>
-      )}
+      {question?.text !== '' &&
+        // A Bot's chat on a phone has no action row under its bubbles: hold one to copy it.
+        (message.botBubble === 'phone' ? (
+          <MessageMenu
+            text={
+              message.role === 'user'
+                ? userMessageWords(stripSystemReminders(displayText), isSteerUserMessage(message))
+                : (question?.text ?? displayText)
+            }
+            from={message.role === 'user' ? 'user' : 'assistant'}
+          >
+            {bubble}
+          </MessageMenu>
+        ) : (
+          bubble
+        ))}
       {question && !question.hidden && (
         <QuestionForm
           questions={question.questions}

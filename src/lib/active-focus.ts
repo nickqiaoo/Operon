@@ -15,6 +15,7 @@ import { reviewPendingChat } from './bot-input'
 import { applyChannelUnread, channelUnreadKey } from './channel-queries'
 import { watchChatStatus } from './chat-status-events'
 import { delegationMachinesQuery } from './delegation-queries'
+import { deviceRequestKeys } from './device-request-queries'
 import { subscribeEvents } from './event-stream'
 import { inboxKeys, inboxUnreadQuery } from './inbox-queries'
 import { chatHistoryKeys } from './chat-queries'
@@ -53,15 +54,19 @@ function startWatch(client: QueryClient, nodeId: string) {
       void client.invalidateQueries({ queryKey: onNode(chatHistoryKeys.recent(), nodeId) })
     }, 150)
   }
+  const refreshDeviceRequests = () =>
+    void client.invalidateQueries({ queryKey: onNode(deviceRequestKeys.all, nodeId), exact: true })
   const subscription = subscribeEvents<InboxEvent>(
     'inbox',
     {
       onOpen: () => {
         refresh()
+        refreshDeviceRequests()
         void client.invalidateQueries({ queryKey: onNode(channelUnreadKey, nodeId) })
       },
       onEvent: (event) => {
         if (event.type === 'channel_unread') applyChannelUnread(client, event.unread, nodeId)
+        else if (event.type === 'device_requests') refreshDeviceRequests()
         else if (event.type !== 'counts') refresh()
       },
     },

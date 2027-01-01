@@ -68,19 +68,21 @@ export function useSelectionActions(chat: ChatIdentity): SelectionAction[] {
 
 /**
  * iOS: "Ask" in the system text-selection menu quotes part of a reply into the
- * composer, the phone's counterpart of the desktop's "Add to chat".
+ * composer, the phone's counterpart of the desktop's "Add to chat". Returns what
+ * does the quoting, for text that is selected outside `rootRef` (`MessageMenu`'s sheet).
  */
 export function useNativeSelectionAsk(
   { composerScope, nodeId, dbChatId }: ChatIdentity,
   rootRef: RefObject<HTMLElement | null>,
   enabled: boolean,
-) {
+): ((text: string) => void) | undefined {
+  const onAsk = useMemo(
+    () => (enabled ? (text: string) => quote({ composerScope, nodeId }, dbChatId, text) : undefined),
+    [enabled, composerScope, nodeId, dbChatId],
+  )
   useEffect(() => {
-    if (!enabled) return
-    return registerSelectionAsk({
-      container: () => rootRef.current,
-      targetSelector: REPLY_SELECTOR,
-      onAsk: (text) => quote({ composerScope, nodeId }, dbChatId, text),
-    })
-  }, [enabled, composerScope, nodeId, dbChatId, rootRef])
+    if (!onAsk) return
+    return registerSelectionAsk({ container: () => rootRef.current, targetSelector: REPLY_SELECTOR, onAsk })
+  }, [onAsk, rootRef])
+  return onAsk
 }

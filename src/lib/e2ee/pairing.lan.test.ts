@@ -111,12 +111,34 @@ describe('phone pairing', () => {
       const approval = { status: 'confirmed', nodePublicKey: qr.nodePublicKey, nodeFingerprint: qr.nodeFingerprint }
       return Response.json(seal(utf8(JSON.stringify(approval)), key, pairingAad(qr.pairingId, 'status-response')))
     })
-    const result = pair()
-    await vi.advanceTimersByTimeAsync(1100)
+    const said: string[] = []
+    const result = pairRemoteNode({ qr, deviceName: 'My phone', onStatus: (status) => said.push(status) })
+    // Nobody has to do anything over there, so nothing says to, and there is no wait.
+    await vi.advanceTimersByTimeAsync(200)
     expect((await result).nodeId).toBe(id)
+    expect(said).toEqual(['confirmed'])
     expect(native.save).toHaveBeenCalledOnce()
     expect(listLocalMachines()).toEqual([{ nodeId: id, label: 'Mini' }])
     expect(external).not.toHaveBeenCalled()
+  })
+
+  it('waits for somebody to approve it on a computer with an older version, and says so', async () => {
+    setAccountless(true)
+    const key = derivePairingKey(base64ToBytes(qr.pairingSecret), qr.pairingId)
+    const answers = ['pending', 'pending', 'confirmed']
+    native.lanFetch.mockImplementation(async (_endpoint, request) => {
+      const { pathname } = new URL(request.url)
+      if (pathname === '/direct/ping') return Response.json({ v: 1 })
+      if (pathname.endsWith('/claim')) return Response.json({ status: 'pending' })
+      const { nodePublicKey, nodeFingerprint } = qr
+      const answer = { status: answers.shift(), nodePublicKey, nodeFingerprint }
+      return Response.json(seal(utf8(JSON.stringify(answer)), key, pairingAad(qr.pairingId, 'status-response')))
+    })
+    const said: string[] = []
+    const result = pairRemoteNode({ qr, deviceName: 'My phone', onStatus: (status) => said.push(status) })
+    await vi.advanceTimersByTimeAsync(2100)
+    expect((await result).nodeId).toBe(id)
+    expect(said).toEqual(['pending', 'pending', 'confirmed'])
   })
 
   it('does not send the claim to a discovered endpoint with a different pin', async () => {

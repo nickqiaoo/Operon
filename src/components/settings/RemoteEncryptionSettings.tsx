@@ -32,18 +32,15 @@ export function RemoteEncryptionSettings() {
     },
     enabled: pairingId !== undefined,
     // Someone is looking at the QR code with a phone in hand; a failed ask just tries again.
-    refetchInterval: 1_000,
+    refetchInterval: ({ state }) => (state.data?.status === 'confirmed' ? false : 1_000),
     refetchIntervalInBackground: true,
     retry: false,
   })
-  if (session && pairing?.status === 'confirmed') setSession(null)
-  const pendingDevice = pairing?.pairing ?? null
-  const pairStatus =
-    pairing?.status === 'pending'
-      ? 'pending'
-      : pairing?.status === 'expired' || pairing?.status === 'rejected'
-        ? 'expired'
-        : 'waiting'
+  const expired = pairing?.status === 'expired' || pairing?.status === 'rejected'
+  /** The code is gone once a device has used it; the device then shows up in the list. */
+  const shown = pairing?.status === 'confirmed' ? null : session
+  const added = pairing?.status === 'confirmed' && devices.find((device) => device.id === pairing.pairing?.id)
+  const unknown = intl.formatMessage({ id: 'settings.remote.devices.unknown', defaultMessage: 'Unknown device' })
 
   const { mutate: startPairing, isPending: starting } = useMutation({
     mutationFn: async (): Promise<PairingSession> => {
@@ -64,19 +61,6 @@ export function RemoteEncryptionSettings() {
           }),
       ),
   })
-
-  const { mutate: approve, isPending: approving } = useMutation({
-    mutationFn: (id: string) => api.remoteE2eePairApprove(id),
-    onError: (failure) =>
-      setError(
-        failure.message ||
-          intl.formatMessage({
-            id: 'settings.remote.devices.error.approve',
-            defaultMessage: 'Could not approve this device',
-          }),
-      ),
-  })
-  const busy = starting || approving
 
   const reject = async () => {
     if (!session) return
@@ -115,7 +99,7 @@ export function RemoteEncryptionSettings() {
           <p className="mt-0.5 text-xs text-muted-foreground">
             <FormattedMessage
               id="settings.remote.devices.desc"
-              defaultMessage="Approve a phone or browser once to pair it with this computer and trusted machines that allow access. Each machine uses separate encryption keys. Revoking a device here only removes its access to this computer."
+              defaultMessage="Pair a phone or browser once to use this computer and trusted machines that allow access. Each machine uses separate encryption keys. Revoking a device here only removes its access to this computer."
             />
           </p>
         </div>
@@ -123,19 +107,19 @@ export function RemoteEncryptionSettings() {
           size="sm"
           variant="secondary"
           className="h-8 gap-1.5"
-          disabled={busy || session !== null}
+          disabled={starting || shown !== null}
           onClick={() => startPairing()}
         >
-          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <KeyRound className="h-3.5 w-3.5" />}
+          {starting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <KeyRound className="h-3.5 w-3.5" />}
           <FormattedMessage id="settings.remote.devices.pair" defaultMessage="Pair device" />
         </Button>
       </div>
 
-      {session && (
+      {shown && (
         <div className="grid gap-4 py-4 sm:grid-cols-[220px_1fr]">
           <div className="space-y-2">
             <img
-              src={session.imageUrl}
+              src={shown.imageUrl}
               alt={intl.formatMessage({
                 id: 'settings.remote.devices.qrAlt',
                 defaultMessage: 'Secure pairing QR code',
@@ -146,7 +130,7 @@ export function RemoteEncryptionSettings() {
               size="sm"
               variant="secondary"
               className="w-full gap-1.5"
-              disabled={pairStatus !== 'waiting'}
+              disabled={expired}
               onClick={() => void copyPairingCode()}
             >
               {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
@@ -160,54 +144,29 @@ export function RemoteEncryptionSettings() {
           <div className="flex min-w-0 flex-col justify-center gap-3">
             <div>
               <div className="text-sm font-medium">
-                {pairStatus === 'pending' ? (
-                  <FormattedMessage id="settings.remote.devices.approveTitle" defaultMessage="Approve this device" />
-                ) : pairStatus === 'expired' ? (
+                {expired ? (
                   <FormattedMessage id="settings.remote.devices.codeExpired" defaultMessage="Pairing code expired" />
                 ) : (
                   <FormattedMessage id="settings.remote.devices.scanTitle" defaultMessage="Scan with your device" />
                 )}
               </div>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {pairStatus === 'pending' ? (
-                  <FormattedMessage
-                    id="settings.remote.devices.approveDesc"
-                    defaultMessage="Approving {name} also grants access to trusted machines that accept connections from this computer. Only approve a device you control."
-                    values={{
-                      name:
-                        pendingDevice?.mobileLabel ??
-                        intl.formatMessage({ id: 'settings.remote.devices.unknown', defaultMessage: 'Unknown device' }),
-                    }}
-                  />
-                ) : (
+              {!expired && (
+                <p className="mt-1 text-xs text-muted-foreground">
                   <FormattedMessage
                     id="settings.remote.devices.scanDesc"
-                    defaultMessage="The code contains a one-time secret that the Broker cannot read."
+                    defaultMessage="The first device to use this code within five minutes gets access to this computer, and to your trusted machines that accept connections from it. Don’t share it."
                   />
-                )}
-              </p>
+                </p>
+              )}
             </div>
-            <div className="font-mono text-[10px] text-muted-foreground">
-              {pendingDevice?.mobileFingerprint ?? session.payload.nodeFingerprint}
-            </div>
+            <div className="font-mono text-[10px] text-muted-foreground">{shown.payload.nodeFingerprint}</div>
             <div className="flex gap-2">
-              {pairStatus === 'pending' ? (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  className="h-8 gap-1.5"
-                  disabled={busy || pendingDevice === null}
-                  onClick={() => approve(session.payload.pairingId)}
-                >
-                  <Check className="h-3.5 w-3.5" />
-                  <FormattedMessage id="settings.remote.devices.approve" defaultMessage="Approve" />
-                </Button>
-              ) : pairStatus === 'expired' ? (
+              {expired && (
                 <Button size="sm" variant="secondary" className="h-8 gap-1.5" onClick={() => startPairing()}>
                   <RefreshCw className="h-3.5 w-3.5" />
                   <FormattedMessage id="settings.remote.devices.newCode" defaultMessage="New code" />
                 </Button>
-              ) : null}
+              )}
               <Button size="sm" variant="ghost" className="h-8 gap-1.5" onClick={() => void reject()}>
                 <X className="h-3.5 w-3.5" />
                 <FormattedMessage id="settings.remote.devices.cancel" defaultMessage="Cancel" />
@@ -217,19 +176,23 @@ export function RemoteEncryptionSettings() {
         </div>
       )}
 
+      <p role="status" className="text-xs text-status-ok empty:my-0">
+        {added && (
+          <FormattedMessage
+            id="deviceRequest.allowed"
+            defaultMessage="{name} can now use this computer"
+            values={{ name: added.mobileLabel || unknown }}
+          />
+        )}
+      </p>
+
       {devices.length > 0 && (
         <div className="space-y-1.5">
           {devices.map((device) => (
             <div key={device.id} className="flex items-center gap-3 border-b border-border/40 py-2.5 last:border-b-0">
               <ShieldCheck className="h-4 w-4 shrink-0 text-status-ok" />
               <div className="min-w-0 flex-1">
-                <div className="truncate text-xs font-medium">
-                  {device.mobileLabel ||
-                    intl.formatMessage({
-                      id: 'settings.remote.devices.approvedDevice',
-                      defaultMessage: 'Approved device',
-                    })}
-                </div>
+                <div className="truncate text-xs font-medium">{device.mobileLabel || unknown}</div>
                 <div className="truncate font-mono text-[10px] text-muted-foreground">{device.mobileFingerprint}</div>
               </div>
               <Button

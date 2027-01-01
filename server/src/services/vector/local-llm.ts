@@ -51,8 +51,8 @@ export const EMBED_DIMENSIONS = 768
 export type EmbedKind = 'query' | 'document'
 
 /** The forms the model was trained with; a question and a record get different ones. */
-function embedInput(text: string, kind: EmbedKind, title = 'none'): string {
-  return kind === 'query' ? `task: search result | query: ${text}` : `title: ${title} | text: ${text}`
+function embedInput(text: string, kind: EmbedKind): string {
+  return kind === 'query' ? `task: search result | query: ${text}` : `title: none | text: ${text}`
 }
 
 /**
@@ -260,11 +260,11 @@ export class LocalLLM {
   // ---- Public API ----
 
   /** Text past the model's window is cut off. */
-  async embed(text: string, kind: EmbedKind, title?: string): Promise<number[] | null> {
+  async embed(text: string, kind: EmbedKind): Promise<number[] | null> {
     try {
       return await this.embedding.run(async (context) => {
         const { model } = context
-        const input = embedInput(text, kind, title)
+        const input = embedInput(text, kind)
         const tokens = model.tokenize(input)
         // Room for the start and end tokens the context adds.
         const limit = CONTEXT_SIZE - 2

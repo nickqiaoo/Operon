@@ -142,10 +142,12 @@ import { getChromeUseConfig, initChromeUseConfig } from './services/chrome-use-c
 import type { SqliteStorage } from './storage/sqlite.js'
 import { remoteE2EERoutes } from './routes/remote-e2ee.js'
 import { createRemoteE2EEMiddleware, initRemoteE2EE } from './services/remote-e2ee.js'
+import { hasOwnWindow, initOwnWindow } from './services/own-window.js'
 import { notify } from './services/notification-service.js'
 import type { MobilePairingSummary } from './types/mobile.js'
 import { createApiTokenMiddleware } from './services/api-token.js'
 import type { RemoteE2EEMode } from '@shared/e2ee/protocol'
+import type { DeviceRequest } from '@shared/e2ee/device-request'
 import { monitorRemoteOperations } from './services/coordinator/remote.js'
 import { delegationRoutes } from './routes/delegations.js'
 import { macIconRoutes } from './routes/mac-icons.js'
@@ -154,6 +156,9 @@ import { initRemoteAgents } from './services/remote-agents.js'
 import { DELEGATED_AGENT_EVENTS_PATH, MACHINE_PEER_SYNC_PATH } from '@shared/delegations'
 import { DelegationHost } from './services/delegation-host.js'
 import { initMachinePeers } from './services/machine-peers.js'
+import { emitInboxEvent } from './services/channel-bus.js'
+import { pushDeviceRequest } from './services/device-request-push.js'
+import { initDeviceRequests } from './services/device-requests.js'
 import { initMachinePairing, schedulePeerSync, startPeerSync } from './services/machine-pairing.js'
 import { initDirectLink } from './services/direct-link.js'
 import { initLocalIdentity } from './services/local-identity.js'
@@ -180,13 +185,12 @@ export interface AppDeps {
   reseed?: () => { projectId: number; workspaceId: number; workspaceCwd: string }
   remoteE2eeMode?: RemoteE2EEMode
   sshPasswordEncryption?: SshPasswordEncryption
-  /**
-   * Set by hosts that can approve a device pairing over a channel no same-user
-   * HTTP caller can reach (Electron IPC). Closes the HTTP approve route.
-   */
-  secureApprovalChannel?: boolean
+  /** The desktop app's window has this key; only it may then connect other devices (services/own-window.ts). */
+  windowKey?: string
   /** Host-side echo of a confirmed pairing — the desktop raises an OS notification. */
   onDevicePaired?: (pairing: MobilePairingSummary) => void
+  /** A signed-in device asks for access and waits for its number to be typed here. */
+  onDeviceRequest?: (request: DeviceRequest) => void
 }
 
 let stopDelegations: (() => void) | undefined
@@ -282,11 +286,11 @@ export async function createApp(deps: AppDeps) {
   initSurfaceSync(deps.storage)
   initProjectRepos(deps.storage)
   initDesktopIdentity(deps.storage)
+  initOwnWindow(deps.windowKey)
   const mobileStorage = deps.storage as unknown as import('./storage/interface.js').MobilePairingStorageAdapter
   initRemoteE2EE({
     storage: mobileStorage,
     mode: deps.remoteE2eeMode ?? 'required',
-    secureApprovalChannel: deps.secureApprovalChannel,
     // A new device is a standing grant of remote access to this machine, so it
     // lands in the inbox as 'action': the user should look at it, not just see
     // it scroll past. Not coalesced with other pairings — each device is its own
@@ -300,6 +304,16 @@ export async function createApp(deps: AppDeps) {
         body: `${pairing.mobileLabel || 'A device'} can now reach this machine remotely. Fingerprint ${pairing.mobileFingerprint}. Revoke it in Settings if this was not you.`,
       })
       deps.onDevicePaired?.(pairing)
+    },
+  })
+  initDeviceRequests({
+    // Somebody has to type the number, and a server without a window shows it to no one.
+    canAsk: hasOwnWindow,
+    onChange: (added) => {
+      emitInboxEvent({ type: 'device_requests' })
+      if (!added) return
+      deps.onDeviceRequest?.(added)
+      pushDeviceRequest()
     },
   })
   initMachinePeers(deps.storage as unknown as import('./storage/interface.js').MachinePeerStorageAdapter)

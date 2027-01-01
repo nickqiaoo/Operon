@@ -50,6 +50,7 @@ export async function pairRemoteNode(input: {
   expectedNodeId?: string
   deviceName: string
   signal?: AbortSignal
+  /** `pending`: somebody must still approve it there, as computers on an older version ask. */
   onStatus?: (status: RemotePairingStatus['status']) => void
 }): Promise<StoredRemotePairing> {
   const { qr } = input
@@ -115,10 +116,8 @@ export async function pairRemoteNode(input: {
   if (!claimRes.ok) throw new Error(await responseError(claimRes, 'Could not send the pairing request'))
   const claimStatus = (await claimRes.json().catch(() => null)) as RemotePairingStatus | null
   if (claimStatus?.status === 'expired') throw new Error('This pairing code has expired')
-  input.onStatus?.('pending')
 
   while (Date.now() < qr.expiresAt) {
-    await delay(1_000, input.signal)
     const proof = seal(new Uint8Array(), key, pairingAad(qr.pairingId, 'status-proof'))
     const res = await send(`${pairBase}/status/${encodeURIComponent(qr.pairingId)}`, {
       redirect: 'error',
@@ -155,6 +154,7 @@ export async function pairRemoteNode(input: {
       if (isAccountless()) rememberLocalMachine({ nodeId: qr.nodeId, label: qr.desktopName })
       return pairing
     }
+    await delay(1_000, input.signal)
   }
   throw new Error('This pairing code has expired')
 }

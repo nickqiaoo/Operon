@@ -151,6 +151,8 @@ export type InboxEvent =
   | ({ type: 'counts' } & UnreadCounts)
   /** One channel's unread for the person changed (a new agent message, or read elsewhere). */
   | { type: 'channel_unread'; unread: ChannelUnread }
+  /** A device asked this machine for access, or such a request ended (services/device-requests.ts). */
+  | { type: 'device_requests' }
 
 export function emitInboxEvent(event: InboxEvent): void {
   bus.emit('inbox', event)

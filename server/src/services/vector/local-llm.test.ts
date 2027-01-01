@@ -101,12 +101,10 @@ describe('local memory model lifetime', () => {
   it('marks questions and records differently and cuts text the model cannot take', async () => {
     await generateEmbedding('hello', 'query')
     await generateEmbedding('hello', 'document')
-    await generateEmbedding('hello', 'document', 'acme')
     await generateEmbedding('x'.repeat(5000), 'document')
-    const [query, document, titled, long] = native.embed.mock.calls.map(([text]) => text)
+    const [query, document, long] = native.embed.mock.calls.map(([text]) => text)
     expect(query).toBe('task: search result | query: hello')
     expect(document).toBe('title: none | text: hello')
-    expect(titled).toBe('title: acme | text: hello')
     expect(long).toHaveLength(2046)
   })
 

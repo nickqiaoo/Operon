@@ -2,6 +2,7 @@ import http, { type IncomingHttpHeaders, type IncomingMessage, type ServerRespon
 import https from 'node:https'
 import net from 'node:net'
 import type { Duplex } from 'node:stream'
+import { MACHINE_REQUEST_PATH } from '@shared/e2ee/device-request'
 import { DELEGATION_NODE_ID, DIRECT_PING_PATH, MACHINE_PAIR_CLAIM_PATH, type DirectPing } from '@shared/delegations'
 import type { MachineDevice } from '@shared/machine-device'
 import {
@@ -179,6 +180,10 @@ function admit(
   }
   // Every other pairing route is this machine's own window's.
   if (pairing || lower.startsWith('/api/e2ee/pair')) {
+    return { status: 403, error: 'forbidden', message: 'Not available directly' }
+  }
+  // A question on this machine's screen, unsealed: only for who Broker knows by their sign-in.
+  if (lower.startsWith(`/api${MACHINE_REQUEST_PATH}`)) {
     return { status: 403, error: 'forbidden', message: 'Not available directly' }
   }
   if (!deviceId || deviceId === options.selfNodeId()) {

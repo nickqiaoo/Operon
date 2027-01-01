@@ -11,6 +11,8 @@ export const E2EE_FRAMING_HEADER = 'X-Operon-E2EE-Framing'
 export const E2EE_INNER_CONTENT_TYPE_HEADER = 'X-Operon-Inner-Content-Type'
 export const E2EE_CONTEXT_HEADER = 'X-Operon-E2EE-Context'
 export const REMOTE_TUNNEL_HEADER = 'X-Operon-Remote-Tunnel'
+/** The key of this computer's own window (server/src/services/own-window.ts). Never sent to another machine. */
+export const WINDOW_KEY_HEADER = 'X-Operon-Window-Key'
 export const PAIRING_HEADER = 'X-Operon-Pairing'
 export const DELEGATION_SOURCE_HEADER = 'X-Operon-Delegation-Source'
 export const DELEGATION_PUBLIC_KEY_HEADER = 'X-Operon-Delegation-Public-Key'

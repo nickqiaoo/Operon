@@ -4,6 +4,7 @@ import { sha256 } from '@noble/hashes/sha256'
 import {
   DELEGATION_NODE_ID,
   MACHINE_PEER_SYNC_PATH,
+  type MachineIdentity,
   type MachinePairHello,
   type MachinePairingCode,
   type MachinePairingCodeStatus,
@@ -12,6 +13,7 @@ import {
   type MachinePeerSyncAnswer,
 } from '@shared/delegations'
 import { open, seal } from '@shared/e2ee/crypto'
+import { DeviceRequestError, MACHINE_REQUEST_PATH, askForAccess } from '@shared/e2ee/device-request'
 import { base64ToBytes, bytesToBase64, decodeEnvelope, utf8, type SealedEnvelope } from '@shared/e2ee/protocol'
 import { getSaasConfig } from '../gateway/saas/config.js'
 import {
@@ -19,17 +21,19 @@ import {
   delegationRequest,
   listDelegationNodes,
   pairingClaimRequest,
+  unsealedRequest,
 } from './delegation-transport.js'
-import { ownDirectAddress, recordPeerAddress } from './direct-link.js'
+import type { DeviceRequestAsker } from './device-requests.js'
+import { brokerUsable, ownDirectAddress, recordPeerAddress } from './direct-link.js'
 import { cleanLabel, mergePeerRecords, peerRecords, pinPairedPeer, trustedPeerIds } from './machine-peers.js'
 import { getDelegationKeypair, getDesktopIdentity } from './mobile/identity.js'
 import { selfNodeId } from './local-identity.js'
 
 /**
- * Pairing two machines of the account with a code, and keeping the group of
- * paired machines in sync.
+ * Pairing two machines of the account, with a code or a number, and keeping the
+ * group of paired machines in sync.
  *
- * One machine shows a code; the other enters it and sends a claim, through
+ * With a code, one machine shows it; the other enters it and sends a claim, through
  * Broker, to every online machine of the account. The code is 80 random bits
  * that never pass through Broker: the claim and its answer are sealed under a
  * key derived from it, and carry each side's delegation public key, which each
@@ -117,7 +121,7 @@ interface PendingCode {
 }
 
 interface Hooks {
-  /** A machine was paired with this one by a code, on either side. `addedServer`: it is a server this machine added. */
+  /** A machine was paired with this one by a code or a number, on either side. `addedServer`: it is a server this machine added. */
   onPaired?: (peer: MachinePeer, addedServer: boolean) => void
 }
 
@@ -128,35 +132,44 @@ export function initMachinePairing(input: Hooks): void {
   hooks = input
 }
 
-function ownHello(challenge: string): MachinePairHello {
+function ownIdentity(): MachineIdentity {
   return {
     nodeId: selfNodeId(),
     publicKey: bytesToBase64(getDelegationKeypair().publicKey),
     // The name the account's machine list shows, as registered with Broker.
     label: getSaasConfig().label || getDesktopIdentity().desktopName,
-    challenge,
   }
 }
 
-function parseHello(
-  bytes: Uint8Array,
-): (Omit<MachinePairHello, 'publicKey' | 'label'> & { publicKey: Uint8Array; label: string | null }) | null {
+interface ParsedIdentity {
+  nodeId: string
+  publicKey: Uint8Array
+  label: string | null
+}
+
+function parseIdentity(value: unknown): ParsedIdentity | null {
+  const identity = (value && typeof value === 'object' ? value : {}) as Partial<MachineIdentity>
+  if (typeof identity.nodeId !== 'string' || !DELEGATION_NODE_ID.test(identity.nodeId)) return null
+  let publicKey: Uint8Array
+  try {
+    publicKey = base64ToBytes(typeof identity.publicKey === 'string' ? identity.publicKey : '')
+  } catch {
+    return null
+  }
+  if (publicKey.length !== 32) return null
+  return { nodeId: identity.nodeId, publicKey, label: cleanLabel(identity.label) }
+}
+
+function parseHello(bytes: Uint8Array): (ParsedIdentity & { challenge: string }) | null {
   let value: Partial<MachinePairHello>
   try {
     value = JSON.parse(new TextDecoder().decode(bytes)) as Partial<MachinePairHello>
   } catch {
     return null
   }
-  if (typeof value.nodeId !== 'string' || !DELEGATION_NODE_ID.test(value.nodeId)) return null
-  if (typeof value.challenge !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/.test(value.challenge)) return null
-  let publicKey: Uint8Array
-  try {
-    publicKey = base64ToBytes(typeof value.publicKey === 'string' ? value.publicKey : '')
-  } catch {
-    return null
-  }
-  if (publicKey.length !== 32) return null
-  return { nodeId: value.nodeId, publicKey, label: cleanLabel(value.label), challenge: value.challenge }
+  const identity = parseIdentity(value)
+  if (!identity || typeof value.challenge !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/.test(value.challenge)) return null
+  return { ...identity, challenge: value.challenge }
 }
 
 function paired(peer: MachinePeer, addedServer = false): void {
@@ -220,7 +233,7 @@ export function answerPairingClaim(
   const peer = pinPairedPeer({ nodeId: source, publicKey: hello.publicKey, label: hello.label })
   current.peer = peer
   const answer = seal(
-    utf8(JSON.stringify(ownHello(hello.challenge))),
+    utf8(JSON.stringify({ ...ownIdentity(), challenge: hello.challenge } satisfies MachinePairHello)),
     current.key,
     pairingAad(current.pairingId, 'answer', source, self),
   )
@@ -245,7 +258,7 @@ export async function joinWithPairingCode(code: string): Promise<MachinePeer> {
   if (!machines.length)
     throw new DelegationHttpError(404, 'No other machine of this account is online', 'pairing_not_found')
   const challenge = crypto.randomBytes(18).toString('base64url')
-  const hello = utf8(JSON.stringify(ownHello(challenge)))
+  const hello = utf8(JSON.stringify({ ...ownIdentity(), challenge } satisfies MachinePairHello))
 
   const claim = async (target: string) => {
     try {
@@ -275,6 +288,50 @@ export async function joinWithPairingCode(code: string): Promise<MachinePeer> {
   const peer = pinPairedPeer({ nodeId: found.nodeId, publicKey: found.publicKey, label: found.label })
   paired(peer)
   return peer
+}
+
+// ── With a number ───────────────────────────────────────────────────────────
+//
+// Two machines signed in to Broker need no code carried over: one asks, showing a
+// number, and the number is typed on the other (shared/e2ee/device-request.ts).
+
+/** Ask `target` to pair. `onCode` gets the number to show; resolves once it was typed there. */
+export async function askMachine(
+  target: string,
+  input: { signal: AbortSignal; onCode: (code: string) => void },
+): Promise<MachinePeer> {
+  if (!brokerUsable()) throw new DeviceRequestError('unavailable')
+  const card = await askForAccess({
+    ...input,
+    nodeId: target,
+    claim: JSON.stringify(ownIdentity()),
+    send: (method, path, body) =>
+      unsealedRequest(
+        target,
+        method,
+        `/api${MACHINE_REQUEST_PATH}${path}`,
+        body,
+        path.endsWith('/cancel') ? undefined : input.signal,
+      ).catch(() => null),
+  })
+  const machine = parseIdentity(JSON.parse(card))
+  if (machine?.nodeId !== target) throw new DeviceRequestError('failed')
+  const peer = pinPairedPeer(machine)
+  paired(peer)
+  return peer
+}
+
+/** `source` (Broker's stamp; the claim must agree) asks this machine. Throws when `claim` is not one. */
+export function machineAsker(source: string, claim: unknown): DeviceRequestAsker {
+  const machine = parseIdentity(claim)
+  if (!machine || machine.nodeId !== source || source === selfNodeId()) throw new Error('Invalid machine identity')
+  return {
+    kind: 'machine',
+    key: `machine:${source}`,
+    name: machine.label ?? source.slice(0, 8),
+    card: JSON.stringify(ownIdentity()),
+    grant: () => paired(pinPairedPeer(machine)),
+  }
 }
 
 // ── Keeping the group in sync ───────────────────────────────────────────────

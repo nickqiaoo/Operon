@@ -3,6 +3,7 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { getEmbeddingConfig } from './vector/embeddings.js'
 import { VECTOR_MEMORY_IN_CHATS } from './memory/in-chats.js'
+import { MemoryService } from './memory/index.js'
 import { getBrowserUseConfig } from './browser-use-config.js'
 import { getComputerUseConfig } from './computer-use-config.js'
 import { getChromeUseConfig } from './chrome-use-config.js'
@@ -181,6 +182,18 @@ export function userMcpServersForCli(providerId: string, chatId?: number | strin
   return servers
 }
 
+/** "&project=<root path>" for a chat that works in a project. */
+function memoryProjectParam(chatId: number | undefined): string {
+  if (chatId === undefined) return ''
+  try {
+    const project = MemoryService.getInstance().getEngine().projectOfChat(chatId)
+    return project === null ? '' : `&project=${encodeURIComponent(project)}`
+  } catch {
+    // Memory is not open, so there is nothing to tell the chat either.
+    return ''
+  }
+}
+
 /**
  * Build full MCP servers config for a CLI adapter.
  * Merges user-configured servers + external_agent and the other first-party servers.
@@ -211,11 +224,14 @@ function buildMcpMountsForCli(
   // caller-identity.ts, resolved in mcp-caller.ts).
   const urlChatId = providerId === 'opencode' ? '' : (options?.chatId ?? '')
 
-  // The chat id is only noted beside what the chat writes.
+  // The chat id is only noted beside what the chat writes. The project says which
+  // preferences the chat is told (memory/prompts.ts) and which project it writes for.
   if ((VECTOR_MEMORY_IN_CHATS || options?.vectorMemory) && getEmbeddingConfig()?.enabled) {
     servers['memory'] = {
       type: 'http',
-      url: withApiToken(`http://127.0.0.1:${appPort}/api/memory-mcp?chatId=${urlChatId}`),
+      url: withApiToken(
+        `http://127.0.0.1:${appPort}/api/memory-mcp?chatId=${urlChatId}${memoryProjectParam(options?.chatId)}`,
+      ),
     }
   }
 
