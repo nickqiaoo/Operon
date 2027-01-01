@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { embeddingConfigRoutes } from '../../routes/embedding-config.js'
-import type { MemoryEngine } from '../memory/engine.js'
+import type { MemoryEngine, StatementHit } from '../memory/engine.js'
 import { memorySearch } from '../memory/search/hybrid.js'
 import { generateEmbedding, initEmbeddingConfig } from './embeddings.js'
 import { disposeLocalLLM, getLocalLLM } from './local-llm.js'
@@ -30,7 +30,10 @@ vi.mock('node-llama-cpp', () => ({
 
 function searchEngine() {
   return {
-    searchText: () => ({ now: [{ fact_id: 1 }, { fact_id: 2 }], past: [] }),
+    searchText: (): StatementHit[] => [
+      { id: 1, fact_id: 1 },
+      { id: 2, fact_id: 2 },
+    ],
     searchVector: vi.fn(async () => []),
     getFacts: (ids: number[]) => ids.map((id) => ({ id })),
     countChanges: () => new Map(),
