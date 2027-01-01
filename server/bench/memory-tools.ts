@@ -17,6 +17,7 @@ import { defineTool, type Tool } from 'operon-agents'
 import { z } from 'zod'
 import { MEMORY_MCP_TOOLS, dispatchMemoryTool } from '../src/services/memory/operations.js'
 import type { MemoryEngine } from '../src/services/memory/engine.js'
+import { getExtraction } from '../src/services/memory-maintenance/extraction-source.js'
 
 export function buildOperonMemoryTools(engine: MemoryEngine): Tool[] {
   return MEMORY_MCP_TOOLS.map(({ name, description, inputSchema }) =>
@@ -24,7 +25,7 @@ export function buildOperonMemoryTools(engine: MemoryEngine): Tool[] {
       name,
       description,
       parameters: z.fromJSONSchema(inputSchema) as z.ZodObject,
-      execute: (args) => dispatchMemoryTool(engine, name, args as Record<string, unknown>),
+      execute: (args) => dispatchMemoryTool(engine, name, args as Record<string, unknown>, getExtraction() ?? {}),
     }),
   )
 }

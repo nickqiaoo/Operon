@@ -46,12 +46,16 @@ public class NativeShellPlugin: CAPPlugin, CAPBridgedPlugin, UIGestureRecognizer
         CAPPluginMethod(name: "dismissInboxSheet", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "promptText", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "shareText", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "armMessageMenu", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "disarmMessageMenu", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "copyText", returnType: CAPPluginReturnPromise),
     ]
 
     /// The live inbox sheet, while one is up.
     private var inboxModel: InboxSheetModel?
     private var inboxDismisser: SheetDismisser?
     private weak var agentSheet: AgentSheetModel?
+    private let messageMenu = MessageMenuController()
 
     private var presenter: UIViewController? { bridge?.viewController?.parent }
 
@@ -254,6 +258,7 @@ public class NativeShellPlugin: CAPPlugin, CAPBridgedPlugin, UIGestureRecognizer
             shell.onTopBarHeightChanged = { height in
                 self?.notifyListeners("topBarLayout", data: ["height": height])
             }
+            if let self, let page = self.bridge?.webView { self.messageMenu.attach(to: page) }
             let inset: Bool
             if #available(iOS 26.0, *) { inset = true } else { inset = false }
             // `topBarLayout` only tells of changes, and a page loaded again has missed the last one.
@@ -261,7 +266,7 @@ public class NativeShellPlugin: CAPPlugin, CAPBridgedPlugin, UIGestureRecognizer
                           "workbenchTabs": true, "nativeRootHeaders": true,
                           "features": ["insetSheets": inset, "liveAgentPicker": true,
                                        "navigationSearch": true, "shareText": true, "pageTransition": true,
-                                       "floatingControls": true]])
+                                       "floatingControls": true, "messageMenu": true]])
         }
     }
 
@@ -616,6 +621,43 @@ public class NativeShellPlugin: CAPPlugin, CAPBridgedPlugin, UIGestureRecognizer
                 else { call.resolve() }
             }
             presenter.present(sheet, animated: true)
+        }
+    }
+
+    /// The finger is on a message of the page; resolves with the action picked
+    /// from its menu, or null when none was. See `MessageMenuController`.
+    @objc func armMessageMenu(_ call: CAPPluginCall) {
+        let rect = CGRect(x: call.getDouble("x") ?? 0, y: call.getDouble("y") ?? 0,
+                          width: call.getDouble("width") ?? 0, height: call.getDouble("height") ?? 0)
+        let radius = CGFloat(call.getDouble("radius") ?? 0)
+        let items: [MessageMenuController.Item] = (call.getArray("items", JSObject.self) ?? []).compactMap { raw in
+            guard let id = raw["id"] as? String, let title = raw["title"] as? String else { return nil }
+            return .init(id: id, title: title, symbol: raw["symbol"] as? String)
+        }
+        DispatchQueue.main.async { [self] in
+            messageMenu.arm(.init(rect: rect, radius: radius, items: items) { id in
+                call.resolve(["id": id ?? NSNull()])
+            })
+        }
+    }
+
+    @objc func disarmMessageMenu(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { [self] in
+            messageMenu.disarm()
+            call.resolve()
+        }
+    }
+
+    /// WebKit only lets a page write the clipboard from a tap of its own, and a
+    /// pick in the message menu is not one.
+    @objc func copyText(_ call: CAPPluginCall) {
+        guard let text = call.getString("text") else {
+            call.reject("text is required")
+            return
+        }
+        DispatchQueue.main.async {
+            UIPasteboard.general.string = text
+            call.resolve()
         }
     }
 

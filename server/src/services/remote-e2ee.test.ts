@@ -1,5 +1,5 @@
 import { gunzipSync } from 'node:zlib'
-import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Hono } from 'hono'
 import {
   E2EE_CONTEXT_HEADER,
@@ -11,9 +11,13 @@ import {
   E2EE_PROOF_HEADER,
   E2EE_FRAME_BYTES,
   E2EE_TIME_HEADER,
+  PAIRING_HEADER,
+  REMOTE_E2EE_VERSION,
   REMOTE_TUNNEL_HEADER,
+  WINDOW_KEY_HEADER,
   base64ToBytes,
   bytesToBase64,
+  decodeEnvelope,
   decodeStreamFrame,
   encodeEnvelope,
   pairingAad,
@@ -22,6 +26,8 @@ import {
   responseContext,
   responseFrameAad,
   utf8,
+  type RemotePairingQrPayload,
+  type RemotePairingStatus,
   type StoredRemotePairing,
 } from '@shared/e2ee/protocol'
 import { RecordReader } from '@shared/e2ee/records'
@@ -29,24 +35,16 @@ import type { MobilePairingStorageAdapter, StorageAdapter } from '../storage/int
 import type { CreateMobilePairingInput, MobilePairingRow, MobilePairingStatus } from '../types/mobile.js'
 import { fingerprintPublicKey, initDesktopIdentity } from './mobile/identity.js'
 import { createDeviceKeypair, derivePairingKey, deriveRemoteDirectionKeys, open, seal } from '@shared/e2ee/crypto'
-import {
-  approveRemotePairing,
-  claimRemotePairing,
-  createRemoteE2EEMiddleware,
-  getPairingApprovalNonce,
-  initRemoteE2EE,
-  requiresSecureApproval,
-  startRemotePairing,
-} from './remote-e2ee.js'
+import { createRemoteE2EEMiddleware, getConfirmedRemoteDeviceKeys, initRemoteE2EE } from './remote-e2ee.js'
 import { remoteE2EERoutes } from '../routes/remote-e2ee.js'
-import { getConfirmedRemoteDeviceKeys } from './remote-e2ee.js'
+import { initOwnWindow } from './own-window.js'
 import { createDirectIngress } from './direct-ingress.js'
 import { serve } from '@hono/node-server'
 import type http from 'node:http'
 import type { AddressInfo } from 'node:net'
 
 // startRemotePairing refuses without a connected node; the values are otherwise
-// opaque to the approval path under test.
+// opaque to the pairing path under test.
 vi.mock('../gateway/saas/config.js', () => ({
   getSaasConfig: () => ({ nodeId: 'node-test', nodeToken: 'token-test' }),
 }))
@@ -612,93 +610,139 @@ function concat(chunks: Uint8Array[]): Uint8Array {
 }
 
 /**
- * Approving a device is the only local call that mints a persistent,
- * internet-reachable credential, so it does not rest on the api-token gate —
- * which by design does not stop a same-user process. These cover the two
- * barriers that replace it: the nonce, and the closed HTTP route.
+ * A pairing code lets in whoever reads it first, with no question asked
+ * afterwards. So it works once, and only this machine's own window makes one.
  */
-describe('device pairing approval', () => {
-  /** Drive a pairing to the 'pending' state the Approve button acts on. */
-  const claimPairing = (payload: ReturnType<typeof startRemotePairing>) => {
+describe('pairing with a code', () => {
+  const windowKey = 'k'.repeat(64)
+  const confirmed: string[] = []
+  let app: Hono
+
+  beforeEach(() => {
+    confirmed.length = 0
+    initOwnWindow(windowKey)
+    initRemoteE2EE({ storage, mode: 'required', onPairingConfirmed: (p) => confirmed.push(p.mobileFingerprint) })
+    app = new Hono()
+    app.route('/api/e2ee', remoteE2EERoutes())
+  })
+  afterEach(() => initOwnWindow(undefined))
+
+  const start = (headers: Record<string, string> = { [WINDOW_KEY_HEADER]: windowKey }) =>
+    app.request('/api/e2ee/pair/start', { method: 'POST', headers })
+
+  /** What a device does with a code it read. */
+  function scanner(code: RemotePairingQrPayload, deviceId: string = crypto.randomUUID()) {
     const device = createDeviceKeypair()
+    const fingerprint = fingerprintPublicKey(device.publicKey)
+    const key = derivePairingKey(base64ToBytes(code.pairingSecret), code.pairingId)
+    const headers = { [REMOTE_TUNNEL_HEADER]: '1', [PAIRING_HEADER]: REMOTE_E2EE_VERSION }
     const claim = {
-      deviceId: crypto.randomUUID(),
+      deviceId,
       deviceName: 'Test phone',
       platform: 'ios' as const,
       devicePublicKey: bytesToBase64(device.publicKey),
-      deviceFingerprint: fingerprintPublicKey(device.publicKey),
+      deviceFingerprint: fingerprint,
     }
-    const key = derivePairingKey(base64ToBytes(payload.pairingSecret), payload.pairingId)
-    claimRemotePairing({
-      pairingId: payload.pairingId,
-      envelope: seal(utf8(JSON.stringify(claim)), key, pairingAad(payload.pairingId, 'claim')),
-    })
-    return claim
+    return {
+      fingerprint,
+      deviceId,
+      claim: (sealKey = key) =>
+        app.request('/api/e2ee/pair/claim', {
+          method: 'POST',
+          headers: { ...headers, 'content-type': 'application/json' },
+          body: JSON.stringify({
+            pairingId: code.pairingId,
+            envelope: seal(utf8(JSON.stringify(claim)), sealKey, pairingAad(code.pairingId, 'claim')),
+          }),
+        }),
+      status: async () => {
+        const proof = seal(new Uint8Array(), key, pairingAad(code.pairingId, 'status-proof'))
+        const res = await app.request(`/api/e2ee/pair/status/${code.pairingId}`, {
+          headers: { ...headers, [E2EE_PROOF_HEADER]: JSON.stringify(proof) },
+        })
+        const answer = open(
+          decodeEnvelope(JSON.stringify(await res.json())),
+          key,
+          pairingAad(code.pairingId, 'status-response'),
+        )
+        return JSON.parse(new TextDecoder().decode(answer)) as RemotePairingStatus
+      },
+    }
   }
+  const session = async (code: RemotePairingQrPayload) =>
+    (await app.request(`/api/e2ee/pair/session/${code.pairingId}`)).json()
 
-  it('rejects an approval that does not carry the pairing nonce', () => {
-    initRemoteE2EE({ storage, mode: 'required', secureApprovalChannel: true })
-    const payload = startRemotePairing()
-    claimPairing(payload)
+  it('lets a device in as soon as it reads the code, and tells the host once', async () => {
+    const code = (await (await start()).json()) as RemotePairingQrPayload
+    const phone = scanner(code)
+    expect(await phone.status()).toEqual({ status: 'waiting' })
+    expect(await session(code)).toMatchObject({ status: 'waiting' })
 
-    expect(() => approveRemotePairing(payload.pairingId, 'not-the-nonce')).toThrow(/operon window/)
-    expect(() => approveRemotePairing(payload.pairingId, '')).toThrow(/operon window/)
-    // Still pending: a failed approval must not be a partial one.
-    expect(storage.getMobilePairingByNonce(payload.pairingId)?.status).toBe('pending')
-  })
-
-  it('confirms with the nonce and tells the host exactly once', () => {
-    const confirmed: string[] = []
-    initRemoteE2EE({
-      storage,
-      mode: 'required',
-      secureApprovalChannel: true,
-      onPairingConfirmed: (p) => confirmed.push(p.mobileFingerprint),
+    // Broker sees this answer: it says nothing about the outcome.
+    expect(await (await phone.claim()).json()).toEqual({ status: 'pending' })
+    expect(await phone.status()).toMatchObject({ status: 'confirmed', nodePublicKey: code.nodePublicKey })
+    expect(await session(code)).toMatchObject({
+      status: 'confirmed',
+      pairing: { mobileFingerprint: phone.fingerprint, mobileLabel: 'Test phone (ios)' },
     })
-    const payload = startRemotePairing()
-    const claim = claimPairing(payload)
-
-    const summary = approveRemotePairing(payload.pairingId, getPairingApprovalNonce(payload.pairingId)!)
-    expect(summary.status).toBe('confirmed')
-    expect(confirmed).toEqual([claim.deviceFingerprint])
+    expect(getConfirmedRemoteDeviceKeys(phone.deviceId, phone.fingerprint)).not.toBeNull()
+    // Its answer got lost, so it asks again.
+    expect((await phone.claim()).status).toBe(200)
+    expect(confirmed).toEqual([phone.fingerprint])
   })
 
-  it('never exposes the nonce through the pairing payload', () => {
-    initRemoteE2EE({ storage, mode: 'required', secureApprovalChannel: true })
-    const payload = startRemotePairing()
-    const nonce = getPairingApprovalNonce(payload.pairingId)
+  it('lets in no second device, and nobody without the code', async () => {
+    const code = (await (await start()).json()) as RemotePairingQrPayload
+    const guess = await scanner(code).claim(derivePairingKey(new Uint8Array(32), code.pairingId))
+    expect(guess.ok).toBe(false)
+    expect(confirmed).toEqual([])
 
-    expect(nonce).toBeTruthy()
-    expect(JSON.stringify(payload)).not.toContain(nonce!)
+    const phone = scanner(code)
+    await phone.claim()
+    // Neither another device, nor one that says it is the same but has other keys.
+    for (const other of [scanner(code), scanner(code, phone.deviceId)]) {
+      const refused = await other.claim()
+      expect(refused.status).toBe(409)
+      expect(await refused.json()).toMatchObject({ error: 'code_used' })
+      expect(getConfirmedRemoteDeviceKeys(other.deviceId, other.fingerprint)).toBeNull()
+    }
+    expect(confirmed).toEqual([phone.fingerprint])
+    expect(await phone.status()).toMatchObject({ status: 'confirmed' })
   })
 
-  it('closes the HTTP approve route when the host has a secure channel', async () => {
-    initRemoteE2EE({ storage, mode: 'required', secureApprovalChannel: true })
-    const payload = startRemotePairing()
-    claimPairing(payload)
-    expect(requiresSecureApproval()).toBe(true)
+  it('cancels a code, along with the device that had just used it', async () => {
+    const cancel = (code: RemotePairingQrPayload) =>
+      app.request(`/api/e2ee/pair/session/${code.pairingId}/reject`, { method: 'POST' })
+    const unused = (await (await start()).json()) as RemotePairingQrPayload
+    await cancel(unused)
+    expect(await (await scanner(unused).claim()).json()).toEqual({ status: 'expired' })
 
-    const app = new Hono()
-    app.route('/api/e2ee', remoteE2EERoutes())
-    const res = await app.request(`/api/e2ee/pair/session/${payload.pairingId}/approve`, { method: 'POST' })
-
-    expect(res.status).toBe(403)
-    expect(await res.json()).toEqual({ error: 'approval_requires_desktop_ui' })
-    expect(storage.getMobilePairingByNonce(payload.pairingId)?.status).toBe('pending')
+    const used = (await (await start()).json()) as RemotePairingQrPayload
+    const phone = scanner(used)
+    await phone.claim()
+    await cancel(used)
+    expect(getConfirmedRemoteDeviceKeys(phone.deviceId, phone.fingerprint)).toBeNull()
+    expect(await phone.status()).toEqual({ status: 'rejected' })
+    // It cannot use the code to get back in.
+    await phone.claim()
+    expect(getConfirmedRemoteDeviceKeys(phone.deviceId, phone.fingerprint)).toBeNull()
   })
 
-  it('keeps the HTTP route usable for headless hosts, which have no better channel', async () => {
-    initRemoteE2EE({ storage, mode: 'required', secureApprovalChannel: false })
-    const payload = startRemotePairing()
-    claimPairing(payload)
-    expect(requiresSecureApproval()).toBe(false)
+  it('gives a code to its own window only', async () => {
+    for (const key of [undefined, '', 'x'.repeat(64)]) {
+      const refused = await start(key === undefined ? {} : { [WINDOW_KEY_HEADER]: key })
+      expect(refused.status).toBe(403)
+      expect(await refused.json()).toMatchObject({ error: 'window_only' })
+    }
+    const remote = await start({ [WINDOW_KEY_HEADER]: windowKey, [REMOTE_TUNNEL_HEADER]: '1' })
+    expect(await remote.json()).toMatchObject({ error: 'local_only' })
+    expect((await start()).status).toBe(200)
+  })
 
-    const app = new Hono()
-    app.route('/api/e2ee', remoteE2EERoutes())
-    const res = await app.request(`/api/e2ee/pair/session/${payload.pairingId}/approve`, { method: 'POST' })
-
-    expect(res.status).toBe(200)
-    expect(storage.getMobilePairingByNonce(payload.pairingId)?.status).toBe('confirmed')
+  it('gives one to the terminal of a server without a window', async () => {
+    initOwnWindow(undefined)
+    expect((await start({})).status).toBe(200)
+    expect((await start({ [REMOTE_TUNNEL_HEADER]: '1' })).status).toBe(403)
   })
 })
 
@@ -765,13 +809,6 @@ class TestStorage implements StorageAdapter, MobilePairingStorageAdapter {
   }
   listMobilePairings(desktopId: string): MobilePairingRow[] {
     return this.pairings.filter((row) => row.desktopId === desktopId && row.status !== 'revoked')
-  }
-  confirmMobilePairing(nonce: string, confirmedAt: number): MobilePairingRow | null {
-    const row = this.getMobilePairingByNonce(nonce)
-    if (!row) return null
-    row.status = 'confirmed'
-    row.confirmedAt = confirmedAt
-    return row
   }
   setMobilePairingStatus(id: number, status: MobilePairingStatus, ts: number): void {
     const row = this.pairings.find((item) => item.id === id)

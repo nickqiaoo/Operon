@@ -122,6 +122,9 @@ describe('Local Network TLS listener', () => {
     expect((await request('/api/integrations/events/linear', valid, 'POST')).status).toBe(403)
     expect((await request('/api/e2ee/pair/start', pairing, 'POST')).status).toBe(403)
     expect((await request('/api/e2ee/pair/claim', pairing)).status).toBe(403)
+    // Asking with a number is for devices Broker has checked the sign-in of.
+    expect((await request('/api/e2ee/pair/request', pairing, 'POST')).status).toBe(403)
+    expect((await request('/api/e2ee/pair/request/id/reply', pairing, 'POST')).status).toBe(403)
     expect((await request('//bad/api/chat', valid)).status).toBe(400)
     expect(received).toEqual([])
     expect((await request('/api/e2ee/pair/claim', pairing, 'POST')).status).toBe(200)
@@ -288,6 +291,14 @@ describe('the direct listener', () => {
         })
       ).status,
     ).toBe(403)
+    // Asking with a number is for who Broker knows, a machine this one trusts included.
+    for (const nodeId of [stranger, peer]) {
+      for (const path of ['', '/id', '/id/reply']) {
+        const headers = { [E2EE_DEVICE_HEADER]: nodeId }
+        const init = path === '/id' ? { headers } : { method: 'POST', headers, body: '{}' }
+        expect((await fetch(`${base}/api/delegations/pair/request${path}`, init)).status).toBe(403)
+      }
+    }
     expect(received).toHaveLength(0)
   })
 

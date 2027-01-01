@@ -88,7 +88,8 @@ export function InstallPrompt() {
 
   return (
     <div
-      className="fixed inset-x-3 z-[70] rounded-xl border border-border/50 bg-popover/95 p-3 shadow-float backdrop-blur"
+      // Under dialogs and sheets (50): it covered the buttons at the bottom of one.
+      className="fixed inset-x-3 z-[49] rounded-xl border border-border/50 bg-popover/95 p-3 shadow-float backdrop-blur"
       // Sit above the bottom tab bar (≈3.5rem + its safe-area inset).
       style={{ bottom: 'calc(env(safe-area-inset-bottom) + 4rem)' }}
     >

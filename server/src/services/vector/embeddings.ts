@@ -38,15 +38,15 @@ export function updateEmbeddingConfig(config: Partial<EmbeddingConfig>): Embeddi
 
 /**
  * Generate embedding for text using local LLM. `query` is something being looked
- * for, `document` something stored; the model treats the two differently, and a
- * document may have a title. Returns null if not configured/enabled or on error.
+ * for, `document` something stored; the model treats the two differently.
+ * Returns null if not configured/enabled or on error.
  */
-export async function generateEmbedding(text: string, kind: EmbedKind, title?: string): Promise<number[] | null> {
+export async function generateEmbedding(text: string, kind: EmbedKind): Promise<number[] | null> {
   const config = getEmbeddingConfig()
   if (!config.enabled) return null
 
   try {
-    return await getLocalLLM().embed(text, kind, title)
+    return await getLocalLLM().embed(text, kind)
   } catch (err) {
     console.warn('[Embedding] Failed to generate:', err instanceof Error ? err.message : err)
     return null

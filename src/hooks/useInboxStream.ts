@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { subscribeEvents } from '@/lib/event-stream'
 import { applyInboxEventToUnread } from '@/lib/inbox-queries'
 import { applyChannelUnread, channelUnreadKey } from '@/lib/channel-queries'
+import { deviceRequestKeys } from '@/lib/device-request-queries'
 import { useInboxStore } from '@/stores/inbox-store'
 import type { InboxEvent } from '@/types/notification'
 
@@ -23,6 +24,10 @@ export function useInboxStream() {
           applyChannelUnread(queryClient, event.unread)
           return
         }
+        if (event.type === 'device_requests') {
+          void queryClient.invalidateQueries({ queryKey: deviceRequestKeys.all })
+          return
+        }
         applyEvent(event)
         applyInboxEventToUnread(queryClient, event)
         // `counts` is also the snapshot a reconnect opens with: whatever channel
@@ -30,6 +35,7 @@ export function useInboxStream() {
         if (event.type === 'counts' && dropped) {
           dropped = false
           void queryClient.invalidateQueries({ queryKey: channelUnreadKey })
+          void queryClient.invalidateQueries({ queryKey: deviceRequestKeys.all })
         }
       },
       onError: () => {

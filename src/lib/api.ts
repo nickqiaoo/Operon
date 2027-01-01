@@ -28,6 +28,7 @@ import {
   requestVia,
   transportFor,
   type ApiTransport,
+  windowKeyHeaders,
 } from './api-client.js'
 import { terminalClientFor } from './terminal-ws.js'
 import type { CronjobTask, CronjobUpsertInput, CronjobExecutionHistoryItem } from '@/types/cronjob'
@@ -88,6 +89,7 @@ import type {
 } from '@/types/integrations'
 import type { IMProviderCreateInput, IMProviderRecord, IMProviderUpdateInput, IMSourceMeta } from '@/types/im'
 import type { RemotePairingQrPayload, RemotePairingStatus } from '@shared/e2ee/protocol'
+import type { DeviceRequest, DeviceRequestApproval } from '@shared/e2ee/device-request'
 import type {
   BotChannel,
   BotHeartbeat,
@@ -224,30 +226,24 @@ type PermissionOutcome =
 
 export type { PermissionOutcome, PermissionOutcomeKind }
 
-export interface MemoryPageSummary {
-  /** "user" is the page about the user; any other page is named after what it is about. */
-  slug: string
-  /** What the page is for, in one line. Empty when nobody said. */
-  about: string
-  updated_at: number
-  /** The folder this page is in. A page other pages are in holds no facts of its own. */
-  parent: string | null
-  facts: number
-}
-
 /** What a fact says, or said. */
 interface MemoryStatement {
   id: number
   text: string
   reason: string | null
-  /** The day it became true (midnight UTC), null when unknown. */
-  since: number | null
+  /** When the conversation said it. */
+  learned_at: number
 }
 
 export interface MemoryFact extends MemoryStatement {
-  page: string
-  /** What it said before, oldest first. `until` is the day it stopped being true. */
-  past: Array<MemoryStatement & { until: number | null }>
+  /** A preference is told to every conversation it applies to; a fact is found by searching. */
+  kind: 'preference' | 'fact'
+  /** The one project a preference is for; null for everywhere. */
+  project: { path: string; name: string } | null
+  /** To look through memory by. "user" is the person using the app. */
+  tags: string[]
+  /** What led to it, the earliest first. */
+  past: MemoryStatement[]
 }
 
 export interface MemoryMaintenanceConfig {
@@ -416,6 +412,12 @@ export function createApi(transport: ApiTransport) {
     return request<T>(path, { method: 'POST', body: JSON.stringify(body), signal })
   }
 
+  /** What lets another device or computer in, which this computer takes from its own window only. */
+  async function postFromWindow<T>(path: string, body: unknown): Promise<T> {
+    const headers = transport.nodeId === undefined ? await windowKeyHeaders() : {}
+    return request<T>(path, { method: 'POST', body: JSON.stringify(body), headers })
+  }
+
   function put<T>(path: string, body: unknown): Promise<T> {
     return request<T>(path, { method: 'PUT', body: JSON.stringify(body) })
   }
@@ -545,13 +547,14 @@ export function createApi(transport: ApiTransport) {
     /** Machines this one is paired with (and those it revoked). */
     machinePeers: () => get<{ peers: MachinePeer[] }>('/delegations/local/peers'),
     /** Show a new pairing code, replacing any shown before. */
-    startMachinePairing: () => post<MachinePairingCode>('/delegations/local/pair/code', {}),
+    startMachinePairing: () => postFromWindow<MachinePairingCode>('/delegations/local/pair/code', {}),
     machinePairingStatus: () => get<MachinePairingCodeStatus>('/delegations/local/pair/code'),
     cancelMachinePairing: () => del<{ ok: true }>('/delegations/local/pair/code'),
     /** Enter the code another machine shows. */
-    joinMachinePairing: (code: string) => post<{ peer: MachinePeer }>('/delegations/local/pair/join', { code }),
+    joinMachinePairing: (code: string) =>
+      postFromWindow<{ peer: MachinePeer }>('/delegations/local/pair/join', { code }),
     /** A code for a server to join the account and pair with this machine (`operon node join`). Also shows a pairing code. */
-    startNodeEnrollment: () => post<MachinePairingCode>('/delegations/local/enroll/code', {}),
+    startNodeEnrollment: () => postFromWindow<MachinePairingCode>('/delegations/local/enroll/code', {}),
     revokeMachinePeer: (nodeId: string) =>
       post<{ peer: MachinePeer }>(`/delegations/local/peers/${encodeURIComponent(nodeId)}/revoke`, {}),
     /** Direct connections to paired machines over Tailscale. `probe` checks each machine's route now. */
@@ -860,9 +863,7 @@ export function createApi(transport: ApiTransport) {
     embeddingDownload: () => post<{ started: boolean }>('/embedding/download', {}),
 
     // --- Memory (HTTP) ---
-    memoryList: () => get<MemoryPageSummary[]>('/memory/pages'),
-    memoryGet: (slug: string) => get<{ facts: MemoryFact[] }>(`/memory/pages/${encodeURIComponent(slug)}`),
-    memoryDeletePage: (slug: string) => del<{ success: boolean }>(`/memory/pages/${encodeURIComponent(slug)}`),
+    memoryFacts: () => get<MemoryFact[]>('/memory/facts'),
     memoryDeleteFact: (id: number) => del<{ success: boolean }>(`/memory/facts/${id}`),
     memorySearch: (query: string) => post<MemoryFact[]>('/memory/search', { query }),
 
@@ -1215,20 +1216,18 @@ export function createApi(transport: ApiTransport) {
         label,
       }),
     saasLogout: () => post<{ success: boolean }>('/saas/logout', {}),
-    remoteE2eePairStart: () => post<RemotePairingQrPayload>('/e2ee/pair/start', {}),
+    remoteE2eePairStart: () => postFromWindow<RemotePairingQrPayload>('/e2ee/pair/start', {}),
     remoteE2eePairSession: (pairingId: string) =>
       get<{ status: RemotePairingStatus['status']; expiresAt?: number; pairing?: MobilePairingSummary }>(
         `/e2ee/pair/session/${encodeURIComponent(pairingId)}`,
       ),
-    // IPC first: in the desktop app the HTTP route answers 403, because approving
-    // a device mints a persistent, internet-reachable credential and the api-token
-    // gate does not stop a same-user process. The HTTP call is the fallback for
-    // headless/browser hosts, which have no channel an attacker could not use too.
-    remoteE2eePairApprove: (pairingId: string): Promise<MobilePairingSummary> =>
-      window.electronAPI?.approveRemotePairing?.(pairingId) ??
-      post<MobilePairingSummary>(`/e2ee/pair/session/${encodeURIComponent(pairingId)}/approve`, {}),
     remoteE2eePairReject: (pairingId: string) =>
       post<{ ok: true }>(`/e2ee/pair/session/${encodeURIComponent(pairingId)}/reject`, {}),
+    deviceRequests: () => get<{ requests: DeviceRequest[] }>('/e2ee/requests'),
+    /** From this computer's own window, or from a phone or browser paired with the machine. */
+    approveDeviceRequest: (id: string, code: string) =>
+      postFromWindow<DeviceRequestApproval>(`/e2ee/requests/${encodeURIComponent(id)}/approve`, { code }),
+    declineDeviceRequest: (id: string) => post<{ ok: true }>(`/e2ee/requests/${encodeURIComponent(id)}/decline`, {}),
     remoteE2eeDevices: () => get<{ devices: MobilePairingSummary[] }>('/e2ee/devices'),
     remoteE2eeRevokeDevice: (id: number) => del<{ ok: true }>(`/e2ee/devices/${id}`),
 

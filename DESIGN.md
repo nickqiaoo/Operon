@@ -254,7 +254,7 @@
 
 **M6 改动行数用彩色**：`text-diff-add` / `text-diff-remove`，系统控件里也一样；是 0 的那一边不显示。
 
-**M7 长按按钮和列表行不会选中文字**（`globals.css` 统一处理）。正文、代码和消息可以选。
+**M7 长按按钮和列表行不会选中文字**（`globals.css` 统一处理）。正文、代码和消息可以选。例外是 Bot 对话的气泡：长按弹出 Copy / Select text 菜单（`MessageMenu`），要选一段话走 Select text 打开的面板。
 
 **M8 Android 和浏览器没有这些系统控件，用网页版。** 上面的组件会自己切换，页面里不写平台判断。网页自己画的浮动控件用 `liquid-glass`，M1、M2 照样适用。
 

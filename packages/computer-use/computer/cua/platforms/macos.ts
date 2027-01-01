@@ -1,4 +1,4 @@
-import type { CuaPlatform } from './platform.ts'
+import { pickWindow, type CuaPlatform } from './platform.ts'
 
 /** The actions the driver waits after. */
 const WAITED_FOR = new Set(['click', 'type_text', 'press_key', 'scroll', 'set_value', 'drag'])
@@ -9,6 +9,7 @@ export const macos: CuaPlatform = {
   name: 'darwin',
   screenshotArgs: { screenshot_format: 'jpeg' },
   identify: (app) => app,
+  pickWindow,
 
   /**
    * An action returns as soon as its input is delivered. The wait for the UI to

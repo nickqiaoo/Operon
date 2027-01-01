@@ -3,8 +3,11 @@ import { CoordinatorService } from '../services/coordinator/service.js'
 import { localCatalog, mirrorLink, revokeMirror } from '../services/coordinator/remote.js'
 import { selfNodeId } from '../services/local-identity.js'
 import { dispatch, workAction } from './coordinators.js'
+import { deviceRequestRoutes } from './device-requests.js'
+import { DeviceRequestError, type MachineAskEvent } from '@shared/e2ee/device-request'
 import { hostname } from 'node:os'
 import { Hono, type Context } from 'hono'
+import { streamSSE } from 'hono/streaming'
 import { z } from 'zod'
 import {
   DELEGATION_NODE_ID,
@@ -30,8 +33,10 @@ import {
 import { receiveAgentEvent } from '../services/remote-agents.js'
 import {
   answerPairingClaim,
+  askMachine,
   cancelPairingCode,
   joinWithPairingCode,
+  machineAsker,
   pairingCodeStatus,
   receivePeerSync,
   schedulePeerSync,
@@ -47,6 +52,7 @@ import {
   setPeerMode,
 } from '../services/direct-link.js'
 import { offerDeviceIntroduction } from '../services/remote-e2ee.js'
+import { ownWindowOnly } from '../services/own-window.js'
 import { startSaasRuntime, stopSaasRuntime } from '../services/saas-runtime.js'
 import { trustedDelegationTunnel } from '../services/delegation-tunnel.js'
 import {
@@ -345,6 +351,15 @@ export function delegationRoutes(host: DelegationHost, store?: CoordinatorStore)
     const answer = answerPairingClaim(from.id, await c.req.json())
     return c.json(answer.body, answer.status)
   })
+  // Or asks with a number, over Broker. Answered like a phone's request (routes/remote-e2ee.ts).
+  app.use('/pair/request/*', async (c, next) => {
+    source(c)
+    await next()
+  })
+  app.route(
+    '/pair/request',
+    deviceRequestRoutes((c, claim) => machineAsker(source(c).id, claim)),
+  )
   app.post('/peers/sync', async (c) => {
     const from = source(c)
     return c.json(receivePeerSync(from.id, await c.req.json()))
@@ -366,12 +381,9 @@ export function delegationRoutes(host: DelegationHost, store?: CoordinatorStore)
     return c.json({ enabled, recent: host.recent() })
   })
   app.get('/local/machines', async (c) => c.json({ machines: await listDelegationNodes() }))
-  // Pairing is done by someone at both machines, so only from this machine's own window.
   app.get('/local/peers', (c) => c.json({ peers: listMachinePeers() }))
-  app.post('/local/pair/code', (c) => {
-    onThisMachine(c)
-    return c.json(startPairingCode())
-  })
+  // `ownWindowOnly`: all that makes this machine and another trust each other.
+  app.post('/local/pair/code', ownWindowOnly, (c) => c.json(startPairingCode()))
   app.get('/local/pair/code', (c) => {
     onThisMachine(c)
     return c.json(pairingCodeStatus())
@@ -381,19 +393,32 @@ export function delegationRoutes(host: DelegationHost, store?: CoordinatorStore)
     cancelPairingCode()
     return c.json({ ok: true })
   })
-  app.post('/local/pair/join', async (c) => {
-    onThisMachine(c)
+  app.post('/local/pair/join', ownWindowOnly, async (c) => {
     const { code } = z.object({ code: z.string().trim().min(1).max(64) }).parse(await c.req.json())
     return c.json({ peer: await joinWithPairingCode(code) })
   })
+  // The number, then how it ended. Asking lasts as long as the window listens.
+  app.post('/local/pair/ask', ownWindowOnly, async (c) => {
+    const target = z.object({ nodeId }).parse(await c.req.json()).nodeId
+    return streamSSE(c, async (stream) => {
+      const closed = new AbortController()
+      stream.onAbort(() => closed.abort())
+      const say = (event: MachineAskEvent) => stream.writeSSE({ data: JSON.stringify(event) })
+      try {
+        const peer = await askMachine(target, {
+          signal: closed.signal,
+          onCode: (code) => void say({ code }).catch(() => undefined),
+        })
+        await say({ peer })
+      } catch (error) {
+        if (!closed.signal.aborted) await say({ failed: error instanceof DeviceRequestError ? error.reason : 'failed' })
+      }
+    })
+  })
   // Adding a server with no browser (see node-enrollment.ts). The desktop asks for
   // the code; the server redeems it, driven by `operon node join` over loopback.
-  app.post('/local/enroll/code', async (c) => {
-    onThisMachine(c)
-    return c.json(await createNodeEnrollmentCode())
-  })
-  app.post('/local/enroll/join', async (c) => {
-    onThisMachine(c)
+  app.post('/local/enroll/code', ownWindowOnly, async (c) => c.json(await createNodeEnrollmentCode()))
+  app.post('/local/enroll/join', ownWindowOnly, async (c) => {
     const body = z
       .object({ code: z.string().trim().min(1).max(128), label: z.string().trim().max(80).optional() })
       .parse(await c.req.json())

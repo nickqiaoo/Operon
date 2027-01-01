@@ -1,5 +1,6 @@
 import type { UIMessage } from 'ai'
 import type { SshEnvironmentRef } from '@shared/ssh-environment'
+import { WINDOW_KEY_HEADER } from '@shared/e2ee/protocol'
 import type {
   Agent,
   CreateAgentInput,
@@ -90,6 +91,17 @@ export async function getBaseUrl(): Promise<string> {
 export function apiAuthHeaders(): Record<string, string> {
   if (__APP_TARGET__ === 'web' || !_apiToken) return {}
   return { 'x-operon-token': _apiToken }
+}
+
+/**
+ * Proof that a call comes from this computer's own Operon window, which alone may
+ * connect other devices to it (server/src/services/own-window.ts). Add it to
+ * those calls only, and only on their way to this computer's server: never to
+ * all requests, and never to what another machine gets to see.
+ */
+export async function windowKeyHeaders(): Promise<Record<string, string>> {
+  const key = await window.electronAPI?.getWindowKey?.()
+  return key ? { [WINDOW_KEY_HEADER]: key } : {}
 }
 
 /**

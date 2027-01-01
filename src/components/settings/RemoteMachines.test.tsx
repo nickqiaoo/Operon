@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { IntlProvider } from 'react-intl'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MachinePairingCodeStatus, MachinePeer } from '@shared/delegations'
+import { DeviceRequestError } from '@shared/e2ee/device-request'
 
 const peer = (nodeId: string, extra: Partial<MachinePeer> = {}): MachinePeer => ({
   nodeId,
@@ -31,6 +32,10 @@ vi.mock('@/lib/chat-api-context', () => ({
   useChatNodeId: () => undefined,
 }))
 
+type Ask = { nodeId: string; signal: AbortSignal; onCode: (code: string) => void }
+const askMachine = vi.hoisted(() => vi.fn<(input: Ask) => Promise<MachinePeer>>())
+vi.mock('@/lib/ask-machine', () => ({ askMachine }))
+
 const { RemoteMachines } = await import('./RemoteMachines')
 
 let root: Root
@@ -39,6 +44,8 @@ let codeStatus: MachinePairingCodeStatus
 
 beforeAll(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+  // Browsers return a promise, which must not end up as an effect's cleanup.
+  Object.assign(Element.prototype, { scrollIntoView: async () => {} })
 })
 
 beforeEach(() => {
@@ -54,8 +61,8 @@ beforeEach(() => {
   api.delegationMachines.mockResolvedValue({
     machines: [
       { nodeId: 'a'.repeat(32), label: 'Mini', online: true, current: true },
-      { nodeId: 'f'.repeat(32), label: 'Office', online: true, current: false, paired: false },
-      { nodeId: 'b'.repeat(32), label: 'Studio', online: true, current: false, paired: true },
+      { nodeId: 'f'.repeat(32), label: 'Office.local', online: true, current: false, paired: false, askable: true },
+      { nodeId: 'b'.repeat(32), label: 'Studio', online: true, current: false, paired: true, askable: true },
     ],
   })
   api.startMachinePairing.mockResolvedValue({ code: 'ABCD-EFGH-JKMN-PQRS', expiresAt: Date.now() + 300_000 })
@@ -104,6 +111,12 @@ describe('RemoteMachines', () => {
     // The revoked machine is not listed, and only paired machines can be unpaired.
     expect(container.textContent).not.toContain('dddddddd')
     expect(button('Unpair Office')).toBeUndefined()
+    // Only one that can be asked and is not paired yet can be connected to.
+    expect([...container.querySelectorAll('li button')].map((item) => item.getAttribute('aria-label'))).toEqual([
+      'Unpair Studio',
+      'Unpair cccccccc',
+      'Connect to Office',
+    ])
   })
 
   it('shows a code, and says so when the other machine used it', async () => {
@@ -130,6 +143,56 @@ describe('RemoteMachines', () => {
     await settle()
     expect(api.joinMachinePairing).toHaveBeenCalledWith('abcd efgh jkmn pqrs')
     await vi.waitFor(() => expect(container.textContent).toContain('Paired with Laptop.'))
+  })
+
+  describe('connecting to a machine with a number', () => {
+    let answer: { resolve: (peer: MachinePeer) => void; reject: (error: Error) => void }
+    const number = () => container.querySelector('[data-testid="device-request-code"]')?.textContent
+    beforeEach(async () => {
+      askMachine.mockImplementation(() => new Promise((resolve, reject) => (answer = { resolve, reject })))
+      await vi.waitFor(() => expect(button('Connect to Office')).toBeTruthy())
+      await act(async () => button('Connect to Office')!.click())
+    })
+
+    it('shows the number to type there, and says when it was', async () => {
+      const [{ nodeId, onCode }] = askMachine.mock.calls[0]
+      expect(nodeId).toBe('f'.repeat(32))
+      await act(async () => onCode('004217'))
+      expect(number()).toBe('004 217')
+      expect(container.textContent).toContain('your other machines can open and control this one')
+      expect(button('Connect to Office')).toBeUndefined()
+
+      api.machinePeers.mockResolvedValue({ peers: [peer('f'.repeat(32))] })
+      await act(async () => answer.resolve(peer('f'.repeat(32), { label: 'Office' })))
+      expect(container.textContent).toContain('Paired with Office.')
+      await vi.waitFor(() => expect(button('Unpair Office.local')).toBeTruthy())
+      expect(number()).toBeUndefined()
+    })
+
+    it('says why it stopped, and can ask again', async () => {
+      await act(async () => answer.reject(new DeviceRequestError('declined')))
+      expect(container.querySelector('[role="alert"]')?.textContent).toContain('The request to use Office was denied')
+      await act(async () => button('Ask again')!.click())
+      expect(askMachine).toHaveBeenCalledTimes(2)
+    })
+
+    it('takes a pairing code where the other machine cannot be asked', async () => {
+      await act(async () => answer.reject(new DeviceRequestError('unavailable')))
+      expect(container.querySelector('input[aria-label="Pairing code"]')).not.toBeNull()
+    })
+
+    it('stops asking when it is cancelled', async () => {
+      await act(async () => button('Cancel')!.click())
+      expect(askMachine.mock.calls[0][0].signal.aborted).toBe(true)
+      expect(button('Connect to Office')).toBeTruthy()
+    })
+
+    it('stops asking when a code is shown instead', async () => {
+      await act(async () => button('Show code')!.click())
+      await vi.waitFor(() => expect(container.querySelector('[aria-label="Pairing code"]')).toBeTruthy())
+      expect(askMachine.mock.calls[0][0].signal.aborted).toBe(true)
+      expect(button('Connect to Office')!.disabled).toBe(true)
+    })
   })
 
   it('unpairs a machine', async () => {

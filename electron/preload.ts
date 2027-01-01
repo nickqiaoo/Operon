@@ -2,7 +2,6 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { OpenInIdeRequest, OpenInIdeResult } from '../src/types/open-in-ide.ts'
 import type { OpenWithApp, OpenWithRequest, OpenWithResult } from '../src/types/open-with.ts'
 import type { LocalServerProbe } from '../src/types/local-server.ts'
-import type { MobilePairingSummary } from '../src/types/mobile.ts'
 import type { DesktopNotification, TrayCommand } from '../src/types/tray.ts'
 import type { AppCsp } from '../shared/mcp-apps.ts'
 
@@ -12,6 +11,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Startup api token for the local server; null when auth is disabled.
   getServerToken: () => ipcRenderer.invoke('server:get-token'),
+
+  // What lets this window, and no other program here, connect other devices to this computer.
+  getWindowKey: (): Promise<string | null> => ipcRenderer.invoke('server:get-window-key'),
 
   readRemoteAttachment: (url: string, kind: 'image' | 'text') =>
     ipcRenderer.invoke('attachment:read-remote', url, kind),
@@ -87,12 +89,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
     return () => ipcRenderer.removeListener('tray:command', listener)
   },
   takePendingTrayCommand: () => ipcRenderer.invoke('tray:take-pending-command') as Promise<TrayCommand | null>,
-
-  // Device-pairing approval. Routed over IPC rather than the local HTTP server
-  // on purpose: approving a device mints a persistent, internet-reachable
-  // credential, and the api-token gate does not stop a same-user process.
-  approveRemotePairing: (pairingId: string): Promise<MobilePairingSummary> =>
-    ipcRenderer.invoke('e2ee:approve-pairing', pairingId),
 
   // Notifications
   showNotification: (payload: DesktopNotification) => ipcRenderer.invoke('notification:show', payload),

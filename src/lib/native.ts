@@ -186,6 +186,8 @@ export interface NativeShellFeatures {
   shareText?: boolean
   pageTransition?: boolean
   floatingControls?: boolean
+  /** `armMessageMenu` and `copyText` (iOS). */
+  messageMenu?: boolean
 }
 
 export interface NativeAgentSheet {
@@ -326,6 +328,24 @@ export interface NativeShellPlugin {
   addListener(eventName: 'inboxSheetDismissed', listener: () => void): Promise<PluginListenerHandle>
   /** The optional popover anchor is relative to the WebView's visible bounds. */
   shareText(options: { text: string; x?: number; y?: number }): Promise<void>
+  /**
+   * The finger is on a message: if it stays, the system context menu lifts
+   * `rect` (CSS pixels, as on screen) off the page with these actions. Resolves
+   * with the picked one, or null once it is clear there is none. iOS only, see
+   * {@link NativeShellFeatures.messageMenu}.
+   */
+  armMessageMenu(options: {
+    x: number
+    y: number
+    width: number
+    height: number
+    radius: number
+    items: { id: string; title: string; symbol?: string }[]
+  }): Promise<{ id: string | null }>
+  /** The finger lifted or moved on. A menu already open stays. */
+  disarmMessageMenu(): Promise<void>
+  /** For a copy the page did not get a tap for (WebKit refuses `navigator.clipboard` then). */
+  copyText(options: { text: string }): Promise<void>
   /** System alert with one text field. `value` is null on cancel or empty input. */
   promptText(options: {
     title: string

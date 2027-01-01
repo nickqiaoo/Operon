@@ -1,61 +1,78 @@
 /**
  * Memory types.
  *
- * Memory is a set of facts. A fact is one thing that is true now; when it changes,
- * what it said before becomes part of its past. Pages only group facts.
+ * Memory is a flat list of facts. A fact is one thing that is true now. When it changes,
+ * the new statement is a fact of its own, and the old one names it as what took its place:
+ * the two are linked, nothing is worked out from dates. Tags are for looking through memory
+ * by topic: a fact may have several, or none, and a search does not go by them.
  */
 
-/** The one page about the user themselves. Every other page is about something else. */
-export const USER_SLUG = 'user'
+/** The tag for the person themselves. What has it is told to every conversation. */
+export const USER_TAG = 'user'
 
 /** How a fact says which conversation it came from. */
 export function chatMemorySource(chatId: number): string {
   return `chat:${chatId}`
 }
 
-export interface MemoryPage {
-  slug: string
-  /** What the page is for, in one line. Empty when nobody said. */
-  about: string
-  updated_at: number
-  /** The folder this page is in, or null. One level only. A page with pages in it is a folder and holds no facts. */
-  parent: string | null
+export function chatOfMemorySource(source: string): number | null {
+  const id = /^chat:(\d+)$/.exec(source)?.[1]
+  return id ? Number(id) : null
 }
 
-/** A page in a listing, with how many facts it holds. */
-export interface MemoryPageSummary extends MemoryPage {
+/**
+ * 'preference': how the user wants things done. Told to every conversation it applies to,
+ * which goes by it. 'fact': anything else, found by searching.
+ */
+export type MemoryKind = 'preference' | 'fact'
+
+/** A project a preference may be for. */
+export interface MemoryProject {
+  /** Its root folder. Outlives the entry in the project list, which may be removed and added again. */
+  path: string
+  name: string
+}
+
+export interface MemoryTag {
+  id: number
+  name: string
+  /** How many facts have it. */
   facts: number
 }
 
 /** What a fact says, or said. */
 interface FactStatement {
+  id: number
   text: string
   /** Why it is so, or why it changed to this: ideally the user's own words. */
   reason: string | null
   /** Where it was written from, e.g. "chat:123". */
   source: string | null
-  /** The day it became true (epoch ms). NULL = unknown. */
-  since: number | null
+  /**
+   * When the conversation said it (epoch ms), which may be long before it was written down.
+   * A day the fact itself is about is in its text.
+   */
+  learned_at: number
 }
 
+/** A fact that holds now. */
 export interface MemoryFact extends FactStatement {
-  id: number
-  page: string
-  created_at: number
-  updated_at: number
+  kind: MemoryKind
+  /** For a preference: the one project it is for. NULL = everywhere. */
+  project: MemoryProject | null
+  tags: string[]
 }
 
-/** What a fact said before it changed. */
+/** A fact that no longer holds. */
 export interface PastStatement extends FactStatement {
-  id: number
-  fact_id: number
-  /** The day it stopped being true. NULL = unknown. */
-  until: number | null
-  /** Why it was replaced: the reason of what came after it. */
+  /** What took its place: a fact that holds now, or one that had its own turn in between. */
+  replaced_by: number
+  /** When that was learned, and why it is so. */
+  replaced_at: number
   replaced_because: string | null
 }
 
-/** A fact with everything it said before, oldest first. */
+/** A fact with everything that led to it, the earliest first. */
 export interface MemoryFactHistory extends MemoryFact {
   past: PastStatement[]
 }
@@ -76,7 +93,12 @@ export interface MemoryFactHit {
 /** What a write says. */
 export interface FactInput {
   text: string
+  kind?: MemoryKind
+  /** Root path of the one project a preference is for. */
+  project?: string | null
+  tags?: string[]
   reason?: string
   source?: string
-  since?: number
+  /** When the conversation said it. Now, when left out. */
+  learned_at?: number
 }

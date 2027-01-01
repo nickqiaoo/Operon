@@ -1,13 +1,13 @@
 import type { MemoryMaintenanceStorageAdapter } from '../../storage/interface.js'
 import { createMaintenanceLogger } from './logger.js'
-import { loadMessagesAfter } from './transcript.js'
+import { loadMessagesAfter, saidAt } from './transcript.js'
 import { compactTranscript, estimateTokens } from './compactor.js'
 import { chunkTranscript, type TranscriptChunk } from './chunking.js'
 import { runHeadlessMemoryAgent, type HeadlessRunParams, type HeadlessRunResult } from './headless.js'
-import { setExtractionSource } from './extraction-source.js'
+import { setExtraction, type Extraction } from './extraction-source.js'
 import { isAssistantMessageRunning } from '../ai/persistence.js'
 import { MemoryService } from '../memory/index.js'
-import { EXTRACTION_PROMPT } from '../memory/prompts.js'
+import { extractionPrompt } from '../memory/prompts.js'
 import { chatMemorySource, type MemoryFact } from '../memory/types.js'
 
 const logger = createMaintenanceLogger('memory-extractor')
@@ -137,25 +137,29 @@ export async function runExtractor(
         logger.info(`extract chat=${candidate.chatId} chunk lastIdx=${chunk.lastSourceIndex} tokens≈${tokens}`)
 
         const source = chatMemorySource(candidate.chatId)
-        const { result, written } = await extractChunk(source, {
-          providerId: opts.providerId,
-          cwd: opts.cwd,
-          modelId: opts.modelId,
-          systemPrompt: EXTRACTION_PROMPT,
-          messages: [
-            {
-              role: 'user',
-              content: serializeTranscript(chunk, {
-                conversationDate: candidate.updatedAt,
-                title: candidate.title,
-                projectName: candidate.projectName,
-                workspacePath: candidate.workspacePath,
-                recorded: listRecorded(source),
-              }),
-            },
-          ],
-          signal: opts.signal,
-        })
+        const learnedAt = saidAt(raw, chunk.lastSourceIndex) ?? candidate.updatedAt
+        const { result, written } = await extractChunk(
+          { source, learnedAt },
+          {
+            providerId: opts.providerId,
+            cwd: opts.cwd,
+            modelId: opts.modelId,
+            systemPrompt: extractionPrompt(projectOf(candidate.chatId)),
+            messages: [
+              {
+                role: 'user',
+                content: serializeTranscript(chunk, {
+                  conversationDate: learnedAt,
+                  title: candidate.title,
+                  projectName: candidate.projectName,
+                  workspacePath: candidate.workspacePath,
+                  recorded: listRecorded(source),
+                }),
+              },
+            ],
+            signal: opts.signal,
+          },
+        )
 
         stats.chunksProcessed += 1
         stats.memoriesWritten += written
@@ -188,31 +192,39 @@ export async function runExtractor(
 }
 
 /**
- * Run one chunk with `source` registered as the conversation being read (the
- * memory MCP route tags the extractor's writes with it), then count the facts the
- * chunk wrote or changed. Never inferred from the tool stream: providers name MCP
- * tools differently and some report no tool result at all.
+ * Run one chunk registered as what is being read (the memory MCP route tags the
+ * extractor's writes with it), then count the facts the chunk wrote. Never inferred
+ * from the tool stream: providers name MCP tools differently and some report no tool
+ * result at all.
  */
 async function extractChunk(
-  source: string,
+  extraction: Extraction,
   params: HeadlessRunParams,
 ): Promise<{ result: HeadlessRunResult; written: number }> {
-  const startedAt = Date.now()
-  setExtractionSource(source)
+  const before = countWritten(extraction.source)
+  setExtraction(extraction)
   try {
     const result = await runHeadlessMemoryAgent(params)
-    return { result, written: countWrites(source, startedAt) }
+    return { result, written: countWritten(extraction.source) - before }
   } finally {
-    setExtractionSource(null)
+    setExtraction(null)
   }
 }
 
-function countWrites(source: string, since: number): number {
+function countWritten(source: string): number {
   try {
-    return MemoryService.getInstance().getEngine().listFactsBySource(source, since).length
+    return MemoryService.getInstance().getEngine().countWrittenBy(source)
   } catch {
     // No memory service means the memory MCP server could not have written either.
     return 0
+  }
+}
+
+function projectOf(chatId: number): string | null {
+  try {
+    return MemoryService.getInstance().getEngine().projectOfChat(chatId)
+  } catch {
+    return null
   }
 }
 
@@ -269,7 +281,7 @@ export function serializeTranscript(chunk: TranscriptChunk, ctx: TranscriptConte
   if (ctx.recorded && ctx.recorded.length > 0) {
     lines.push('')
     lines.push('Already in memory from this chat. Write only what is missing here or has changed since:')
-    for (const fact of ctx.recorded) lines.push(`- #${fact.id} ${fact.page}: ${fact.text}`)
+    for (const fact of ctx.recorded) lines.push(`- #${fact.id} ${fact.text}`)
   }
   lines.push('')
   lines.push('<transcript>')
@@ -294,7 +306,7 @@ export function serializeTranscript(chunk: TranscriptChunk, ctx: TranscriptConte
   lines.push('</transcript>')
   lines.push('')
   lines.push(
-    'Now extract. Call memory_search / memory_write as needed, then stop. Produce no assistant text — there is no user to address.',
+    'Now extract. Call memory_write as needed, then stop. Produce no assistant text — there is no user to address.',
   )
   return lines.join('\n')
 }

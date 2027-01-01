@@ -31,7 +31,8 @@ const WordsMarkdown = lazy(() => import('./words-message-markdown'))
 
 export const RichMarkdown = memo(function RichMarkdown(props: RichMarkdownProps) {
   return (
-    <Suspense>
+    // The marker tells a transcript row its height is not the real one yet (MessagesList).
+    <Suspense fallback={<span hidden data-markdown-pending="" />}>
       <WordsMarkdown {...props} />
     </Suspense>
   )

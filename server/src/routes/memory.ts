@@ -22,18 +22,7 @@ export function memoryRoutes() {
     return next()
   })
 
-  router.get('/pages', (c) => c.json(c.get('engine').listPages()))
-
-  router.get('/pages/:slug', (c) => {
-    const page = c.get('engine').getPage(c.req.param('slug'))
-    if (!page) return c.json({ error: 'Not found' }, 404)
-    return c.json({ ...page, facts: c.get('engine').listPageFacts(page.slug) })
-  })
-
-  router.delete('/pages/:slug', (c) => {
-    if (!c.get('engine').deletePage(c.req.param('slug'))) return c.json({ error: 'Not found' }, 404)
-    return c.json({ success: true })
-  })
+  router.get('/facts', (c) => c.json(c.get('engine').listFactHistories()))
 
   router.delete('/facts/:id', (c) => {
     if (!c.get('engine').deleteFact(Number(c.req.param('id')))) return c.json({ error: 'Not found' }, 404)

@@ -17,6 +17,8 @@ export interface DelegationMachine {
   current: boolean
   /** Paired with this machine (see `MachinePeer`): only then can the two reach each other. */
   paired?: boolean
+  /** Signed in and connected to Broker, so it can be asked to pair (`MACHINE_REQUEST_PATH`). */
+  askable?: boolean
   /** Reported hardware/OS kind; absent for older machines (UI falls back to hostname). */
   device?: MachineDevice
 }
@@ -239,12 +241,16 @@ export function isTailnetIPv4(host: string): boolean {
  */
 export const MACHINE_PAIR_CLAIM_PATH = '/api/delegations/pair/claim'
 
-/** What each side of a pairing tells the other, sealed under the code's key. */
-export interface MachinePairHello {
+/** What a machine tells another it is pairing with. */
+export interface MachineIdentity {
   nodeId: string
   /** Base64 X25519 delegation public key. */
   publicKey: string
   label: string
+}
+
+/** With a code, sealed under the code's key. */
+export interface MachinePairHello extends MachineIdentity {
   /** The claimer's random challenge; the answer echoes it back. */
   challenge: string
 }

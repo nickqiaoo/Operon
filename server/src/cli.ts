@@ -145,12 +145,11 @@ function flag(args: string[], name: string): string | undefined {
   return value
 }
 
-/** False for anything but a yes. Rejects with an AbortError when `signal` fires first. */
-async function confirm(question: string, signal?: AbortSignal): Promise<boolean> {
+/** False for anything but a yes. */
+async function confirm(question: string): Promise<boolean> {
   const terminal = createInterface({ input: process.stdin, output: process.stdout })
   try {
-    const answer = await (signal ? terminal.question(question, { signal }) : terminal.question(question))
-    return /^y(es)?$/i.test(answer.trim())
+    return /^y(es)?$/i.test((await terminal.question(question)).trim())
   } finally {
     terminal.close()
   }
@@ -333,46 +332,31 @@ async function pairDevice(): Promise<void> {
   if (!process.stdin.isTTY) throw new CliError('Device pairing needs an interactive terminal. Over SSH, use `ssh -t`.')
   const code = await call<RemotePairingQrPayload>('POST', '/e2ee/pair/start')
   const session = `/e2ee/pair/session/${encodeURIComponent(code.pairingId)}`
-  const expired = 'The pairing code expired. Run `operon device pair` again.'
   console.log(
     'Select this machine in Operon, then paste the full code into "Paste pairing code" and select "Pair device":\n',
   )
   console.log(JSON.stringify(code))
-  console.log('\nWaiting for the device to request approval… (Ctrl-C to stop)')
+  console.log(
+    '\nThe first device to use it within five minutes gets access to this machine, and to trusted machines that accept connections from it.',
+  )
+  console.log('Waiting… (Ctrl-C to cancel)')
+  // The code would still let a device in after this command is gone.
+  process.once('SIGINT', () => {
+    void call('POST', `${session}/reject`)
+      .catch(() => undefined)
+      .finally(() => process.exit(130))
+  })
 
   for (;;) {
     const { status, pairing } = await call<Pick<RemotePairingStatus, 'status'> & { pairing?: MobilePairingSummary }>(
       'GET',
       session,
     )
-    if (status === 'expired') throw new CliError(expired)
-    if (status === 'rejected') throw new CliError('The device pairing request was rejected.')
     if (status === 'confirmed') {
-      console.log('✓ Device paired.')
+      console.log(`✓ Paired with ${JSON.stringify(pairing?.mobileLabel ?? pairing?.mobileDeviceId)}.`)
       return
     }
-    if (status === 'pending' && pairing) {
-      const device = JSON.stringify(pairing.mobileLabel ?? pairing.mobileDeviceId)
-      let approved: boolean
-      try {
-        const signal = AbortSignal.timeout(Math.max(0, code.expiresAt - Date.now()))
-        approved = await confirm(
-          `Approve ${device} (${pairing.mobileFingerprint}) on this machine and trusted machines that allow access? [y/N] `,
-          signal,
-        )
-      } catch (error) {
-        if (error instanceof Error && error.name === 'AbortError') throw new CliError(expired)
-        throw error
-      }
-      if (!approved) {
-        await call('POST', `${session}/reject`)
-        console.log('Device pairing rejected.')
-        return
-      }
-      await call('POST', `${session}/approve`)
-      console.log(`✓ Paired with ${device}.`)
-      return
-    }
+    if (status !== 'waiting') throw new CliError('The pairing code expired. Run `operon device pair` again.')
     await delay(1_000)
   }
 }

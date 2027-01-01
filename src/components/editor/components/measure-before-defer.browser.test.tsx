@@ -7,6 +7,11 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { MessagesList } from './MessagesList'
 
 const display = vi.hoisted(() => ({ conciseMode: true, mobile: true }))
+const renderer = vi.hoisted(() => {
+  let load = () => {}
+  const loaded = new Promise<void>((resolve) => (load = resolve))
+  return { loaded, load }
+})
 vi.mock('@/hooks/useIsMobile', () => ({ useIsMobileShell: () => display.mobile }))
 vi.mock('@/stores/chat-display-store', () => ({
   useChatDisplayStore: <T,>(select: (state: { conciseMode: boolean }) => T) => select(display),
@@ -28,9 +33,11 @@ vi.mock('@/components/ai-elements/conversation', () => ({
     </div>
   ),
 }))
-vi.mock('@/components/ai-elements/rich-markdown', () => ({
-  RichMarkdown: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
-}))
+// The renderer behind RichMarkdown, which loads on first use.
+vi.mock('@/components/ai-elements/words-message-markdown', async () => {
+  await renderer.loaded
+  return { default: ({ children }: { children?: ReactNode }) => <div style={{ height: 500 }}>{children}</div> }
+})
 
 let root: ReturnType<typeof createRoot> | undefined
 let host: HTMLDivElement | undefined
@@ -48,14 +55,14 @@ const frames = (n: number) =>
     step(n)
   })
 
-async function renderRows() {
+async function renderRows(role: UIMessage['role'] = 'user') {
   host = document.createElement('div')
   host.style.cssText = 'height: 300px; overflow: auto; width: 360px'
   document.body.append(host)
   root = createRoot(host)
   const rows: UIMessage[] = Array.from({ length: 20 }, (_, i) => ({
     id: `u${i}`,
-    role: 'user',
+    role,
     parts: [{ type: 'text', text: `Short ${i}` }],
   }))
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -79,7 +86,21 @@ async function renderRows() {
   return host.querySelector<HTMLElement>('[data-row="u0"]')!
 }
 
-test('a folded phone row is laid out in full first, then skips painting at its real height', async () => {
+// First: the renderer loads once for the whole file.
+test('a phone row waits for the Markdown renderer before its height counts', async () => {
+  const row = await renderRows('assistant')
+  await frames(6)
+  expect(row.style.contentVisibility).toBe('')
+  expect(row.getBoundingClientRect().height).toBeLessThan(500)
+  renderer.load()
+  await expect.poll(() => row.style.contentVisibility).toBe('auto')
+  host!.scrollTop = host!.scrollHeight
+  await frames(2)
+  expect(row.getBoundingClientRect().height).toBeGreaterThanOrEqual(500)
+})
+
+test.each([true, false])('a phone row is laid out in full before it skips painting (concise: %s)', async (concise) => {
+  display.conciseMode = concise
   const row = await renderRows()
   expect(row.style.contentVisibility).toBe('')
   const height = row.getBoundingClientRect().height

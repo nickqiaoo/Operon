@@ -6,26 +6,24 @@
  * tools answer is plain text, one line a fact: a model reads it, no program does.
  */
 
-import { hasTimeBounds, isUserPage, normalizeSlugKey, type MemoryEngine, type MemoryReadFilter } from './engine.js'
+import { hasTimeBounds, nameKey, textKey, type MemoryEngine, type MemoryReadFilter } from './engine.js'
 import { memoryBrowse, memorySearch, similarFacts } from './search/hybrid.js'
-import { USER_SLUG, type MemoryFact, type MemoryFactHit, type PastStatement } from './types.js'
+import type { MemoryFact, MemoryFactHit, MemoryKind, PastStatement } from './types.js'
 
 // =============================================================================
 // Arguments
 // =============================================================================
 
-const DAY_MS = 86_400_000
-
-/** A day a model gives, "2025-07-16", as epoch ms at UTC midnight. Undefined when left out. */
-function parseDay(value: unknown, field: string): number | undefined {
+/** The start of a day a model gives, "2025-07-16", or of the day after it. Undefined when left out. */
+function parseDay(value: unknown, field: string, after = 0): number | undefined {
   if (value === undefined || value === null || value === '') return undefined
-  const day = typeof value === 'string' ? /^\d{4}-\d{2}-\d{2}/.exec(value.trim())?.[0] : undefined
-  const time = day ? Date.parse(`${day}T00:00:00Z`) : NaN
-  // Date.parse turns 02-30 into 03-02.
-  if (Number.isNaN(time) || formatDay(time) !== day) {
+  const day = typeof value === 'string' ? /^(\d{4})-(\d{2})-(\d{2})/.exec(value.trim()) : null
+  const start = (add: number) => new Date(Number(day![1]), Number(day![2]) - 1, Number(day![3]) + add).getTime()
+  // 02-30 would be taken for 03-02.
+  if (!day || formatDay(start(0)) !== day[0]) {
     throw new Error(`${field} must be a date like "2025-07-16", got ${JSON.stringify(value)}`)
   }
-  return time
+  return start(after)
 }
 
 function parseText(value: unknown): string {
@@ -54,29 +52,35 @@ function parseIds(value: unknown, field: string): number[] {
 // Answers
 // =============================================================================
 
-const formatDay = (ms: number): string => new Date(ms).toISOString().slice(0, 10)
+/** The day a moment was where the user is, "2025-07-16". */
+function formatDay(ms: number): string {
+  const date = new Date(ms)
+  const two = (n: number) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`
+}
 
-/** "#12 acme-voice: The voice button is off by default. (since 2026-12-14, changed once)" */
+/** What a fact is listed under: where a preference applies, or the tags of a fact. */
+function heading(fact: MemoryFact): string {
+  if (fact.kind === 'preference') return `preference, ${fact.project ? `project ${fact.project.name}` : EVERYWHERE}: `
+  return fact.tags.length > 0 ? `${fact.tags.join(', ')}: ` : ''
+}
+
+/** "#12 acme, voice: The voice button is off by default. (noted 2026-12-14, changed once)" */
 function factLine(fact: MemoryFact, changes = 0): string {
-  const notes = [
-    fact.since === null ? `noted ${formatDay(fact.created_at)}` : `since ${formatDay(fact.since)}`,
-    changes > 0 && `changed ${changes === 1 ? 'once' : `${changes} times`}`,
-  ].filter(Boolean)
-  return `#${fact.id} ${fact.page}: ${fact.text} (${notes.join(', ')})`
+  const changed = changes > 0 ? `, changed ${changes === 1 ? 'once' : `${changes} times`}` : ''
+  return `#${fact.id} ${heading(fact)}${fact.text} (noted ${formatDay(fact.learned_at)}${changed})`
 }
 
-function period({ since, until }: Pick<PastStatement, 'since' | 'until'>): string {
-  if (since !== null && until !== null) return ` (${formatDay(since)} to ${formatDay(until)})`
-  if (until !== null) return ` (until ${formatDay(until)})`
-  return since !== null ? ` (from ${formatDay(since)})` : ''
-}
+const because = (reason: string | null): string => (reason ? ` Because: ${reason}` : '')
 
 function pastLine(past: PastStatement): string {
-  return `  before${period(past)}: ${past.text}${past.replaced_because ? ` Changed because: ${past.replaced_because}` : ''}`
+  const changed = ` Changed ${formatDay(past.replaced_at)}${past.replaced_because ? ` because: ${past.replaced_because}` : '.'}`
+  return `  before (noted ${formatDay(past.learned_at)}): ${past.text}${changed}`
 }
 
 function hitLines({ fact, changes, matched_past }: MemoryFactHit): string {
-  return [factLine(fact, changes), ...(matched_past ? [pastLine(matched_past)] : [])].join('\n')
+  const now = `${factLine(fact, changes)}${because(fact.reason)}`
+  return matched_past ? `${now}\n${pastLine(matched_past)}` : now
 }
 
 const NOTHING = 'Nothing in memory about this.'
@@ -85,49 +89,45 @@ const NOTHING = 'Nothing in memory about this.'
 const ONLY_RELATED = 'Nothing in memory answers this directly. The closest to it:'
 const RELATED_SHOWN = 3
 
+/** Most facts a listing without a query shows. */
+const LISTED_SHOWN = 40
+
 // =============================================================================
 // memory_search
 // =============================================================================
 
 export async function execMemorySearch(
   engine: MemoryEngine,
-  args: { query?: unknown; page?: unknown; since?: unknown; until?: unknown },
+  args: { query?: unknown; tag?: unknown; since?: unknown; until?: unknown },
 ): Promise<string> {
   const query = parseText(args.query)
-  const page = parseText(args.page)
-  const lastDay = parseDay(args.until, 'until')
+  const tagName = parseText(args.tag)
+  const dayAfter = parseDay(args.until, 'until', 1)
   const filter: MemoryReadFilter = {
     since: parseDay(args.since, 'since'),
     // The last day counts to its end.
-    until: lastDay === undefined ? undefined : lastDay + DAY_MS - 1,
+    until: dayAfter === undefined ? undefined : dayAfter - 1,
   }
-  if (!query && !page && !hasTimeBounds(filter)) {
-    throw new Error('query is required unless page, since or until is given')
+  if (!query && !tagName && !hasTimeBounds(filter)) {
+    throw new Error('query is required unless tag, since or until is given')
   }
   if (filter.since !== undefined && filter.until !== undefined && filter.since > filter.until) {
     throw new Error('since must not be after until')
   }
 
-  if (page) {
-    const slug = engine.resolveSlug(page)
-    if (!slug) return `There is no page "${page}".`
-    const inside = engine.pagesIn(slug)
-    if (inside.length > 0 && !query && !hasTimeBounds(filter)) return describeFolder(engine, slug, inside)
-    filter.pages = inside.length > 0 ? inside : [slug]
+  if (tagName) {
+    const tag = engine.findTag(tagName)
+    if (!tag) return `There is no tag "${tagName}". Search for it with a query.`
+    filter.tag = tag.id
   }
 
   const hits = query ? await memorySearch(engine, query, { filter }) : memoryBrowse(engine, filter)
   if (hits.length === 0) return NOTHING
   if (hits[0]!.only_related) return [ONLY_RELATED, ...hits.slice(0, RELATED_SHOWN).map(hitLines)].join('\n')
-  return hits.map(hitLines).join('\n')
-}
-
-function describeFolder(engine: MemoryEngine, slug: string, inside: string[]): string {
-  const pages = [...inside].sort().map((name) => {
-    const about = engine.getPage(name)?.about
-    return `- ${name}${about ? `: ${about}` : ''}`
-  })
-  return [`"${slug}" is a folder with these pages:`, ...pages].join('\n')
+  return [
+    ...hits.slice(0, LISTED_SHOWN).map(hitLines),
+    ...(hits.length > LISTED_SHOWN ? [`These are the newest ${LISTED_SHOWN}. Add a query to find others.`] : []),
+  ].join('\n')
 }
 
 // =============================================================================
@@ -140,16 +140,22 @@ export function execMemoryHistory(engine: MemoryEngine, args: { id?: unknown }):
   const fact = engine.getFact(id)
   if (!fact) return `There is no fact #${id}.`
 
-  const past = engine.getPast(id)
-  const first = (past[0] ?? fact).reason
+  const past = engine.getPast(fact.id)
+  if (past.length === 0) {
+    return `${factLine(fact)}${because(fact.reason)}\nIt has not changed since it was written.`
+  }
+  // Why a statement was so is told where it took the place of another.
+  const began = (statement: PastStatement) =>
+    past.some((other) => other.replaced_by === statement.id) ? '' : because(statement.reason)
   return [
-    `${factLine(fact, past.length)}${past.length === 0 && fact.reason ? ` Because: ${fact.reason}` : ''}`,
-    ...(past.length === 0 ? ['It has not changed since it was written.'] : ['Earlier, oldest first:']),
-    ...past.map((statement, i) => {
-      const because = i === 0 && first ? ` Because: ${first}` : ''
-      const changed = statement.replaced_because ? ` Changed because: ${statement.replaced_because}` : ''
-      return `-${period(statement)} ${statement.text}${because}${changed}`
-    }),
+    factLine(fact, past.length),
+    'Earlier, oldest first:',
+    ...past.map(
+      (statement) =>
+        `- #${statement.id} (noted ${formatDay(statement.learned_at)}): ${statement.text}${began(statement)}` +
+        ` Replaced ${formatDay(statement.replaced_at)} by #${statement.replaced_by}` +
+        (statement.replaced_because ? ` because: ${statement.replaced_because}` : '.'),
+    ),
   ].join('\n')
 }
 
@@ -158,11 +164,10 @@ export function execMemoryHistory(engine: MemoryEngine, args: { id?: unknown }):
 // =============================================================================
 
 /**
- * How many close facts a write asks about first. Closeness only finds what to ask
- * about: whether the new fact replaces one, repeats it or stands beside it is for the
- * agent to say.
+ * How many close facts a write shows. Closeness only finds what to look at: whether one
+ * of them no longer holds is for the agent to say.
  */
-const SIMILAR_SHOWN = 3
+const CLOSE_SHOWN = 5
 
 /** Past this a text is no single fact. Chinese says about twice as much per character. */
 const MAX_FACT_LENGTH = 200
@@ -173,22 +178,28 @@ function factLength(text: string): number {
   return cjk + (text.length - cjk) / 2
 }
 
+/** The two scopes that are no project's name. */
+const EVERYWHERE = 'everywhere'
+const THIS_PROJECT = 'this project'
+
 /** Caller-side facts about a write that the model does not (and should not) supply. */
 export interface MemoryToolContext {
   /** Where the write came from, e.g. "chat:123". */
   source?: string
+  /** The root path of the project that conversation works in. */
+  project?: string | null
+  /** When the conversation said it, for one that is read afterwards. Now, when left out. */
+  learnedAt?: number
 }
 
 interface WriteArgs {
-  page?: unknown
-  fact?: unknown
+  text?: unknown
   reason?: unknown
-  date?: unknown
+  kind?: unknown
+  scope?: unknown
+  tags?: unknown
   replaces?: unknown
-  is_new?: unknown
-  folder?: unknown
-  about?: unknown
-  aliases?: unknown
+  id?: unknown
   forget?: unknown
 }
 
@@ -204,112 +215,121 @@ export async function execMemoryWrite(
     return `Forgotten, with its history: ${fact.text}`
   }
 
-  const text = parseText(args.fact)
-  if (!text) throw new Error('fact is required')
+  const text = parseText(args.text)
+  const [written] = parseIds(args.id, 'id')
+  const replaces = parseIds(args.replaces, 'replaces').filter((id) => id !== written)
+  const missing = [...replaces, ...(written === undefined ? [] : [written])].filter((id) => !engine.getFact(id))
+  if (missing.length > 0) return `Nothing changed: there is no fact #${missing.join(', #')}. Search for the right id.`
+
+  const before = replaces.flatMap((id) => engine.getFact(id) ?? [])
+  if (written !== undefined) {
+    if (text) throw new Error('id goes with replaces alone. To change a fact, put its id in replaces and leave id out')
+    if (replaces.length === 0) throw new Error('replaces is required with id: the facts that no longer hold')
+    const said = engine.getFact(written)!.text
+    return replaced(engine, said, await engine.replaceWithFact(replaces, written), before)
+  }
+
+  if (!text) throw new Error('text is required')
   const reason = parseText(args.reason)
   if (!reason) throw new Error('reason is required')
+  const kind = parseKind(args.kind)
   if (factLength(text) > MAX_FACT_LENGTH) {
     return (
       'Not written: this is too long for one fact. A fact is one sentence about one thing. Write each thing as a ' +
       'fact of its own, keep what is true now, and leave out how it came about.'
     )
   }
+  const scope = kind === 'preference' ? chooseScope(engine, parseText(args.scope), ctx.project ?? null) : { path: null }
+  if ('answer' in scope) return scope.answer
 
-  const input = { text, reason, source: ctx.source, since: parseDay(args.date, 'date') }
-  const replaces = parseIds(args.replaces, 'replaces')
-  const page = parseText(args.page)
-  if (!page && replaces.length === 0) throw new Error('page is required: the page the fact belongs on')
-  const known = engine.getFacts(replaces)
-  const unknown = replaces.filter((id) => !known.some((fact) => fact.id === id))
-  if (unknown.length > 0) return `Not written: there is no fact #${unknown.join(', #')}. Search for the right id.`
-
-  const target = page ? choosePage(engine, page, parseText(args.folder)) : null
-  if (target && 'answer' in target) return target.answer
-
-  if (replaces.length === 0 && target) {
-    const same = target.exists ? engine.findSameFact(target.slug, text) : undefined
-    if (same) return `Already in memory: ${factLine(same)}`
-    if (args.is_new !== true) {
-      const similar = await similarFacts(engine, text, target.slug, SIMILAR_SHOWN)
-      if (similar.length > 0) return askAboutSimilar(similar)
-    }
-  }
-
-  if (target) {
-    if (!target.exists) await engine.createPage(target.slug, { about: parseText(args.about), parent: target.folder })
-    else if (target.folder) await engine.setParent(target.slug, target.folder)
-    for (const alias of parseTexts(args.aliases, 'aliases')) engine.recordAlias(alias, target.slug)
+  const input = {
+    text,
+    reason,
+    kind,
+    tags: parseTexts(args.tags, 'tags'),
+    project: scope.path,
+    source: ctx.source,
+    learned_at: ctx.learnedAt,
   }
   if (replaces.length > 0) {
-    const fact = await engine.replaceFacts(replaces, input, target?.slug)
-    return `Written: ${factLine(fact, engine.getPast(fact.id).length)}`
+    const fact = await engine.replaceFacts(replaces, input)
+    return [replaced(engine, text, fact, before), ...(await showClose(engine, fact))].join('\n')
   }
-  const { fact } = await engine.addFact(target!.slug, input)
-  return `Written: ${factLine(fact)}`
+  const { fact, added } = await engine.addFact(input)
+  if (!added)
+    return textKey(fact.text) === textKey(text) ? `Already in memory: ${factLine(fact)}` : saidLater(engine, fact)
+  return [`Saved: ${factLine(fact)}`, ...(await showClose(engine, fact))].join('\n')
 }
 
-function askAboutSimilar(facts: MemoryFact[]): string {
+const withChanges = (engine: MemoryEngine, fact: MemoryFact): string =>
+  factLine(fact, engine.countChanges([fact.id]).get(fact.id))
+
+/** For a statement from an older conversation, which `fact` has taken the place of. */
+const saidLater = (engine: MemoryEngine, fact: MemoryFact): string =>
+  `Memory has something that was said later, which still holds: ${withChanges(engine, fact)}\n` +
+  'What you wrote is in its history.'
+
+/**
+ * What writing `text` in the place of other facts did, `fact` being what holds now. The old
+ * words are shown, so that a part of them that still holds is not lost.
+ */
+function replaced(engine: MemoryEngine, text: string, fact: MemoryFact, before: MemoryFact[]): string {
+  if (textKey(fact.text) !== textKey(text)) return saidLater(engine, fact)
+  const now = withChanges(engine, fact)
+  const said = before.filter((old) => textKey(old.text) !== textKey(fact.text))
+  if (said.length === 0) return `Updated: ${now}`
   return [
-    'Not written yet. Memory already has something close:',
-    ...facts.map((fact) => factLine(fact)),
-    'If one of these already says it, leave it at that. If the new fact and one of these cannot both be true, call ' +
-      'again with replaces set to its id. If both are true, call again with is_new: true.',
+    `Replaced: ${now}`,
+    'What it said before is in its history:',
+    ...said.map((old) => `- ${old.text}`),
+    'If part of that still holds and the new text leaves it out, write that part as a fact of its own.',
   ].join('\n')
 }
 
-type PageChoice =
-  | {
-      slug: string
-      exists: boolean
-      /** The folder to put it in, when it is not there yet. */
-      folder?: string
-    }
-  | { answer: string }
-
-/** The page a write goes to, or what to tell the agent when that is not clear. */
-function choosePage(engine: MemoryEngine, name: string, folderName: string): PageChoice {
-  if (isUserPage(name)) {
-    if (folderName) throw new Error(`"${USER_SLUG}" is in no folder. Leave folder out.`)
-    return { slug: USER_SLUG, exists: engine.getPage(USER_SLUG) !== null }
-  }
-
-  const folder = folderName ? chooseFolder(engine, folderName) : undefined
-  if (folder && normalizeSlugKey(name) === normalizeSlugKey(folder)) {
-    throw new Error('page must name a page in the folder, not the folder itself')
-  }
-  const wanted = folder ? insideName(folder, name) : name
-  const slug = engine.resolveSlug(wanted)
-  if (!slug) return { slug: wanted, exists: false, folder: folder ?? folderByName(engine, wanted) }
-
-  const inside = engine.pagesIn(slug)
-  if (inside.length > 0) {
-    return {
-      answer: `Not written: ${describeFolder(engine, slug, inside)}\nCall again with one of them as page, or with a short new name and folder: "${slug}".`,
-    }
-  }
-  return { slug, exists: true, folder: folder === engine.getPage(slug)?.parent ? undefined : folder }
+async function showClose(engine: MemoryEngine, fact: MemoryFact): Promise<string[]> {
+  const close = await similarFacts(engine, fact, CLOSE_SHOWN)
+  if (close.length === 0) return []
+  const later = close.filter((other) => other.learned_at > fact.learned_at)
+  return [
+    'Close to it in memory:',
+    ...close.map((other) => `${factLine(other)}${because(other.reason)}`),
+    `If one of these no longer holds now, call memory_write with id: ${fact.id} and replaces: [its id]. ` +
+      'Otherwise there is nothing to do, also when one says the same.',
+    ...(later.length > 0
+      ? [
+          `What you wrote was said before ${later.map((other) => `#${other.id}`).join(', ')}. ` +
+            'If it no longer holds because of that, make the same call: what was said later is kept.',
+        ]
+      : []),
+  ]
 }
 
-function chooseFolder(engine: MemoryEngine, name: string): string {
-  const slug = engine.resolveSlug(name) ?? name
-  if (isUserPage(slug)) throw new Error(`"${USER_SLUG}" is no folder. Leave folder out.`)
-  const parent = engine.getPage(slug)?.parent
-  if (parent) throw new Error(`"${slug}" is a page in "${parent}". Folders are one level deep: use folder "${parent}".`)
-  return slug
+function parseKind(value: unknown): MemoryKind {
+  const kind = parseText(value)
+  if (kind !== 'preference' && kind !== 'fact') throw new Error('kind is required: "preference" or "fact"')
+  return kind
 }
 
-/** A page in a folder starts with the folder's name, so "voice" of two projects are two pages. */
-function insideName(folder: string, name: string): string {
-  return normalizeSlugKey(name).startsWith(`${normalizeSlugKey(folder)}-`) ? name : `${folder}-${name}`
-}
+/** The project a preference is for, null for everywhere, or what to tell the agent when that is not clear. */
+function chooseScope(
+  engine: MemoryEngine,
+  scope: string,
+  current: string | null,
+): { path: string | null } | { answer: string } {
+  const key = nameKey(scope)
+  if (key === EVERYWHERE) return { path: null }
+  if (key === nameKey(THIS_PROJECT) && current) return { path: current }
+  const projects = engine.listProjects()
+  const named = projects.find((project) => nameKey(project.name) === key)
+  if (named) return { path: named.path }
 
-/** The folder a new page belongs in by its name: "acme-voice" goes in "acme". */
-function folderByName(engine: MemoryEngine, name: string): string | undefined {
-  const key = normalizeSlugKey(name)
-  return engine
-    .listNames()
-    .filter(({ slug }) => key.startsWith(`${normalizeSlugKey(slug)}-`) && engine.pagesIn(slug).length > 0)
-    .sort((a, b) => b.slug.length - a.slug.length)[0]?.slug
+  const problem = !scope
+    ? 'a preference needs a scope'
+    : key === nameKey(THIS_PROJECT)
+      ? 'this conversation is not in a project'
+      : `there is no project "${scope}"`
+  const choices = [EVERYWHERE, ...(current ? [THIS_PROJECT] : []), ...projects.map((project) => project.name)]
+  return { answer: `Not written: ${problem}. scope can be ${choices.map((name) => `"${name}"`).join(', ')}.` }
 }
 
 // =============================================================================
@@ -326,7 +346,7 @@ export const MEMORY_MCP_TOOLS: MemoryMcpTool[] = [
   {
     name: 'memory_search',
     description:
-      'Search long-term memory by keywords and by meaning. Returns the few facts that answer the query, one line each: its id, the page it is on, what is true now, since when, and how often it changed. When what a fact said before is what matched, that comes with it as "before". When nothing answers the query, up to three facts about the same thing are shown and said to be only that. With page and no query, everything on that page is listed; with since or until and no query, what became true in that time.',
+      'Search long-term memory by keywords and by meaning. Returns the few facts that answer the query, one line each: its id, its tags, what is true now, the day it was noted, how often it changed, and why it is so. When what a fact said before is what matched, that comes with it as "before". When nothing answers the query, up to three facts about the same thing are shown and said to be only that. With tag and no query, the facts that have it are listed; with since or until and no query, what was noted in that time.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -335,16 +355,16 @@ export const MEMORY_MCP_TOOLS: MemoryMcpTool[] = [
           description:
             'One question in plain words, or keywords, in the language the user speaks. Search for separate things separately.',
         },
-        page: { type: 'string', description: 'Only this page, or the pages in this folder.' },
-        since: { type: 'string', description: 'Only what became true on or after this day, "YYYY-MM-DD".' },
-        until: { type: 'string', description: 'Only what became true on or before this day, "YYYY-MM-DD".' },
+        tag: { type: 'string', description: 'Only facts with this tag. Not every fact has one.' },
+        since: { type: 'string', description: 'Only what was noted on or after this day, "YYYY-MM-DD".' },
+        until: { type: 'string', description: 'Only what was noted on or before this day, "YYYY-MM-DD".' },
       },
     },
   },
   {
     name: 'memory_history',
     description:
-      'How one fact came to be what it is: everything it said before, from when to when, and why it changed. Use it when a fact from memory_search has changed and the question is about the change.',
+      'How one fact came to be what it is: everything it said before, when that was noted, and why it changed. Use it when a fact from memory_search has changed and the question is about the change.',
     inputSchema: {
       type: 'object',
       properties: { id: { type: 'number', description: 'The fact id from memory_search.' } },
@@ -354,49 +374,46 @@ export const MEMORY_MCP_TOOLS: MemoryMcpTool[] = [
   {
     name: 'memory_write',
     description:
-      'Write one fact to long-term memory, or change one. A fact is one sentence about one thing that is true now; several things are several calls. When something changed, pass the id of the old fact in replaces: it is then rewritten, and what it said stays in its history. If memory already has something close, nothing is written yet and you are asked which of the two it is.',
+      'Save one thing to long-term memory, or change one. It is saved at once, and the answer shows what memory already has close to it, so there is no need to search first. When something changed, name the old one in replaces: the new one takes its place, and what the old one said stays in the history. Several things are several calls.',
     inputSchema: {
       type: 'object',
       properties: {
-        page: {
+        text: {
           type: 'string',
           description:
-            'The page the fact belongs on: "user" for the person themselves and what they want everywhere, otherwise the name of its subject, a project, person, service, account or device, or a lasting part of one ("acme-voice"). Named after what stays the same, never after what happened.',
-        },
-        fact: {
-          type: 'string',
-          description:
-            'What is true now, in one sentence that names its subject and makes sense on its own, in the language the user speaks. For something that ended, say that it ended.',
+            'What is true now, or how the user wants it done, in one sentence that names its subject and makes sense on its own, in the language the user speaks. When only part of something changed, say the part that still holds too. For something that ended, say that it ended. It may be read much later: where it matters when something is, write the date, worked out from the conversation.',
         },
         reason: {
           type: 'string',
           description:
             "Why it is so, or why it changed, in one short sentence: the user's own words, or what was observed. Not why it is worth remembering.",
         },
-        date: {
+        kind: {
           type: 'string',
+          enum: ['preference', 'fact'],
           description:
-            'The day it became true or was decided, "YYYY-MM-DD". Work it out from the conversation; leave it out only when it cannot be known.',
+            '"preference": how the user wants things done from now on. Every conversation in its scope starts with it and goes by it. "fact": anything else, such as what something is, what was decided or turned down, what went wrong. It is seen by whoever searches for it.',
+        },
+        scope: {
+          type: 'string',
+          description: `For a preference, where it applies: "${EVERYWHERE}", "${THIS_PROJECT}", or the name of another project. Go by the reason the user has, not by what you happen to be working on: a reason that would hold in any project makes it "${EVERYWHERE}". When you cannot tell, "${THIS_PROJECT}".`,
+        },
+        tags: {
+          type: 'array',
+          items: { type: 'string' },
+          description:
+            'One to three names to file it under, for looking through memory by topic. A search goes by the text and not by these, so leave them out when none fits. Each is seen on its own, apart from this fact and the other tags, so it has to say by itself what it means. Where a fact that memory showed you has a tag that fits, use that one. Not a kind of fact, a date or a state. "user" is only for what is lasting about the person and of use whatever a conversation is about, because every conversation starts by reading all of it. What they did, have or are interested in goes under its topic.',
         },
         replaces: {
           type: 'array',
           items: { type: 'number' },
           description:
-            'Ids of the facts this one takes the place of, because they cannot be true together with it or say the same. Not for facts that are still true.',
+            'Ids of what no longer holds because of this. Not for what is still true, nor for something that says the same. A preference the user dropped is replaced by a fact that says so.',
         },
-        is_new: {
-          type: 'boolean',
-          description: 'true after you were shown close facts and the new one is true beside them.',
-        },
-        folder: {
-          type: 'string',
-          description: 'For a page about one part of something big: the folder that gathers its parts, e.g. "acme".',
-        },
-        about: { type: 'string', description: 'For a new page: what it is for, in one line.' },
-        aliases: {
-          type: 'array',
-          items: { type: 'string' },
-          description: 'Other names the user calls the subject of the page by, such as in another language.',
+        id: {
+          type: 'number',
+          description:
+            'The id a write just gave you. Used with replaces and nothing else, when you see only then that what you wrote takes the place of something: saves writing it again.',
         },
         forget: {
           type: 'number',

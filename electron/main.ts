@@ -21,6 +21,7 @@ import {
   safeStorage,
 } from 'electron'
 import { spawn, execFile } from 'child_process'
+import { randomBytes } from 'node:crypto'
 import http from 'node:http'
 import fs from 'fs'
 import os from 'node:os'
@@ -32,7 +33,6 @@ import { PostHog } from 'posthog-node'
 import { createNodeAnalytics } from './analytics'
 import { startServer, type ServerInstance } from '../server/src/start.js'
 import { getApiToken, isApiTokenAuthDisabled } from '../server/src/services/api-token.js'
-import { approveRemotePairing, getPairingApprovalNonce } from '../server/src/services/remote-e2ee.js'
 import { cleanupAllTerminals } from '../server/src/services/terminal.js'
 import { shutdownOperonTracing } from '../server/src/services/operon-runtime/tracing.js'
 import { shutdownTelemetry } from '../server/src/services/analytics/telemetry.js'
@@ -254,6 +254,9 @@ console.log(`--- Operon started (${process.execPath}) ---`)
 console.log(`Log file: ${logFile}`)
 
 let mainWindow: BrowserWindow | null = null
+
+/** What the window has over other programs here (server/src/services/own-window.ts). Never log it or write it down. */
+const windowKey = randomBytes(32).toString('hex')
 /** Seconds without input before the desktop user counts as away (phone pushes resume). */
 const DESKTOP_IDLE_THRESHOLD_S = 120
 let serverPort: number | null = null
@@ -606,10 +609,7 @@ async function startHonoServer(): Promise<number> {
     // Packaged clients never honor a local opt-out. The environment flag exists
     // only to make protocol debugging practical in an unpackaged desktop build.
     remoteE2eeMode: app.isPackaged ? 'required' : process.env.OPERON_REMOTE_E2EE === 'off' ? 'off' : 'required',
-    // The renderer approves over IPC (see 'e2ee:approve-pairing'), so the HTTP
-    // route can be closed outright — a same-user process holding the api token
-    // still cannot grant itself a device.
-    secureApprovalChannel: true,
+    windowKey,
     onDevicePaired: (pairing) => {
       if (!Notification.isSupported()) return
       new Notification({
@@ -617,6 +617,17 @@ async function startHonoServer(): Promise<number> {
         body: `${pairing.mobileLabel || 'A device'} can now reach this machine remotely. Revoke it in Settings if this was not you.`,
         silent: false,
       }).show()
+    },
+    // The window shows the dialog by itself; this is for when it is closed or behind others.
+    onDeviceRequest: (request) => {
+      if (!Notification.isSupported()) return
+      const notification = new Notification({
+        title: 'Allow a new device?',
+        body: `${request.deviceName} signed in to your account and wants to use this computer.`,
+        silent: false,
+      })
+      notification.on('click', showMainWindow)
+      notification.show()
     },
   })
   return honoServer.port
@@ -1123,24 +1134,11 @@ app.whenReady().then(async () => {
 
   // SqliteVecStore is lazily initialized on first embedding call (auto-detects dimensions)
 
-  // Device-pairing approval, deliberately NOT reachable over HTTP.
-  //
-  // This is the one local operation that mints a persistent, internet-reachable
-  // credential for this machine, so it must not rest on the api-token gate,
-  // which by design does not stop a same-user process (api-token.ts). IPC is
-  // reachable only from our renderer. The nonce never leaves this process: the
-  // renderer passes a pairingId and gets a result, so even a compromised
-  // renderer cannot replay approvals for pairings it did not start on screen.
-  ipcMain.handle('e2ee:approve-pairing', (_event, pairingId: string) => {
-    const nonce = getPairingApprovalNonce(pairingId)
-    if (!nonce) throw new Error('Pairing request is missing or expired')
-    return approveRemotePairing(pairingId, nonce)
-  })
-
   ipcMain.handle('server:get-port', () => serverPort)
   // The api token travels renderer-ward over IPC only — never through a file a
   // web page or another app could discover. null = auth disabled (tests/dev).
   ipcMain.handle('server:get-token', () => (isApiTokenAuthDisabled() ? null : getApiToken()))
+  ipcMain.handle('server:get-window-key', (event) => (event.sender === mainWindow?.webContents ? windowKey : null))
   ipcMain.handle('fs:select-folder', async () => {
     const result = await dialog.showOpenDialog(mainWindow!, {
       properties: ['openDirectory'],

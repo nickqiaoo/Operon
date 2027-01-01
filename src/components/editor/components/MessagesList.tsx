@@ -367,11 +367,12 @@ const MessageItem = memo(function MessageItem({
     [showReplyImages, message.parts],
   )
   const [mounted, setMounted] = useState(!deferMount)
-  // Phone, folded: the row starts without `content-visibility`, so the engine
-  // lays it out and remembers its real height (`contain-intrinsic-size: auto`).
-  // Two frames later it may skip painting off screen at that height. Skipping
-  // straight away sized every row never shown at the 240px fallback, and each
-  // one snapped to its real, much shorter height as a fling reached it.
+  // Phone: the row starts without `content-visibility`, so the engine lays it
+  // out and remembers its real height (`contain-intrinsic-size: auto`). A frame
+  // after that it may skip painting off screen at that height. Skipping straight
+  // away sized every row never shown at the 240px fallback, and each one snapped
+  // to its real height as a fling reached it. A row whose Markdown renderer is
+  // still loading is not at its real height yet, so it waits for that first.
   // Set on the element, not through state: a page lands as many rows at once,
   // and re-rendering each of them only to change one style would cost a frame.
   const rowRef = useRef<HTMLDivElement>(null)
@@ -382,16 +383,21 @@ const MessageItem = memo(function MessageItem({
       row.style.contentVisibility = ''
       return
     }
-    let second = 0
-    const first = requestAnimationFrame(() => {
-      second = requestAnimationFrame(() => {
-        row.style.contentVisibility = 'auto'
+    let frame = 0
+    const measure = () => {
+      frame = requestAnimationFrame(() => {
+        if (row.querySelector('[data-markdown-pending]')) {
+          measure()
+          return
+        }
+        // This frame lays the row out; the next one may skip it.
+        frame = requestAnimationFrame(() => {
+          row.style.contentVisibility = 'auto'
+        })
       })
-    })
-    return () => {
-      cancelAnimationFrame(first)
-      cancelAnimationFrame(second)
     }
+    measure()
+    return () => cancelAnimationFrame(frame)
   }, [measureBeforeDefer, deferOffscreen, mounted])
   useEffect(() => {
     if (mounted) return
@@ -858,11 +864,13 @@ export const MessagesList = memo(function MessagesList({
     return triggers
   }, [messages])
   const conciseMode = useChatDisplayStore((s) => s.conciseMode)
-  // In a compact phone transcript, many rows are much shorter than the
-  // 240px estimate. Replacing them one at a time during an iOS fling moves
-  // the text under the finger. Lay out each page at its actual height once;
-  // rows skip painting off screen only after that (see MessageItem).
-  const measurePage = useIsMobileShell() && conciseMode
+  // WebKit lays a skipped row out only once it touches the viewport. Scrolling
+  // up, that row is the first visible one, whose top the scroller holds still, so
+  // swapping the 240px estimate for the real height shoved the text below it by
+  // the difference (up to 600px in an iOS fling). On phones, lay out each page at
+  // its actual height once; rows skip painting off screen only after that (see
+  // MessageItem).
+  const measurePage = useIsMobileShell()
   const foldsByStart = useMemo(() => {
     const folds = new Map<number, ReturnType<typeof backgroundRunFolds>[number]>()
     if (!conciseMode) return folds

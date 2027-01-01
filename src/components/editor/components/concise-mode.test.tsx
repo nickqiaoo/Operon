@@ -149,9 +149,9 @@ describe('concise mode', () => {
     display.mobile = false
   })
 
-  it('lays out older compact rows at their real height on phones', () => {
+  it.each([true, false])('lays out older rows at their real height on phones (concise: %s)', (concise) => {
     const rows = Array.from({ length: 12 }, (_, i) => ({ ...user, id: String(i) }))
-    display.conciseMode = true
+    display.conciseMode = concise
     expect(render(rows)).toContain('content-visibility:auto')
     display.mobile = true
     expect(render(rows)).not.toContain('content-visibility:auto')

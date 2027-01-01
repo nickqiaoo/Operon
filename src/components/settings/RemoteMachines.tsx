@@ -10,22 +10,26 @@ import { delegationKeys, useDelegationMachines } from '@/lib/delegation-queries'
 import { machinePeerKeys, useMachinePairingCodeStatus, useMachinePeers } from '@/lib/machine-peer-queries'
 import { useNow } from '@/hooks/useNow'
 import { useTransientFlag } from '@/hooks/useTransientFlag'
-import type { MachinePairingCode, MachinePeer } from '@shared/delegations'
+import type { DelegationMachine, MachinePairingCode, MachinePeer } from '@shared/delegations'
 import { useResettableState } from '@/hooks/useResettableState'
+import { machineDisplayName } from '@/lib/machine-device'
+import { ConnectMachine } from './ConnectMachine'
 
 interface MachineRow {
   nodeId: string
   label: string
   online: boolean
   current: boolean
+  /** It can be asked to pair, with a number typed there. */
+  askable: boolean
   peer?: MachinePeer
 }
 
 /**
  * The account's machines and this machine's pairings with them, in one list.
- * Until two machines pair, neither can reach the other; the code is shown on one
- * and typed on the other, so Broker, which relays their requests, never learns
- * the keys.
+ * Until two machines pair, neither can reach the other; a number or a code is
+ * shown on one and typed on the other, so Broker, which relays their requests,
+ * never gets to pass for either.
  */
 export function RemoteMachines() {
   const intl = useIntl()
@@ -38,6 +42,8 @@ export function RemoteMachines() {
     null,
   )
   const [entering, setEntering] = useState(false)
+  /** The machine being asked, below its row. */
+  const [connecting, setConnecting] = useState<string | null>(null)
   const [code, setCode] = useState('')
   const [justPaired, setJustPaired, resetJustPaired] = useResettableState<MachinePeer | null>(null)
   const [copied, flashCopied, clearCopied] = useTransientFlag(2000)
@@ -54,6 +60,7 @@ export function RemoteMachines() {
       clearCopied()
       setJustPaired(null)
       setEntering(false)
+      setConnecting(null)
       setShown(data)
     },
   })
@@ -85,6 +92,12 @@ export function RemoteMachines() {
     setShown(null)
     void api.cancelMachinePairing().catch(() => undefined)
   }
+  const enterCode = () => {
+    setConnecting(null)
+    setJustPaired(null)
+    join.reset()
+    setEntering(true)
+  }
   const serverCommand = shown?.kind === 'server' ? `operon node join ${shown.code}` : undefined
   const copyCode = async () => {
     if (!shown) return
@@ -115,7 +128,7 @@ export function RemoteMachines() {
           <p className="mt-0.5 text-xs text-muted-foreground">
             <FormattedMessage
               id="settings.remote.machines.desc"
-              defaultMessage="Machines on your account reach each other only once paired: show a code on one and enter it on the other. Broker relays their requests but cannot read or forge them. A machine paired with one of yours is paired with the rest too."
+              defaultMessage="Machines on your account reach each other only once paired: connect to one here and type the number it shows on that machine, or show a code on one and enter it on the other. Broker relays their requests but cannot read or forge them. A machine paired with one of yours is paired with the rest too."
             />
           </p>
         </div>
@@ -135,16 +148,7 @@ export function RemoteMachines() {
               )}
               <FormattedMessage id="settings.remote.machines.showCode" defaultMessage="Show code" />
             </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              className="h-8 gap-1.5"
-              onClick={() => {
-                setJustPaired(null)
-                join.reset()
-                setEntering(true)
-              }}
-            >
+            <Button size="sm" variant="ghost" className="h-8 gap-1.5" onClick={enterCode}>
               <Link2 className="h-3.5 w-3.5" />
               <FormattedMessage id="settings.remote.machines.enterCode" defaultMessage="Enter code" />
             </Button>
@@ -352,60 +356,94 @@ export function RemoteMachines() {
       {rows.length > 0 && (
         <ul className="divide-y divide-border/40 dark:divide-border/35">
           {rows.map((row) => (
-            <li key={row.nodeId} className="flex items-center gap-3 px-3 py-2">
-              <Monitor aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-sm" title={row.label}>
-                  {row.label}
+            <li key={row.nodeId} className="px-3 py-2">
+              <div className="flex items-center gap-3">
+                <Monitor aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm" title={row.label}>
+                    {row.label}
+                  </div>
+                  <div
+                    className="truncate text-xs text-muted-foreground"
+                    title={
+                      row.peer
+                        ? intl.formatMessage(
+                            {
+                              id: 'settings.remote.machines.fingerprint',
+                              defaultMessage: 'Key fingerprint {fingerprint}',
+                            },
+                            { fingerprint: row.peer.fingerprint },
+                          )
+                        : undefined
+                    }
+                  >
+                    {describe(intl, row, labelOf)}
+                    {duplicate(row) ? ` · ${row.nodeId.slice(0, 6)}` : ''}
+                  </div>
                 </div>
-                <div
-                  className="truncate text-xs text-muted-foreground"
-                  title={
-                    row.peer
-                      ? intl.formatMessage(
-                          {
-                            id: 'settings.remote.machines.fingerprint',
-                            defaultMessage: 'Key fingerprint {fingerprint}',
-                          },
-                          { fingerprint: row.peer.fingerprint },
-                        )
-                      : undefined
-                  }
-                >
-                  {describe(intl, row, labelOf)}
-                  {duplicate(row) ? ` · ${row.nodeId.slice(0, 6)}` : ''}
-                </div>
-              </div>
-              <span
-                className={row.online ? 'shrink-0 text-xs text-status-ok' : 'shrink-0 text-xs text-muted-foreground'}
-              >
-                {row.online ? (
-                  <FormattedMessage id="settings.remote.machines.online" defaultMessage="Online" />
-                ) : (
-                  <FormattedMessage id="settings.remote.machines.offline" defaultMessage="Offline" />
+                {row.askable && row.nodeId !== connecting && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-7 shrink-0 gap-1.5 text-xs"
+                    aria-label={intl.formatMessage(
+                      { id: 'web.pairing.ask.title', defaultMessage: 'Connect to {name}' },
+                      { name: machineDisplayName(row.label) },
+                    )}
+                    disabled={busy}
+                    onClick={() => {
+                      setJustPaired(null)
+                      setConnecting(row.nodeId)
+                    }}
+                  >
+                    <Link2 className="h-3.5 w-3.5" />
+                    <FormattedMessage id="settings.remote.machines.connect" defaultMessage="Connect" />
+                  </Button>
                 )}
-              </span>
-              {row.peer ? (
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  className="h-7 w-7 shrink-0 text-muted-foreground"
-                  aria-label={intl.formatMessage(
-                    { id: 'settings.remote.machines.unpair', defaultMessage: 'Unpair {name}' },
-                    { name: row.label },
-                  )}
-                  title={intl.formatMessage({
-                    id: 'settings.remote.machines.unpairHint',
-                    defaultMessage: 'Unpair (on all your machines)',
-                  })}
-                  disabled={revoke.isPending}
-                  onClick={() => revoke.mutate(row.nodeId)}
+                <span
+                  className={row.online ? 'shrink-0 text-xs text-status-ok' : 'shrink-0 text-xs text-muted-foreground'}
                 >
-                  <Unlink className="h-3.5 w-3.5" />
-                </Button>
-              ) : (
-                // Keeps the status column aligned with the rows that have a button.
-                <span aria-hidden="true" className="h-7 w-7 shrink-0" />
+                  {row.online ? (
+                    <FormattedMessage id="settings.remote.machines.online" defaultMessage="Online" />
+                  ) : (
+                    <FormattedMessage id="settings.remote.machines.offline" defaultMessage="Offline" />
+                  )}
+                </span>
+                {row.peer ? (
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-7 w-7 shrink-0 text-muted-foreground"
+                    aria-label={intl.formatMessage(
+                      { id: 'settings.remote.machines.unpair', defaultMessage: 'Unpair {name}' },
+                      { name: row.label },
+                    )}
+                    title={intl.formatMessage({
+                      id: 'settings.remote.machines.unpairHint',
+                      defaultMessage: 'Unpair (on all your machines)',
+                    })}
+                    disabled={revoke.isPending}
+                    onClick={() => revoke.mutate(row.nodeId)}
+                  >
+                    <Unlink className="h-3.5 w-3.5" />
+                  </Button>
+                ) : (
+                  // Keeps the status column aligned with the rows that have a button.
+                  <span aria-hidden="true" className="h-7 w-7 shrink-0" />
+                )}
+              </div>
+              {row.askable && row.nodeId === connecting && (
+                <ConnectMachine
+                  nodeId={row.nodeId}
+                  name={machineDisplayName(row.label)}
+                  note={<AccessNote />}
+                  onPaired={(peer) => {
+                    setConnecting(null)
+                    setJustPaired(peer)
+                  }}
+                  onUseCode={enterCode}
+                  onClose={() => setConnecting(null)}
+                />
               )}
             </li>
           ))}
@@ -426,16 +464,14 @@ export function RemoteMachines() {
  * trusts that Broker no longer lists. This machine first, then paired, then the
  * rest; online before offline.
  */
-function machineRows(
-  machines: Array<{ nodeId: string; label: string; online: boolean; current: boolean }>,
-  peers: MachinePeer[],
-): MachineRow[] {
+function machineRows(machines: DelegationMachine[], peers: MachinePeer[]): MachineRow[] {
   const trusted = new Map(peers.filter((peer) => peer.status === 'trusted').map((peer) => [peer.nodeId, peer]))
   const rows: MachineRow[] = machines.map((machine) => ({
     nodeId: machine.nodeId,
     label: machine.label || trusted.get(machine.nodeId)?.label || machine.nodeId.slice(0, 8),
     online: machine.online,
     current: machine.current,
+    askable: !machine.current && !trusted.has(machine.nodeId) && machine.askable === true,
     ...(!machine.current && trusted.has(machine.nodeId) ? { peer: trusted.get(machine.nodeId) } : {}),
   }))
   for (const peer of trusted.values()) {
@@ -445,6 +481,7 @@ function machineRows(
         label: peer.label || peer.nodeId.slice(0, 8),
         online: false,
         current: false,
+        askable: false,
         peer,
       })
     }
@@ -498,7 +535,6 @@ function errorText(intl: IntlShape, error: Error): string {
   }
 }
 
-/** Pairing changes which machines this one can reach, so the machine lists refresh too. */
 /** What pairing switches on (`acceptAfterPairing`), said before it happens. */
 function AccessNote() {
   return (
@@ -511,6 +547,7 @@ function AccessNote() {
   )
 }
 
+/** Pairing changes which machines this one can reach, so the machine lists refresh too. */
 function invalidatePairing(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: machinePeerKeys.all })
   void queryClient.invalidateQueries({ queryKey: delegationKeys.all })

@@ -1,35 +1,47 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
-import { ChevronRight, Loader2, Search, Trash2 } from 'lucide-react'
+import { Folder, Globe, Loader2, Search, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
-import { IconButton } from '@/components/ui/icon-button'
 import { LoadFailed, Loading } from '@/components/ui/load-state'
 import { SearchInput } from '@/components/ui/search-input'
-import type { MemoryFact, MemoryPageSummary } from '@/lib/api'
-import { confirmDialog } from '@/lib/confirm-dialog'
-import { formatDateTime } from '@/lib/format'
-import { useMemoryDeletion, useMemoryPage, useMemoryPages, useMemorySearch } from '@/lib/memory-queries'
-import { cn } from '@/lib/utils'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import type { MemoryFact } from '@/lib/api'
+import { useMemoryFacts, useMemorySearch } from '@/lib/memory-queries'
+import { ALL_PROJECTS, MemoryFactRow, USER } from './MemoryFactRow'
+import { SettingsSection } from './SettingsSection'
 
-/** A day in memory has no time of day; it is stored as midnight UTC. */
-const formatDay = (day: number) => formatDateTime(day, { dateStyle: 'medium', timeZone: 'UTC' })
+const ALL = 'all'
 
-/** The page about the user first, and the pages of a folder right after it. */
-function inReadingOrder(pages: MemoryPageSummary[]): MemoryPageSummary[] {
-  const top = pages.filter((page) => page.parent === null)
-  return [...top.filter((page) => page.slug === 'user'), ...top.filter((page) => page.slug !== 'user')].flatMap(
-    (page) => [page, ...pages.filter((other) => other.parent === page.slug)],
-  )
+const isAboutUser = (fact: MemoryFact) => fact.kind === 'fact' && fact.tags.includes(USER)
+
+/** The tags of facts, the most frequent first. Preferences are not looked up by them. */
+function tagsOf(facts: MemoryFact[]): string[] {
+  const counts = new Map<string, number>()
+  for (const fact of facts) {
+    if (fact.kind === 'fact') for (const name of fact.tags) counts.set(name, (counts.get(name) ?? 0) + 1)
+  }
+  counts.delete(USER)
+  return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([name]) => name)
 }
 
-/** What is in memory: pages of facts, or the facts a search finds. */
+/** What is in memory: every fact, those with one tag, or those a search finds. */
 export function MemoryFacts() {
   const intl = useIntl()
   const [draft, setDraft] = useState('')
   const [query, setQuery] = useState('')
-  const pages = useMemoryPages()
+  const [chosen, setChosen] = useState<string | null>(null)
+  const facts = useMemoryFacts()
   const found = useMemorySearch(query)
+  const names = tagsOf(facts.data ?? [])
+  // Deleting the last fact with a tag takes it off the list.
+  const about = chosen !== null && names.includes(chosen) ? chosen : null
+
+  const showAbout = (name: string) => {
+    setChosen(name)
+    setQuery('')
+    setDraft('')
+  }
 
   return (
     <div className="space-y-5">
@@ -49,6 +61,7 @@ export function MemoryFacts() {
           }}
           placeholder={intl.formatMessage({ id: 'settings.memory.search', defaultMessage: 'Search memory…' })}
         />
+        {!query && names.length > 0 && <TagFilter names={names} value={about} onChange={setChosen} />}
         <Button type="submit" size="sm" variant="secondary" disabled={found.isFetching} className="h-8 gap-1.5">
           {found.isFetching ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />}
           <FormattedMessage id="settings.memory.search.button" defaultMessage="Search" />
@@ -65,13 +78,13 @@ export function MemoryFacts() {
             title={<FormattedMessage id="settings.memory.nothingFound" defaultMessage="Nothing in memory about this" />}
           />
         ) : (
-          <FactList facts={found.data} showPage />
+          <FactList facts={found.data} onAbout={showAbout} showScope />
         )
-      ) : pages.isPending ? (
+      ) : facts.isPending ? (
         <Loading />
-      ) : pages.isLoadingError ? (
-        <LoadFailed retry={() => void pages.refetch()} />
-      ) : pages.data.length === 0 ? (
+      ) : facts.isLoadingError ? (
+        <LoadFailed retry={() => void facts.refetch()} />
+      ) : facts.data.length === 0 ? (
         <EmptyState
           title={
             <FormattedMessage
@@ -81,193 +94,180 @@ export function MemoryFacts() {
           }
         />
       ) : (
-        <ul className="divide-y divide-border/40 dark:divide-border/35">
-          {inReadingOrder(pages.data).map((page) => (
-            <li key={page.slug} className={cn(page.parent !== null && 'pl-6')}>
-              {pages.data.some((other) => other.parent === page.slug) ? (
-                <PageTitle page={page} className="py-2.5 pl-7" />
-              ) : (
-                <PageRow page={page} />
-              )}
-            </li>
-          ))}
-        </ul>
+        <FactGroups
+          facts={
+            about === null ? facts.data : facts.data.filter((fact) => fact.kind === 'fact' && fact.tags.includes(about))
+          }
+          onAbout={showAbout}
+        />
       )}
     </div>
   )
 }
 
-function PageTitle({ page, className }: { page: MemoryPageSummary; className?: string }) {
-  return (
-    <div className={cn('min-w-0 flex-1', className)}>
-      <div className="truncate text-sm" title={page.slug}>
-        {page.slug === 'user' ? (
-          <FormattedMessage id="settings.memory.page.aboutYou" defaultMessage="About you" />
-        ) : (
-          page.slug
-        )}
-      </div>
-      {page.about && <div className="mt-0.5 text-xs text-muted-foreground">{page.about}</div>}
-    </div>
-  )
-}
-
-/** A page that opens to its facts. */
-function PageRow({ page }: { page: MemoryPageSummary }) {
+function TagFilter({
+  names,
+  value,
+  onChange,
+}: {
+  names: string[]
+  value: string | null
+  onChange: (name: string | null) => void
+}) {
   const intl = useIntl()
-  const [open, setOpen] = useState(false)
-  const detail = useMemoryPage(page.slug, open)
-  const deletion = useMemoryDeletion()
-
-  const remove = async () => {
-    const confirmed = await confirmDialog({
-      title: intl.formatMessage(
-        { id: 'settings.memory.page.deleteTitle', defaultMessage: 'Delete “{page}” from memory?' },
-        { page: page.slug },
-      ),
-      description: intl.formatMessage(
-        {
-          id: 'settings.memory.page.deleteDescription',
-          defaultMessage:
-            '{count, plural, one {The fact on it is} other {All # facts on it are}} deleted, with everything {count, plural, one {it} other {they}} said before.',
-        },
-        { count: page.facts },
-      ),
-      confirmLabel: intl.formatMessage({ id: 'settings.memory.page.delete', defaultMessage: 'Delete page' }),
-      destructive: true,
-    })
-    if (confirmed) deletion.mutate({ page: page.slug })
-  }
-
   return (
-    <>
-      <div className="flex items-center gap-1 rounded-lg pr-1 transition-colors hover:bg-row-hover">
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-          className="flex min-w-0 flex-1 items-center gap-2 py-2.5 pl-1 text-left"
-        >
-          <ChevronRight
-            aria-hidden
-            className={cn('h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')}
-          />
-          <PageTitle page={page} className="pl-1" />
-          <span className="shrink-0 px-2 text-xs tabular-nums text-muted-foreground">
-            <FormattedMessage
-              id="settings.memory.page.facts"
-              defaultMessage="{count, plural, one {# fact} other {# facts}}"
-              values={{ count: page.facts }}
-            />
-          </span>
-        </button>
-        {open && (
-          <IconButton
-            label={intl.formatMessage({ id: 'settings.memory.page.delete', defaultMessage: 'Delete page' })}
-            disabled={deletion.isPending}
-            onClick={() => void remove()}
-          >
-            {deletion.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
-          </IconButton>
-        )}
-      </div>
-      {open && (
-        <div className="pb-3 pl-7">
-          {detail.isPending ? (
-            <Loading />
-          ) : detail.isLoadingError ? (
-            <LoadFailed retry={() => void detail.refetch()} />
-          ) : (
-            <FactList facts={detail.data.facts} />
-          )}
-        </div>
-      )}
-    </>
+    // A tag cannot be called "" but it can be called "all".
+    <Select value={value === null ? ALL : `=${value}`} onValueChange={(v) => onChange(v === ALL ? null : v.slice(1))}>
+      <SelectTrigger
+        size="sm"
+        variant="ghost"
+        className="max-w-48 gap-1.5 px-2.5"
+        aria-label={intl.formatMessage({ id: 'settings.memory.filter', defaultMessage: 'Filter by what it is about' })}
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent position="popper" align="end" sideOffset={6}>
+        <SelectItem value={ALL}>
+          <FormattedMessage id="settings.memory.filter.all" defaultMessage="Everything" />
+        </SelectItem>
+        {names.map((name) => (
+          <SelectItem key={name} value={`=${name}`}>
+            {name}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   )
 }
 
-function FactList({ facts, showPage }: { facts: MemoryFact[]; showPage?: boolean }) {
+/** Preferences first: they are what every conversation goes by. */
+function FactGroups({ facts, onAbout }: { facts: MemoryFact[]; onAbout: (name: string) => void }) {
+  const preferences = facts.filter((fact) => fact.kind === 'preference')
+  const aboutUser = facts.filter(isAboutUser)
+  const others = facts.filter((fact) => fact.kind === 'fact' && !isAboutUser(fact))
   return (
-    <ul className="space-y-3">
+    <div className="space-y-5">
+      {preferences.length > 0 && (
+        <SettingsSection
+          title={<FormattedMessage id="settings.memory.group.preferences" defaultMessage="Preferences" />}
+          description={
+            <FormattedMessage
+              id="settings.memory.group.preferences.desc"
+              defaultMessage="How you want things done. Agents go by these without looking them up."
+            />
+          }
+        >
+          <PreferencesByScope preferences={preferences} onAbout={onAbout} />
+        </SettingsSection>
+      )}
+      {aboutUser.length > 0 && (
+        <SettingsSection title={<FormattedMessage id="settings.memory.group.user" defaultMessage="About you" />}>
+          <FactList facts={aboutUser} onAbout={onAbout} />
+        </SettingsSection>
+      )}
+      {others.length > 0 && (
+        <SettingsSection
+          title={
+            <>
+              <FormattedMessage id="settings.memory.group.facts" defaultMessage="Facts" />
+              <Count value={others.length} />
+            </>
+          }
+          description={
+            <FormattedMessage
+              id="settings.memory.group.facts.desc"
+              defaultMessage="Agents look these up when a task needs them."
+            />
+          }
+        >
+          <FactList facts={others} onAbout={onAbout} />
+        </SettingsSection>
+      )}
+    </div>
+  )
+}
+
+/** One block for what applies everywhere, then one for each project that has preferences of its own. */
+function PreferencesByScope({ preferences, onAbout }: { preferences: MemoryFact[]; onAbout: (name: string) => void }) {
+  const projects = [
+    ...new Map(preferences.flatMap(({ project }) => (project ? [[project.path, project]] : []))).values(),
+  ].sort((a, b) => a.name.localeCompare(b.name))
+  const everywhere = preferences.filter((fact) => fact.project === null)
+  return (
+    <div className="space-y-4">
+      {everywhere.length > 0 && (
+        <Scope icon={Globe} name={<FormattedMessage {...ALL_PROJECTS} />} count={everywhere.length}>
+          <FactList facts={everywhere} onAbout={onAbout} />
+        </Scope>
+      )}
+      {projects.map((project) => {
+        const own = preferences.filter((fact) => fact.project?.path === project.path)
+        return (
+          <Scope
+            key={project.path}
+            icon={Folder}
+            name={project.name}
+            note={
+              <FormattedMessage id="settings.memory.scope.projectOnly" defaultMessage="Only used in this project" />
+            }
+            count={own.length}
+          >
+            <FactList facts={own} onAbout={onAbout} />
+          </Scope>
+        )
+      })}
+    </div>
+  )
+}
+
+function Scope({
+  icon: Icon,
+  name,
+  note,
+  count,
+  children,
+}: {
+  icon: LucideIcon
+  name: ReactNode
+  note?: ReactNode
+  count: number
+  children: ReactNode
+}) {
+  return (
+    <div>
+      <h3 className="flex h-8 items-center gap-2 text-sm font-medium">
+        <Icon aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />
+        <span className="min-w-0 truncate">
+          {name}
+          <Count value={count} />
+        </span>
+        {note && <span className="shrink-0 text-xs font-normal text-muted-foreground">{note}</span>}
+      </h3>
+      {/* Under the name, not under the icon. */}
+      <div className="pl-6">{children}</div>
+    </div>
+  )
+}
+
+const Count = ({ value }: { value: number }) => (
+  <span className="ml-1.5 text-xs font-normal tabular-nums text-muted-foreground">{value}</span>
+)
+
+function FactList({
+  facts,
+  onAbout,
+  showScope,
+}: {
+  facts: MemoryFact[]
+  onAbout: (name: string) => void
+  showScope?: boolean
+}) {
+  return (
+    // Rows reach out by their own padding, so their text lines up with the title above.
+    <ul className="-mx-2">
       {facts.map((fact) => (
-        <FactRow key={fact.id} fact={fact} showPage={showPage} />
+        <MemoryFactRow key={fact.id} fact={fact} onAbout={onAbout} showScope={showScope} />
       ))}
     </ul>
-  )
-}
-
-/** One fact: what holds now, since when and why. What it said before opens below it. */
-function FactRow({ fact, showPage }: { fact: MemoryFact; showPage?: boolean }) {
-  const intl = useIntl()
-  const [showPast, setShowPast] = useState(false)
-  const deletion = useMemoryDeletion()
-
-  const remove = async () => {
-    const confirmed = await confirmDialog({
-      title: intl.formatMessage({ id: 'settings.memory.fact.deleteTitle', defaultMessage: 'Delete this from memory?' }),
-      description: fact.text,
-      confirmLabel: intl.formatMessage({ id: 'settings.memory.fact.delete', defaultMessage: 'Delete fact' }),
-      destructive: true,
-    })
-    if (confirmed) deletion.mutate({ fact: fact.id })
-  }
-
-  return (
-    <li className="flex items-start gap-1 pr-1">
-      <div className="min-w-0 flex-1">
-        <p className="text-sm leading-relaxed">{fact.text}</p>
-        {fact.reason && <p className="text-xs leading-relaxed text-muted-foreground">{fact.reason}</p>}
-        <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
-          {showPage && <span>{fact.page}</span>}
-          {fact.since !== null && (
-            <FormattedMessage
-              id="settings.memory.fact.since"
-              defaultMessage="Since {day}"
-              values={{ day: formatDay(fact.since) }}
-            />
-          )}
-          {fact.past.length > 0 && (
-            <button
-              type="button"
-              aria-expanded={showPast}
-              onClick={() => setShowPast(!showPast)}
-              className="flex min-h-6 items-center gap-1 transition-colors hover:text-foreground"
-            >
-              <FormattedMessage
-                id="settings.memory.fact.changed"
-                defaultMessage="{count, plural, one {Changed once} other {Changed # times}}"
-                values={{ count: fact.past.length }}
-              />
-              <ChevronRight aria-hidden className={cn('h-3 w-3 transition-transform', showPast && 'rotate-90')} />
-            </button>
-          )}
-        </div>
-        {showPast && (
-          <ol className="mt-1 space-y-2 border-l border-border/50 pl-3 dark:border-border/35">
-            {[...fact.past].reverse().map((past) => (
-              <li key={past.id} className="text-xs leading-relaxed text-muted-foreground">
-                {past.until !== null && (
-                  <span className="mr-2 tabular-nums">
-                    <FormattedMessage
-                      id="settings.memory.fact.until"
-                      defaultMessage="Until {day}"
-                      values={{ day: formatDay(past.until) }}
-                    />
-                  </span>
-                )}
-                <span className="text-foreground/85">{past.text}</span>
-              </li>
-            ))}
-          </ol>
-        )}
-      </div>
-      <IconButton
-        label={intl.formatMessage({ id: 'settings.memory.fact.delete', defaultMessage: 'Delete fact' })}
-        disabled={deletion.isPending}
-        onClick={() => void remove()}
-      >
-        {deletion.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
-      </IconButton>
-    </li>
   )
 }

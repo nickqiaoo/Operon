@@ -4,7 +4,7 @@ vi.mock('../gateway/saas/config.js', () => ({
   getSaasConfig: () => ({ nodeToken: 'node-token' }),
 }))
 
-import { relayPush, type PushMessage } from './push-relay.js'
+import { relayPush, relayPushNow, type PushMessage } from './push-relay.js'
 import { isUserAtDesktop, setDesktopPresenceProbe } from './desktop-presence.js'
 
 let sourceSeq = 0
@@ -59,6 +59,16 @@ describe('relayPush desktop presence', () => {
         body: JSON.stringify({ ...chat, title: 'Operon', body: 'Your agent replied.' }),
       }),
     )
+  })
+
+  it('sends what a phone can answer at once, also while the user is at the desktop', () => {
+    present = true
+    const request = message()
+    relayPushNow(request)
+    expect(fetchMock).toHaveBeenCalledOnce()
+    // The next one within a minute does not ring again.
+    relayPushNow(request)
+    expect(fetchMock).toHaveBeenCalledOnce()
   })
 
   it('keeps task completion in the inbox and still delivers proactive bot messages', () => {

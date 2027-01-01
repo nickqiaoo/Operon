@@ -9,6 +9,12 @@ describe('tokenizeForFts', () => {
     expect(tokenizeForFts('RTX5080')).toEqual(['rtx', '5080'])
   })
 
+  it('takes English words down to their stem, short ones and other languages as they are', () => {
+    expect(new Set(tokenizeForFts('Release releases releasing released'))).toEqual(new Set(['releas']))
+    expect(tokenizeForFts('deploy deployment memory memories')).toEqual(['deploy', 'deploy', 'memori', 'memori'])
+    expect(tokenizeForFts('iOS CIs größer')).toEqual(['ios', 'cis', 'größer'])
+  })
+
   it('takes Chinese as neighbouring pairs, a lone character on its own', () => {
     expect(tokenizeForFts('进京证')).toEqual(['进京', '京证'])
     expect(tokenizeForFts('用 pnpm 吧')).toEqual(['用', 'pnpm', '吧'])
@@ -27,6 +33,7 @@ describe('buildFtsQuery', () => {
   it('matches any word by default, long plain words as a prefix', () => {
     expect(buildFtsQuery('deploy pr')).toBe('"deploy"* OR "pr"')
     expect(buildFtsQuery('deploy pr', 'all')).toBe('"deploy"* AND "pr"')
+    expect(buildFtsQuery('releasing apps')).toBe('"releas"* OR "app"')
   })
 
   it('keeps the parts of a version or a name together', () => {

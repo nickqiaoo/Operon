@@ -1473,7 +1473,7 @@ export class SqliteStorage
          LEFT JOIN workspaces w ON w.id = c.workspace_id
          LEFT JOIN projects p ON p.id = w.project_id
          WHERE ${clauses.join(' AND ')}
-         ORDER BY c.updated_at DESC
+         ORDER BY c.updated_at -- the order things were said in, as far as it can be told
          LIMIT ?`,
       )
       .all(...params) as Array<{
@@ -4270,20 +4270,6 @@ export class SqliteStorage
       )
       .all(desktopId) as Array<Record<string, unknown>>
     return rows.map(rowToMobilePairing)
-  }
-
-  confirmMobilePairing(pairingNonce: string, confirmedAt: number): MobilePairingRow | null {
-    const current = this.getMobilePairingByNonce(pairingNonce)
-    if (!current) return null
-    if (current.status === 'revoked') return null
-    this.db
-      .prepare(
-        `UPDATE chat_mobile_pairings
-         SET status = 'confirmed', confirmed_at = ?
-         WHERE id = ?`,
-      )
-      .run(confirmedAt, current.id)
-    return this.getMobilePairingByDevice(current.desktopId, current.mobileDeviceId)
   }
 
   setMobilePairingStatus(id: number, status: MobilePairingStatus, ts: number): void {

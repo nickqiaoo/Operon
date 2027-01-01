@@ -12,6 +12,7 @@ import {
   DELEGATION_SOURCE_LABEL_HEADER,
   DELEGATION_TUNNEL_HEADER,
   REMOTE_TUNNEL_HEADER,
+  WINDOW_KEY_HEADER,
   bytesToBase64,
   E2EE_HEADER,
   E2EE_DEVICE_HEADER,
@@ -46,8 +47,22 @@ import { delegationTunnelToken } from './delegation-tunnel.js'
 import { DelegationHost } from './delegation-host.js'
 import { initRemoteAgents, listRemoteAgents, reportToParentMachine, startRemoteAgent } from './remote-agents.js'
 import { delegationRequest } from './delegation-transport.js'
-import { initMachinePeers, pinPairedPeer, revokePeer } from './machine-peers.js'
-import { joinWithPairingCode, machinePairingTestUtils, receivePeerSync, startPairingCode } from './machine-pairing.js'
+import { initMachinePeers, pinPairedPeer, revokePeer, trustedPeerKey } from './machine-peers.js'
+import {
+  initMachinePairing,
+  joinWithPairingCode,
+  machinePairingTestUtils,
+  receivePeerSync,
+  startPairingCode,
+} from './machine-pairing.js'
+import {
+  approveDeviceRequest,
+  declineDeviceRequest,
+  deviceRequestTestUtils,
+  initDeviceRequests,
+  listDeviceRequests,
+} from './device-requests.js'
+import type { MachineAskEvent } from '@shared/e2ee/device-request'
 import type { AddressInfo } from 'node:net'
 import type http from 'node:http'
 import { serve } from '@hono/node-server'
@@ -62,6 +77,7 @@ import {
   setPeerMode,
 } from './direct-link.js'
 import { isTrustedPeer } from './machine-peers.js'
+import { initOwnWindow } from './own-window.js'
 
 /**
  * Two machines of one account in one process: the origin (whose UI and
@@ -655,11 +671,169 @@ describe('pairing between machines', () => {
     expect(seen).toHaveLength(1)
   })
 
+  it('takes what makes two machines trust each other from its own window only', async () => {
+    const key = 'k'.repeat(64)
+    const post = (route: string, body: unknown, headers: Record<string, string> = {}) =>
+      apps[origin].request(`/api/delegations/local/${route}`, { method: 'POST', body: JSON.stringify(body), headers })
+    // Nothing valid to act on: past the door, each says so.
+    const calls: Array<[string, unknown]> = [
+      ['pair/code', {}],
+      ['pair/join', { code: '' }],
+      ['pair/ask', { nodeId: 'nobody' }],
+      ['enroll/join', { code: '' }],
+    ]
+    initOwnWindow(key)
+    for (const [route, body] of [...calls, ['enroll/code', {}] as const]) {
+      for (const headers of [{}, { [WINDOW_KEY_HEADER]: 'x'.repeat(64) }]) {
+        const refused = await post(route, body, headers as Record<string, string>)
+        expect(refused.status, route).toBe(403)
+        expect(await refused.json()).toMatchObject({ error: 'window_only', message: expect.stringContaining('window') })
+      }
+      const far = await post(route, body, { [WINDOW_KEY_HEADER]: key, [REMOTE_TUNNEL_HEADER]: '1' })
+      expect(far.ok, route).toBe(false)
+    }
+    for (const [route, body] of calls)
+      expect((await post(route, body, { [WINDOW_KEY_HEADER]: key })).status, route).not.toBe(403)
+    // A server without a window: `operon` in its terminal does these.
+    initOwnWindow(undefined)
+    for (const [route, body] of calls) expect((await post(route, body)).status, route).not.toBe(403)
+  })
+
   it('stops reaching a machine once it is revoked', async () => {
     expect((await relay('/echo/a')).status).toBe(201)
     revokePeer(target)
     expect((await relay('/echo/a')).status).toBe(403)
     expect(seen).toHaveLength(1)
+  })
+})
+
+describe('pairing with a number typed on the other machine', () => {
+  const ASK = '/api/delegations/local/pair/ask'
+  const paired: string[] = []
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    revokePeer(target)
+    revokePeer(origin)
+    paired.length = 0
+    initMachinePairing({ onPaired: (peer) => paired.push(`${here()} with ${peer.nodeId}`) })
+    initDeviceRequests({ canAsk: () => true })
+    apps[target].route('/api/delegations', delegationRoutes(new DelegationHost(storage)))
+  })
+  afterEach(() => {
+    deviceRequestTestUtils.reset()
+    vi.useRealTimers()
+  })
+
+  /** What the origin's window does when Connect is clicked on the target's row. */
+  async function connect() {
+    const response = await apps[origin].request(ASK, { method: 'POST', body: JSON.stringify({ nodeId: target }) })
+    expect(response.status).toBe(200)
+    const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader()
+    const next = async () => JSON.parse((await reader.read()).value!.replace(/^data: /, '')) as MachineAskEvent
+    return { next, close: () => reader.cancel() }
+  }
+  const codeOf = (event: MachineAskEvent) => ('code' in event ? event.code : '')
+  const wrong = (code: string, by: number) => String((Number(code) + by) % 1_000_000).padStart(6, '0')
+  /** Somebody at the target types a number. */
+  const typeThere = async (code: string) => {
+    const answer = onTarget.run(true, () => approveDeviceRequest(listDeviceRequests()[0].id, code))
+    await vi.advanceTimersByTimeAsync(2_000)
+    return answer
+  }
+
+  it('makes each trust the other, with the keys they really have', async () => {
+    // Broker's stamps are not what either goes by.
+    broker.stampOwnKey = true
+    const window = await connect()
+    const code = codeOf(await window.next())
+    expect(code).toMatch(/^\d{6}$/)
+    expect(listDeviceRequests()).toMatchObject([{ kind: 'machine', deviceName: 'Origin' }])
+    expect((await relay('/echo/a')).status).toBe(403)
+
+    expect(await typeThere(code)).toEqual({ ok: true })
+    expect(await window.next()).toMatchObject({ peer: { nodeId: target, status: 'trusted', source: 'paired' } })
+    expect(paired.sort()).toEqual([`${origin} with ${target}`, `${target} with ${origin}`])
+    expect(trustedPeerKey(target)?.publicKey).toEqual(keys[target].publicKey)
+    expect(trustedPeerKey(origin)?.publicKey).toEqual(keys[origin].publicKey)
+    expect((await relay('/echo/a')).status).toBe(201)
+    // Broker saw all of it but the number.
+    const sent = forwarded.filter(({ url }) => url.startsWith('/api/delegations/pair/request'))
+    expect(sent.length).toBeGreaterThan(2)
+    expect(sent.map(({ url, init }) => url + String(init.body)).join()).not.toMatch(new RegExp(`\\b${code}\\b`))
+  })
+
+  it('trusts nobody after three wrong numbers, or a refusal', async () => {
+    const window = await connect()
+    const code = codeOf(await window.next())
+    for (const [by, triesLeft] of [
+      [1, 2],
+      [2, 1],
+      [3, 0],
+    ]) {
+      expect(await typeThere(wrong(code, by))).toEqual({ ok: false, triesLeft })
+    }
+    expect(await window.next()).toEqual({ failed: 'declined' })
+
+    const again = await connect()
+    await again.next()
+    declineDeviceRequest(listDeviceRequests()[0].id)
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(await again.next()).toEqual({ failed: 'declined' })
+    expect(await (await connect()).next()).toEqual({ failed: 'paused' })
+    expect(paired).toEqual([])
+    expect((await relay('/echo/a')).status).toBe(403)
+  })
+
+  it('takes the question down when the window stops waiting', async () => {
+    const window = await connect()
+    await window.next()
+    expect(listDeviceRequests()).toHaveLength(1)
+    await window.close()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(listDeviceRequests()).toEqual([])
+  })
+
+  it('says so when the other machine cannot be asked', async () => {
+    initDeviceRequests({ canAsk: () => false })
+    expect(await (await connect()).next()).toEqual({ failed: 'unavailable' })
+    online[target] = false
+    expect(await (await connect()).next()).toEqual({ failed: 'failed' })
+    online[target] = true
+    // What a version from before this answers, whether it takes machines' requests or not.
+    accepting[target] = true
+    apps[target] = new Hono().all('*', (c) => c.json({ error: 'e2ee_required' }, 426))
+    expect(await (await connect()).next()).toEqual({ failed: 'unavailable' })
+    apps[target] = new Hono().all('*', (c) => c.json({ error: 'delegations_disabled' }, 403))
+    expect(await (await connect()).next()).toEqual({ failed: 'unavailable' })
+  })
+
+  it('is asked only by a machine Broker vouches for, as itself, and only at its own window', async () => {
+    const claim = (nodeId: string) =>
+      JSON.stringify({ nodeId, publicKey: bytesToBase64(brokerKey.publicKey), label: 'Origin' })
+    const body = (nodeId: string) =>
+      JSON.stringify({ id: '5'.repeat(32), claim: claim(nodeId), share: bytesToBase64(new Uint8Array(32)) })
+    const ask = (content: string, headers: Record<string, string>) =>
+      onTarget.run(true, () =>
+        apps[target].request('/api/delegations/pair/request', { method: 'POST', body: content, headers }),
+      )
+    const stamped = {
+      [REMOTE_TUNNEL_HEADER]: '1',
+      [DELEGATION_TUNNEL_HEADER]: delegationTunnelToken,
+      [DELEGATION_SOURCE_HEADER]: origin,
+      [DELEGATION_PUBLIC_KEY_HEADER]: bytesToBase64(brokerKey.publicKey),
+    }
+    expect((await ask(body(account), stamped)).status).toBe(400)
+    expect((await ask(body(origin), {})).ok).toBe(false)
+    expect((await ask(body(origin), { ...stamped, [DELEGATION_TUNNEL_HEADER]: 'guess' })).ok).toBe(false)
+    expect((await ask(body(origin), { [REMOTE_TUNNEL_HEADER]: '1' })).ok).toBe(false)
+    expect(listDeviceRequests()).toEqual([])
+    expect((await ask(body(origin), stamped)).status).toBe(200)
+
+    // Nobody far away makes this machine ask another.
+    const headers = { [REMOTE_TUNNEL_HEADER]: '1' }
+    const far = await apps[origin].request(ASK, { method: 'POST', body: JSON.stringify({ nodeId: target }), headers })
+    expect(far.ok).toBe(false)
   })
 })
 
